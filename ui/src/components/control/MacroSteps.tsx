@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Clock, Code, Copy, Fan, Flame, House, MessageSquare, MoveHorizontal, Move3d, Plus, PowerOff, Repeat, Sparkles, ClipboardPaste, Trash2, Zap } from 'lucide-react'
-import { Choices, MenuButton, Notice, Toggle } from '../ui'
+import { Choices, Field, MenuButton, Notice, ToggleLabel } from '../ui'
 import { usePrinter } from '../../state/printer'
 import { useGcodeHelp } from '../console/store'
 import { movesBeforeHome, newStep, outOfRange, type Axis, type Limits, type Step, type StepKind } from './user-macros'
@@ -159,13 +159,13 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
       return (
         <>
           <div className={sweepRow}>
-            <Labeled label={t('control.macro_steps.axis')} className="col-span-2">
+            <Field label={t('control.macro_steps.axis')} className="gap-1 col-span-2">
               <Choices
                 value={step.axis}
                 onChange={(axis) => onChange({ ...step, axis, from: Math.ceil(limits[axis].min + 10), to: Math.floor(limits[axis].max - 10), speed: axis === 'Z' ? 10 : step.axis === 'Z' ? 100 : step.speed })}
                 options={(['X', 'Y', 'Z'] as const).map((a) => ({ value: a, label: a }))}
               />
-            </Labeled>
+            </Field>
             <Num label={t('control.macro_steps.from')} unit="mm" value={step.from} warn={outside.includes('from')} onChange={(v) => onChange({ ...step, from: v ?? step.from })} />
             <Num label={t('control.macro_steps.to')} unit="mm" value={step.to} warn={outside.includes('to')} onChange={(v) => onChange({ ...step, to: v ?? step.to })} />
             <Num label={t('control.macro_steps.times')} value={step.times} min={1} whole onChange={(v) => onChange({ ...step, times: v ?? step.times })} />
@@ -207,10 +207,7 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
             ]}
           />
           <Num label={t('control.macro_steps.target')} unit="°C" value={step.target} min={0} onChange={(v) => onChange({ ...step, target: v ?? step.target })} />
-          <label className="flex items-center gap-2 pb-1.5 text-[13px] text-ink-2">
-            <Toggle checked={step.wait} label={t('control.macro_steps.wait_heat')} onChange={(wait) => onChange({ ...step, wait })} />
-            {t('control.macro_steps.wait_heat')}
-          </label>
+          <ToggleLabel className="gap-2 pb-1.5 text-[13px] text-ink-2" label={t('control.macro_steps.wait_heat')} checked={step.wait} onChange={(wait) => onChange({ ...step, wait })} />
         </div>
       )
     case 'fan':
@@ -243,27 +240,18 @@ function MacroStepFields({ step, onChange }: { step: Extract<Step, { kind: 'macr
   const [list] = useState(() => `vo-macro-step-${Math.random().toString(36).slice(2)}`)
   return (
     <div className={row}>
-      <Labeled label={t('control.macro_steps.command')}>
+      <Field label={t('control.macro_steps.command')} className="gap-1">
         <input className="field code w-[220px]!" list={list} spellCheck={false} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value.toUpperCase() })} />
         <datalist id={list}>
           {names.map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>
-      </Labeled>
-      <Labeled label={t('control.macro_steps.params')} className="min-w-[160px] flex-1">
+      </Field>
+      <Field label={t('control.macro_steps.params')} className="gap-1 min-w-[160px] flex-1">
         <input className="field code" spellCheck={false} placeholder={'SPEED=100' /* i18n-ignore */} value={step.params} onChange={(e) => onChange({ ...step, params: e.target.value })} />
-      </Labeled>
+      </Field>
     </div>
-  )
-}
-
-function Labeled({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <label className={`grid gap-1 ${className}`}>
-      <span className="lbl">{label}</span>
-      {children}
-    </label>
   )
 }
 
@@ -292,8 +280,7 @@ function Num({ label, unit, value, onChange, optional, min, max, whole, warn }: 
   // A number the step can't take is marked while it's typed, and the field goes back to the last good one after.
   const range = t('control.macro_steps.invalid', { min: min ?? '−∞', max: max ?? '∞' }) // i18n-ignore
   return (
-    <label className={`grid gap-1 ${wide ? 'w-[118px]' : 'w-[104px]'}`}>
-      <span className="lbl">{label}</span>
+    <Field label={label} className={`gap-1 ${wide ? 'w-[118px]' : 'w-[104px]'}`}>
       <span className="relative">
         <input
           className={`field num ${wide ? 'pr-12!' : 'pr-10!'} text-right ${warn || bad ? 'text-warn shadow-[inset_0_0_0_1.5px_var(--orange)]!' : ''}`}
@@ -307,7 +294,7 @@ function Num({ label, unit, value, onChange, optional, min, max, whole, warn }: 
         />
         {unit && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[11.5px] text-ink-3">{unit}</span>}
       </span>
-    </label>
+    </Field>
   )
 }
 

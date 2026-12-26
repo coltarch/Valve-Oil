@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
-import { draftField, MenuButton } from '../ui'
+import { Card, Empty, MenuButton, useDraftField } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { at, num } from '../../lib/json'
 import { createStore, useStore } from '../../lib/store'
@@ -14,6 +14,24 @@ export const send = (gcode: string) => attempt(() => runGcode(gcode))
 
 /** The small accent link beside a field's label that puts its value back. */
 export const ResetButton = (props: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-accent-ink normal-case" {...props} />
+
+/** A card with a row for each of the printer's `objs`. With none, the card shows `empty`, or isn't there without it. */
+export function RowsCard({ title, icon, objs, row: Row, rows = 'gap-2.5', empty, className }: { title: string; icon: ReactNode; objs: string[]; row: ComponentType<{ obj: string }>; rows?: string; empty?: string; className?: string }) {
+  if (!objs.length && !empty) return null
+  return (
+    <Card className={className} title={title} icon={icon}>
+      {objs.length ? (
+        <div className={`grid ${rows}`}>
+          {objs.map((o) => (
+            <Row key={o} obj={o} />
+          ))}
+        </div>
+      ) : (
+        <Empty>{empty}</Empty>
+      )}
+    </Card>
+  )
+}
 
 // Homes this page sent that Klipper hasn't finished. Klipper marks an axis homed as its home starts, so homed_axes
 // can't say whether a home is done.
@@ -255,13 +273,10 @@ export function NumberInput({
   label: string
   readOnly?: boolean
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const commit = () => {
-    if (draft == null) return
-    const v = Number(draft)
-    setDraft(null)
-    if (draft.trim() !== '' && Number.isFinite(v) && v !== Number(value.toFixed(digits))) onCommit(v)
-  }
+  const shown = value.toFixed(digits)
+  const { field } = useDraftField(shown, shown, (v) => {
+    if (Number.isFinite(v) && v !== Number(shown)) onCommit(v)
+  })
   return (
     <input
       className={`field num text-right font-semibold ${readOnly ? 'field-readonly' : ''}`}
@@ -269,10 +284,8 @@ export function NumberInput({
       aria-label={label}
       disabled={disabled}
       readOnly={readOnly}
-      value={draft ?? value.toFixed(digits)}
-      onFocus={(e) => !readOnly && (setDraft(value.toFixed(digits)), e.target.select())}
-      onChange={(e) => setDraft(e.target.value)}
-      {...draftField(value.toFixed(digits), setDraft, commit)}
+      {...field}
+      onFocus={readOnly ? undefined : field.onFocus}
     />
   )
 }

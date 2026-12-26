@@ -51,9 +51,9 @@ export function LogButtons({ file, onView, className }: { file: LogFile; onView:
 }
 
 /** An icon button that reads something again, its arrows turning while it does. */
-export function RefreshButton({ onClick, loading, className = 'h-7 w-7' }: { onClick: () => void; loading: boolean; className?: string }) {
+export function RefreshButton({ onClick, loading, disabled = false, className = 'h-7 w-7' }: { onClick: () => void; loading: boolean; disabled?: boolean; className?: string }) {
   return (
-    <button className={`iconbtn ${className}`} onClick={onClick} disabled={loading} aria-label={t('common.refresh')} title={t('common.refresh')}>
+    <button className={`iconbtn ${className}`} onClick={onClick} disabled={loading || disabled} aria-label={t('common.refresh')} title={t('common.refresh')}>
       <RefreshCw size={14} className={loading ? 'spin' : ''} />
     </button>
   )

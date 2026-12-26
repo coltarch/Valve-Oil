@@ -412,6 +412,26 @@ export function draftField(target: string, setDraft: (draft: null) => void, comm
 }
 
 /**
+ * What an input needs to be a number field: it shows `resting` until it's focused, and then `editing` to type over. Leaving
+ * it or Enter gives `apply` the number typed, NaN for what isn't one, unless the field is empty. `draft` is what's typed.
+ */
+export function useDraftField(resting: string, editing: string, apply: (typed: number) => void) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft == null) return
+    setDraft(null)
+    if (draft.trim() !== '') apply(Number(draft))
+  }
+  const field = {
+    value: draft ?? resting,
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => (setDraft(editing), e.target.select()),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
+    ...draftField(resting, setDraft, commit),
+  }
+  return { draft, field }
+}
+
+/**
  * − value + with the value editable in place. onChange gets the new value, clamped; the screen sends it to the
  * printer. Format and parse handle units and decimals.
  */
@@ -440,19 +460,14 @@ export function Stepper({
   /** For a value the printer changes by a difference, such as the Z offset (see stepBurst). */
   relative?: boolean
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Number(v.toFixed(Math.max(digits, 4)))))
   // Quick clicks each count, and go to the printer as one change once they stop.
   const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits), relative)
-  const commit = () => {
-    if (draft == null) return
-    const v = Number(draft)
-    setDraft(null)
-    if (draft.trim() !== '' && Number.isFinite(v)) {
-      burst.cancel()
-      onChange(clamp(v))
-    }
-  }
+  const { field } = useDraftField(shown.toFixed(digits), shown.toFixed(digits), (v) => {
+    if (!Number.isFinite(v)) return
+    burst.cancel()
+    onChange(clamp(v))
+  })
   const stepBy = (d: number) => burst.click(clamp(burst.base(value) + d))
   return (
     <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
@@ -467,10 +482,7 @@ export function Stepper({
           disabled={disabled}
           // The unit sits at the right end, so the number is centered in what's left of the field.
           style={unit ? { paddingLeft: 6, paddingRight: `calc(${unit.length}ch * 0.75 + 14px)` } : undefined}
-          value={draft ?? shown.toFixed(digits)}
-          onFocus={(e) => (setDraft(shown.toFixed(digits)), e.target.select())}
-          onChange={(e) => setDraft(e.target.value)}
-          {...draftField(shown.toFixed(digits), setDraft, commit)}
+          {...field}
         />
         {unit && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{unit}</span>}
       </div>
