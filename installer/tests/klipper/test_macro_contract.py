@@ -354,7 +354,7 @@ class MacroContractTests(unittest.TestCase):
                          float(re.search(r"\sF([\d.]+)$", to_point).group(1)))
 
         # Both of QIDI's X/Y homes run _HOME_XY, which homes Y, X and Y again; Valve Oil's adds a second X touch, as
-        # every printer's X/Y home touches Y, X, Y, X.
+        # on the Plus 5.
         self.assertEqual(stock_override.count("_HOME_XY"), 2)
         order = [line.replace("_HOME_", "_VO_HOME_") + "_AND_BACKOFF" for line in _commands(self._q2_stock("_HOME_XY"))]
         self.assertEqual(order, ["_VO_HOME_Y_AND_BACKOFF", "_VO_HOME_X_AND_BACKOFF", "_VO_HOME_Y_AND_BACKOFF"])
@@ -566,7 +566,7 @@ class MacroContractTests(unittest.TestCase):
             "_VO_RESTORE_XY_HOMING_STATE",
             "_VO_HOME_Z_FROM_SAFE_POINT_RAW",
         )
-        # As on the Max 4, X and Y don't move before they home, and Y and X each touch twice, Y first.
+        # As on the Max 4, X and Y don't move before they home. Each home here touches once, so Y and X home twice.
         self.assertEqual((full_home.count("_VO_HOME_Y_AND_BACKOFF"), full_home.count("_VO_HOME_X_AND_BACKOFF")), (2, 2))
         prep = "\n".join(line for _, line in macros["_VO_PREP_XY_HOME"].gcode_lines)
         self.assertNotRegex(prep, r"G[01] [^\n]*[XY]")
