@@ -65,14 +65,14 @@ function DisplaySettings() {
   })
   return (
     <div className="grid divide-y divide-line border-t border-line pt-3">
-      <Row title={t('settings.touchscreen.brightness')} wide>
+      <Row title={t('control.outputs.brightness')} wide>
         <Slider
           value={level}
           min={BRIGHTNESS_MIN}
           max={100}
           step={5}
           disabled={!levelLoaded}
-          label={t('settings.touchscreen.brightness')}
+          label={t('control.outputs.brightness')}
           format={(v) => `${v}%`}
           onCommit={(v) => void saveDisplay(setLevel, v)}
         />
@@ -139,7 +139,7 @@ export function TouchscreenSettings() {
   const screen = s.status?.screen
   if (!screen)
     return (
-      <WaitingCard title={t('settings.touchscreen.title')} icon={<Tablet size={14} />} waiting={!s.status && !s.unavailable}>
+      <WaitingCard title={t('settings.sections.touchscreen.label')} icon={<Tablet size={14} />} waiting={!s.status && !s.unavailable}>
         {s.status ? t('settings.touchscreen.not_reported') : s.unavailable ? t('settings.touchscreen.unavailable') : t('settings.touchscreen.loading')}
       </WaitingCard>
     )
@@ -150,7 +150,7 @@ export function TouchscreenSettings() {
   const state = retrying ? 'retrying' : screen.running ?? 'none'
 
   return (
-    <Card title={t('settings.touchscreen.title')} icon={<Tablet size={14} />}>
+    <Card title={t('settings.sections.touchscreen.label')} icon={<Tablet size={14} />}>
       <div className="grid grid-cols-1 gap-3">
         <ProgramState busy={retrying}>{t(`settings.touchscreen.state.${state}` as MessageKey)}</ProgramState>
 

@@ -78,7 +78,7 @@ export function TempsCard({ grouped = false }: { grouped?: boolean }) {
         fold={fold}
         grouped={grouped}
         icon={<Flame size={14} />}
-        title={t('control.screen.tab_temps')}
+        title={t('app.chart.title')}
         asideClassName="flex min-w-0 flex-wrap justify-end gap-1.5"
         aside={
           <>

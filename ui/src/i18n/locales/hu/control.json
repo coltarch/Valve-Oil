@@ -1,15 +1,12 @@
 {
   "screen": {
-    "title": "Vezérlés",
     "tab_move": "Mozgatás",
-    "tab_temps": "Hőmérsékletek",
     "tab_outputs": "Ventilátorok és világítás",
     "tab_macros": "Makrók",
     "tab_limits": "Határértékek"
   },
   "end_of_travel": "{{axis}} elérte a mozgáshatárt.",
   "toolhead": {
-    "title": "Nyomtatófej",
     "not_homed": "Nincs nullázva",
     "axes_not_homed": "Nincs nullázva · {{axes}}",
     "homed": "Nullázva",
@@ -67,21 +64,17 @@
     "smooth_time_label": "Pressure advance simítási ideje"
   },
   "z_offset": {
-    "title": "Z-eltolás",
     "step": "Lépés",
     "closer": "− Közelebb az asztalhoz",
     "farther": "+ Távolabb az asztaltól",
     "clear": "Törlés",
     "save_label": "Z-eltolás mentése",
-    "save_config_title": "Mented a beállításokat és újraindítod a Klippert?",
     "save_config_body": "A SAVE_CONFIG a printer.cfg fájlba írja a mentett módosításokat és újraindítja a Klippert.",
-    "save_config": "Beállítások mentése",
     "note_probe": "Az eltolás a Klipper újraindításáig él. A Mentés hozzáadja a szonda eltolásához, a SAVE_CONFIG véglegesíti.",
     "note_endstop": "Az eltolás a Klipper újraindításáig él. A Mentés hozzáadja a végállás eltolásához, a SAVE_CONFIG véglegesíti."
   },
   "speed_flow": {
-    "title": "Sebesség és anyagáram",
-    "flow": "Anyagáram"
+    "title": "Sebesség és anyagáram"
   },
   "limits": {
     "back_to_configured": "Vissza a beállított értékhez: {{value}} {{unit}}",
@@ -106,7 +99,6 @@
     "unretract_speed": "Visszatöltés sebessége"
   },
   "temps": {
-    "box_heater": "Box {{n}} fűtése",
     "presets": "Profilok",
     "no_presets": "Még nincs előbeállítás. A Beállításokban adhatsz hozzá.",
     "cool_down_title": "Kikapcsolod a fűtést?",
@@ -116,7 +108,6 @@
     "heaters_note": "A célértékeket a fűtőelemek határai korlátozzák. A Box esetén a benne lévő szál is korlátot szab.",
     "heater_power": "Fűtési teljesítmény",
     "actions": "{{name}} műveletei",
-    "turn_off": "Kikapcsolás",
     "box_locked": "A Boxban lévő szál nem melegíthető.",
     "target_positive": "Adj meg 0 °C feletti célértéket.",
     "breakpoints_error": "Adj meg egész számot 2 és 11 között, vagy hagyd üresen.",
@@ -170,7 +161,6 @@
     "organize": "Rendezés",
     "with_parameters": "{{name}} paraméterekkel",
     "parameters": "Paraméterek",
-    "send": "Küldés",
     "organize_title": "Makrók rendezése",
     "categories": "Kategóriák",
     "add_category": "Új kategória",
@@ -178,7 +168,6 @@
     "all": "Mind",
     "rename_named": "{{name}} átnevezése",
     "rename_category": "Kategória átnevezése",
-    "remove_named": "{{name}} eltávolítása",
     "remove_title": "Eltávolítod? {{name}}",
     "remove_body": "Makrói a Kategória nélkül csoportba kerülnek.",
     "find": "Makró keresése",
@@ -194,13 +183,9 @@
     "disable_while_printing": "{{name}} tiltása nyomtatáskor",
     "disabled_while_printing": "Nyomtatáskor letiltva",
     "new": "Új makró",
-    "edit": "Szerkesztés",
-    "edit_named": "{{name}} szerkesztése",
     "not_loaded": "nem töltődött be. {{message}}"
   },
   "macro_editor": {
-    "title_new": "Új makró",
-    "back": "Makrók",
     "unavailable": "A nyomtatón lévő Valve Oil még nem tud makrókat hozzáadni. Frissítsd a Valve Oilt, és hozzáadhatod őket.",
     "not_found": "Nincs {{name}} nevű makró.",
     "unsaved_body": "A makró módosításai nincsenek mentve. Kilépsz mentés nélkül?",
@@ -208,15 +193,12 @@
     "steps": "Lépések",
     "gcode": "G-code",
     "about": "Makró",
-    "name": "Név",
     "description": "Leírás",
     "category": "Kategória",
     "name_empty": "Adj nevet a makrónak.",
     "name_invalid": "Csak betűt, számjegyet és aláhúzásjelet használj.",
     "name_taken": "{{name}} már a nyomtató egyik parancsa.",
     "name_yours": "Már van {{name}} nevű makród.",
-    "parameters": "Paraméterek",
-    "preview": "G-code",
     "preview_empty": "Itt jelenik meg a lépések által küldött G-code.",
     "edit_gcode": "Szerkesztés G-code-ként",
     "to_steps_title": "Visszatérsz a lépésekhez?",
@@ -225,7 +207,6 @@
     "variables": "Változók",
     "add_variable": "Új változó",
     "no_variables": "Nincs",
-    "variable_name": "Név",
     "gcode_placeholder": "Írj G-code-ot, vagy illessz be egy már használt makrót a [gcode_macro] sorával együtt.",
     "pasted": "{{name}} átvéve a beillesztésből.",
     "pasted_others_one": "{{name}} átvéve a beillesztésből. A másik makrót egy új makróba illeszd be.",
@@ -243,7 +224,6 @@
     "name_digit_start": "A név nem kezdődhet számjeggyel, sem egy betűvel és utána számjeggyel.",
     "name_digit_middle": "Számjegy csak a név végén lehet.",
     "pasted_ignored": "{{options}} kimaradt, mert az itt hozzáadott makró nem használhatja.",
-    "delete_named": "{{name}} törlése",
     "printing": "A makróidat a nyomtatás végeztével mentheted és futtathatod.",
     "variable_name_n": "{{n}}. változó neve",
     "variable_value_n": "{{n}}. változó értéke",
@@ -267,16 +247,12 @@
     "from": "Ettől",
     "to": "Eddig",
     "times": "Hányszor",
-    "speed": "Sebesség",
     "stays": "Marad",
     "seconds": "Idő",
-    "nozzle": "Fúvóka",
-    "bed": "Asztal",
     "target": "Célérték",
     "wait_heat": "Várjon, amíg eléri",
     "message_placeholder": "A konzolon jelenik meg, amikor ez a lépés fut",
     "command": "Makró vagy parancs",
-    "params": "Paraméterek",
     "kind": {
       "home": "Nullázás",
       "move": "Mozgatás ide",

@@ -34,7 +34,7 @@ export function AddonsSettings() {
       <SpoolmanSettings addonBusy={s.list?.busy === true || s.pendingAction !== null} />
       {addons.length > 0 && heldByPrinter(s.list) && <p className="m-0 text-ink-2">{t('settings.addons.printer_busy')}</p>}
       {addons.length > 0 ? addons.map((addon) => <AddonCard key={addon.id} addon={addon} />) : (
-        <WaitingCard title={t('settings.addons.title')} icon={<Puzzle size={14} />} waiting={!s.list && !s.unavailable}>
+        <WaitingCard title={t('settings.sections.addons.label')} icon={<Puzzle size={14} />} waiting={!s.list && !s.unavailable}>
           {!s.list ? (s.unavailable ? t('settings.addons.unavailable') : t('settings.addons.loading')) : t('settings.addons.none')}
         </WaitingCard>
       )}
@@ -102,7 +102,7 @@ function AddonCard({ addon }: { addon: VoAddon }) {
           {addon.state === 'foreign' && <Notice tone="info">{t('settings.addons.foreign_notice', { name: addon.name })}</Notice>}
           {error && <Notice tone="bad">{error}</Notice>}
           {job && (
-            <JobView id={job.id} failed={job.state === 'failed'} log={job.log} show={t('settings.addons.show_log')} hide={t('settings.addons.hide_log')}>
+            <JobView id={job.id} failed={job.state === 'failed'} log={job.log} show={t('updates.progress.show_log')} hide={t('updates.progress.hide_log')}>
               {job.state === 'running' ? (
                 <RunningBox title={jobText(job.action, 'running', addon.name)}>{job.message && <div className="text-[12.5px] text-ink-2 [overflow-wrap:anywhere]">{job.message}</div>}</RunningBox>
               ) : (

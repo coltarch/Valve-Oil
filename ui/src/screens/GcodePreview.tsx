@@ -36,7 +36,7 @@ export function GcodePreview({ path }: { path: string }) {
   const dir = parentOf(path)
   const title = (
     <span className="flex min-w-0 items-center gap-2">
-      <a href={dir ? href('files', 'gcodes', ...dir.split('/')) : href('files')} className="iconbtn" aria-label={t('preview.screen.back')} title={t('files.screen.title')}>
+      <a href={dir ? href('files', 'gcodes', ...dir.split('/')) : href('files')} className="iconbtn" aria-label={t('preview.screen.back')} title={t('app.nav.files')}>
         <ArrowLeft size={18} />
       </a>
       <span className="gp-title" title={path}>

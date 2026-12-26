@@ -215,7 +215,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
             {changed && <span className="h-2 w-2 flex-none rounded-full bg-accent" title={t('editor.unsaved')} aria-label={t('editor.unsaved')} />}
             {readOnly && (
               <span className="pill tone-muted flex-none pill-xs">
-                <Lock size={11} /> {t('editor.read_only')}
+                <Lock size={11} /> {t('files.read_only')}
               </span>
             )}
           </div>

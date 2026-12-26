@@ -26,7 +26,7 @@ export function NotificationSettings() {
     )
   useEffect(load, [])
 
-  if (!list) return <RetryCard title={t('settings.notifications.title')} icon={<Bell size={14} />} error={error} onRetry={load} />
+  if (!list) return <RetryCard title={t('app.notifications.title')} icon={<Bell size={14} />} error={error} onRetry={load} />
 
   const test = async (d: Destination) => {
     setTesting(d.id)
@@ -42,7 +42,7 @@ export function NotificationSettings() {
 
   return (
     <SettingsCard
-      title={t('settings.notifications.title')}
+      title={t('app.notifications.title')}
       icon={<Bell size={14} />}
       aside={
         list.destinations.length < list.max && (

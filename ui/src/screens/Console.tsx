@@ -33,7 +33,7 @@ export function ConsoleScreen() {
   const widest = useMedia('(min-width: 100rem)')
   const definition = regionPage({
     route: 'console',
-    title: t('console.title'),
+    title: t('app.nav.console'),
     actions: <ConsoleTools shown={shown} search={search} onSearch={setSearch} commands={!wide} />,
     regions: {
       input: () => <section className="card p-3!"><CommandInput autoFocus={desktop} dropUp={!settings.flip} /></section>,

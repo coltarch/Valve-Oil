@@ -1,9 +1,6 @@
 {
   "title": "Mozgás",
   "tools": "Mozgásvizsgálat",
-  "tool": {
-    "live": "Élő"
-  },
   "results": "Eredmények",
   "mode": {
     "live": "Élő",
@@ -19,7 +16,6 @@
     "tap": "Koppintáspróba"
   },
   "scope": {
-    "now": "most",
     "seconds_ago": "−{{seconds}} mp",
     "sum": "Összeg",
     "overflows_one": "<b>{{count}}</b> túlcsordulás",
@@ -44,7 +40,6 @@
     "hz": "{{value}} Hz",
     "stop": "Leállítás",
     "hold": "Tartás",
-    "tap": "Koppintáspróba",
     "tap_armed": "Koppints a fejre",
     "tap_recording": "Rögzítés",
     "tap_none": "Nem volt koppintás",
@@ -62,12 +57,10 @@
     "offline": "Az élő nézet nem fut"
   },
   "run": {
-    "measuring": "Mérés",
     "shaking": "{{axis}} rezgetése",
     "belt": "{{belt}} szíj",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "{{axis}} mozgatása",
-    "analyzing": "Elemzés",
     "seconds_left": "Még {{seconds}} mp",
     "step_of": "{{step}} / {{steps}}"
   },
@@ -97,7 +90,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "Kapcsolódás",
     "reconnecting": "Újracsatlakozás",
     "paused": "Élő nézet szünetel",
     "resume": "Folytatás",
@@ -129,7 +121,6 @@
     "damping": "csillapítás {{zeta}}",
     "recommended": "Ajánlott",
     "max_accel": "legfeljebb {{accel}} mm/s²",
-    "in_use_badge": "Használatban",
     "use": "Használat",
     "now_using": "Aktív · {{value}}"
   },

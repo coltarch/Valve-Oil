@@ -331,7 +331,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
   const Icon = item.kind === 'archive' ? Archive : item.kind === 'image' ? ImageIcon : Film
   return (
     <div className="overflow-hidden rounded-xl well">
-      <button className="group relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'history.timelapse.open', { name: item.title })}>
+      <button className="group relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'tune.phase.open_named', { name: item.title })}>
         {item.poster && !broken ? <img src={fileUrl(item.poster.path)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} /> : <Icon size={30} />}
         {item.kind === 'video' && (
           <span className="absolute grid h-11 w-11 place-items-center rounded-full bg-black/55 text-white transition group-hover:scale-110 group-hover:bg-black/70">

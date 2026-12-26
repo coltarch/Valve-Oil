@@ -1,5 +1,4 @@
 {
-  "title": "システム",
   "tabs": {
     "overview": "概要",
     "services": "サービス",
@@ -29,12 +28,10 @@
       "distribution_like": "互換ディストリビューション",
       "codename": "コードネーム",
       "kernel": "カーネル",
-      "network": "ネットワーク",
       "virtualization": "仮想化"
     },
     "disk": {
       "title": "ディスク使用量",
-      "folder": "フォルダー",
       "used": "{{size}} <m>使用中</m>",
       "free": "{{size}} <m>空き</m>",
       "of_total": "{{total}} の {{pct}}%"
@@ -96,12 +93,10 @@
     "klipper_load_hint_thread": "1コアに対する Klipper と、エンドストップやヒーターに追従する必要があるそのメインスレッドの CPU 使用率",
     "main_thread": "メインスレッド",
     "timers_title": "Klipper のタイマー",
-    "timers": "タイマー",
     "timers_hint": "Klipper はメインループの各周回ですべてのタイマーを処理するため、数が増え続けると動作が遅くなります",
     "moonraker_load": "Moonraker の負荷"
   },
   "services": {
-    "title": "サービス",
     "none": "Moonraker がサービスの一覧を返しませんでした。",
     "locked": "Valve Oil がプリンターをアップデートしている間は、Klipper、Moonraker、タッチスクリーンを再起動できません。",
     "unchecked_title": "Valve Oil のアップデート状態が不明です",
@@ -162,13 +157,10 @@
     }
   },
   "logs": {
-    "title": "ログ",
     "no_folder": "Moonraker にログフォルダーがありません。",
     "rollover_logs": "ログをローテート",
     "rollover_hint": "klippy.log と moonraker.log を新しく開始します",
     "none": "ログはありません。",
-    "size": "サイズ",
-    "modified": "更新日時",
     "view": "表示",
     "view_named": "{{name}}を表示",
     "download_named": "{{name}}をダウンロード",
@@ -243,9 +235,7 @@
       "run": "ログをチェック",
       "run_again": "もう一度チェック",
       "download_report": "レポートをダウンロード",
-      "download_bundle": "サポートバンドルをダウンロード",
       "bundle_hint": "サポートバンドルは、プリンターのログ、Valve Oil のアップデート出力、ここにある最新のレポートをまとめた zip です。Issue に添付してください。",
-      "bundle_error": "サポートバンドルをダウンロードできませんでした: {{error}}",
       "running": "プリンターのログをチェックしています。1分ほどかかることがあります。",
       "failed": "チェックを完了できませんでした。",
       "unreadable": "プリンターからの応答をこのページで読み取れません。",
@@ -296,13 +286,11 @@
     "not_ready": "Klipper の準備ができていません。"
   },
   "screen": {
-    "title": "プリンター画面",
     "control_title": "プリンター画面を操作",
     "control_body": "画像上のクリック、タップ、ドラッグは、印刷中も含めてプリンターのタッチスクリーンを操作します。操作をオンにしますか？",
     "control_confirm": "操作をオンにする",
     "control_on": "操作オン",
     "view_only": "表示のみ",
-    "full_screen": "全画面",
     "touch_unavailable": "タッチ入力は利用できません",
     "unavailable": "プリンター画面を利用できません: {{message}}",
     "disconnected": "プリンター画面との接続が切れました。再接続しています…",
@@ -311,14 +299,10 @@
     "view_only_notice": "表示のみ: {{message}}"
   },
   "ssh": {
-    "title": "SSH コンソール",
-    "copy": "コピー",
     "paste": "貼り付け",
-    "clear": "クリア",
     "smaller": "文字を小さく",
     "larger": "文字を大きく",
     "text_size": "文字サイズ",
-    "full_screen": "全画面",
     "disconnect": "切断",
     "copied": "コピーしました",
     "copy_failed": "コピーできませんでした。",
@@ -329,16 +313,13 @@
     },
     "sign_in": {
       "title": "プリンターにサインイン",
-      "locked_title": "ロック中",
       "password": "パスワード",
       "connect": "接続",
       "wrong": "パスワードが違います。",
       "wait": "{{seconds}}秒お待ちください。",
-      "full": "すでに4つのコンソールが開いています。",
-      "session_ended": "セッションが終了しました。"
+      "full": "すでに4つのコンソールが開いています。"
     },
     "state": {
-      "connecting": "接続中…",
       "elsewhere": "別のタブで開いています。",
       "use_here": "ここで使う",
       "exited": "シェルが終了しました。",
@@ -352,15 +333,11 @@
       "minimize": "最小化"
     },
     "menu": {
-      "copy": "コピー",
-      "paste": "貼り付け",
       "paste_run": "貼り付けて実行",
       "select_all": "すべて選択",
-      "find": "検索",
-      "clear": "クリア"
+      "find": "検索"
     },
     "find": {
-      "placeholder": "検索",
       "label": "コンソール内を検索",
       "next": "次へ",
       "previous": "前へ"
@@ -423,10 +400,8 @@
       "top": "上位プロセス",
       "network": "ネットワーク",
       "config": "設定フォルダー",
-      "add": "追加",
       "add_title": "クイックコマンドを追加",
       "edit_title": "クイックコマンド",
-      "edit": "{{name}}を編集",
       "name": "名前",
       "command": "コマンド",
       "at_prompt": "シェルがプロンプトを表示しているときに実行されます。"
@@ -436,15 +411,11 @@
       "body": "各行は貼り付けられた時点でコマンドとして実行されます。",
       "flagged_other": "{{lines}} 行目は印刷を停止します。",
       "insert": "実行せずに貼り付け",
-      "run": "貼り付けて実行",
       "no_bracketed": "実行中のプログラムは、各行を貼り付けられた時点で受け取ります。"
     },
     "paste_input": {
-      "title": "貼り付け",
       "placeholder": "ここに貼り付け",
-      "label": "貼り付けるテキスト",
-      "paste": "貼り付け",
-      "paste_run": "貼り付けて実行"
+      "label": "貼り付けるテキスト"
     },
     "stop": {
       "title": "これは印刷を停止します",

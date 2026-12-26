@@ -74,9 +74,9 @@ export function SettingsScreen() {
           <ChevronLeft size={20} />
         </a>
         <span className="lg:hidden">{sectionLabel(current)}</span>
-        <span className="hidden lg:inline">{t('settings.screen.title')}</span>
+        <span className="hidden lg:inline">{t('app.nav.settings')}</span>
       </span>
-    ) : t('settings.screen.title'),
+    ) : t('app.nav.settings'),
     regions: {
       navigation: () => (
         <SectionList beside={wide} open={current?.id}>

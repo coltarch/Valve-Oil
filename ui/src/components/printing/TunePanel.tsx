@@ -16,7 +16,7 @@ const Z_STEPS = [0.005, 0.01, 0.05]
 // QIDI's fans and the M106 P index the printer's own fan macro takes for each; P2 drives both auxiliary fans. Labels
 // are message keys, looked up while rendering.
 const QIDI_FANS: { obj: string; labelKey: MessageKey | null; p: number }[] = [
-  { obj: 'fan_generic cooling_fan', labelKey: 'home.tune.part_fan', p: 0 },
+  { obj: 'fan_generic cooling_fan', labelKey: 'control.outputs.fan_names.part_fan', p: 0 },
   { obj: 'fan_generic auxiliary_cooling_fan', labelKey: 'home.tune.aux_fan', p: 2 },
   { obj: 'fan_generic chamber_circulation_fan', labelKey: 'home.tune.exhaust_fan', p: 3 },
 ]

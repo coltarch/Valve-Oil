@@ -138,7 +138,7 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
             </KV>
           )}
           {colors.length > 0 && (
-            <KV k={t('files.info.colors')} vClassName="flex justify-end">
+            <KV k={t('spoolman.row.colors')} vClassName="flex justify-end">
               <Swatches colors={colors} />
             </KV>
           )}

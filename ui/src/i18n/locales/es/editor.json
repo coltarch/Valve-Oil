@@ -5,7 +5,6 @@
   "saved": "Se guardó {{name}}",
   "saved_restarting_firmware": "Se guardó {{name}}. Reiniciando el firmware…",
   "saved_restarting": "Se guardó {{name}}. Reiniciando {{service}}…",
-  "read_only": "Solo lectura",
   "search": "Buscar y reemplazar",
   "search_shortcut": "Buscar y reemplazar (Ctrl+F)",
   "reference": "Referencia de configuración",

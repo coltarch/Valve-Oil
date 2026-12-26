@@ -257,7 +257,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
                       T{tool.tool} · {tool.type || '?'}
                     </span>
                     <span className="flex-1" />
-                    {!useBoxForPrint && <span className="text-ink-3">{t('app.print.external_spool')}</span>}
+                    {!useBoxForPrint && <span className="text-ink-3">{t('box.external_spool')}</span>}
                   </div>
                   {useBoxForPrint && (
                     <>
@@ -270,7 +270,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
                           </button>
                         ))}
                         <button type="button" className={`choice ${on(QIDI_BOX_EXTERNAL_SLOT) ? 'on' : ''}`} aria-pressed={on(QIDI_BOX_EXTERNAL_SLOT)} onClick={() => pick(QIDI_BOX_EXTERNAL_SLOT)}>
-                          {t('app.print.external_spool')}
+                          {t('box.external_spool')}
                         </button>
                       </div>
                       {!options.length && !external && <div className="text-[12.5px] text-ink-3">{tool.type ? t('app.print.none_of_type', { type: tool.type }) : t('app.print.none_matching')}</div>}

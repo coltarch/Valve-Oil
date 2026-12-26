@@ -158,7 +158,7 @@ export function UninstallScreen() {
         </div>
         {phase === 'done' && (
           <a className="btn btn-primary btn-lg" href={rootUrl()}>
-            <ExternalLink size={16} /> {t('updates.uninstall.open_fluidd')}
+            <ExternalLink size={16} /> {t('app.nav.open_fluidd')}
           </a>
         )}
         {phase === 'failed' && (

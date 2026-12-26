@@ -70,7 +70,7 @@ export function PresetSettings() {
 
   return (
     <SettingsCard
-      title={t('settings.presets.title')}
+      title={t('settings.sections.presets.label')}
       icon={<Thermometer size={14} />}
       aside={
         <button className="btn btn-sm" onClick={add}>

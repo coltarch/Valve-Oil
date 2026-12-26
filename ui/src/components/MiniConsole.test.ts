@@ -42,7 +42,7 @@ describe('Home mini console', () => {
     expect(render()).not.toContain('data-lines=')
     const grouped = render({ hideTitle: true, limit: 100 })
     expect(grouped).toContain('data-lines="100"')
-    expect(grouped).not.toContain('app.mini_console.title')
+    expect(grouped).not.toContain('app.nav.console')
     expect(grouped).toContain('app.mini_console.open')
     data.open = true
   })

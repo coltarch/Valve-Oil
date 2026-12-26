@@ -1,8 +1,6 @@
 {
-  "title": "Historique",
   "tab_jobs": "Impressions",
   "tab_queue": "File d’attente",
-  "tab_timelapse": "Timelapse",
   "sections": "Sections de l’historique",
   "no_component": "Le composant d’historique de Moonraker n’est pas chargé, donc l’historique des impressions n’est pas enregistré.",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}} min {{s}} s"
   },
   "columns": {
-    "name": "Nom",
     "status": "État",
     "start_time": "Début",
     "end_time": "Fin",
@@ -61,7 +58,6 @@
   "job": {
     "add_to_queue": "Ajouter à la file",
     "added_to_queue": "{{name}} ajouté à la file d’attente",
-    "print_again": "Réimprimer",
     "printer_busy": "L’imprimante est occupée",
     "file_deleted": "Fichier supprimé",
     "file": "Fichier",
@@ -179,7 +175,6 @@
     "delete_body": "{{file}} sera supprimé.",
     "delete_body_paired": "{{file}} et sa miniature seront supprimés.",
     "play": "Lire {{name}}",
-    "open": "Ouvrir {{name}}",
     "kind_frames": "images",
     "kind_image": "image",
     "actions": "Actions sur le timelapse"

@@ -76,7 +76,7 @@ export function EndstopsCard() {
   }
   return (
     <Card
-      title={t('tune.calibrate.endstops')}
+      title={t('tune.help.endstops.title')}
       icon={<Crosshair size={14} />}
       help={<HelpTip topic="endstops" />}
       aside={

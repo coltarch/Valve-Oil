@@ -1,15 +1,12 @@
 {
   "screen": {
-    "title": "Contrôle",
     "tab_move": "Déplacer",
-    "tab_temps": "Températures",
     "tab_outputs": "Ventilateurs et éclairage",
     "tab_macros": "Macros",
     "tab_limits": "Limites"
   },
   "end_of_travel": "{{axis}} est en fin de course.",
   "toolhead": {
-    "title": "Tête d’impression",
     "not_homed": "Origine non faite",
     "axes_not_homed": "Origine non faite sur {{axes}}",
     "homed": "Origine faite",
@@ -67,21 +64,17 @@
     "smooth_time_label": "Temps de lissage du pressure advance"
   },
   "z_offset": {
-    "title": "Offset Z",
     "step": "Pas",
     "closer": "− Plus près du plateau",
     "farther": "+ Plus loin du plateau",
     "clear": "Remettre à zéro",
     "save_label": "Enregistrer l’offset Z",
-    "save_config_title": "Enregistrer la configuration et redémarrer Klipper ?",
     "save_config_body": "SAVE_CONFIG écrit les changements enregistrés dans printer.cfg et redémarre Klipper.",
-    "save_config": "Enregistrer la configuration",
     "note_probe": "L’offset s’applique jusqu’au redémarrage de Klipper. Enregistrer le reporte dans l’offset de la sonde, que SAVE_CONFIG conserve ensuite.",
     "note_endstop": "L’offset s’applique jusqu’au redémarrage de Klipper. Enregistrer le reporte dans l’offset de la butée, que SAVE_CONFIG conserve ensuite."
   },
   "speed_flow": {
-    "title": "Vitesse et débit",
-    "flow": "Débit"
+    "title": "Vitesse et débit"
   },
   "limits": {
     "back_to_configured": "Revenir à la valeur configurée {{value}} {{unit}}",
@@ -106,7 +99,6 @@
     "unretract_speed": "Vitesse de retour"
   },
   "temps": {
-    "box_heater": "Chauffage de la Box {{n}}",
     "presets": "Préréglages",
     "no_presets": "Pas encore de préréglage. Ajoutez-en dans les Paramètres.",
     "cool_down_title": "Éteindre les chauffages ?",
@@ -116,7 +108,6 @@
     "heaters_note": "Les consignes restent dans les limites de chaque chauffage. Le chauffage d’une Box est limité par le filament qui y est chargé.",
     "heater_power": "Puissance de chauffe",
     "actions": "Actions pour {{name}}",
-    "turn_off": "Éteindre",
     "box_locked": "Le filament chargé dans cette Box ne peut pas être chauffé.",
     "target_positive": "Entrez une consigne au-dessus de 0 °C.",
     "breakpoints_error": "Entrez un nombre entier de 2 à 11, ou laissez vide.",
@@ -170,7 +161,6 @@
     "organize": "Organiser",
     "with_parameters": "{{name}} avec paramètres",
     "parameters": "Paramètres",
-    "send": "Envoyer",
     "organize_title": "Organiser les macros",
     "categories": "Catégories",
     "add_category": "Ajouter une catégorie",
@@ -178,7 +168,6 @@
     "all": "Toutes",
     "rename_named": "Renommer {{name}}",
     "rename_category": "Renommer la catégorie",
-    "remove_named": "Retirer {{name}}",
     "remove_title": "Retirer {{name}} ?",
     "remove_body": "Ses macros passent dans Sans catégorie.",
     "find": "Chercher une macro",
@@ -194,13 +183,9 @@
     "disable_while_printing": "Désactiver {{name}} pendant l’impression",
     "disabled_while_printing": "Désactivée pendant l’impression",
     "new": "Nouvelle macro",
-    "edit": "Modifier",
-    "edit_named": "Modifier {{name}}",
     "not_loaded": "ne s’est pas chargée. {{message}}"
   },
   "macro_editor": {
-    "title_new": "Nouvelle macro",
-    "back": "Macros",
     "unavailable": "Le Valve Oil de cette imprimante ne peut pas encore ajouter de macros. Mettez Valve Oil à jour pour en ajouter.",
     "not_found": "Aucune macro ne s’appelle {{name}}.",
     "unsaved_body": "Vos modifications de cette macro ne sont pas enregistrées. Quitter sans les enregistrer ?",
@@ -208,15 +193,12 @@
     "steps": "Étapes",
     "gcode": "G-code",
     "about": "Macro",
-    "name": "Nom",
     "description": "Description",
     "category": "Catégorie",
     "name_empty": "Donnez un nom à la macro.",
     "name_invalid": "Utilisez seulement des lettres, des chiffres et des tirets bas.",
     "name_taken": "{{name}} est déjà une commande de l’imprimante.",
     "name_yours": "Vous avez déjà une macro nommée {{name}}.",
-    "parameters": "Paramètres",
-    "preview": "G-code",
     "preview_empty": "Le G-code envoyé par vos étapes s’affiche ici.",
     "edit_gcode": "Modifier en G-code",
     "to_steps_title": "Revenir aux étapes ?",
@@ -225,7 +207,6 @@
     "variables": "Variables",
     "add_variable": "Ajouter une variable",
     "no_variables": "Aucune",
-    "variable_name": "Nom",
     "gcode_placeholder": "Tapez du G-code, ou collez une macro que vous utilisez déjà avec sa ligne [gcode_macro].",
     "pasted": "{{name}} repris du collage.",
     "pasted_others_one": "{{name}} repris du collage. Collez l’autre macro dans une nouvelle macro.",
@@ -243,7 +224,6 @@
     "name_digit_start": "Un nom ne peut pas commencer par un chiffre, ni par une lettre suivie d’un chiffre.",
     "name_digit_middle": "Mettez les chiffres seulement à la fin du nom.",
     "pasted_ignored": "{{options}} laissé de côté, car une macro ajoutée ici ne peut pas l’utiliser.",
-    "delete_named": "Supprimer {{name}}",
     "printing": "Enregistrez et lancez vos macros une fois l’impression terminée.",
     "variable_name_n": "Nom de la variable {{n}}",
     "variable_value_n": "Valeur de la variable {{n}}",
@@ -267,16 +247,12 @@
     "from": "De",
     "to": "À",
     "times": "Fois",
-    "speed": "Vitesse",
     "stays": "Reste",
     "seconds": "Durée",
-    "nozzle": "Buse",
-    "bed": "Plateau",
     "target": "Consigne",
     "wait_heat": "Attendre qu’elle soit atteinte",
     "message_placeholder": "Affiché dans la console quand cette étape s’exécute",
     "command": "Macro ou commande",
-    "params": "Paramètres",
     "kind": {
       "home": "Origine",
       "move": "Aller à",

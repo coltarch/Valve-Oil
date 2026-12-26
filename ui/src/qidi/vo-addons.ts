@@ -340,5 +340,5 @@ export class VoAddonsRequestError extends Error {
 export const voAddonsRequest = (base: string, path: string, options: ServiceRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'addons', {
   unreachable: (message) => new VoAddonsRequestError(0, message),
   refused: (response, body) => new VoAddonsRequestError(response.status, text(body?.error) || statusLine(response)),
-  invalid: () => new VoAddonsRequestError(0, t('settings.addons.invalid_response'))
+  invalid: () => new VoAddonsRequestError(0, t('updates.status.invalid_response'))
 }, options)

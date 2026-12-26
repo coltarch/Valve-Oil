@@ -78,7 +78,7 @@ export function OutputsDeck({ grouped = false }: { grouped?: boolean }) {
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'fans', label: t('home.outputs.tab_fans') },
+              { value: 'fans', label: t('control.outputs.fans') },
               { value: 'lights', label: t('home.outputs.tab_lights') },
             ]}
           />

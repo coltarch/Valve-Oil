@@ -42,7 +42,7 @@ function UserMacroErrors() {
         <Notice key={e.name} tone="bad">
           <span className="code font-semibold">{e.name}</span> {t('control.macros.not_loaded', { message: e.message })}{' '}
           <a className="font-semibold text-accent-ink" href={href('control', 'macros', 'edit', e.name)}>
-            {t('control.macros.edit')}
+            {t('common.edit')}
           </a>
         </Notice>
       ))}
@@ -129,7 +129,7 @@ export function MacroButton({ macro, editable }: { macro: Macro; editable?: bool
         </button>
       )}
       {edit && (
-        <a className="btn rounded-l-none border-l border-line px-2!" href={href('control', 'macros', 'edit', macro.name)} aria-label={t('control.macros.edit_named', { name: macro.name })} title={t('control.macros.edit')}>
+        <a className="btn rounded-l-none border-l border-line px-2!" href={href('control', 'macros', 'edit', macro.name)} aria-label={t('common.edit_named', { name: macro.name })} title={t('common.edit')}>
           <Pencil size={13} />
         </a>
       )}
@@ -153,7 +153,7 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
       open
       onClose={onClose}
       title={macro.alias || macro.name}
-      footer={<DialogActions onCancel={onClose} onConfirm={run} disabled={!ready} label={t('control.macros.send')} />}
+      footer={<DialogActions onCancel={onClose} onConfirm={run} disabled={!ready} label={t('console.input.send')} />}
     >
       {macro.description && <div className="mb-3 text-ink-2">{macro.description}</div>}
       <form
@@ -233,7 +233,7 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   className="iconbtn h-6 w-6"
-                  aria-label={t('control.macros.remove_named', { name: c.name })}
+                  aria-label={t('console.filters.remove_named', { name: c.name })}
                   onClick={async () => {
                     if (await confirm({ title: t('control.macros.remove_title', { name: c.name }), body: t('control.macros.remove_body'), confirm: t('common.remove'), danger: true })) {
                       if (category === c.id) setCategory('all')

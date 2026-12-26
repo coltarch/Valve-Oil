@@ -148,7 +148,7 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
             {(['x', 'y', 'z'] as const).map((a) => (
               <Num key={a} label={a.toUpperCase()} unit="mm" value={step[a]} optional warn={outside.includes(a)} onChange={(v) => onChange({ ...step, [a]: v })} />
             ))}
-            <Num label={t('control.macro_steps.speed')} unit="mm/s" value={step.speed} min={1} onChange={(v) => onChange({ ...step, speed: v ?? step.speed })} />
+            <Num label={t('common.speed')} unit="mm/s" value={step.speed} min={1} onChange={(v) => onChange({ ...step, speed: v ?? step.speed })} />
           </div>
           {outside.map((a) => (
             <Hint key={a}>{travel(a.toUpperCase() as Axis)}</Hint>
@@ -169,7 +169,7 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
             <Num label={t('control.macro_steps.from')} unit="mm" value={step.from} warn={outside.includes('from')} onChange={(v) => onChange({ ...step, from: v ?? step.from })} />
             <Num label={t('control.macro_steps.to')} unit="mm" value={step.to} warn={outside.includes('to')} onChange={(v) => onChange({ ...step, to: v ?? step.to })} />
             <Num label={t('control.macro_steps.times')} value={step.times} min={1} whole onChange={(v) => onChange({ ...step, times: v ?? step.times })} />
-            <Num label={t('control.macro_steps.speed')} unit="mm/s" value={step.speed} min={1} onChange={(v) => onChange({ ...step, speed: v ?? step.speed })} />
+            <Num label={t('common.speed')} unit="mm/s" value={step.speed} min={1} onChange={(v) => onChange({ ...step, speed: v ?? step.speed })} />
           </div>
           {outside.length > 0 && <Hint>{travel(step.axis)}</Hint>}
         </>
@@ -201,8 +201,8 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
             value={step.heater}
             onChange={(heater) => onChange({ ...step, heater })}
             options={[
-              { value: 'extruder' as const, label: t('control.macro_steps.nozzle') },
-              { value: 'heater_bed' as const, label: t('control.macro_steps.bed') },
+              { value: 'extruder' as const, label: t('common.nozzle') },
+              { value: 'heater_bed' as const, label: t('common.bed') },
               ...(chamber || step.heater === 'chamber' ? [{ value: 'chamber' as const, label: t('common.chamber') }] : []),
             ]}
           />
@@ -213,7 +213,7 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
     case 'fan':
       return (
         <div className={row}>
-          <Num label={t('control.macro_steps.speed')} unit="%" value={step.percent} min={0} max={100} whole onChange={(v) => onChange({ ...step, percent: v ?? step.percent })} />
+          <Num label={t('common.speed')} unit="%" value={step.percent} min={0} max={100} whole onChange={(v) => onChange({ ...step, percent: v ?? step.percent })} />
         </div>
       )
     case 'message':
@@ -248,7 +248,7 @@ function MacroStepFields({ step, onChange }: { step: Extract<Step, { kind: 'macr
           ))}
         </datalist>
       </Field>
-      <Field label={t('control.macro_steps.params')} className="gap-1 min-w-[160px] flex-1">
+      <Field label={t('control.macros.parameters')} className="gap-1 min-w-[160px] flex-1">
         <input className="field code" spellCheck={false} placeholder={'SPEED=100' /* i18n-ignore */} value={step.params} onChange={(e) => onChange({ ...step, params: e.target.value })} />
       </Field>
     </div>

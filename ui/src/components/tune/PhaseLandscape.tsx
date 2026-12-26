@@ -362,7 +362,7 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
             {t('tune.phase.axis_hz')}
           </AxisText>
           <AxisText x={2} y={height - 3}>
-            {t('tune.phase.axis_mms')}
+            {t('tune.phase.unit_mms')}
           </AxisText>
           {harmonics.map((h) => {
             const pts = land.speeds.map((s, i) => [harmonicHz(h, s, periodMm), i] as const).filter(([f]) => f >= land.freqs[0] && f <= land.freqs[nf - 1])

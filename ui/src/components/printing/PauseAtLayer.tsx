@@ -46,7 +46,7 @@ export function PauseAtLayerButton({ className = 'btn btn-sm' }: { className?: s
   return (
     <>
       <button className={`${className} ${armed ? 'text-accent-ink!' : ''}`} disabled={!ready} onClick={() => setOpen(true)}>
-        <Layers size={13} /> {armed ?? t('home.pause_layer.button')}
+        <Layers size={13} /> {armed ?? t('home.pause_layer.title')}
       </button>
       {open && <PauseAtLayerDialog onClose={() => setOpen(false)} />}
     </>

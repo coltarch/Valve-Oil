@@ -1,15 +1,12 @@
 {
   "screen": {
-    "title": "控制",
     "tab_move": "移动",
-    "tab_temps": "温度",
     "tab_outputs": "风扇与照明",
     "tab_macros": "宏",
     "tab_limits": "限制"
   },
   "end_of_travel": "{{axis}} 已到达行程终点。",
   "toolhead": {
-    "title": "工具头",
     "not_homed": "未回零",
     "axes_not_homed": "{{axes}} 未回零",
     "homed": "已回零",
@@ -67,21 +64,17 @@
     "smooth_time_label": "压力提前平滑时间"
   },
   "z_offset": {
-    "title": "Z 偏移",
     "step": "步长",
     "closer": "− 靠近热床",
     "farther": "+ 远离热床",
     "clear": "清除",
     "save_label": "保存 Z 偏移",
-    "save_config_title": "保存配置并重启 Klipper？",
     "save_config_body": "SAVE_CONFIG 会将保存的更改写入 printer.cfg 并重启 Klipper。",
-    "save_config": "保存配置",
     "note_probe": "偏移在 Klipper 重启前有效。保存会将其移入探针偏移，随后由 SAVE_CONFIG 保留。",
     "note_endstop": "偏移在 Klipper 重启前有效。保存会将其移入限位开关偏移，随后由 SAVE_CONFIG 保留。"
   },
   "speed_flow": {
-    "title": "速度与流量",
-    "flow": "流量"
+    "title": "速度与流量"
   },
   "limits": {
     "back_to_configured": "恢复为配置值 {{value}} {{unit}}",
@@ -106,7 +99,6 @@
     "unretract_speed": "取消回抽速度"
   },
   "temps": {
-    "box_heater": "Box {{n}} 加热器",
     "presets": "预设",
     "no_presets": "还没有预设。请在设置中添加。",
     "cool_down_title": "关闭加热器？",
@@ -116,7 +108,6 @@
     "heaters_note": "目标温度不会超出各加热器的限制。Box 加热器的限制取决于该 Box 中装入的耗材。",
     "heater_power": "加热器功率",
     "actions": "{{name}} 操作",
-    "turn_off": "关闭",
     "box_locked": "此 Box 中装入的耗材无法加热。",
     "target_positive": "请输入高于 0 °C 的目标温度。",
     "breakpoints_error": "请输入 2 到 11 之间的整数，或留空。",
@@ -170,7 +161,6 @@
     "organize": "整理",
     "with_parameters": "{{name}} 带参数",
     "parameters": "参数",
-    "send": "发送",
     "organize_title": "整理宏",
     "categories": "分类",
     "add_category": "添加分类",
@@ -178,7 +168,6 @@
     "all": "全部",
     "rename_named": "重命名 {{name}}",
     "rename_category": "重命名分类",
-    "remove_named": "移除 {{name}}",
     "remove_title": "移除 {{name}}？",
     "remove_body": "其中的宏将移至“未分类”。",
     "find": "查找宏",
@@ -194,13 +183,9 @@
     "disable_while_printing": "打印时禁用 {{name}}",
     "disabled_while_printing": "打印时禁用",
     "new": "新建宏",
-    "edit": "编辑",
-    "edit_named": "编辑 {{name}}",
     "not_loaded": "加载失败。{{message}}"
   },
   "macro_editor": {
-    "title_new": "新建宏",
-    "back": "宏",
     "unavailable": "此打印机上的 Valve Oil 尚无法添加宏。请更新 Valve Oil 以添加宏。",
     "not_found": "没有名为 {{name}} 的宏。",
     "unsaved_body": "你对此宏的更改尚未保存。不保存就离开？",
@@ -208,15 +193,12 @@
     "steps": "步骤",
     "gcode": "G-code",
     "about": "宏",
-    "name": "名称",
     "description": "描述",
     "category": "分类",
     "name_empty": "请为宏命名。",
     "name_invalid": "只能使用字母、数字和下划线。",
     "name_taken": "{{name}} 已是打印机命令。",
     "name_yours": "你已经有名为 {{name}} 的宏。",
-    "parameters": "参数",
-    "preview": "G-code",
     "preview_empty": "你的步骤将发送的 G-code 显示在此处。",
     "edit_gcode": "以 G-code 编辑",
     "to_steps_title": "返回步骤？",
@@ -225,7 +207,6 @@
     "variables": "变量",
     "add_variable": "添加变量",
     "no_variables": "无",
-    "variable_name": "名称",
     "gcode_placeholder": "输入 G-code，或粘贴你已在用的宏，包含 [gcode_macro] 行。",
     "pasted": "已从粘贴内容中取用 {{name}}。",
     "pasted_others_other": "已从粘贴内容中取用 {{name}}。请将其余 {{count}} 个宏粘贴到新建的宏中。",
@@ -242,7 +223,6 @@
     "name_digit_start": "名称不得以数字开头，也不得以字母后紧跟数字开头。",
     "name_digit_middle": "数字只能放在名称末尾。",
     "pasted_ignored": "已忽略 {{options}}，在此处添加的宏无法使用它们。",
-    "delete_named": "删除 {{name}}",
     "printing": "打印结束后再保存并运行宏。",
     "variable_name_n": "变量 {{n}} 的名称",
     "variable_value_n": "变量 {{n}} 的值",
@@ -266,16 +246,12 @@
     "from": "从",
     "to": "到",
     "times": "次数",
-    "speed": "速度",
     "stays": "停留",
     "seconds": "时间",
-    "nozzle": "喷嘴",
-    "bed": "热床",
     "target": "目标",
     "wait_heat": "等待到达温度",
     "message_placeholder": "此步骤运行时在控制台显示",
     "command": "宏或命令",
-    "params": "参数",
     "kind": {
       "home": "回零",
       "move": "移动到",

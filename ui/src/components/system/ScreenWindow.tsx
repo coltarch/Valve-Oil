@@ -47,13 +47,13 @@ function ScreenWindow() {
       }
 
   return (
-    <div className={`vo-screen-window ${phone ? 'sheet' : ''} ${isFront ? 'front' : ''}`} style={style} onPointerDownCapture={raise} role="dialog" aria-label={t('system.screen.title')}>
+    <div className={`vo-screen-window ${phone ? 'sheet' : ''} ${isFront ? 'front' : ''}`} style={style} onPointerDownCapture={raise} role="dialog" aria-label={t('app.topbar.printer_screen')}>
       <div className="window-head" {...handlers('move')}>
         <MonitorSmartphone size={15} className="flex-none text-accent-ink" />
-        <b className="truncate text-[13px]">{t('system.screen.title')}</b>
+        <b className="truncate text-[13px]">{t('app.topbar.printer_screen')}</b>
         <div className="flex-1" />
         <WindowButton label={control ? t('system.screen.control_on') : t('system.screen.view_only')} icon={control ? <LockOpen size={14} /> : <Lock size={14} />} onClick={toggle} on={control} pressed={control} disabled={!touch && !control} />
-        <WindowButton label={t('system.screen.full_screen')} icon={<Maximize size={14} />} onClick={() => view.current?.requestFullscreen?.()} />
+        <WindowButton label={t('home.camera.full_screen')} icon={<Maximize size={14} />} onClick={() => view.current?.requestFullscreen?.()} />
         <WindowButton label={t('common.close')} icon={<X size={14} />} onClick={() => setScreenPopped(false)} />
       </div>
       <ScreenView ref={view} control={control} onTouch={setTouch} />

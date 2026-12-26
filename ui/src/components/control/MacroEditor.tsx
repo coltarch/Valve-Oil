@@ -62,11 +62,11 @@ export function MacroEditor({ name, example }: { name: string | null; example?: 
   const limits = useLimits()
   if (!available)
     return (
-      <EditorPage title={t('control.macro_editor.title_new')} named={false}>
+      <EditorPage title={t('control.macros.new')} named={false}>
         <Empty>{t('control.macro_editor.unavailable')}</Empty>
       </EditorPage>
     )
-  if (file.text == null || !loaded) return <EditorPage title={name ?? t('control.macro_editor.title_new')} named={name != null}><Loading /></EditorPage>
+  if (file.text == null || !loaded) return <EditorPage title={name ?? t('control.macros.new')} named={name != null}><Loading /></EditorPage>
   const found = name == null ? null : file.macros.find((m) => m.name.toLowerCase() === name.toLowerCase())
   if (name != null && !found)
     return (
@@ -85,7 +85,7 @@ function EditorPage({ title, named = true, actions, children }: { title: string;
       {/* The buttons have a row of their own on a phone, which leaves the name the page's width. */}
       <div className="page-head">
         <h1 className="flex flex-1 items-center gap-2 max-sm:basis-full">
-          <a className="iconbtn" href={href('control', 'macros')} aria-label={t('control.macro_editor.back')} title={t('control.macro_editor.back')}>
+          <a className="iconbtn" href={href('control', 'macros')} aria-label={t('control.screen.tab_macros')} title={t('control.screen.tab_macros')}>
             <ArrowLeft size={18} />
           </a>
           <span className={`min-w-0 wrap-anywhere ${named ? 'code' : ''}`}>
@@ -237,7 +237,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const actions = active ? null : (
     <span className="ml-auto flex flex-none items-center gap-2">
       {original && (
-        <button className="iconbtn" disabled={busy} onClick={remove} aria-label={t('control.macro_editor.delete_named', { name: original })} title={t('common.delete')}>
+        <button className="iconbtn" disabled={busy} onClick={remove} aria-label={t('common.delete_named', { name: original })} title={t('common.delete')}>
           <Trash2 size={16} />
         </button>
       )}
@@ -254,7 +254,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && changed && save(false)
 
   return (
-    <EditorPage title={name || t('control.macro_editor.title_new')} named={!!name} actions={actions}>
+    <EditorPage title={name || t('control.macros.new')} named={!!name} actions={actions}>
       <div className="grid grid-cols-1 gap-3.5">
         {active && <Notice tone="info">{t('control.macro_editor.printing')}</Notice>}
         {error && <Notice tone="bad">{t('control.macro_editor.not_loaded', { message: error })}</Notice>}
@@ -275,7 +275,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
           <div className="order-first min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
             <Card title={t('control.macro_editor.about')}>
               <div className="grid gap-3">
-                <Field label={t('control.macro_editor.name')}>
+                <Field label={t('control.macros.name')}>
                   <input className="field code" value={draft.name} spellCheck={false} autoCapitalize="characters" onKeyDown={onEnter} onChange={(e) => (setShowProblem(true), update({ name: e.target.value.toUpperCase().replace(/\s/g, '_') }))} />
                   {nameProblem && showProblem && <span className="text-[12.5px] text-warn">{nameProblem}</span>}
                 </Field>
@@ -300,7 +300,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
           {/* The rest stays in view beside long steps. */}
           <div className="grid min-w-0 gap-3.5 lg:sticky lg:top-3.5 lg:col-start-2 lg:row-start-2">
             {params.length > 0 && (
-              <Card title={t('control.macro_editor.parameters')}>
+              <Card title={t('control.macros.parameters')}>
                 <div className="flex flex-wrap gap-1.5">
                   {params.map((p) => (
                     <span key={p.name} className="chip code">
@@ -313,7 +313,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
             {draft.mode === 'gcode' ? (
               <Variables variables={draft.variables} onChange={(variables) => update({ variables })} />
             ) : (
-              <Card title={t('control.macro_editor.preview')} aside={draft.steps.length > 0 && <button className="btn btn-sm" onClick={() => setMode('gcode')}>{t('control.macro_editor.edit_gcode')}</button>}>
+              <Card title={t('control.macro_editor.gcode')} aside={draft.steps.length > 0 && <button className="btn btn-sm" onClick={() => setMode('gcode')}>{t('control.macro_editor.edit_gcode')}</button>}>
                 {macro.gcode ? <pre className="code m-0 rounded-lg bg-inset px-3 py-2 text-[12px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-ink-2">{macro.gcode}</pre> : <div className="text-ink-3">{t('control.macro_editor.preview_empty')}</div>}
               </Card>
             )}
@@ -335,7 +335,7 @@ function Variables({ variables, onChange }: { variables: [string, string][]; onC
         <div className="grid gap-2">
           {variables.map(([k, v], i) => (
             <div key={i} className="flex items-center gap-2">
-              <input className="field code min-w-0 flex-1" aria-label={t('control.macro_editor.variable_name_n', { n: i + 1 })} placeholder={t('control.macro_editor.variable_name')} value={k} spellCheck={false} onChange={(e) => set(i, 0, e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} />
+              <input className="field code min-w-0 flex-1" aria-label={t('control.macro_editor.variable_name_n', { n: i + 1 })} placeholder={t('common.name')} value={k} spellCheck={false} onChange={(e) => set(i, 0, e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} />
               <input className="field code min-w-0 flex-1" aria-label={t('control.macro_editor.variable_value_n', { n: i + 1 })} value={v} spellCheck={false} onChange={(e) => set(i, 1, e.target.value)} />
               <button className="iconbtn" aria-label={t('control.macro_editor.remove_variable_n', { n: i + 1 })} onClick={() => onChange(variables.filter((_, j) => j !== i))}>
                 <Trash2 size={14} />

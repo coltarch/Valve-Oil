@@ -207,7 +207,7 @@ export function JobCard() {
               </button>
             )}
             <button className="btn btn-lg px-2!" disabled={!ready} onClick={() => setTune(true)}>
-              <SlidersHorizontal size={14} /> {t('home.job.tune')}
+              <SlidersHorizontal size={14} /> {t('home.tune.title')}
             </button>
             <HoldButton className="btn-lg px-2!" disabled={!ready} onHold={cancelPrint} onTap={confirmCancel}>
               <X size={14} /> {tr('home.job.cancel_hold', {}, { hint: (c) => <span className="hidden text-[11.5px] font-medium opacity-80 @min-[400px]:inline">{c}</span> })}

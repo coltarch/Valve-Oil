@@ -38,7 +38,7 @@ describe('Box heaters', () => {
   it('come after the others on Control, each up to its own limit', () => {
     report([55, null])
     const { container } = render(createElement(HeatersCard))
-    const names = [1, 2].map((n) => t('control.temps.box_heater', { n }))
+    const names = [1, 2].map((n) => t('box.heater.dialog_title', { n }))
     expect(targets(container)).toEqual([named(t('app.heaters.nozzle')), named(names[1]), named(names[0])])
     // + from off goes to 45 °C, and to the limit where that's lower.
     const raise = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${t('common.raise_named', { name })}"]`)!
@@ -56,7 +56,7 @@ describe('Box heaters', () => {
   })
 
   it("can't be set on either page with a filament that takes no heat, unless already heating", () => {
-    for (const [card, label] of [[HeatersCard, (n: number) => t('control.temps.box_heater', { n })], [TempsCard, (n: number) => t('app.heaters.box', { n })]] as const) {
+    for (const [card, label] of [[HeatersCard, (n: number) => t('box.heater.dialog_title', { n })], [TempsCard, (n: number) => t('app.heaters.box', { n })]] as const) {
       report([0, 60])
       const { container, unmount } = render(createElement(card as typeof HeatersCard))
       const box = (n: number) => targets(container).find((x) => x.label === named(label(n)).label)

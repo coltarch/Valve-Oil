@@ -38,7 +38,7 @@ const macro = { name: 'CLEAN_NOZZLE', alias: '', visible: true, disabledWhilePri
 const CASES: [string, string, FunctionComponent, string][] = [
   ['job card: Pause', 'printing', JobCard, ` ${t('common.pause')}</button>`],
   ['job card: Resume', 'paused', JobCard, ` ${t('home.job.resume')}</button>`],
-  ['job card: Tune', 'printing', JobCard, ` ${t('home.job.tune')}</button>`],
+  ['job card: Tune', 'printing', JobCard, ` ${t('home.tune.title')}</button>`],
   ['job card: Cancel', 'printing', JobCard, t('home.job.cancel_hold').split('<')[0]],
   ['job card: Done', 'complete', JobCard, `>${t('common.done')}</button>`],
   ['macro', 'standby', () => createElement(MacroButton, { macro }), '>CLEAN_<wbr/>NOZZLE<'],

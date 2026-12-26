@@ -20,7 +20,7 @@ const MacroEditor = lazy(() => import('../components/control/MacroEditor').then(
 type Tab = 'move' | 'temps' | 'outputs' | 'macros' | 'limits'
 const TABS: { value: Tab; labelKey: MessageKey; actions?: () => ReactNode }[] = [
   { value: 'move', labelKey: 'control.screen.tab_move', actions: () => <ToolsMenu /> },
-  { value: 'temps', labelKey: 'control.screen.tab_temps', actions: () => <TempsActions /> },
+  { value: 'temps', labelKey: 'app.chart.title', actions: () => <TempsActions /> },
   { value: 'outputs', labelKey: 'control.screen.tab_outputs' },
   { value: 'macros', labelKey: 'control.screen.tab_macros', actions: () => <MacrosActions /> },
   { value: 'limits', labelKey: 'control.screen.tab_limits' },
@@ -85,9 +85,9 @@ function ControlTabs({ sub }: { sub: string | undefined }) {
   const regions = REGIONS[tab.value]
   const definition = regionPage({
     route: 'control',
-    title: t('control.screen.title'),
+    title: t('app.nav.control'),
     actions: <>
-      <Segmented label={t('control.screen.title')} value={tab.value} options={TABS.map((item) => ({ value: item.value, label: t(item.labelKey), href: href('control', item.value) }))} />
+      <Segmented label={t('app.nav.control')} value={tab.value} options={TABS.map((item) => ({ value: item.value, label: t(item.labelKey), href: href('control', item.value) }))} />
       {tab.actions && <div className="flex flex-wrap gap-1.5">{tab.actions()}</div>}
     </>,
     regions: Object.fromEntries(regions.map(([id, render]) => [id, { render, available: optional[id] ?? true }])),

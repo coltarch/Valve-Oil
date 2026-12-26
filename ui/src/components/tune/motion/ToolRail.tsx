@@ -19,7 +19,7 @@ export const TOOL_ICONS: Record<MotionTool, ReactNode> = {
   axes_map: <Axis3d size={15} />,
 }
 
-export const toolName = (tool: MotionTool) => (tool === 'live' ? t('motion.tool.live') : t(`tune.shaketune.tool.${tool}` as MessageKey))
+export const toolName = (tool: MotionTool) => (tool === 'live' ? t('motion.mode.live') : t(`tune.shaketune.tool.${tool}` as MessageKey))
 
 export function ToolRail({ tool, onSelect, live, running, phase, chopper = false }: { tool: MotionPick; onSelect: (t: MotionPick) => void; live: string; running: { tool: MotionTool; text: string } | null; phase: boolean; chopper?: boolean }) {
   const rail = useRef<HTMLElement>(null)
@@ -56,7 +56,7 @@ export function ToolRail({ tool, onSelect, live, running, phase, chopper = false
         <button key={id} type="button" className={`motion-tool ${tool === id ? 'on' : ''}`} aria-pressed={tool === id} onClick={() => onSelect(id)}>
           <span className="nm">
             {id === 'chopper' ? <SlidersHorizontal size={15} /> : <Waves size={15} />}
-            {id === 'chopper' ? t('tune.chopper.title') : t('tune.phase.title')}
+            {id === 'chopper' ? t('tune.full.chopper') : t('tune.full.phase')}
           </span>
           {id === 'chopper' ? <ChopperValue /> : <PhaseValue />}
         </button>

@@ -43,9 +43,6 @@
     "title": "Choix de la bobine",
     "manage": "Gérer les bobines",
     "search_label": "Rechercher une bobine",
-    "sort_by": "Trier par",
-    "ascending": "Croissant",
-    "descending": "Décroissant",
     "sort_ascending": "Tri croissant",
     "sort_descending": "Tri décroissant",
     "all_materials": "Toutes les matières",
@@ -69,12 +66,8 @@
   },
   "sort": {
     "id": "ID",
-    "material": "Matière",
     "remaining_weight": "Poids restant",
-    "used_weight": "Poids utilisé",
-    "location": "Emplacement",
-    "first_used": "Première utilisation",
-    "last_used": "Dernière utilisation"
+    "used_weight": "Poids utilisé"
   },
   "check": {
     "no_spool": "Aucune bobine n’est sélectionnée. Imprimer sans suivi du filament ?",

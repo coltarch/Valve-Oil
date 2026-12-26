@@ -114,7 +114,7 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
           {t('tune.chopper.axis_order')}
         </AxisText>
         <AxisText x={4} y={11}>
-          {t('tune.chopper.axis_score')}
+          {t('tune.chopper.score')}
         </AxisText>
         {paths.map((d, i) => (
           <path key={i} d={d} fill="none" stroke="var(--line-strong)" strokeWidth={1} />
@@ -261,7 +261,7 @@ export function VerifyTable({ points }: { points: VerifyPoint[] }) {
           <thead>
             <tr>
               <th>
-                {t('tune.chopper.col_speed')} <span className="normal-case">{t('tune.phase.unit_mms')}</span>
+                {t('common.speed')} <span className="normal-case">{t('tune.phase.unit_mms')}</span>
               </th>
               <th className="@max-md:hidden">{t('tune.chopper.col_dir')}</th>
               <th className="text-right! @max-md:hidden">{t('tune.chopper.col_previous')}</th>

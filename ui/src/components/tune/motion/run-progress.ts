@@ -22,7 +22,7 @@ export type RunProgress = {
 }
 
 export function measurementText(m: Measurement): string {
-  if (!m) return t('motion.run.measuring')
+  if (!m) return t('motion.mode.measuring')
   switch (m.kind) {
     case 'axis':
       return t('motion.run.shaking', { axis: m.axis })
@@ -42,7 +42,7 @@ export function runProgress(status: ShakeTuneStatus, frame: { freq: number | nul
   const analyzing = status.phase === 'analyzing'
   const name = status.measurement || frame?.phase || ''
   const m = parseMeasurement(name, status.tool)
-  if (analyzing) return { fraction: null, analyzing, what: t('motion.run.analyzing'), freq: null, detail: '', measurement: m }
+  if (analyzing) return { fraction: null, analyzing, what: t('motion.mode.analyzing'), freq: null, detail: '', measurement: m }
   if (sweeps(status.tool)) {
     const freq = frame?.freq ?? null
     const from = plan?.from ?? 5

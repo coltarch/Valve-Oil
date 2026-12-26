@@ -102,7 +102,7 @@ export function FaultCheckCard() {
           </button>
         )}
         <button className="btn" disabled={supportPending || !loaded} onClick={downloadSupportBundle}>
-          {supportPending ? <LoaderCircle size={14} className="spin" /> : <Package size={14} />} {t('system.diagnostics.check.download_bundle')}
+          {supportPending ? <LoaderCircle size={14} className="spin" /> : <Package size={14} />} {t('updates.report.download')}
         </button>
         {issueUrl && <OpenIssueButton className="btn" disabled={!loaded} />}
       </div>
@@ -110,7 +110,7 @@ export function FaultCheckCard() {
       {error && <p className="mb-0 text-warn">{error}</p>}
       {supportError && (
         <p className="mb-0 text-warn">
-          {t('system.diagnostics.check.bundle_error', { error: supportError })}{' '}
+          {t('updates.card.support_error', { error: supportError })}{' '}
           <button className="btn btn-sm" onClick={clearSupportError}>
             {t('common.close')}
           </button>

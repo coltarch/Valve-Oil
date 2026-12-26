@@ -163,7 +163,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
   )
   const fileButtons = (r: Row) => (
     <>
-      <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('tune.soak.download_named', { name: r.filename })}>
+      <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: r.filename })}>
         <Download size={15} />
       </a>
       <button className="iconbtn inline-grid" disabled={r.path === liveFile} title={t('common.delete')} aria-label={t('common.delete_named', { name: r.filename })} onClick={() => remove(r.filename)}>
@@ -179,7 +179,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
           {rows.map((r) => (
             <li key={r.path} className={`-mx-2 flex items-center gap-1.5 border-b border-line px-2 py-1.5 last:border-0 ${r.color ? 'rounded-lg bg-[color-mix(in_srgb,var(--blue)_7%,transparent)]' : ''}`}>
               {pick(r)}
-              <button type="button" className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-[12.5px] text-ink enabled:hover:bg-hover" disabled={!r.run} aria-label={t('tune.soak.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
+              <button type="button" className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-[12.5px] text-ink enabled:hover:bg-hover" disabled={!r.run} aria-label={t('tune.phase.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
                 <span className="font-semibold">{when(r)}</span>
                 <span className="num text-ink-2">
                   {bedSoakTargetsShort(r.bed, r.chamber)} · <span className="whitespace-nowrap">{r.mesh}</span>
@@ -210,7 +210,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
             <thead>
               <tr>
                 <th className="w-8 pl-4!" />
-                <th>{t('tune.soak.col_date')}</th>
+                <th>{t('app.print.date')}</th>
                 <th className="text-right!">{t('common.bed')}</th>
                 <th className="text-right!">{t('common.chamber')}</th>
                 <th>{t('tune.soak.mesh')}</th>
@@ -238,7 +238,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
                   <td className="num text-right whitespace-nowrap">{r.ready}</td>
                   <td className="whitespace-nowrap">{r.problems ? problems(r) : r.run ? <span className="text-ink-3">{t('tune.soak.none')}</span> : null}</td>
                   <td className="stick-end text-right whitespace-nowrap">
-                    <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.soak.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
+                    <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.phase.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
                       <FolderOpen size={15} />
                     </button>
                     {fileButtons(r)}

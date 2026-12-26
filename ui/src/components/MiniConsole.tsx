@@ -17,7 +17,7 @@ export function MiniConsole({ timestamps = false, limit = 150, hideTitle = false
   const title = hideTitle ? null : (
     <h3 className="card-title m-0!">
       <FoldTitle open={open} onToggle={toggle}>
-        <Terminal size={14} /> {t('app.mini_console.title')}
+        <Terminal size={14} /> {t('app.nav.console')}
       </FoldTitle>
     </h3>
   )

@@ -1,9 +1,6 @@
 {
   "title": "Движение",
   "tools": "Инструменты движения",
-  "tool": {
-    "live": "Онлайн"
-  },
   "results": "Результаты",
   "mode": {
     "live": "Онлайн",
@@ -19,7 +16,6 @@
     "tap": "Простукивание"
   },
   "scope": {
-    "now": "сейчас",
     "seconds_ago": "−{{seconds}} с",
     "sum": "Сумма",
     "overflows_one": "<b>{{count}}</b> переполнение",
@@ -50,7 +46,6 @@
     "hz": "{{value}} Hz",
     "stop": "Стоп",
     "hold": "Держать",
-    "tap": "Простукивание",
     "tap_armed": "Стукните по голове",
     "tap_recording": "Запись",
     "tap_none": "Удара не было",
@@ -68,12 +63,10 @@
     "offline": "Онлайн-просмотр не работает"
   },
   "run": {
-    "measuring": "Измерение",
     "shaking": "Тряска {{axis}}",
     "belt": "Ремень {{belt}}",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "Движение по {{axis}}",
-    "analyzing": "Анализ",
     "seconds_left": "Осталось {{seconds}} с",
     "step_of": "{{step}} из {{steps}}"
   },
@@ -103,7 +96,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "Подключение",
     "reconnecting": "Переподключение",
     "paused": "Онлайн-просмотр на паузе",
     "resume": "Продолжить",
@@ -135,7 +127,6 @@
     "damping": "затухание {{zeta}}",
     "recommended": "Рекомендуется",
     "max_accel": "до {{accel}} мм/с²",
-    "in_use_badge": "Используется",
     "use": "Использовать",
     "now_using": "Сейчас: {{value}}"
   },

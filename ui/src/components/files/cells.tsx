@@ -17,18 +17,18 @@ export function fmtDate(epochSeconds: number | null | undefined): string {
 export function outcomeText(job: HistoryJob): string {
   switch (job.status) {
     case 'completed':
-      return t('files.outcome.completed')
+      return t('history.status.completed')
     case 'cancelled':
-      return t('files.outcome.cancelled')
+      return t('history.status.cancelled')
     case 'in_progress':
       return t('common.printing')
     case 'klippy_shutdown':
     case 'klippy_disconnect':
     case 'interrupted':
     case 'server_exit':
-      return t('files.outcome.interrupted')
+      return t('history.status.interrupted')
     default:
-      return t('files.outcome.failed')
+      return t('history.status.failed')
   }
 }
 

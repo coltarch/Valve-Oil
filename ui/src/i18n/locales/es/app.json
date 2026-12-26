@@ -127,7 +127,6 @@
     "aria": "Historial de temperaturas"
   },
   "mini_console": {
-    "title": "Consola",
     "open": "Abrir la consola"
   },
   "file": {
@@ -147,7 +146,6 @@
     "busy": "Hay una impresión en curso. Inicia esta cuando termine.",
     "box_off": "El QIDI Box está desactivado. Actívalo desde la tarjeta del Box.",
     "unnamed": "Este archivo no indica qué filamentos usa, así que aparecen todos los filamentos de su proyecto del slicer. Los que queden sin ranura mantienen la última ranura asignada.",
-    "external_spool": "Bobina externa",
     "none_of_type": "No hay filamento {{type}} cargado en el Box.",
     "none_matching": "No hay filamento compatible cargado en el Box.",
     "map_all": "Elige una ranura del Box o la bobina externa para cada filamento.",

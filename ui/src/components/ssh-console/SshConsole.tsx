@@ -14,9 +14,9 @@ export function ConsoleToolbar({ onFullScreen }: { onFullScreen: () => void }) {
   const divider = <span className="mx-0.5 w-px self-stretch bg-line" />
   return (
     <div className="ssh-window-tools">
-      <WindowButton label={t('system.ssh.copy')} icon={<Copy size={14} />} onClick={() => void copyWithToast()} disabled={!live || !hasSelection} text />
+      <WindowButton label={t('console.copy')} icon={<Copy size={14} />} onClick={() => void copyWithToast()} disabled={!live || !hasSelection} text />
       <WindowButton label={t('system.ssh.paste')} icon={<ClipboardPaste size={14} />} onClick={() => void pasteFromClipboard()} disabled={!live} text />
-      <WindowButton label={t('system.ssh.clear')} icon={<Eraser size={14} />} onClick={clearTerminal} disabled={!live} text />
+      <WindowButton label={t('console.clear')} icon={<Eraser size={14} />} onClick={clearTerminal} disabled={!live} text />
       {divider}
       <WindowButton label={t('system.ssh.smaller')} icon={<Minus size={14} />} onClick={() => setFontSize(fontSize - 1)} disabled={fontSize <= FONT_MIN} />
       <span className="flex items-center gap-1 text-[12.5px] font-semibold text-ink-2" title={t('system.ssh.text_size')}>
@@ -25,7 +25,7 @@ export function ConsoleToolbar({ onFullScreen }: { onFullScreen: () => void }) {
       </span>
       <WindowButton label={t('system.ssh.larger')} icon={<Plus size={14} />} onClick={() => setFontSize(fontSize + 1)} disabled={fontSize >= FONT_MAX} />
       {divider}
-      <WindowButton label={t('system.ssh.full_screen')} icon={<Maximize size={14} />} onClick={onFullScreen} />
+      <WindowButton label={t('home.camera.full_screen')} icon={<Maximize size={14} />} onClick={onFullScreen} />
       <span className="flex-1" />
       {signedIn && <WindowButton label={t('system.ssh.disconnect')} icon={<Unplug size={14} />} onClick={disconnect} danger text />}
     </div>

@@ -135,13 +135,13 @@ export function NetworkSettings() {
 
   if (absent)
     return (
-      <WaitingCard title={t('settings.network.title')} icon={<Wifi size={14} />} waiting={false}>
+      <WaitingCard title={t('settings.sections.network.label')} icon={<Wifi size={14} />} waiting={false}>
         {t('settings.network.needs_newer')}
       </WaitingCard>
     )
   if (!loaded)
     return (
-      <Card title={t('settings.network.title')} icon={<Wifi size={14} />}>
+      <Card title={t('settings.sections.network.label')} icon={<Wifi size={14} />}>
         <Loading />
       </Card>
     )
@@ -152,7 +152,7 @@ export function NetworkSettings() {
   return (
     <>
       <SettingsCard title={t('settings.network.connection')} icon={<EthernetPort size={14} />}>
-        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('settings.network.connecting') : wifiLinkText(wifi)) : undefined} beside>
+        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('system.ssh.status.connecting') : wifiLinkText(wifi)) : undefined} beside>
           {wifi?.scan.current && !off && <SignalIcon signal={wifi.scan.current.signal} />}
           {switching && <Spinner size={14} />}
           {wifi && showWifiSwitch(wifi) && <Toggle checked={wifi.enabled === true} disabled={switching || !wifi.scanAllowed} label={t('settings.network.wifi')} onChange={power} />}
@@ -240,7 +240,7 @@ function JoinOutcome({ join, onClose }: { join: WifiJoin; onClose: () => void })
 }
 
 function wifiLinkText(wifi: WifiStatus) {
-  if (!wifi.adapter) return t('settings.network.no_adapter')
+  if (!wifi.adapter) return t('settings.network.blocked.no_wifi_adapter')
   if (wifi.enabled === false) return t('settings.network.off')
   const current = wifi.scan.current
   if (current && wifi.wifi.address) return t('settings.network.connected_to_at', { ssid: current.ssid, address: wifi.wifi.address })

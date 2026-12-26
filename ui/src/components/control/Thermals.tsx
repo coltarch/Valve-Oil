@@ -26,7 +26,7 @@ export function useHeaterRange(obj: string, target: number) {
   return targetRange(cfg, Number.isFinite(limit) ? limit : advertised, target)
 }
 
-const heaterName = (obj: string) => heaterLabel(obj, (n) => t('control.temps.box_heater', { n }))
+const heaterName = (obj: string) => heaterLabel(obj, (n) => t('box.heater.dialog_title', { n }))
 
 /** Temperature history, independent of heater controls. */
 export function TemperatureChartCard() {
@@ -127,7 +127,7 @@ function HeaterRow({ obj }: { obj: string }) {
           label={t('control.temps.actions', { name: label })}
           button={<Ellipsis size={16} />}
           items={[
-            { label: t('control.temps.turn_off'), onSelect: () => send(heaterGcode(obj, 0)), disabled: printing || !ready || target === 0 },
+            { label: t('box.heater.turn_off'), onSelect: () => send(heaterGcode(obj, 0)), disabled: printing || !ready || target === 0 },
             { label: <span className="code">PID_CALIBRATE</span>, onSelect: () => setCalibrate('pid'), disabled: printing || !ready }, // i18n-ignore: command names
             mpc && obj === 'extruder' && { label: <span className="code">MPC_CALIBRATE</span>, onSelect: () => setCalibrate('mpc'), disabled: printing || !ready }, // i18n-ignore: command names
           ]}

@@ -37,7 +37,7 @@ export function ToolheadCard({ grouped = false }: { grouped?: boolean }) {
   // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
   const { move } = useBedDryHome()
   return (
-    <Card className="th" fold={fold} grouped={grouped} title={t('control.toolhead.title')} asideClassName="flex items-center gap-1" aside={<>{move && <MoreMenu />}</>}>
+    <Card className="th" fold={fold} grouped={grouped} title={t('settings.sections.toolhead.label')} asideClassName="flex items-center gap-1" aside={<>{move && <MoreMenu />}</>}>
       <Readout homed={homed} readOnly={printing || !ready || !move} />
       {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
         <MoveBody homed={homed} free={free} onFree={setFree} />

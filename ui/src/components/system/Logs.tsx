@@ -26,7 +26,7 @@ export function Logs() {
   return (
     <div className="grid max-w-[1200px] grid-cols-1 gap-3.5">
       <Card
-        title={t('system.logs.title')}
+        title={t('system.tabs.logs')}
         icon={<ScrollText size={15} />}
         aside={
           <span className="flex items-center gap-1">
@@ -49,8 +49,8 @@ export function Logs() {
               <thead>
                 <tr>
                   <th>{t('common.name')}</th>
-                  <th className="hidden w-px text-right sm:table-cell">{t('system.logs.size')}</th>
-                  <th className="hidden w-px sm:table-cell">{t('system.logs.modified')}</th>
+                  <th className="hidden w-px text-right sm:table-cell">{t('files.columns.size')}</th>
+                  <th className="hidden w-px sm:table-cell">{t('files.columns.modified')}</th>
                   <th className="w-px" />
                 </tr>
               </thead>

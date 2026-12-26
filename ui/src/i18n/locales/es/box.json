@@ -132,7 +132,6 @@
     "title": "Herramientas"
   },
   "picker": {
-    "material": "Material",
     "brand": "Marca",
     "custom_color": "Color personalizado",
     "same_as": "Igual que",
@@ -201,7 +200,6 @@
     "no_toolhead_sensor": "Cargar y descargar necesitan el sensor de filamento del cabezal, que Klipper no está informando.",
     "at_toolhead": "Cargada en el cabezal",
     "not_at_toolhead": "Sin cargar",
-    "tangled": "Enredada",
     "tangled_hint": "Libera su filamento y luego quita Enredada.",
     "clear_tangled": "Quitar Enredada",
     "tag_reader": {
@@ -236,7 +234,6 @@
   },
   "filaments": {
     "title": "Filamentos",
-    "unavailable": "No se pudo leer la biblioteca de filamentos. Reinicia la impresora y, si el mensaje sigue, vuelve a instalar Valve Oil.",
     "import_button": "Importar",
     "export": "Exportar",
     "search_label": "Buscar filamentos",
@@ -272,7 +269,6 @@
       "at_least": "Mínimo {{n}}",
       "range": "De {{min}} a {{max}}",
       "whole": "Solo números enteros",
-      "vendor": "Marca",
       "type": "Tipo",
       "nozzle_min": "Boquilla mín.",
       "nozzle_max": "Boquilla máx.",

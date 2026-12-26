@@ -38,7 +38,7 @@ import { t } from '../../../i18n'
 
 const reports = reportCache(parseChopperReport, 'tune.chopper.not_a_report')
 
-const kind = (e: ChopperReportEntry) => (e.kind === 'tune' ? t('tune.chopper.kind_tune') : t('tune.chopper.kind_verify'))
+const kind = (e: ChopperReportEntry) => (e.kind === 'tune' ? t('tune.chopper.kind_tune') : t('tune.phase.kind_verify'))
 
 export default function ChopperTool() {
   const status = chopperStatus(useObject('vo_chopper_tuning'))
@@ -53,7 +53,7 @@ export default function ChopperTool() {
     <>
       <ReportScreen
         icon={<SlidersHorizontal size={15} />}
-        title={t('tune.chopper.title')}
+        title={t('tune.full.chopper')}
         status={status}
         reports={found}
         kind={kind}
@@ -67,7 +67,7 @@ export default function ChopperTool() {
         {(report) => <ChopperReportView report={report} />}
       </ReportScreen>
       <MotionSide
-        head={<h3 className="motion-head">{t('tune.chopper.title')}</h3>}
+        head={<h3 className="motion-head">{t('tune.full.chopper')}</h3>}
         about={
           <>
             <p className="m-0 text-[12.5px] text-ink-3">{t('tune.chopper.about')}</p>
@@ -96,7 +96,7 @@ export function ChopperControls({ status, block }: { status: ChopperStatus; bloc
   const disabled = !!block
   const run = useConfirmedRun()
   const tune = () => run(t('tune.chopper.tune_title'), t('tune.chopper.tune_moves', { center, where, minutes: tuneMinutes(status) }), t('tune.chopper.tune_after'), t('tune.chopper.tune'), CHOPPER_COMMANDS.calibrate)
-  const verify = () => run(t('tune.chopper.verify_title'), t('tune.chopper.verify_moves', { center, where, minutes: verifyMinutes(status) }), t('tune.chopper.verify_after'), t('tune.chopper.verify'), CHOPPER_COMMANDS.verify)
+  const verify = () => run(t('tune.chopper.verify_title'), t('tune.chopper.verify_moves', { center, where, minutes: verifyMinutes(status) }), t('tune.chopper.verify_after'), t('tune.phase.verify'), CHOPPER_COMMANDS.verify)
   const restore = async (stock: boolean) => {
     const ok = await confirm({
       title: stock ? t('tune.chopper.stock_title') : t('tune.chopper.restore_title'),
@@ -131,7 +131,7 @@ export function ChopperControls({ status, block }: { status: ChopperStatus; bloc
         <div className="motion-pair flex flex-wrap gap-2">
           {canVerify(status) && (
             <button type="button" className="btn" disabled={disabled} onClick={verify}>
-              <ScanLine size={15} /> {t('tune.chopper.verify')}
+              <ScanLine size={15} /> {t('tune.phase.verify')}
             </button>
           )}
           {canRestore(status) && (
@@ -160,7 +160,7 @@ function Running({ status, progress }: { status: ChopperStatus; progress: Choppe
   }, [progress, cur?.motor])
   return (
     <div className="grid grid-cols-1 gap-3 pt-2">
-      <RunCard title={<>{verifying ? t('tune.chopper.verifying') : t('tune.chopper.tuning')} · {progressLine(status, cur?.motor ?? status.motor)}</>} status={status} stopMethod={CHOPPER_STOP_METHOD}>
+      <RunCard title={<>{verifying ? t('tune.phase.verifying') : t('tune.chopper.tuning')} · {progressLine(status, cur?.motor ?? status.motor)}</>} status={status} stopMethod={CHOPPER_STOP_METHOD}>
         {status.progress?.etaS != null && <span className="num">{etaText(status.progress.etaS)}</span>}
         {cur && cur.speed != null && (
           <span className="num">

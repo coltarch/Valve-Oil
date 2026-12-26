@@ -117,7 +117,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
   }
 
   const exclude = useCallback(
-    (name: string) => confirmExclude(name, () => confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('preview.viewer.exclude'), danger: true })),
+    (name: string) => confirmExclude(name, () => confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('home.exclude.exclude'), danger: true })),
     [],
   )
 
@@ -179,21 +179,21 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
         <Card>
           <div className="flex items-end justify-between gap-3">
             <div>
-              <SectionLabel>{t('preview.viewer.layer')}</SectionLabel>
+              <SectionLabel>{t('home.pause_layer.layer')}</SectionLabel>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="big num">{layers.length ? layer + 1 : 0}</span>
                 <span className="font-semibold text-ink-3">/ {layers.length}</span>
               </div>
             </div>
             <div className="text-right">
-              <SectionLabel>{t('preview.viewer.layer_height')}</SectionLabel>
+              <SectionLabel>{t('files.columns.layer_height')}</SectionLabel>
               <div className="mt-1 text-[18px] font-bold num">
                 {height.toFixed(2)} <small className="text-[12px] text-ink-3">mm</small>
               </div>
             </div>
           </div>
           <div className="mt-3">
-            <RangeStepper label={t('preview.viewer.layer')} previous={t('preview.viewer.previous_layer')} next={t('preview.viewer.next_layer')} value={layer} min={0} max={Math.max(0, layers.length - 1)} onChange={pickLayer} disabled={!layers.length} />
+            <RangeStepper label={t('home.pause_layer.layer')} previous={t('preview.viewer.previous_layer')} next={t('preview.viewer.next_layer')} value={layer} min={0} max={Math.max(0, layers.length - 1)} onChange={pickLayer} disabled={!layers.length} />
           </div>
           <SectionLabel className="mt-3">{t('preview.viewer.progress')}</SectionLabel>
           <div className="mt-1">
@@ -229,7 +229,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
         </div>
 
         {print.objects && (
-          <Card title={t('preview.viewer.objects')} aside={t('preview.viewer.excluded_count', { count: print.objects.filter((o) => o.excluded).length })}>
+          <Card title={t('home.exclude.objects')} aside={t('preview.viewer.excluded_count', { count: print.objects.filter((o) => o.excluded).length })}>
             <div className="grid grid-cols-1 gap-1">
               {print.objects.map((o) => (
                 <div key={o.name} className="flex min-w-0 items-center gap-2.5 py-1">
@@ -242,7 +242,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
                     <span className="pill tone-bad">{t('preview.viewer.excluded')}</span>
                   ) : (
                     <button className="btn btn-sm btn-danger" onClick={() => exclude(o.name)}>
-                      {t('preview.viewer.exclude')}
+                      {t('home.exclude.exclude')}
                     </button>
                   )}
                 </div>

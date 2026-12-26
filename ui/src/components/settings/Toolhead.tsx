@@ -34,12 +34,12 @@ export function ToolheadSettings() {
         <UiToggleRow path="general.axis.z.inverted" title={t('settings.toolhead.invert_z')} />
       </SettingsCard>
 
-      <SettingsCard title={t('settings.toolhead.extruder')} icon={<Pipette size={14} />}>
+      <SettingsCard title={t('control.extruder.title')} icon={<Pipette size={14} />}>
         <StepperRow title={t('settings.toolhead.extrude_length')} value={extrudeLength} onChange={setExtrudeLength} step={5} min={0.1} max={1000} digits={1} unit="mm" />
         <StepperRow title={t('settings.toolhead.extrude_speed')} value={extrudeSpeed} onChange={setExtrudeSpeed} step={1} min={0.1} max={100} digits={1} unit="mm/s" />
       </SettingsCard>
 
-      <SettingsCard title={t('settings.toolhead.z_offset')} icon={<ArrowUpDown size={14} />}>
+      <SettingsCard title={t('home.tune.z_offset')} icon={<ArrowUpDown size={14} />}>
         <Row title={t('settings.toolhead.z_adjust')} sub={t('settings.toolhead.z_adjust_sub')} wide>
           <NumberList label={t('settings.toolhead.z_adjust')} value={zAdjust} onChange={setZAdjust} />
         </Row>
