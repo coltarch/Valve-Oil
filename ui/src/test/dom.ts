@@ -37,3 +37,11 @@ export async function click(el: HTMLElement) {
 }
 
 export { act }
+
+/** Types into a field, as the browser does. */
+export function typeInto(input: HTMLInputElement, text: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
