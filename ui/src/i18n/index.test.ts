@@ -11,7 +11,7 @@ vi.mock('virtual:vo-messages/ru/first', async (importOriginal) => {
   return importOriginal()
 })
 
-import { clockStore, collator, dateTimeFormat, initLanguage, languageStore, locale, numberFormat, setClock, setLanguage } from './index'
+import { clockStore, collator, dateTimeFormat, initLanguage, languageStore, locale, setClock, setLanguage } from './index'
 
 it('keeps the latest language when an earlier translation finishes loading afterward', async () => {
   const values = new Map<string, string>()
@@ -146,7 +146,6 @@ it('works out the locale once per language, clock, and browser language, and kee
     expect(dateTimeFormat(options).format(new Date(2026, 11, 9, 15, 4))).toBe(new Date(2026, 11, 9, 15, 4).toLocaleTimeString(first, options))
     expect(dateTimeFormat().format(new Date(2026, 11, 9))).toBe(new Date(2026, 11, 9).toLocaleDateString(first))
     expect(collator({ numeric: true }).compare('file10', 'file9')).toBe('file10'.localeCompare('file9', first, { numeric: true }))
-    expect(numberFormat({ maximumFractionDigits: 0 }).format(12345.6)).toBe((12345.6).toLocaleString(first, { maximumFractionDigits: 0 }))
 
     // A change of clock or browser language works it out again, with new formatters.
     const before = dateTimeFormat(options)

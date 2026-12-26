@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import type { MoveStore } from '../types'
 import { ExtrusionRole, MoveFlags } from '../types'
-import { buildLayerPaths, rangeBucket } from '../gcode-preview'
+import { rangeBucket } from '../gcode-preview'
+import { buildLayerPaths } from './build-layer-paths'
 
 interface TestMove {
   x: number
@@ -33,7 +34,7 @@ const createMoveStore = (moves: readonly TestMove[]): MoveStore => ({
   length: moves.length
 })
 
-describe('buildLayerPaths', () => {
+describe('LayerPathBuilder, taking a layer in at once', () => {
   it('starts every path with a moveto', () => {
     const paths = buildLayerPaths(createMoveStore([
       { x: 0, y: 0 },

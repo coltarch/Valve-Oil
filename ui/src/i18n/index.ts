@@ -155,8 +155,8 @@ let resolved: { key: string; locale: string } | null = null
 
 // Formatters for the locale shown, by kind and options. Each is built once, where toLocaleString() and localeCompare()
 // build a new one on every call.
-const formats = new Map<string, Intl.DateTimeFormat | Intl.Collator | Intl.NumberFormat>()
-function cached<T extends Intl.DateTimeFormat | Intl.Collator | Intl.NumberFormat>(kind: string, options: object | undefined, make: (locale: string) => T): T {
+const formats = new Map<string, Intl.DateTimeFormat | Intl.Collator>()
+function cached<T extends Intl.DateTimeFormat | Intl.Collator>(kind: string, options: object | undefined, make: (locale: string) => T): T {
   const at = locale()
   const key = `${kind} ${JSON.stringify(options ?? {})}`
   let format = formats.get(key) as T | undefined
@@ -172,9 +172,6 @@ export const dateTimeFormat = (options?: Intl.DateTimeFormatOptions) => cached('
 
 /** A collator for sorting text in the locale shown, as `localeCompare(other, locale(), options)` sorts. */
 export const collator = (options?: Intl.CollatorOptions) => cached('collator', options, (at) => new Intl.Collator(at, options))
-
-/** A number format in the locale shown. */
-export const numberFormat = (options?: Intl.NumberFormatOptions) => cached('number', options, (at) => new Intl.NumberFormat(at, options))
 
 function pick(table: Table, lang: Lang, key: string, count: unknown): string | undefined {
   if (typeof count === 'number') {
