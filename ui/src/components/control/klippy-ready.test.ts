@@ -1,17 +1,9 @@
 // The move, temperature, and output controls on Home and Control wait for Klipper to be ready on this connection, while
 // the cards keep showing the printer's last state.
+import '../../test/static-page'
 import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-vi.hoisted(() => {
-  const values = new Map<string, string>()
-  const storage = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v), removeItem: (k: string) => void values.delete(k) }
-  const media = { matches: false, addEventListener: () => {}, removeEventListener: () => {} }
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', storage)
-  vi.stubGlobal('window', { matchMedia: () => media, addEventListener: () => {}, removeEventListener: () => {}, localStorage: storage })
-})
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { printer, type KlippyState } from '../../state/printer'
 import { t } from '../../i18n'

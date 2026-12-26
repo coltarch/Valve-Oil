@@ -34,6 +34,7 @@ export const tick = () => vi.advanceTimersByTimeAsync(0)
 /** The oldest request for `method`, taken off the list for the test to answer. */
 export function take(method: string) {
   const i = fake.calls.findIndex((c) => c.method === method)
+  // i18n-ignore: for whoever runs the tests
   if (i < 0) throw new Error(`no pending ${method}; pending: ${fake.calls.map((c) => c.method).join(', ')}`)
   return fake.calls.splice(i, 1)[0]
 }

@@ -2,30 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BED_DRY_FALLBACK, bedDry, bedDryCommand, bedDryHome, bedDryLeft, bedDryValues, defaultDryFilament, nextDryStep, toolheadFilamentId } from './bed-dry'
 import { libraryFilaments, type VoQidiShape } from './filament-library-model'
 import { QIDI_BOX_EXTERNAL_SLOT, type QidiBoxSlot } from '../qidi/qidi-box'
+import { answer, fake, loadPrinter, take, tick } from './test-client'
 
 // The printer module's Moonraker client, answered by hand, for the dropped connection below.
-type Call = { method: string; params?: Record<string, unknown>; resolve: (v: unknown) => void; reject: (e: Error) => void }
-const fake = vi.hoisted(() => ({
-  calls: [] as Call[],
-  handlers: new Map<string, (params: unknown[]) => void>(),
-  onState: null as ((s: string) => void) | null,
-}))
-
-vi.mock('../moonraker/client', () => ({
-  resolveMoonrakerOrigin: () => 'http://printer.test',
-  MoonrakerClient: class {
-    call(method: string, params?: Record<string, unknown>) {
-      return new Promise((resolve, reject) => fake.calls.push({ method, params, resolve, reject }))
-    }
-    on(method: string, fn: (params: unknown[]) => void) {
-      fake.handlers.set(method, fn)
-    }
-    onState(fn: (s: string) => void) {
-      fake.onState = fn
-    }
-    connect() {}
-  },
-}))
+vi.mock('../moonraker/client', async () => (await import('./test-client')).clientMock)
 
 // QIDI's shape, as the library service serves it, with QIDI's bed drying values.
 const SHAPE: VoQidiShape = {
@@ -124,13 +104,6 @@ describe('the Dry dialog', () => {
 })
 
 describe('a dropped connection', () => {
-  const tick = () => vi.advanceTimersByTimeAsync(0)
-  function take(method: string) {
-    const i = fake.calls.findIndex((c) => c.method === method)
-    if (i < 0) throw new Error(`no pending ${method}; pending: ${fake.calls.map((c) => c.method).join(', ')}`)
-    return fake.calls.splice(i, 1)[0]
-  }
-  const answer = async (method: string, value: unknown) => (take(method).resolve(value), tick())
   async function connect(status: Record<string, unknown>) {
     await answer('server.info', { klippy_state: 'ready', components: [], registered_directories: [], warnings: [] })
     await answer('printer.objects.list', { objects: ['print_stats', 'heater_bed', 'vo_bed_dry'] })
@@ -150,12 +123,7 @@ describe('a dropped connection', () => {
   })
 
   it('shows the dry again from the status once Moonraker is back, as it carried on in Klipper', async () => {
-    vi.resetModules()
-    fake.calls.length = 0
-    fake.handlers.clear()
-    vi.stubGlobal('__APP_VERSION__', 'test')
-    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn, 0))
-    const { printer, startPrinterConnection } = await import('./printer')
+    const { printer, startPrinterConnection } = await loadPrinter()
     startPrinterConnection()
     fake.onState?.('open')
     await connect({ print_stats: { state: 'standby' }, ...DRYING })

@@ -1,17 +1,9 @@
 // Home's job card, the macros, and the print's prompts wait for Klipper to be ready on this connection, while the card
 // keeps showing the printer's last state.
+import '../test/static-page'
 import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-
-vi.hoisted(() => {
-  const values = new Map<string, string>()
-  const storage = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v), removeItem: (k: string) => void values.delete(k) }
-  const media = { matches: false, addEventListener: () => {}, removeEventListener: () => {} }
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', storage)
-  vi.stubGlobal('window', { matchMedia: () => media, addEventListener: () => {}, removeEventListener: () => {}, localStorage: storage })
-})
 
 // The file's metadata reads, which have no server snapshot to render with: the file is there, without metadata.
 vi.mock('../state/files', async (original) => ({ ...(await original<typeof import('../state/files')>()), useGcodesFile: (name: string | null) => name, useFileMeta: () => undefined }))
