@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Clapperboard, Film, ParkingSquare } from 'lucide-react'
-import { Choices, Spinner, Stepper, Toggle } from '../ui'
+import { Choices, Loading } from '../ui'
 import { attempt } from '../toast'
 import { useConnected } from '../../state/printer'
 import { loadTimelapseSettings, postTimelapseSettings, timelapse, useTimelapse } from '../../state/history'
 import type { TimelapseSettings } from '../history/logic'
-import { Row, SettingsCard } from './common'
+import { Row, SettingsCard, StepperRow, ToggleRow } from './common'
 import { useWebcams } from './Cameras'
 import { t, type MessageKey } from '../../i18n'
 
@@ -28,13 +28,10 @@ export function TimelapseSettingsSection() {
       .catch(() => setFailed(true))
   }, [open])
 
-  if (failed) return <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>{<div className="text-ink-2">{t('settings.timelapse.read_failed')}</div>}</SettingsCard>
-  if (!s)
+  if (failed || !s)
     return (
       <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>
-        <div className="flex justify-center py-4">
-          <Spinner />
-        </div>
+        {failed ? <div className="text-ink-2">{t('settings.timelapse.read_failed')}</div> : <Loading className="py-4" size={16} />}
       </SettingsCard>
     )
 
@@ -45,14 +42,10 @@ export function TimelapseSettingsSection() {
       await postTimelapseSettings({ [k]: v })
     })
   const bool = (k: string, title: string, sub?: string) => (
-    <Row title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : sub} beside>
-      <Toggle checked={s[k] === true} disabled={blocked(k)} onChange={(v) => save(k, v)} label={title} />
-    </Row>
+    <ToggleRow title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : sub} checked={s[k] === true} disabled={blocked(k)} onChange={(v) => save(k, v)} />
   )
   const num = (k: string, title: string, opts: { step?: number; min?: number; max?: number; digits?: number; unit?: string; sub?: ReactNode }) => (
-    <Row title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : opts.sub} wide>
-      <Stepper label={title} value={Number(s[k]) || 0} onChange={(v) => save(k, v)} disabled={blocked(k)} step={opts.step ?? 1} min={opts.min ?? 0} max={opts.max} digits={opts.digits ?? 0} unit={opts.unit} />
-    </Row>
+    <StepperRow title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : opts.sub} value={Number(s[k]) || 0} onChange={(v) => save(k, v)} disabled={blocked(k)} step={opts.step ?? 1} min={opts.min ?? 0} max={opts.max} digits={opts.digits ?? 0} unit={opts.unit} />
   )
 
   return (

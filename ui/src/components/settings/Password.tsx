@@ -3,12 +3,12 @@
 // move off QIDI's public default. The passwords stay in this form until it's sent, and are cleared after.
 import { useState, type FormEvent } from 'react'
 import { KeyRound } from 'lucide-react'
-import { Notice, Spinner } from '../ui'
+import { ErrorNotice, Notice, Spinner } from '../ui'
 import { statusRequest } from '../../state/valve-oil'
 import { errorText } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
 import { passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from './password-rules'
-import { Row, SettingsCard } from './common'
+import { InputRow, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
 
 export function PasswordSettings() {
@@ -50,23 +50,13 @@ export function PasswordSettings() {
   return (
     <SettingsCard title={t('settings.password.title')} icon={<KeyRound size={14} />} footer={t('settings.password.footer')}>
       <form className="grid grid-cols-1 divide-y divide-line" onSubmit={submit} noValidate>
-        <Row title={t('settings.password.current')} wide>
-          <input className="field w-full" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} aria-label={t('settings.password.current')} aria-invalid={tried && !current} />
-        </Row>
-        <Row title={t('settings.password.new')} sub={t('settings.password.rules', { min: PASSWORD_MIN })} wide>
-          <input className="field w-full" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX * 2} value={next} onChange={(e) => setNext(e.target.value)} aria-label={t('settings.password.new')} aria-invalid={shown != null && shown !== 'mismatch'} />
-        </Row>
-        <Row title={t('settings.password.confirm')} wide>
-          <input className="field w-full" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX * 2} value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label={t('settings.password.confirm')} aria-invalid={shown === 'mismatch'} />
-        </Row>
+        <InputRow title={t('settings.password.current')} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} aria-invalid={tried && !current} />
+        <InputRow title={t('settings.password.new')} sub={t('settings.password.rules', { min: PASSWORD_MIN })} type="password" autoComplete="new-password" maxLength={PASSWORD_MAX * 2} value={next} onChange={(e) => setNext(e.target.value)} aria-invalid={shown != null && shown !== 'mismatch'} />
+        <InputRow title={t('settings.password.confirm')} type="password" autoComplete="new-password" maxLength={PASSWORD_MAX * 2} value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={shown === 'mismatch'} />
         <div className="grid grid-cols-1 gap-2.5 py-3 last:pb-0">
           {tried && !current && <Notice tone="warn">{t('settings.password.enter_current')}</Notice>}
           {shown && <Notice tone="warn">{t(`settings.password.problem.${shown}` as MessageKey, { min: PASSWORD_MIN, max: PASSWORD_MAX })}</Notice>}
-          {error && (
-            <Notice tone="bad" onClose={() => setError('')}>
-              {error}
-            </Notice>
-          )}
+          <ErrorNotice error={error} onClose={() => setError('')} />
           {changed && (
             <Notice tone="good" onClose={() => setChanged(false)}>
               {t('settings.password.changed')}

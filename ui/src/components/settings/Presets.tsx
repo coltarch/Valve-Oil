@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Thermometer, Trash2 } from 'lucide-react'
-import { CancelButton, confirm, Dialog, Empty, Field } from '../ui'
+import { confirm, Dialog, DialogActions, Empty, Field } from '../ui'
 import { attempt } from '../toast'
 import { uuid } from '../../lib/browser'
 import { prettyName } from '../../lib/format'
@@ -11,7 +11,7 @@ import { presetHeaterMax } from '../../state/preset-gcode'
 import { SettingsCard } from './common'
 import { t } from '../../i18n'
 
-type Target = { key: string; label: string; type: PresetValue['type'] }
+type Target = { key: string; type: PresetValue['type'] }
 
 /** A heater's or fan's name as people know it: Nozzle, Bed, Chamber, Box 1 heater, Auxiliary fan. */
 function targetLabel(key: string) {
@@ -33,26 +33,17 @@ const validValue = (v: PresetValue, max: number) => (v.type === 'fan_speed' ? v.
  * the short name, as Fluidd keys preset values ("extruder", "chamber", "heater_box1").
  */
 function useTargets(): Target[] {
-  // A joined string, so status updates that don't change the list don't re-render.
   const keys = usePrinter((s) => {
     // Klipper's heaters object lists them in config order; without it, the heater objects the printer reports.
     const available = s.status.heaters?.available_heaters
     const heaters = Array.isArray(available) ? strings(available) : Object.keys(s.status).filter((k) => k === 'extruder' || k === 'heater_bed' || k.startsWith('heater_generic '))
     const aux = `fan_generic ${AUX_FAN}` in s.status ? [`fan_generic ${AUX_FAN}`] : []
-    return [...heaters, ...Object.keys(s.status).filter((k) => k.startsWith('temperature_fan ')), ...aux].join('|')
+    return [...heaters, ...Object.keys(s.status).filter((k) => k.startsWith('temperature_fan ')), ...aux]
   })
-  return useMemo(
-    () =>
-      keys
-        .split('|')
-        .filter(Boolean)
-        .map((k) => {
-          const key = k.split(' ').pop()!
-          const type: PresetValue['type'] = k.startsWith('temperature_fan ') ? 'fan' : k.startsWith('fan_generic ') ? 'fan_speed' : 'heater'
-          return { key, label: targetLabel(key), type }
-        }),
-    [keys],
-  )
+  return keys.map((k) => ({
+    key: k.split(' ').pop()!,
+    type: k.startsWith('temperature_fan ') ? 'fan' : k.startsWith('fan_generic ') ? 'fan_speed' : 'heater',
+  }))
 }
 
 export function PresetSettings() {
@@ -60,7 +51,6 @@ export function PresetSettings() {
   const targets = useTargets()
   const [editing, setEditing] = useState<TemperaturePreset | null>(null)
   const store = (next: TemperaturePreset[]) => attempt(() => save(next))
-  const label = (key: string) => targets.find((t) => t.key === key)?.label ?? targetLabel(key)
 
   const add = () => {
     const values: TemperaturePreset['values'] = {}
@@ -101,7 +91,7 @@ export function PresetSettings() {
                   {active.length === 0 && !p.gcode && <span className="text-[12.5px] text-ink-3">{t('settings.presets.sets_nothing')}</span>}
                   {active.map(([k, v]) => (
                     <span key={k} className="chip num">
-                      {label(k)} <b className="text-ink">{v.value}{v.type === 'fan_speed' ? '%' : '°'}</b>
+                      {targetLabel(k)} <b className="text-ink">{v.value}{v.type === 'fan_speed' ? '%' : '°'}</b>
                     </span>
                   ))}
                   {p.gcode?.trim() && <span className="chip code">G-code</span>}
@@ -161,12 +151,7 @@ function PresetDialog({ preset, targets, onClose, onSave }: { preset: Temperatur
       onClose={onClose}
       title={preset.id === -1 ? t('settings.presets.add') : t('settings.presets.edit')}
       footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={invalid} onClick={() => onSave({ ...p, name: p.name.trim(), gcode: p.gcode?.trim() ? p.gcode : undefined })}>
-            {preset.id === -1 ? t('common.add') : t('common.save')}
-          </button>
-        </>
+        <DialogActions onCancel={onClose} onConfirm={() => onSave({ ...p, name: p.name.trim(), gcode: p.gcode?.trim() ? p.gcode : undefined })} disabled={invalid} label={preset.id === -1 ? t('common.add') : t('common.save')} />
       }
     >
       <div className="grid grid-cols-1 gap-4">
@@ -179,20 +164,19 @@ function PresetDialog({ preset, targets, onClose, onSave }: { preset: Temperatur
           <div className="grid grid-cols-1 divide-y divide-line rounded-[10px] px-3 shadow-[inset_0_0_0_1px_var(--line)]">
             {shown.map((key) => {
               const v = p.values[key]
-              const target = targets.find((x) => x.key === key)
               const tooHot = v.active && v.type === 'heater' && v.value > max(key)
               return (
                 <div key={key} className="flex flex-wrap items-center gap-3 py-2">
                   <label className="flex min-w-0 flex-1 items-center gap-2.5">
                     <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={v.active} onChange={(e) => setValue(key, { active: e.target.checked })} />
-                    <span className="min-w-0 font-medium break-words">{target?.label ?? targetLabel(key)}</span>
-                    {!target && <span className="text-[12px] text-ink-3">{t('settings.presets.not_on_printer')}</span>}
+                    <span className="min-w-0 font-medium break-words">{targetLabel(key)}</span>
+                    {!targets.some((x) => x.key === key) && <span className="text-[12px] text-ink-3">{t('settings.presets.not_on_printer')}</span>}
                   </label>
                   <div className="relative w-[120px] flex-none">
                     <input
                       className="field num pr-9 text-right"
                       inputMode="decimal"
-                      aria-label={t(v.type === 'fan_speed' ? 'settings.presets.speed_named' : 'settings.presets.target_named', { name: target?.label ?? targetLabel(key) })}
+                      aria-label={t(v.type === 'fan_speed' ? 'settings.presets.speed_named' : 'settings.presets.target_named', { name: targetLabel(key) })}
                       disabled={!v.active}
                       value={v.value || ''}
                       placeholder="0"
