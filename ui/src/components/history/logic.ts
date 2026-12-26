@@ -207,15 +207,17 @@ export type ConfiguredColumn = { value: string; visible?: boolean }
 
 /**
  * Fluidd's getMergedTableHeaders: with as many stored entries as columns, the stored order wins; otherwise each
- * column takes its stored visibility.
+ * column takes its stored visibility. Unlike Fluidd, a stored list of the right length that names a column this table
+ * lacks never drops one.
  */
 export function mergeColumns(columns: Column[], configured: ConfiguredColumn[] | null | undefined): Column[] {
   if (!configured || !Array.isArray(configured)) return columns
   if (columns.length === configured.length) {
-    return configured.flatMap((c) => {
+    const out = configured.flatMap((c) => {
       const col = columns.find((x) => x.key === c.value)
       return col ? [{ ...col, ...(c.visible != null ? { visible: c.visible } : {}) }] : []
     })
+    if (out.length === columns.length) return out
   }
   return columns.map((col) => {
     const c = configured.find((x) => x.value === col.key)

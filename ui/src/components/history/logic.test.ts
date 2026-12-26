@@ -82,6 +82,17 @@ describe('history columns', () => {
     ])
   })
 
+  it('drops no column when a stored list of the right length names one this table lacks', () => {
+    const cols = [
+      { key: 'a', label: 'A', kind: 'text' as const },
+      { key: 'b', label: 'B', kind: 'text' as const },
+    ]
+    expect(mergeColumns(cols, [{ value: 'b', visible: false }, { value: 'gone', visible: true }]).map((c) => [c.key, c.visible])).toEqual([
+      ['a', undefined],
+      ['b', false],
+    ])
+  })
+
   it('stores a toggle by replacing or adding the column entry', () => {
     expect(toggleColumn(undefined, 'user', true)).toEqual([{ value: 'user', visible: true }])
     expect(toggleColumn([{ value: 'user', visible: true }, { value: 'status' }], 'user', false)).toEqual([{ value: 'user', visible: false }, { value: 'status' }])

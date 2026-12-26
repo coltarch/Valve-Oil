@@ -109,7 +109,7 @@ describe('formatting a screw', () => {
 
 describe('probingScrew', () => {
   const screws = configScrews({ screw1: [30, 30], screw2: [345, 30], screw3: [345, 345], screw4: [30, 345] })
-  const at = (time: number, ...texts: string[]) => consoleLines(texts.map((text) => ({ text, time })))
+  const at = (time: number, ...texts: string[]) => texts.map((text) => ({ text, time }))
 
   it('starts at the first screw before any probe', () => {
     expect(probingScrew(screws, at(5, '// probe at 345.000,345.000 is z=2.4'), 10)).toBe(0)

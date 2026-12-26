@@ -118,6 +118,7 @@ describe('paste', () => {
   })
   it('trims the padding the terminal copies', () => {
     expect(trimCopy('df -h   \n/dev/a  25G   ')).toBe('df -h\n/dev/a  25G')
+    expect(trimCopy('df -h   \r\n/dev/a  25G   ')).toBe('df -h\r\n/dev/a  25G')
   })
 })
 

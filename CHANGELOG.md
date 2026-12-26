@@ -39,6 +39,9 @@
 - The G-code preview now scrolls, so **Color by** and **Objects** can be reached on a phone or in a short window, and its **Layer height** is the layer's height instead of the nozzle's Z.
 - In Valve Oil UI's print queue, a job's menu now has **Move up** and **Move down**, so you can reorder the queue on a phone.
 - Tune's probe accuracy, and the sweep and mesh points of **Full calibration**, now show their results even when neither Home nor Console was opened first.
+- Tune's bed screws check in Valve Oil UI now marks the screw being probed as it goes. Before, it stayed on the first screw until the check was done.
+- Valve Oil UI's **History** no longer loses a column when the columns saved in Fluidd include one Valve Oil UI doesn't have.
+- Text copied from Valve Oil UI's SSH console on Windows no longer keeps spaces at the ends of lines.
 - Valve Oil UI's Console now opens at its latest line and keeps following new ones until you scroll up.
 - On Valve Oil UI's 3D bed mesh and vibration charts, scrolling now scrolls the page. Hold **Ctrl** or **⌘** while you scroll, or pinch, to zoom.
 - On a phone, Valve Oil UI's config editor no longer covers the emergency stop.

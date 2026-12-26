@@ -155,8 +155,12 @@ export function nearestScrew(screws: BedScrew[], x: number, y: number) {
   return best
 }
 
-/** The screw SCREWS_TILT_CALCULATE is probing: the one nearest its latest probe since `since`, or the first before any. */
-export function probingScrew(screws: BedScrew[], lines: { text: string; time: number }[], since: number) {
+/**
+ * The screw SCREWS_TILT_CALCULATE is probing, from the console's entries: the one nearest its latest probe since
+ * `since`, or the first before any.
+ */
+export function probingScrew(screws: BedScrew[], entries: { text: string; time: number }[], since: number) {
+  const lines = consoleLines(entries)
   for (let i = lines.length - 1; i >= 0 && lines[i].time >= since; i--) {
     const m = PROBE_AT.exec(lines[i].text)
     if (m) return nearestScrew(screws, Number(m[1]), Number(m[2]))
