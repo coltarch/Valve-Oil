@@ -1500,7 +1500,7 @@ wss.on('connection', (ws) => {
       const result = await h(msg.params ?? {}, ws)
       ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }))
     } catch (e) {
-      ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: e.code ?? 500, message: e.message } }))
+      ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: e.code === 404 ? -32601 : (e.code ?? 500), message: e.message } }))
     }
   })
 })
