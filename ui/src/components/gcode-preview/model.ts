@@ -200,7 +200,7 @@ export function getToolColors(tools: readonly number[], fileColors: readonly str
   return out
 }
 
-/** Colors for buildLayerPaths' extrusion groups in a color mode. */
+/** Colors for the layer paths' extrusion groups in a color mode. */
 export function getExtrusionColors(mode: ColorMode, toolColors: Record<Tool, string>, isDark: boolean): Record<string, string> {
   switch (mode) {
     case 'role':

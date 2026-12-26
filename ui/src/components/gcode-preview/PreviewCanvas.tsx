@@ -1,14 +1,13 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react'
-import { buildLayerPaths } from './gcode-preview'
 import { LayerPathBuilder, pieceText, type PathPiece } from './layer-paths'
 import { useOnScreen, usePageVisible } from '../visibility'
-import type { BBox, BuildLayerPathsOptions, Layer, LayerPaths, ParsedGcode, Point } from './types'
+import type { BBox, BuildLayerPathsOptions, Layer, LayerMarks, ParsedGcode, Point } from './types'
 import type { PreviewSettings } from './settings'
 import { t } from '../../i18n'
 
-// The top-down layer view, drawn on a canvas. Layer paths are built once as SVG path data (the Fluidd fork's
-// buildLayerPaths) and turned into Path2D objects, so panning and zooming only re-strokes cached paths: smooth on a
-// slow tablet even with a large layer. Coordinates are millimetres; the view maps them to CSS pixels.
+// The top-down layer view, drawn on a canvas. Layer paths are built once as SVG path data (layer-paths.ts) and turned
+// into Path2D objects, so panning and zooming only re-strokes cached paths: smooth on a slow tablet even with a large
+// layer. Coordinates are millimetres; the view maps them to CSS pixels.
 //
 // What changes only with the layer, the view, or the settings (the bed, parts, the grey previous and current layers) and
 // the current layer's extrusions are kept drawn on a canvas of their own. While following a print, each update strokes
@@ -43,7 +42,7 @@ export type PreviewCanvasHandle = { zoom: (factor: number) => void }
 
 type View = { s: number; tx: number; ty: number }
 
-const EMPTY_PATHS: LayerPaths = { extrusions: {}, moves: '', retractions: [], unretractions: [], toolhead: { x: 0, y: 0 }, tool: 'T0' }
+const NO_MARKS: LayerMarks = { retractions: [], unretractions: [], toolhead: { x: 0, y: 0 }, tool: 'T0' }
 
 function layerRange(layers: readonly Layer[], layer: number): [number, number] {
   return [layers[layer]?.move ?? 0, (layers[layer + 1]?.move ?? Number.POSITIVE_INFINITY) - 1]
@@ -53,8 +52,7 @@ function layerRange(layers: readonly Layer[], layer: number): [number, number] {
 function greyLayer(data: ParsedGcode, layers: readonly Layer[], layer: number): Path2D | null {
   if (layer < 0 || layer >= layers.length) return null
   const [start, end] = layerRange(layers, layer)
-  const paths = buildLayerPaths(data.moves, start, end)
-  const d = Object.values(paths.extrusions).join('')
+  const d = new LayerPathBuilder(data.moves, start).advance(end).map((p) => p.text).join('')
   return d ? new Path2D(d) : null
 }
 
@@ -102,7 +100,7 @@ export const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>
   // built again only for another layer, settings, or a step back.
   const following = useRef<{ data: ParsedGcode; layers: readonly Layer[]; layer: number; options: string; b: LayerPathBuilder; pieces: [string, Path2D][]; moves: Path2D | null } | null>(null)
   const current = useMemo(() => {
-    if (!layers.length) return { paths: EMPTY_PATHS as Pick<LayerPaths, 'retractions' | 'unretractions' | 'toolhead' | 'tool'>, run: null, pieces: [] as [string, Path2D][], count: 0, moves: null as Path2D | null }
+    if (!layers.length) return { paths: NO_MARKS, run: null, pieces: [] as [string, Path2D][], count: 0, moves: null as Path2D | null }
     const options: BuildLayerPathsOptions = {
       colorBy: settings.colorMode,
       speedRange: data.speedRange,
