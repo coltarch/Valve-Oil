@@ -1,4 +1,5 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { usePopup } from './browser'
 
 const EDGE = 8
 const GAP = 4
@@ -54,4 +55,13 @@ export function useAnchored(open: boolean, button: RefObject<HTMLElement | null>
       window.removeEventListener('resize', place)
     }
   }, [open, button, popup, align])
+}
+
+/** A popup of a button's own, drawn beside it and closed by a press outside `ref` or by Escape: the refs for all three. */
+export function useAnchoredPopup<T extends HTMLElement = HTMLDivElement>(align?: 'left' | 'right') {
+  const { open, setOpen, ref } = usePopup<T>()
+  const button = useRef<HTMLButtonElement>(null)
+  const popup = useRef<T>(null)
+  useAnchored(open, button, popup, align)
+  return { open, setOpen, ref, button, popup }
 }

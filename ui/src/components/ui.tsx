@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
@@ -227,6 +227,16 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
   )
 }
 
+/** A switch with its label after it. */
+export function ToggleLabel({ className = 'gap-2.5', title, ...toggle }: { className?: string; title?: string; label: string } & ComponentProps<typeof Toggle>) {
+  return (
+    <label className={`flex items-center ${className}`} title={title}>
+      <Toggle {...toggle} />
+      {toggle.label}
+    </label>
+  )
+}
+
 /**
  * A tinted message with its tone's icon (none with `icon={false}`), an `action` such as a link after the text, and a
  * dismiss button when it can be closed. `tip` is the blue of a side note, `info` the accent.
@@ -246,6 +256,11 @@ export function Notice({ tone, icon, action, onClose, role, children, className 
       )}
     </div>
   )
+}
+
+/** An error with a button that closes it, or nothing while there's none. */
+export function ErrorNotice({ error, onClose }: { error: string; onClose: () => void }) {
+  return error ? <Notice tone="bad" onClose={onClose}>{error}</Notice> : null
 }
 
 /** A key and its value on one line, as Fluidd's status labels, with any notes under them in `after`. */
@@ -287,6 +302,18 @@ export function CancelButton({ onClick }: { onClick: () => void }) {
     <button className="btn btn-ghost" onClick={onClick}>
       {t('common.cancel')}
     </button>
+  )
+}
+
+/** A dialog's usual footer: Cancel, then the button that does what the dialog is for. */
+export function DialogActions({ onCancel, onConfirm, disabled, label }: { onCancel: () => void; onConfirm: () => void; disabled?: boolean; label: ReactNode }) {
+  return (
+    <>
+      <CancelButton onClick={onCancel} />
+      <button className="btn btn-primary" disabled={disabled} onClick={onConfirm}>
+        {label}
+      </button>
+    </>
   )
 }
 
