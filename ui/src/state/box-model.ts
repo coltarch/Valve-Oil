@@ -128,7 +128,7 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
   const variables = record(st.save_variables?.variables)
   const boxCount = Math.max(0, Math.min(4, Number(variables.box_count ?? 0) || 0))
   const hasController = st.multi_color_controller != null
-  const slots = qidiBoxSlots(st, null)
+  const slots = qidiBoxSlots(st)
   const printState = (st.print_stats?.state ?? 'standby') as string
   const task = qidiBoxTask(st)
   const ready = s.klippy === 'ready'
