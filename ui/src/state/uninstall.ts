@@ -6,6 +6,7 @@
 // page says so and leads to Fluidd. A printer that doesn't answer at all is still restarting its services.
 import { createStore, patcher, useStore } from '../lib/store'
 import { errorText } from '../lib/browser'
+import { record } from '../lib/json'
 import { parseVoStatus, parseVoStatusJob, type VoStatusBlocker, type VoStatusJob } from '../qidi/vo-status'
 import { blockedBy, poll, recentStatus, statusRequest, valveOil, type ValveOilState } from './valve-oil'
 import { t } from '../i18n'
@@ -36,11 +37,8 @@ export const UNINSTALL_POLL_MS = 3000
 
 function loadStarted(): { jobId: string; startedAt: number } | null {
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(STARTED_KEY) ?? 'null')
-    if (value && typeof value === 'object' && 'jobId' in value && 'startedAt' in value) {
-      const { jobId, startedAt } = value as { jobId: unknown; startedAt: unknown }
-      if (typeof jobId === 'string' && typeof startedAt === 'number') return { jobId, startedAt }
-    }
+    const { jobId, startedAt } = record(JSON.parse(sessionStorage.getItem(STARTED_KEY) ?? 'null'))
+    if (typeof jobId === 'string' && typeof startedAt === 'number') return { jobId, startedAt }
   } catch {
     // Unreadable or refused: this tab didn't start one.
   }
@@ -113,8 +111,7 @@ export async function pageRemoved(fetcher: typeof fetch = fetch): Promise<boolea
   if (response.status === 404) return true
   if (!response.ok) return false
   try {
-    const body: unknown = await response.json()
-    return !(body && typeof body === 'object' && typeof (body as { version?: unknown }).version === 'string')
+    return typeof record(await response.json()).version !== 'string'
   } catch {
     return true
   }

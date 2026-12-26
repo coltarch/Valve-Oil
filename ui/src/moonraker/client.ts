@@ -217,6 +217,5 @@ export function resolveMoonrakerOrigin(): string {
     saveLocal('vo-moonraker', origin)
     return origin
   }
-  const saved = readLocal('vo-moonraker')
-  return saved && import.meta.env.DEV ? saved : location.origin
+  return readLocal('vo-moonraker') || location.origin
 }

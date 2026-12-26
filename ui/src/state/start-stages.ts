@@ -2,6 +2,7 @@
 // current one, and a detail for some. The start's macros and G-code report them however the print was started, so
 // a print started from a slicer, Fluidd, or the touchscreen shows the same.
 import { qidiBoxSlotNumber } from '../qidi/qidi-box'
+import { record, strings } from '../lib/json'
 
 export type StageState = 'done' | 'now' | 'next'
 
@@ -38,12 +39,9 @@ function detailOf(name: string, value: unknown): StageDetail | null {
 /** The start's stages while a print runs, or null when no start is under way. */
 export function startStages(status: unknown, printState: unknown): StartStage[] | null {
   if (printState !== 'printing' && printState !== 'paused') return null
-  if (!status || typeof status !== 'object') return null
-  const { stages, current, details } = status as { stages?: unknown; current?: unknown; details?: unknown }
+  const { stages, current, details } = record(status)
   if (!Array.isArray(stages) || !stages.length) return null
   const at = typeof current === 'number' ? current : -1
-  const known = details && typeof details === 'object' ? (details as Record<string, unknown>) : {}
-  return stages
-    .filter((name): name is string => typeof name === 'string')
-    .map((name, i) => ({ name, state: i < at ? 'done' : i === at ? 'now' : 'next', detail: detailOf(name, known[name]) }))
+  const known = record(details)
+  return strings(stages).map((name, i) => ({ name, state: i < at ? 'done' : i === at ? 'now' : 'next', detail: detailOf(name, known[name]) }))
 }
