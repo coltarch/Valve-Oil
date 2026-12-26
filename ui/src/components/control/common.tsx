@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
-import { draftField, MenuButton } from '../ui'
+import { MenuButton, useDraftField } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { at, num } from '../../lib/json'
 import { createStore, useStore } from '../../lib/store'
@@ -255,13 +255,10 @@ export function NumberInput({
   label: string
   readOnly?: boolean
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const commit = () => {
-    if (draft == null) return
-    const v = Number(draft)
-    setDraft(null)
-    if (draft.trim() !== '' && Number.isFinite(v) && v !== Number(value.toFixed(digits))) onCommit(v)
-  }
+  const shown = value.toFixed(digits)
+  const { field } = useDraftField(shown, shown, (v) => {
+    if (Number.isFinite(v) && v !== Number(shown)) onCommit(v)
+  })
   return (
     <input
       className={`field num text-right font-semibold ${readOnly ? 'field-readonly' : ''}`}
@@ -269,10 +266,8 @@ export function NumberInput({
       aria-label={label}
       disabled={disabled}
       readOnly={readOnly}
-      value={draft ?? value.toFixed(digits)}
-      onFocus={(e) => !readOnly && (setDraft(value.toFixed(digits)), e.target.select())}
-      onChange={(e) => setDraft(e.target.value)}
-      {...draftField(value.toFixed(digits), setDraft, commit)}
+      {...field}
+      onFocus={readOnly ? undefined : field.onFocus}
     />
   )
 }
