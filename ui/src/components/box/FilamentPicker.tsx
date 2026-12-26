@@ -2,32 +2,18 @@
 // writer. The rules for what each row offers are in filament-choices.ts.
 import { useRef, type ReactNode } from 'react'
 import { Check, Plus } from 'lucide-react'
-import { SectionLabel } from '../ui'
+import { Choices, SectionLabel } from '../ui'
 import { qidiTextColor, type QidiFilament } from '../../qidi/qidi-box'
 import { t } from '../../i18n'
 import { FILAMENT_PALETTE } from './filament-palette'
 import { brandsOf, colorLabel, familiesOf, familyOf, filamentForType, productLabel, productsOf, sameColor, typeLabel, typesOf, type InUseColor } from './filament-choices'
 
-const PALETTE_HEXES: readonly string[] = FILAMENT_PALETTE.map((c) => c.hex)
-
-function Pills({ options, value, onChange, disabled, render }: { options: string[]; value: string | null; onChange: (v: string) => void; disabled?: boolean; render?: (v: string) => ReactNode }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {options.map((o) => (
-        <button key={o} type="button" disabled={disabled} className={`choice ${o === value ? 'on' : ''}`} aria-pressed={o === value} onClick={() => onChange(o)}>
-          {render ? render(o) : o}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** A labeled row of pills showing every option. */
-export function PillRow({ label, options, value, onChange, disabled, render }: { label: ReactNode; options: string[]; value: string | null; onChange: (v: string) => void; disabled?: boolean; render?: (v: string) => ReactNode }) {
+export function PillRow({ label, options, value, onChange, disabled }: { label: ReactNode; options: { value: string; label: ReactNode }[]; value: string | null; onChange: (v: string) => void; disabled?: boolean }) {
   return (
     <div className="grid gap-2">
       <SectionLabel>{label}</SectionLabel>
-      <Pills options={options} value={value} onChange={onChange} disabled={disabled} render={render} />
+      <Choices options={options} value={value} onChange={onChange} disabled={disabled} />
     </div>
   )
 }
@@ -54,16 +40,16 @@ export function FilamentPicker({ database, value, onChange, disabled }: { databa
     <div className="grid gap-3.5">
       <div className="grid gap-2">
         <SectionLabel>{t('box.picker.material')}</SectionLabel>
-        <Pills options={families} value={family} onChange={pickFamily} disabled={disabled} />
+        <Choices options={families.map((v) => ({ value: v, label: v }))} value={family} onChange={pickFamily} disabled={disabled} />
         {types.length > 1 && (
           <div className="ml-2 border-l-2 border-accent pl-3">
-            <Pills options={types} value={current?.type ?? null} onChange={pickType} disabled={disabled} render={(type) => typeLabel(type, types)} />
+            <Choices options={types.map((v) => ({ value: v, label: typeLabel(v, types) }))} value={current?.type ?? null} onChange={pickType} disabled={disabled} />
           </div>
         )}
       </div>
-      {current && <PillRow label={t('box.picker.brand')} options={brands} value={current.vendor} onChange={pickBrand} disabled={disabled} />}
+      {current && <PillRow label={t('box.picker.brand')} options={brands.map((v) => ({ value: v, label: v }))} value={current.vendor} onChange={pickBrand} disabled={disabled} />}
       {products.length > 1 && (
-        <PillRow label={t('common.filament')} options={products.map((f) => f.id)} value={current?.id ?? null} onChange={onChange} disabled={disabled} render={(id) => productLabel(database.find((f) => f.id === id)!)} />
+        <PillRow label={t('common.filament')} options={products.map((f) => ({ value: f.id, label: productLabel(f) }))} value={current?.id ?? null} onChange={onChange} disabled={disabled} />
       )}
     </div>
   )
@@ -86,7 +72,7 @@ function Swatch({ hex, on, size, title, disabled, onPick }: { hex: string; on: b
 export function ColorSwatches({ value, onChange, inUse, cols, disabled, size = 30 }: { value: string | null; onChange: (c: string) => void; inUse: InUseColor[]; cols?: number; disabled?: boolean; size?: number }) {
   const input = useRef<HTMLInputElement>(null)
   const picked = value?.toUpperCase() ?? null
-  const isCustom = picked != null && !PALETTE_HEXES.some((c) => sameColor(c, picked))
+  const isCustom = picked != null && !FILAMENT_PALETTE.some((c) => sameColor(c.hex, picked))
   return (
     <div className="grid gap-3">
       {inUse.length > 0 && (
@@ -108,8 +94,8 @@ export function ColorSwatches({ value, onChange, inUse, cols, disabled, size = 3
           {picked && <span className="truncate text-[12.5px] text-ink-3">{colorLabel(picked)}</span>}
         </div>
         <div className={`flex flex-wrap gap-2 ${cols ? 'md:grid' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, ${size}px)` } : undefined} role="radiogroup" aria-label={t('common.color')}>
-          {PALETTE_HEXES.map((c) => (
-            <Swatch key={c} hex={c} on={sameColor(picked, c)} size={size} title={colorLabel(c)} disabled={disabled} onPick={() => onChange(c.toUpperCase())} />
+          {FILAMENT_PALETTE.map(({ hex }) => (
+            <Swatch key={hex} hex={hex} on={sameColor(picked, hex)} size={size} title={colorLabel(hex)} disabled={disabled} onPick={() => onChange(hex.toUpperCase())} />
           ))}
           <span className="relative flex-none">
             <button

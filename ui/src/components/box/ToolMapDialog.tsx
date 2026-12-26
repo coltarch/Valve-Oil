@@ -2,7 +2,7 @@
 // format the print dialog uses.
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { CancelButton, Dialog, MenuButton, Notice } from '../ui'
+import { Dialog, DialogActions, MenuButton, Notice } from '../ui'
 import { boxCommands, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
 import { slotText } from './BoxTools'
 import { t } from '../../i18n'
@@ -17,13 +17,8 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
   // Tools for every Box slot, plus any mapped beyond them.
   const mapped = Object.keys(box.toolMap).reduce((most, t) => Math.max(most, Number(t) + 1), 0)
   const count = Math.min(16, Math.max(boxSlots, mapped, 1))
-  const [draft, setDraft] = useState<Record<number, number>>({})
-  // Opening starts from the printer's map.
-  const [wasOpen, setWasOpen] = useState(false)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) setDraft({ ...box.toolMap })
-  }
+  // Opening starts from the printer's map. The dialog is mounted only while open.
+  const [draft, setDraft] = useState<Record<number, number>>({ ...box.toolMap })
   const changed = Object.entries(draft).filter(([t, s]) => box.toolMap[Number(t)] !== s && box.slots.some((x) => x.index === s))
   const save = async () => {
     if (box.mappingLocked) return
@@ -42,10 +37,7 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
           <button className="btn btn-ghost mr-auto" onClick={setDefault}>
             {t('box.tool_map.default')}
           </button>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={box.mappingLocked} onClick={save}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={box.mappingLocked} label={t('common.save')} />
         </>
       }
     >
