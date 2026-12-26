@@ -7,6 +7,7 @@ import { useWidth } from './common'
 import { SERIES, fmtValue, niceStep, signed } from './chart'
 import { AxisText, PlacedTip, pointerX, useChartPointer, useHeldReading } from '../chart'
 import { useTween } from './phase-anim'
+import { nearestIndex } from '../../lib/nearest'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
 
@@ -112,13 +113,12 @@ export const seqStops = (theme: Theme) => SEQ[theme]
 export const divStops = (theme: Theme) => DIV[theme]
 
 /** A colour scale's legend bar with its end labels. */
-export function ScaleBar({ stops, lo, hi, mid, unit }: { stops: string[]; lo: string; hi: string; mid?: string; unit?: string }) {
+export function ScaleBar({ stops, lo, hi, unit }: { stops: string[]; lo: string; hi: string; unit?: string }) {
   return (
     <div className="flex items-center gap-2 text-[11px] text-ink-3">
       <span className="num">{lo}</span>
       <span className="h-2 w-24 rounded-full" style={{ background: `linear-gradient(90deg, ${stops.join(', ')})` }} />
       <span className="num">{hi}</span>
-      {mid && <span className="ml-1">{mid}</span>}
       {unit && <span>{unit}</span>}
     </div>
   )
@@ -135,8 +135,6 @@ export type XYSeries = {
   dash?: string
   width?: number
   markers?: boolean
-  /** Left out of the hover readout. */
-  quiet?: boolean
 }
 
 const NO_VLINES: { x: number; label?: string; color?: string }[] = []
@@ -326,14 +324,8 @@ export function XYChart({
 
   const { sx, xs } = chart
   const pointer = useChartPointer((at) => setHover(at && at.x >= L - 4 && at.x <= L + plotW + 4 ? at.x : null))
-  // The nearest x to the pointer, the first of equals as before.
-  let hoverX: number | null = null
-  if (hover != null && x.length) {
-    let best = 0
-    for (let i = 1; i < x.length; i++) if (Math.abs(chart.px[i] - hover) < Math.abs(chart.px[best] - hover)) best = i
-    hoverX = x[best]
-  }
-  const readout = hoverX != null ? series.filter((s) => !s.quiet).map((s) => ({ s, v: s.y[xs(s).indexOf(hoverX)] })) : []
+  const hoverX = hover != null && x.length ? x[nearestIndex(chart.px, hover)] : null
+  const readout = hoverX != null ? series.map((s) => ({ s, v: s.y[xs(s).indexOf(hoverX)] })) : []
 
   return (
     <div ref={wrap} className="relative" style={{ height }}>

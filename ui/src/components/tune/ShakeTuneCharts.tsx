@@ -3,6 +3,7 @@
 // profile's speed and angle charts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
+import { nearestIndex } from '../../lib/nearest'
 import { useWidth } from './common'
 import { Legend, TipRow, fmtValue, niceStep } from './chart'
 import { AxisText, PlacedTip, useChartPointer } from '../chart'
@@ -74,7 +75,7 @@ export function LineChart({
   marks?: ChartMark[]
   bands?: { from: number; to: number; color: string }[]
   vlines?: { x: number; color: string; label?: string }[]
-  hlines?: { y: number; color: string; label?: string }[]
+  hlines?: { y: number; color: string }[]
   xLabel: (v: number) => string
   xMax?: number
   height?: number
@@ -151,14 +152,7 @@ export function LineChart({
           </AxisText>
         ))}
         {hlines.map((h, i) => (
-          <g key={`h${i}`}>
-            <line x1={LEFT} x2={LEFT + plotW} y1={sy(h.y)} y2={sy(h.y)} stroke={h.color} strokeDasharray="4 4" />
-            {h.label && (
-              <text x={LEFT + plotW - 4} y={sy(h.y) - 4} textAnchor="end" fontSize={10.5} fill={h.color}>
-                {h.label}
-              </text>
-            )}
-          </g>
+          <line key={`h${i}`} x1={LEFT} x2={LEFT + plotW} y1={sy(h.y)} y2={sy(h.y)} stroke={h.color} strokeDasharray="4 4" />
         ))}
         {vlines.map((l, i) =>
           l.x >= xLo && l.x <= xHi ? (
@@ -198,17 +192,7 @@ export function LineChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x, series, marks, bands, vlines, hlines, xLabel, xHi, xLo, plotW, plotH, hasRight, n])
 
-  const nearestIndex = (v: number) => {
-    let lo = 0
-    let hiI = n - 1
-    while (hiI - lo > 1) {
-      const mid = (lo + hiI) >> 1
-      if (x[mid] <= v) lo = mid
-      else hiI = mid
-    }
-    return Math.abs(x[lo] - v) <= Math.abs(x[hiI] - v) ? lo : hiI
-  }
-  const hi_ = hover != null && n ? nearestIndex(hover) : null
+  const hi_ = hover != null && n ? nearestIndex(x, hover) : null
 
   return (
     <div ref={wrap} className="relative" style={{ height }}>

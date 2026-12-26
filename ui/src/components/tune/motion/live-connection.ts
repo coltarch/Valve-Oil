@@ -115,10 +115,6 @@ export class LiveConnection {
     return this.send(resumeMessage())
   }
 
-  get open() {
-    return this.ws?.readyState === OPEN
-  }
-
   /** Sends a command; false when the socket isn't open. */
   send(message: string): boolean {
     if (!this.ws || this.ws.readyState !== OPEN) return false
