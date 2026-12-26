@@ -91,7 +91,8 @@ export function segments(text: string, known: Set<string>, search?: string): Seg
   return search ? out.flatMap((s) => markSearch(s, search)) : out
 }
 
-function markSearch(s: Segment, search: string): Segment[] {
+/** Splits a segment where `search` matches, whatever its case, and marks the matches. */
+export function markSearch(s: Segment, search: string): Segment[] {
   const q = search.trim().toLowerCase()
   if (!q) return [s]
   const out: Segment[] = []

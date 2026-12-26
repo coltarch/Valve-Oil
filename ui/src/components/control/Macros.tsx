@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Notice, Toggle, confirm, prompt } from '../ui'
+import { Card, Dialog, DialogActions, Empty, Notice, Toggle, confirm, prompt } from '../ui'
 import { attempt } from '../toast'
 import { BreakableName, ResetButton, ColorInput, send } from './common'
 import { useJobActive, usePrinting } from '../../state/job'
@@ -153,14 +153,7 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
       open
       onClose={onClose}
       title={macro.alias || macro.name}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!ready} onClick={run}>
-            {t('control.macros.send')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={run} disabled={!ready} label={t('control.macros.send')} />}
     >
       {macro.description && <div className="mb-3 text-ink-2">{macro.description}</div>}
       <form

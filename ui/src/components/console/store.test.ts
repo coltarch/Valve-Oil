@@ -92,6 +92,17 @@ async function settle() {
   await Promise.resolve()
 }
 
+/** An entry of Moonraker's history from `ago` seconds before now. */
+const entry = (message: string, ago = 0, type: 'command' | 'response' = 'response') => ({ message, time: Date.now() / 1000 - ago, type })
+
+async function answerHistory(...entries: ReturnType<typeof entry>[]) {
+  take('server.gcode_store').resolve({ gcode_store: entries })
+  await settle()
+}
+
+/** How often the store listens for replies, connection changes, and printer updates. */
+const attached = () => [fake.handlers.get('notify_gcode_response')?.size ?? 0, fake.stateHandlers.size, fake.printerSubscribers.size]
+
 async function load() {
   vi.resetModules()
   return import('./store')
@@ -119,13 +130,7 @@ it('preserves repeated events while merging the snapshot/live overlap once', asy
   emit('notify_gcode_response', ['A'])
   emit('notify_gcode_response', ['A'])
   emit('notify_gcode_response', ['B'])
-  take('server.gcode_store').resolve({
-    gcode_store: [
-      { message: 'A', time: Date.now() / 1000, type: 'response' },
-      { message: 'A', time: Date.now() / 1000, type: 'response' },
-    ],
-  })
-  await settle()
+  await answerHistory(entry('A'), entry('A'))
 
   expect(consoleStore.get().entries.map((entry) => entry.message)).toEqual(['A', 'A', 'B'])
   expect(fake.projected.at(-1)?.map((entry) => entry.message)).toEqual(['A', 'A', 'B'])
@@ -138,13 +143,7 @@ it('merges the overlap once when the printer clock is far from the browser clock
   setConnection('open')
   emit('notify_gcode_response', ['A'])
   emit('notify_gcode_response', ['B'])
-  take('server.gcode_store').resolve({
-    gcode_store: [
-      { message: 'old', time: Date.now() / 1000 - 95, type: 'response' },
-      { message: 'A', time: Date.now() / 1000 - 90, type: 'response' },
-    ],
-  })
-  await settle()
+  await answerHistory(entry('old', 95), entry('A', 90))
 
   expect(consoleStore.get().entries.map((entry) => entry.message)).toEqual(['old', 'A', 'B'])
   expect(fake.projected.at(-1)?.map((entry) => entry.message)).toEqual(['old', 'A', 'B'])
@@ -156,8 +155,7 @@ it('does not treat an older identical snapshot message as the pending event', as
   emit('notify_gcode_response', ['A'])
   emit('notify_gcode_response', ['A'])
   emit('notify_gcode_response', ['B'])
-  take('server.gcode_store').resolve({ gcode_store: [{ message: 'A', time: Date.now() / 1000 - 5, type: 'response' }] })
-  await settle()
+  await answerHistory(entry('A', 5))
 
   expect(consoleStore.get().entries.map((entry) => entry.message)).toEqual(['A', 'A', 'A', 'B'])
 })
@@ -166,8 +164,7 @@ it('keeps the same text when snapshot and live event types differ', async () => 
   const { consoleStore } = await load()
   setConnection('open')
   emit('notify_gcode_response', ['A'])
-  take('server.gcode_store').resolve({ gcode_store: [{ message: 'A', time: Date.now() / 1000, type: 'command' }] })
-  await settle()
+  await answerHistory(entry('A', 0, 'command'))
 
   expect(consoleStore.get().entries.map((entry) => [entry.message, entry.type])).toEqual([
     ['A', 'command'],
@@ -181,13 +178,7 @@ it('preserves commands and RPC errors that occur during history bootstrap', asyn
   pushPrinterLine('G28', 'command')
   pushPrinterLine('request failed', 'error')
   emit('notify_gcode_response', ['Done'])
-  take('server.gcode_store').resolve({
-    gcode_store: [
-      { message: 'G28', time: Date.now() / 1000, type: 'command' },
-      { message: 'Done', time: Date.now() / 1000, type: 'response' },
-    ],
-  })
-  await settle()
+  await answerHistory(entry('G28', 0, 'command'), entry('Done'))
 
   expect(consoleStore.get().entries.map((entry) => [entry.message, entry.type])).toEqual([
     ['G28', 'command'],
@@ -199,18 +190,11 @@ it('preserves commands and RPC errors that occur during history bootstrap', asyn
 it('reloads on reconnect without duplicating the overlapping live event', async () => {
   const { consoleStore } = await load()
   setConnection('open')
-  take('server.gcode_store').resolve({ gcode_store: [{ message: 'older', time: Date.now() / 1000 - 5, type: 'response' }] })
-  await settle()
+  await answerHistory(entry('older', 5))
   setConnection('closed')
   setConnection('open')
   emit('notify_gcode_response', ['new'])
-  take('server.gcode_store').resolve({
-    gcode_store: [
-      { message: 'older', time: Date.now() / 1000 - 5, type: 'response' },
-      { message: 'new', time: Date.now() / 1000, type: 'response' },
-    ],
-  })
-  await settle()
+  await answerHistory(entry('older', 5), entry('new'))
 
   expect(consoleStore.get().entries.map((entry) => entry.message)).toEqual(['older', 'new'])
   expect(fake.handlers.get('notify_gcode_response')?.size).toBe(1)
@@ -221,9 +205,7 @@ it('detaches and fences a history request that resolves after stop', async () =>
   const { consoleStore, stopConsoleStore } = await load()
   const history = take('server.gcode_store')
   stopConsoleStore()
-  expect(fake.handlers.get('notify_gcode_response')?.size ?? 0).toBe(0)
-  expect(fake.stateHandlers.size).toBe(0)
-  expect(fake.printerSubscribers.size).toBe(0)
+  expect(attached()).toEqual([0, 0, 0])
 
   history.resolve({ gcode_store: [{ message: 'late', time: Date.now() / 1000, type: 'response' }] })
   await settle()
@@ -233,21 +215,15 @@ it('detaches and fences a history request that resolves after stop', async () =>
 it('keeps exactly one attachment across repeated start and stop cycles', async () => {
   const { startConsoleStore, stopConsoleStore } = await load()
   startConsoleStore()
-  expect(fake.handlers.get('notify_gcode_response')?.size).toBe(1)
-  expect(fake.stateHandlers.size).toBe(1)
-  expect(fake.printerSubscribers.size).toBe(1)
+  expect(attached()).toEqual([1, 1, 1])
 
   stopConsoleStore()
   stopConsoleStore()
-  expect(fake.handlers.get('notify_gcode_response')?.size ?? 0).toBe(0)
-  expect(fake.stateHandlers.size).toBe(0)
-  expect(fake.printerSubscribers.size).toBe(0)
+  expect(attached()).toEqual([0, 0, 0])
 
   startConsoleStore()
   startConsoleStore()
-  expect(fake.handlers.get('notify_gcode_response')?.size).toBe(1)
-  expect(fake.stateHandlers.size).toBe(1)
-  expect(fake.printerSubscribers.size).toBe(1)
+  expect(attached()).toEqual([1, 1, 1])
 })
 it('asks for the history only once Klipper has answered, keeping the lines that arrive meanwhile', async () => {
   const { consoleStore } = await load()
@@ -259,16 +235,14 @@ it('asks for the history only once Klipper has answered, keeping the lines that 
   emit('notify_gcode_response', ['while waiting'])
   answer()
   await settle()
-  take('server.gcode_store').resolve({ gcode_store: [{ message: 'older', time: Date.now() / 1000 - 60, type: 'response' }] })
-  await settle()
+  await answerHistory(entry('older', 60))
   expect(consoleStore.get().entries.map((entry) => entry.message)).toEqual(['older', 'while waiting'])
 })
 
 it('adds a burst of replies in one update, in order, before a command sent after them', async () => {
   const { consoleStore } = await load()
   setConnection('open')
-  take('server.gcode_store').resolve({ gcode_store: [] })
-  await settle()
+  await answerHistory()
   const updates = vi.fn()
   consoleStore.subscribe(updates)
   for (let i = 0; i < 50; i++) emit('notify_gcode_response', [`probe at ${i}`])
@@ -293,13 +267,11 @@ it('adds a burst of replies in one update, in order, before a command sent after
 it('reloads history without repeating replies still waiting to be added', async () => {
   const { consoleStore } = await load()
   setConnection('open')
-  take('server.gcode_store').resolve({ gcode_store: [] })
-  await settle()
+  await answerHistory()
   emit('notify_gcode_response', ['before'])
   setConnection('closed')
   setConnection('open')
-  take('server.gcode_store').resolve({ gcode_store: [{ message: 'before', time: Date.now() / 1000, type: 'response' }] })
-  await settle()
+  await answerHistory(entry('before'))
   vi.advanceTimersByTime(16)
   expect(consoleStore.get().entries.map((entry) => entry.message)).toEqual(['before'])
 })

@@ -2,7 +2,7 @@
 // every browser. Each runs at the shell's prompt; one that stops a print asks first while one runs.
 import { useRef, useState } from 'react'
 import { Activity, FolderOpen, HardDrive, MemoryStick, Pencil, Plus, ScrollText, Server, Star, Wifi } from 'lucide-react'
-import { Dialog, Field, confirm } from '../ui'
+import { Dialog, DialogActions, Field, confirm } from '../ui'
 import { useDbItem, VALVE_OIL_UI } from '../../state/database'
 import { useScrollEdges } from '../../lib/browser'
 import { useJobActive } from '../../state/job'
@@ -108,12 +108,7 @@ function EditDialog({ value, onClose, onSave, onRemove }: { value: OperatorComma
               {t('common.remove')}
             </button>
           )}
-          <button className="btn btn-ghost" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button className="btn btn-primary" disabled={!ok} onClick={submit}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={submit} disabled={!ok} label={t('common.save')} />
         </>
       }
     >
