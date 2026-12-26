@@ -34,12 +34,20 @@
 .jog { width: 52px; height: 52px; padding: 0 !important; display: grid; place-items: center; border-radius: 12px; line-height: 1; }
 .jog .ax { white-space: nowrap; font-size: 10px; font-weight: 700; color: var(--ink-3); }
 .jog.home { color: var(--accent-ink); }
-/* The Z buttons say which way the bed moves, so they widen to fit the words. */
-.jog-z .jog { width: 100%; min-width: 52px; padding: 0 8px !important; }
+/* The Z buttons say which way the bed moves, so they widen to fit the words, which wrap where the card is too narrow. */
+.jog-z { min-width: 0; }
+.jog-z .jog { width: 100%; min-width: 52px; height: auto; min-height: 52px; padding: 4px 8px !important; }
+.jog-z .jog .ax { white-space: normal; }
 /* The ends of the Z column, "Z all the way up" and "down": shorter than the jogs. */
-.jog-z .jog.end { height: 40px; gap: 1px; }
+.jog-z .jog.end { min-height: 40px; gap: 1px; }
 @media (min-width: 640px) {
   .jog { width: 58px; height: 58px; }
+  .jog-z .jog { min-height: 58px; }
+}
+
+/* On wide screens a card's rows stop short of its edge, which keeps each label near its control. */
+@media (width >= 100rem) {
+  .dashboard-page[data-route='control'] .card > .grid { max-width: 600px; }
 }
 
 /* Swatches for picking an LED color. */

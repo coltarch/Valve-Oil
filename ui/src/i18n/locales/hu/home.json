@@ -99,8 +99,7 @@
   "spool_choice": {
     "title": "A szál a külső tekercsről érkezik",
     "body": "A fejben van szál, a Box elosztója üres. Használd minden anyaghoz a külső tekercset, vagy szakítsd meg a nyomtatást.",
-    "external": "Nyomtatás külső tekercsről",
-    "cancel": "Megszakítás"
+    "external": "Nyomtatás külső tekercsről"
   },
   "ready": {
     "title": "Nyomtatásra kész",
@@ -370,11 +369,13 @@
     },
     "sizes": {
       "desktop": "Széles elrendezés",
+      "laptop": "Nagy elrendezés",
       "tablet": "Közepes elrendezés",
       "phone": "Keskeny elrendezés"
     },
     "sizes_hint": {
-      "desktop": "Legalább 1100 px széles kezdőlaphoz",
+      "desktop": "Legalább 1476 px széles kezdőlaphoz",
+      "laptop": "1100–1475 px széles kezdőlaphoz",
       "tablet": "600–1099 px széles kezdőlaphoz",
       "phone": "600 px-nél keskenyebb kezdőlaphoz"
     }

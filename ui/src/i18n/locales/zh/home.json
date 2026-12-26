@@ -99,8 +99,7 @@
   "spool_choice": {
     "title": "耗材从外部料盘加载",
     "body": "工具头中有耗材，但 Box 集线器为空。请从外部料盘打印所有耗材，或取消打印。",
-    "external": "从外部料盘打印",
-    "cancel": "取消打印"
+    "external": "从外部料盘打印"
   },
   "ready": {
     "title": "准备打印",
@@ -370,11 +369,13 @@
     },
     "sizes": {
       "desktop": "宽屏布局",
+      "laptop": "大布局",
       "tablet": "中等布局",
       "phone": "窄屏布局"
     },
     "sizes_hint": {
-      "desktop": "主页宽度为 1100px 或更大时使用",
+      "desktop": "主页宽度为 1476px 或更大时使用",
+      "laptop": "主页宽度为 1100 到 1475px 时使用",
       "tablet": "主页宽度为 600 到 1099px 时使用",
       "phone": "主页宽度小于 600px 时使用"
     }

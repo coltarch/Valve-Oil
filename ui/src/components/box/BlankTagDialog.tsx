@@ -44,6 +44,7 @@ export function BlankTagDialog({ question }: { question: BlankTagQuestion }) {
       open
       onClose={notNow}
       title={t('box.blank_tag.title', { slot: question.label })}
+      size="wide"
       footer={
         <>
           <button className="btn mr-auto" disabled={busy} onClick={() => run('ignore', boxCommands.ignoreBlankTag(question.slot))}>
@@ -60,17 +61,21 @@ export function BlankTagDialog({ question }: { question: BlankTagQuestion }) {
         </>
       }
     >
-      <div className="grid gap-3.5">
-        <div className="flex items-center gap-3">
-          <Spool slot={{ label: question.label, present: true, color: colors[0] ?? null, reading: false }} size={44} />
-          <div className="min-w-0">
-            <div className="text-[15px] font-semibold">{filament?.name ?? t('box.filament_dialog.choose')}</div>
-            <div className="text-ink-3">{colors.map((c) => colorLabel(c)).join(' · ')}</div>
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,358px)]">
+        <div className="grid grid-cols-1 content-start gap-3.5">
+          <div className="flex items-center gap-3">
+            <Spool slot={{ label: question.label, present: true, color: colors[0] ?? null, reading: false }} size={44} />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold">{filament?.name ?? t('box.filament_dialog.choose')}</div>
+              <div className="text-ink-3">{colors.map((c) => colorLabel(c)).join(' · ')}</div>
+            </div>
           </div>
+          <div className="text-ink-2">{t('box.blank_tag.intro')}</div>
+          <FilamentPicker database={database} value={id} onChange={setId} disabled={busy} />
         </div>
-        <div className="text-ink-2">{t('box.blank_tag.intro')}</div>
-        <FilamentPicker database={database} value={id} onChange={setId} disabled={busy} />
-        <TagColors colors={colors} onChange={setColors} inUse={inUseColors(box.slots, question.slot)} disabled={busy} />
+        <div className="md:border-l md:border-line md:pl-6">
+          <TagColors colors={colors} onChange={setColors} inUse={inUseColors(box.slots, question.slot)} disabled={busy} />
+        </div>
       </div>
     </Dialog>
   )

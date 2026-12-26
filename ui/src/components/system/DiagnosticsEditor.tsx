@@ -45,8 +45,8 @@ export function DiagnosticsEditor({ card: initial, onClose }: { card: Diagnostic
       footer={
         <>
           {!isNew && (
-            <button className="btn btn-danger mr-auto" onClick={remove}>
-              <Trash2 size={14} /> {t('common.remove')}
+            <button className="btn btn-danger mr-auto" onClick={remove} aria-label={t('common.remove')} title={t('common.remove')}>
+              <Trash2 size={14} /> <span className="hidden sm:inline">{t('common.remove')}</span>
             </button>
           )}
           <CancelButton onClick={onClose} />
@@ -89,9 +89,9 @@ export function DiagnosticsEditor({ card: initial, onClose }: { card: Diagnostic
   )
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ label, hint, className = '', children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
-    <label className="grid min-w-0 gap-1.5">
+    <label className={`grid min-w-0 content-start gap-1.5 ${className}`}>
       <span className="lbl">{label}</span>
       {children}
       {hint && <span className="text-[12px] text-ink-3">{hint}</span>}
@@ -112,13 +112,13 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
   const [open, setOpen] = useState<number | null>(axis.metrics.length === 1 ? 0 : null)
   const setMetric = (i: number, m: Metric) => onChange({ ...axis, metrics: axis.metrics.map((x, j) => (j === i ? m : x)) })
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="grid gap-x-6 sm:grid-cols-2">
         <SwitchRow label={t('common.enable')} checked={axis.enabled} onChange={(v) => onChange({ ...axis, enabled: v })} />
         <SwitchRow label={t('system.diagnostics.editor.show_legend')} checked={axis.showLegend} onChange={(v) => onChange({ ...axis, showLegend: v })} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label={t('system.diagnostics.editor.unit')}>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Field label={t('system.diagnostics.editor.unit')} className="col-span-2 sm:col-span-1">
           <input className="field" value={axis.unit} onChange={(e) => onChange({ ...axis, unit: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.min')}>
@@ -129,14 +129,14 @@ function AxisEditor({ axis, onChange }: { axis: ChartAxis; onChange: (a: ChartAx
         </Field>
       </div>
       <div className="section-label mt-1">{t('system.diagnostics.editor.metrics')}</div>
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         {axis.metrics.map((m, i) => (
           <div key={i} className="min-w-0 rounded-xl well">
             <div className="flex items-center gap-2 px-3 py-2">
               <button className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
                 {open === i ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                 <span className="swatch" style={{ background: m.style.lineColor }} />
-                <span className="min-w-0 flex-none truncate font-semibold">{m.name || t('system.diagnostics.editor.unnamed')}</span>
+                <span className="max-w-[60%] flex-none truncate font-semibold">{m.name || t('system.diagnostics.editor.unnamed')}</span>
                 <span className="code min-w-0 flex-1 truncate text-ink-3">{m.collector}</span>
               </button>
               <button className="iconbtn h-7 w-7" onClick={() => onChange({ ...axis, metrics: axis.metrics.filter((_, j) => j !== i) })} aria-label={t('common.remove_named', { name: m.name })} title={t('common.remove')}>
@@ -181,8 +181,8 @@ function MetricEditor({ metric, unit, onChange }: { metric: Metric; unit: string
   }
   return (
     <div className="grid gap-3 border-t border-line px-3 py-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <Field label={t('common.name')}>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <Field label={t('common.name')} className="col-span-2 sm:col-span-1">
           <input className="field" value={metric.name} onChange={(e) => onChange({ ...metric, name: e.target.value })} />
         </Field>
         <Field label={t('system.diagnostics.editor.line_color')}>
@@ -215,10 +215,12 @@ function MetricEditor({ metric, unit, onChange }: { metric: Metric; unit: string
         <button className="btn btn-sm" onClick={run}>
           <Play size={14} /> {t('system.diagnostics.editor.run')}
         </button>
-        <span className="ml-auto text-[12.5px] text-ink-3">{t('system.diagnostics.editor.last_result')}</span>
-        <span className="code chip">
-          {result}
-          {unit && result !== '-' && !result.startsWith('Error') ? ` ${unit}` : ''}
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <span className="text-[12.5px] text-ink-3">{t('system.diagnostics.editor.last_result')}</span>
+          <span className="code chip min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+            {result}
+            {unit && result !== '-' && !result.startsWith('Error') ? ` ${unit}` : ''}
+          </span>
         </span>
       </div>
       <Dialog open={browse} onClose={() => setBrowse(false)} title={t('system.diagnostics.editor.explorer')} size="wide">

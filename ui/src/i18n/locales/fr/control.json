@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "Outils",
+    "calibrate": "Calibrer",
     "clean_nozzle": "Nettoyer la buse",
     "park_toolhead": "Garer la tête"
   },

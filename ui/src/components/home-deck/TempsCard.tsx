@@ -88,11 +88,13 @@ export function TempsCard({ grouped = false }: { grouped?: boolean }) {
         asideClassName="flex min-w-0 flex-wrap justify-end gap-1.5"
         aside={
           <>
-            <TempsActions presets={preheat}>
-              <DryButton />
-            </TempsActions>
-            <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" onClick={() => setChart({ picked: null })}>
-              <ChartLine size={12} /> {t('home.temps.chart')}
+            <span className="tc-acts">
+              <TempsActions presets={preheat}>
+                <DryButton />
+              </TempsActions>
+            </span>
+            <button type="button" className="tc-chart btn btn-sm px-2! py-0.5! text-[11.5px]" aria-label={t('home.temps.chart')} title={t('home.temps.chart')} onClick={() => setChart({ picked: null })}>
+              <ChartLine size={12} /> <span>{t('home.temps.chart')}</span>
             </button>
           </>
         }
@@ -119,7 +121,7 @@ export function TempsCard({ grouped = false }: { grouped?: boolean }) {
         </table>
         {groups.length > 0 && (
           <div
-            className={`tc-groups ${groups.length === 1 ? 'solo' : groups.length <= 3 ? 'row' : ''}`}
+            className={`tc-groups ${groups.length === 1 ? 'solo' : groups.length <= 3 ? 'row' : ''} ${groups.length % 2 && groups.length > 1 && groups[groups.length - 1].box == null ? 'own' : ''}`}
             // On a wide enough card, up to three groups share one row, the printer's wider for its longer names.
             style={{ '--tc-cols': groups.map((g) => (g.box == null ? 'minmax(0, 1.45fr)' : 'minmax(0, 1fr)')).join(' ') } as React.CSSProperties}
           >

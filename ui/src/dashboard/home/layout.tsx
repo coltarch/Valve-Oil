@@ -16,6 +16,7 @@ import type { HistoryJob } from '../../state/files'
 import { usePrinter, type PrinterState } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { t } from '../../i18n'
+import { HomeSize } from '../../components/home-deck/fold'
 import { WIDGET_IDS, ROW_HEIGHT, type Size, type HomeView, type HomeMeasurements, type ResolvedHome, type ViewName, type WidgetId, type WidgetSettings } from './model'
 import './layout.css'
 
@@ -71,7 +72,7 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     const frames = [...root.current.querySelectorAll<HTMLElement>('[data-dashboard-id]')]
     const measure = () => {
       const measurements: HomeMeasurements = {}
-      // Remove the row stretch for one synchronous read, not the widget's own list limits.
+      // Remove the cards' given heights for one synchronous read, not the widget's own list limits.
       for (const frame of frames) frame.classList.add('home-fit-measuring')
       for (const frame of frames) {
         const live = frame.querySelector<HTMLElement>('.dashboard-live')!
@@ -87,7 +88,7 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     const observeContent = () => {
       observer.disconnect()
       for (const frame of frames) {
-        for (const child of frame.querySelectorAll('.dashboard-live > *, .dashboard-live > * > *')) observer.observe(child)
+        for (const child of frame.querySelectorAll('.dashboard-live > *, .dashboard-live > * > *, [data-home-content]')) observer.observe(child)
       }
     }
     // Lazy cards can mount after their frame. Observe the replacement, not the empty placeholder.
@@ -106,8 +107,9 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     boxPresent, spoolman, camera,
     cameras, jobs, activeTabs, editor, actions, renderPrint,
   })
-  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${ROW_HEIGHT}px` } as CSSProperties} data-view={activeView} data-tracks={layout.grid.tracks} data-revision={revision}>
-    <DashboardPage definition={definition} size={size} />
+  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${ROW_HEIGHT}px` } as CSSProperties} data-view={activeView} data-size={size} data-revision={revision}>
+    {/* The dashboard gets one grid, the one for Home's size. */}
+    <HomeSize value={size}><DashboardPage definition={definition} size="desktop" /></HomeSize>
   </div>
 }
 
@@ -130,8 +132,14 @@ export function homeDefinition(resolved: ResolvedHome, view: ViewName, settings:
       id: panel.id, kind: 'group' as const, widgets: panel.tabs, active: cards.activeTabs?.[panel.id] && panel.tabs.includes(cards.activeTabs[panel.id]) ? cards.activeTabs[panel.id] : panel.tabs[0],
     })),
   ]
-  const placements: Placement[] = resolved.panels.map(({ id, rect }) => ({ id, ...rect, sizing: 'cells' }))
-  const grid = { mode: 'cells' as const, columns: resolved.grid.tracks, gap: resolved.grid.gap, placements }
+  // Edit shows the rows the cards snap to. Outside it each card ends where its content does.
+  const placements: Placement[] = cards.editor
+    ? resolved.panels.map(({ id, rect }) => ({ id, ...rect, sizing: 'cells' }))
+    : resolved.live.map(({ id, y, height }) => {
+      const { rect, heightMode } = resolved.panels.find((panel) => panel.id === id)!
+      return { id, x: rect.x, width: rect.width, y, height: Math.max(1, height), sizing: heightMode }
+    })
+  const grid = { mode: cards.editor ? 'cells' as const : 'placed' as const, columns: resolved.grid.tracks, gap: resolved.grid.gap, placements }
   return {
     route: 'home', allowedKinds: WIDGET_IDS, blocks,
     registry: {

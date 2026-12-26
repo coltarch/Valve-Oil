@@ -319,9 +319,11 @@ function ExtrudeBody() {
           </span>
         )}
         <span className="flex-1" />
-        {tr('home.toolhead.at_speed', {
-          speed: <input className="field num h-[28px] w-12 text-right" inputMode="decimal" aria-label={t('control.extruder.extrude_speed')} value={speed} onChange={(e) => setSpeed(Number(e.target.value) || 0)} />,
-        })}
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          {tr('home.toolhead.at_speed', {
+            speed: <input className="field num h-[28px] w-12 text-right" inputMode="decimal" aria-label={t('control.extruder.extrude_speed')} value={speed} onChange={(e) => setSpeed(Number(e.target.value) || 0)} />,
+          })}
+        </span>
       </div>
     </div>
   )
@@ -335,12 +337,12 @@ function useTune() {
 
 function TuneSummary() {
   const v = useTune()
-  const hi = (changed: boolean, text: string) => <span className={changed ? 'text-accent-ink' : ''}>{text}</span>
+  const hi = (changed: boolean, text: string) => <span className={`whitespace-nowrap ${changed ? 'text-accent-ink' : ''}`}>{text}</span>
   return (
     <>
       {hi(v.z !== 0, `Z ${sign(v.z, 3)}`)} · {hi(v.speed !== 100, t('home.job.speed', { pct: v.speed }))} · {hi(v.flow !== 100, t('home.job.flow', { pct: v.flow }))}
       {/* i18n-ignore: PA is pressure advance, which stays in English */}
-      {typeof v.pa === 'number' && ` · PA ${v.pa.toFixed(3)}`}
+      {typeof v.pa === 'number' && <> · <span className="whitespace-nowrap">PA {v.pa.toFixed(3)}</span></>}
     </>
   )
 }

@@ -8,6 +8,7 @@ import type { Plane } from './live-data'
 import { levelPower, type LivePeak } from './live-protocol'
 import { readPalette, SpectrumRenderer, TracesRenderer, WaterfallRenderer, type Palette } from './renderers'
 import { fmtPow, quieterSide } from './scales'
+import { useChartPointer } from '../../chart'
 import { HelpTip } from '../HelpTip'
 import { locale, t } from '../../../i18n'
 import { tr } from '../../../i18n/rich'
@@ -159,6 +160,10 @@ export function Scope({
     })
   }, [loop, data])
 
+  const pointer = useChartPointer((at) => {
+    hover.current = at?.x ?? null
+    loop.wake()
+  })
   const toggle = (k: Plane) => setAxes((a) => ({ ...a, [k]: !a[k] }))
   const axisChips: [Plane, string][] = [
     ['sum', t('motion.scope.sum')],
@@ -182,29 +187,31 @@ export function Scope({
           {stats.dropped > 0 && <span className="warn">{tr('motion.scope.dropped', { count: stats.dropped }, { b })}</span>}
         </span>
         <span className="flex-1" />
-        <span className="flex flex-none items-center gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5">
           {axisChips.map(([k, label]) => (
             <button key={k} type="button" className={`motion-ax ${k} ${axes[k] ? 'on' : ''}`} aria-pressed={axes[k]} onClick={() => toggle(k)}>
               <i />
               {label}
             </button>
           ))}
-          <button
-            type="button"
-            className={`iconbtn ${peakHold ? 'on' : ''}`}
-            title={t('motion.scope.peak_hold')}
-            aria-label={t('motion.scope.peak_hold')}
-            aria-pressed={peakHold}
-            onClick={() => {
-              data.resetHold()
-              setPeakHold((p) => !p)
-            }}
-          >
-            <ArrowUpToLine size={16} />
-          </button>
-          <button type="button" className={`iconbtn ${frozen ? 'on' : ''}`} title={frozen ? t('motion.scope.unfreeze') : t('motion.scope.freeze')} aria-label={frozen ? t('motion.scope.unfreeze') : t('motion.scope.freeze')} aria-pressed={frozen} onClick={() => setFrozen((f) => !f)}>
-            {frozen ? <Play size={16} /> : <Pause size={16} />}
-          </button>
+          <span className="flex">
+            <button
+              type="button"
+              className={`iconbtn ${peakHold ? 'on' : ''}`}
+              title={t('motion.scope.peak_hold')}
+              aria-label={t('motion.scope.peak_hold')}
+              aria-pressed={peakHold}
+              onClick={() => {
+                data.resetHold()
+                setPeakHold((p) => !p)
+              }}
+            >
+              <ArrowUpToLine size={16} />
+            </button>
+            <button type="button" className={`iconbtn ${frozen ? 'on' : ''}`} title={frozen ? t('motion.scope.unfreeze') : t('motion.scope.freeze')} aria-label={frozen ? t('motion.scope.unfreeze') : t('motion.scope.freeze')} aria-pressed={frozen} onClick={() => setFrozen((f) => !f)}>
+              {frozen ? <Play size={16} /> : <Pause size={16} />}
+            </button>
+          </span>
         </span>
       </div>
       <div className="relative">
@@ -218,18 +225,10 @@ export function Scope({
           </div>
           <canvas
             ref={spectrum}
-            className="motion-spectrum"
+            className="motion-spectrum touch-pan-y"
             role="img"
             aria-label={t('motion.scope.spectrum')}
-            onPointerMove={(e) => {
-              if (e.pointerType === 'touch') return
-              hover.current = e.clientX - e.currentTarget.getBoundingClientRect().left
-              loop.wake()
-            }}
-            onPointerLeave={() => {
-              hover.current = null
-              loop.wake()
-            }}
+            {...pointer}
           />
           <div ref={readout} className="motion-readout" />
         </div>

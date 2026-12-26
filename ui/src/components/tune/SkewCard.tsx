@@ -68,7 +68,7 @@ function AddProfile({ onClose }: { onClose: () => void }) {
         {read && 'error' in read && <div role="alert" className="text-[13px] font-semibold text-bad">{read.error}</div>}
         {result && (
           <div className="grid grid-cols-3 gap-2">
-            {PLANES.map((plane) => <div key={plane} className="tile"><span className="section-label">{plane.toUpperCase()}</span><span className="v num">{fmtDegrees(result.skew[plane])}</span></div>)}
+            {PLANES.map((plane) => <div key={plane} className="tile px-2.5!"><span className="section-label">{plane.toUpperCase()}</span><span className="v num max-sm:text-[18px]!">{fmtDegrees(result.skew[plane])}</span></div>)}
           </div>
         )}
         <Field label={t('common.name')}>

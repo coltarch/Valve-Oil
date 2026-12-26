@@ -139,13 +139,14 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
 
   return (
     <div className="min-w-0">
-      <div className="flex min-h-7 flex-wrap items-center gap-x-1">
-        {runLine.map((part, i) => (
-          <span key={i} className={i > 0 || !isLive ? 'text-ink-2' : 'font-semibold'}>
-            {i > 0 ? ` · ${part}` : part}
-          </span>
-        ))}
-        <span className="flex-1" />
+      <div className="flex min-h-7 items-center gap-x-1">
+        <span className="flex min-w-0 flex-1 flex-wrap gap-x-1">
+          {runLine.map((part, i) => (
+            <span key={i} className={i > 0 || !isLive ? 'text-ink-2' : 'font-semibold'}>
+              {i > 0 ? ` · ${part}` : part}
+            </span>
+          ))}
+        </span>
         {downloadHref && (
           <a className="iconbtn" href={downloadHref} download={file!.split('/').pop()} title={t('common.download')} aria-label={t('common.download')}>
             <Download size={15} />
@@ -157,18 +158,18 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
           <i style={{ width: `${status!.mesh_progress * 100}%` }} />
         </div>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 @2xl:grid-cols-4">
         {stats.map((st) => (
-          <div key={st.id} className={`tile ${st.state === 'active' ? 'hot' : ''}`}>
+          <div key={st.id} className={`tile content-start ${st.state === 'active' ? 'hot' : ''}`}>
             <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-3">
               {st.state === 'done' && <CircleCheck size={13} style={{ color: BedSoakColors.good }} />}
               {st.state === 'warning' && <TriangleAlert size={13} style={{ color: BedSoakColors.warning }} />}
               {st.state === 'active' && <Spinner size={11} />}
-              {st.label}
+              {st.label.replace(' °C', '\u00a0°C')}
             </span>
             <span className="text-[15px] font-bold">
               {st.value}
-              {st.detail && <span className="ml-1.5 text-[12px] font-semibold text-ink-3">{st.detail}</span>}
+              {st.detail && <span className="ml-1.5 inline-block text-[12px] font-semibold text-ink-3">{st.detail}</span>}
             </span>
           </div>
         ))}
@@ -181,7 +182,7 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
         </>
       )}
       {run && run.meshes.length > 0 ? (
-        <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="mt-4 grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_260px]">
           <BedSoakRunCharts run={run} temps={temps} milestones={milestones} elapsed={isLive && status!.elapsed != null ? status!.elapsed : undefined} />
           <BedSoakHeatmap run={run} />
         </div>

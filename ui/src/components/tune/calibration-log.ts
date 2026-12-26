@@ -27,7 +27,7 @@ export const calibrationLog = createStore<{ text: string; time: number }[]>([])
 let lastId = 0
 // Every store update calls this; only a new console list (new lines) is worth reading.
 let lastConsole: unknown = null
-printer.subscribe(() => {
+function readConsole() {
   const c = printer.get().console
   if (c === lastConsole) return
   lastConsole = c
@@ -48,4 +48,7 @@ printer.subscribe(() => {
     const repeat = (l: { text: string; time: number }) => replayed && [-1, 0, 1].some((d) => seen.has(`${sec(l) + d}|${l.text}`))
     return [...prev, ...lines.filter((l) => !repeat(l))].slice(-400)
   })
-})
+}
+printer.subscribe(readConsole)
+// What came before this file loaded.
+readConsole()

@@ -156,7 +156,7 @@ function col(key: string, kind: ColumnKind, visible?: boolean): Column {
 export const HISTORY_COLUMNS: Column[] = [
   col('status', 'status'),
   col('start_time', 'time'),
-  col('end_time', 'time'),
+  col('end_time', 'time', false),
   col('print_duration', 'duration'),
   col('total_duration', 'duration'),
   col('filament_used', 'length'),

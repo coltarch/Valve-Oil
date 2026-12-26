@@ -9,7 +9,7 @@ import { saveBlob, useWide } from '../../lib/browser'
 import { csvHeader, exportValue, filterJobs, fmtSpan, groupLabel, historyColumns, isVisible, mergeColumns, sortJobs, statusGroup, STATUS_GROUPS, toggleColumn, type Column, type ConfiguredColumn, type StatusGroup } from './logic'
 import { toCsv } from './csv'
 import { Cell, Thumb, askDeleteJob } from './bits'
-import { StatusPill } from '../files/cells'
+import { StatusPill, TableScroll } from '../files/cells'
 import { JobDialog } from './JobDialog'
 import { t } from '../../i18n'
 
@@ -77,20 +77,24 @@ export function JobsCard() {
       icon={<HistoryIcon size={14} />}
       aside={
         <span className="inline-flex items-center gap-1">
-          <button className="iconbtn" onClick={() => setPicker(true)} title={t('history.jobs.columns')} aria-label={t('history.jobs.columns')}>
-            <Columns3 size={16} />
-          </button>
+          {wide && (
+            <button className="iconbtn" onClick={() => setPicker(true)} title={t('history.jobs.columns')} aria-label={t('history.jobs.columns')}>
+              <Columns3 size={16} />
+            </button>
+          )}
           <button className="iconbtn" onClick={exportCsv} disabled={exporting || jobs.length === 0} title={t('history.jobs.export_csv')} aria-label={t('history.jobs.export_csv')}>
             {exporting ? <Spinner size={14} /> : <FileDown size={16} />}
           </button>
-          <MenuButton
-            button={<Ellipsis size={16} />}
-            label={t('history.jobs.more')}
-            items={[
-              { label: t('history.jobs.load_all'), icon: <Download size={15} />, disabled: allLoaded, onSelect: () => attempt(() => loadHistory(0)) },
-              { label: t('history.jobs.remove_all'), icon: <Trash2 size={15} />, danger: true, disabled: jobs.length === 0, onSelect: removeAll },
-            ]}
-          />
+          {(!allLoaded || jobs.length > 0) && (
+            <MenuButton
+              button={<Ellipsis size={16} />}
+              label={t('history.jobs.more')}
+              items={[
+                !allLoaded && { label: t('history.jobs.load_all'), icon: <Download size={15} />, onSelect: () => attempt(() => loadHistory(0)) },
+                jobs.length > 0 && { label: t('history.jobs.remove_all'), icon: <Trash2 size={15} />, danger: true, onSelect: removeAll },
+              ]}
+            />
+          )}
         </span>
       }
     >
@@ -121,12 +125,12 @@ export function JobsCard() {
         <>
           {/* Phones: one row per job with the essentials; the dialog has the rest. */}
           {!wide && (
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               {rows.map((j) => (
                 <button key={j.job_id} className={`flex items-center gap-3 rounded-xl border-0 well p-2.5 text-left text-ink ${j.exists ? '' : 'text-ink-2'}`} onClick={() => setOpen(j.job_id)}>
                   <Thumb filename={j.filename} meta={j.metadata} exists={j.exists} size={46} />
                   <span className="grid min-w-0 flex-1 gap-1">
-                    <span className="truncate font-semibold">{displayName(j.filename)}</span>
+                    <span className="line-clamp-2 font-semibold [overflow-wrap:anywhere]">{displayName(j.filename)}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
                       <StatusPill status={j.status} />
                       <span>{fmtDateTime(j.start_time * 1000)}</span>
@@ -141,16 +145,16 @@ export function JobsCard() {
 
           {/* Tablets and desktops: Fluidd's table, with the columns picked in either UI. */}
           {wide && (
-            <div className="-mx-4 overflow-x-auto">
+            <TableScroll className="-mx-4">
               <table className="table">
                 <thead>
                   <tr>
                     <th className="w-[56px] !pl-4" />
-                    <SortHeader label={t('history.columns.name')} on={sort.key === 'filename'} desc={sort.desc} onSort={() => sortBy('filename')} />
+                    <SortHeader className="stick-start" label={t('history.columns.name')} on={sort.key === 'filename'} desc={sort.desc} onSort={() => sortBy('filename')} />
                     {columns.map((c) => (
                       c.kind === 'colors' ? <th key={c.key}>{c.label}</th> : <SortHeader key={c.key} label={c.label} on={sort.key === c.key} desc={sort.desc} onSort={() => sortBy(c.key)} />
                     ))}
-                    <th className="w-[44px]" />
+                    <th className="stick-end w-[44px]" />
                   </tr>
                 </thead>
                 <tbody>
@@ -159,7 +163,7 @@ export function JobsCard() {
                       <td className="!py-1.5 !pl-4">
                         <Thumb filename={j.filename} meta={j.metadata} exists={j.exists} size={36} />
                       </td>
-                      <td className="max-w-[340px] min-w-[180px]">
+                      <td className="stick-start max-w-[240px] min-w-[180px] xl:max-w-[340px]">
                         <div className="truncate font-semibold" title={j.filename}>
                           {displayName(j.filename)}
                         </div>
@@ -170,7 +174,7 @@ export function JobsCard() {
                           <Cell job={j} col={c} />
                         </td>
                       ))}
-                      <td className="!pr-3" onClick={(e) => e.stopPropagation()}>
+                      <td className="stick-end !pr-3" onClick={(e) => e.stopPropagation()}>
                         <MenuButton
                           button={<Ellipsis size={16} />}
                           label={t('history.jobs.job_actions')}
@@ -184,7 +188,7 @@ export function JobsCard() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">

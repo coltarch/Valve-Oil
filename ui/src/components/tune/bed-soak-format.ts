@@ -1,6 +1,9 @@
 // The fork's bed-soak-format.ts, with its wording (src/locales/en.yaml, app.bed_soak) in the tune area's messages.
 import { locale, t, type MessageKey } from '../../i18n'
 
+/** The bed soak card's place on Tune → Bed, which the page scrolls to when a soak starts. */
+export const SOAK_CARD_ID = 'tune-soak'
+
 /** m:ss, or h:mm:ss from an hour */
 export const bedSoakClock = (seconds: number): string => {
   const total = Math.max(0, Math.round(seconds))

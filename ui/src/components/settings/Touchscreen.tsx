@@ -157,13 +157,13 @@ export function TouchscreenSettings() {
 
   return (
     <Card title={t('settings.touchscreen.title')} icon={<Tablet size={14} />}>
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <ProgramState busy={retrying}>{t(`settings.touchscreen.state.${state}` as MessageKey)}</ProgramState>
 
         {screen.fallback && (
           <Notice tone="warn">
             <div>{t(`settings.touchscreen.fallback.${screen.fallback.reason}` as MessageKey)}</div>
-            {screen.fallback.error && <div className="mt-1 font-mono text-[12px] break-words">{screen.fallback.error}</div>}
+            {screen.fallback.error && <div className="mt-1 font-mono text-[12px] [overflow-wrap:anywhere]">{screen.fallback.error}</div>}
             <button className="btn btn-sm mt-2" disabled={screenRetryDisabled(s) || !screen.retry.allowed} onClick={tryAgain}>
               {s.screenRequest && <Spinner size={12} />}
               {t('common.try_again')}

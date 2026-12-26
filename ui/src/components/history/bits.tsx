@@ -6,8 +6,8 @@ import { attempt } from '../toast'
 import { deleteJob } from '../../state/history'
 import { displayName, fmtDateTime } from '../../lib/format'
 import { t } from '../../i18n'
-import { StatusPill } from '../files/cells'
-import { cellText, columnColors, type Column, type Job } from './logic'
+import { StatusPill, fmtDate } from '../files/cells'
+import { cellText, columnColors, rawValue, type Column, type Job } from './logic'
 
 /** A G-code file's slicer thumbnail, or a file icon (crossed out when the file is gone). */
 export function Thumb({ filename, meta, size = 40, exists = true, className = '' }: { filename: string; meta: FileMeta | Record<string, never> | null | undefined; size?: number; exists?: boolean; className?: string }) {
@@ -24,14 +24,15 @@ export async function askDeleteJob(j: Job) {
   if (await confirmDelete(t('history.job.delete_title'), t('history.job.delete_body', { name: displayName(j.filename), time: fmtDateTime(j.start_time * 1000) }))) await attempt(() => deleteJob(j.job_id))
 }
 
-/** A history table cell: status as a pill, colors as swatches, the rest as text. */
+/** A history table cell: status as a pill, colors as swatches, a date without this year, and the rest as text. */
 export function Cell({ job, col }: { job: Job; col: Column }) {
   if (col.kind === 'status') return <StatusPill status={job.status} />
   if (col.kind === 'colors') {
     const v = columnColors(job, col)
     return v ? <Swatches colors={v.filter((c): c is string => typeof c === 'string' && c !== '')} /> : <span className="text-ink-3">—</span>
   }
-  const text = cellText(job, col)
+  const value = rawValue(job, col.key)
+  const text = col.kind === 'time' && typeof value === 'number' ? fmtDate(value) : cellText(job, col)
   if (text == null) return <span className="text-ink-3">—</span>
   return <span className="num">{Array.isArray(text) ? text.join(', ') : text}</span>
 }

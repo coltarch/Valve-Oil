@@ -85,13 +85,13 @@ function MotorHow({ m, harmonics }: { m: ProfileMotor; harmonics: number[] }) {
           </label>
         </div>
       </Panel>
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-4">
         <Figure label={t('tune.phase.how_largest')} value={`±${fmtUm(peak)} µm`} sub={t('tune.phase.how_microsteps', { n: (peak / (stepDist * 1000)).toFixed(2), um: fmtUm(stepDist * 1000) })} />
         <Figure label={t('tune.phase.how_timing')} value={`±${peakUs < 10 ? peakUs.toFixed(1) : Math.round(peakUs)} µs`} sub={t('tune.phase.how_timing_sub', { us: ((stepDist / speed) * 1e6).toFixed(1) })} />
         <Figure label={t('tune.phase.how_strength')} value={`${Math.round(gain * 100)} %`} sub={state} />
         <Figure label={t('tune.phase.how_tables')} value={tablesUsed} sub={t('tune.phase.how_blend', { speed: fmtV(model.vband) })} />
       </div>
-      <div className="grid gap-3.5 xl:grid-cols-2">
+      <div className="grid gap-3.5 @2xl:grid-cols-2">
         <Panel>
           <CommandedChart fullSteps={fullSteps} sum={cyc.sum} period={period} />
         </Panel>

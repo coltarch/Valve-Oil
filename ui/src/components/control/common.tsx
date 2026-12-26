@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
 import { attempt, toast } from '../toast'
 import { draftField, MenuButton } from '../ui'
 import { printer, runGcode, usePrinter } from '../../state/printer'
@@ -276,6 +276,9 @@ export function NumberInput({
     />
   )
 }
+
+/** A macro's or command's name, which breaks after its underscores where it doesn't fit on a line. */
+export const BreakableName = ({ children }: { children: string }) => children.split(/(?<=_)/).map((part, i) => (i ? <Fragment key={i}><wbr />{part}</Fragment> : part))
 
 /** A short note under a control: why it's disabled, or what it does. */
 export function Note({ children, tone }: { children: ReactNode; tone?: 'warn' | 'info' }) {

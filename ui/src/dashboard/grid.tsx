@@ -55,8 +55,10 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
         for (const entry of entries) {
           const id = (entry.target as HTMLElement).dataset.dashboardId
           if (!id) continue
+          // A hidden block has no boxes and keeps its last height. One with nothing in it has a height of 0.
+          if (!entry.target.getClientRects().length) continue
           const height = Math.ceil(entry.target.getBoundingClientRect().height)
-          if (height > 0 && previous[id] !== height) next = { ...next, [id]: height }
+          if (previous[id] !== height) next = { ...next, [id]: height }
         }
         return next
       })
@@ -107,7 +109,7 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
         const pos = flowPositions.get(placement.id)
         const style: CSSProperties = {
           gridColumn: `${placement.x + 1} / span ${placement.width}`,
-          gridRow: layout.mode === 'cells' ? `${placement.y + 1} / span ${placement.height}` : `${(pos?.top ?? 0) + 1} / span ${pos?.height ?? 240}`,
+          gridRow: layout.mode !== 'flow' ? `${placement.y + 1} / span ${placement.height}` : `${(pos?.top ?? 0) + 1} / span ${Math.max(1, pos?.height ?? 240)}`,
           minWidth: placement.minWidth ? `min(100%, ${placement.minWidth}px)` : undefined,
           maxWidth: placement.maxWidth ? `min(100%, ${placement.maxWidth}px)` : undefined,
           ...(placement.sizing === 'fill' ? { height: measured[placement.id] } : {}),
@@ -161,7 +163,7 @@ function DashboardGroup({ block, byId, registry, controlled }: { block: Extract<
         {available.map((id) => {
           const item = byId.get(id)
           if (!item || item.kind === 'group') return null
-          return <button key={id} id={`${tabId}-${id}`} type="button" role="tab" aria-controls={`${tabId}-panel`} aria-selected={id === active} tabIndex={id === active ? 0 : -1} onClick={() => { if (!controlled) setSelected(id) }} onKeyDown={(event) => {
+          return <button key={id} id={`${tabId}-${id}`} type="button" role="tab" aria-controls={`${tabId}-panel`} aria-selected={id === active} className={id === active ? 'on' : ''} tabIndex={id === active ? 0 : -1} onClick={() => { if (!controlled) setSelected(id) }} onKeyDown={(event) => {
             const next = tabKeyTarget(event.key, available.indexOf(active), available.length)
             if (next == null) return
             event.preventDefault()

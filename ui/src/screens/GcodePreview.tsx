@@ -39,7 +39,7 @@ export function GcodePreview({ path }: { path: string }) {
       <a href={dir ? href('files', 'gcodes', ...dir.split('/')) : href('files')} className="iconbtn" aria-label={t('preview.screen.back')} title={t('files.screen.title')}>
         <ArrowLeft size={18} />
       </a>
-      <span className="truncate" title={path}>
+      <span className="gp-title" title={path}>
         {displayName(path)}
       </span>
     </span>
@@ -51,7 +51,7 @@ export function GcodePreview({ path }: { path: string }) {
   else if (data) body = <GcodeViewer path={path} meta={meta} data={data} settings={settings} set={set} />
   else
     body = (
-      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="gp-layout">
         <div className="gp-view">
           <div className="gp-overlay">
             {big && !asked && !file ? (
@@ -70,19 +70,19 @@ export function GcodePreview({ path }: { path: string }) {
     )
 
   return (
-    <>
+    <div className="gp-page">
       <PageHeader title={title}>
-        {printing && <span className="pill tone-accent">{t('common.printing')}</span>}
+        {printing && <span className="pill tone-accent max-[359px]:hidden">{t('common.printing')}</span>}
         {meta?.size != null && <span className="chip num hidden sm:inline-flex">{fmtSize(meta.size)}</span>}
         {meta?.slicer && <span className="chip hidden sm:inline-flex">{meta.slicer}</span>}
         {data && meta?.size != null && meta.modified != null && (
-          <button className="btn btn-sm btn-ghost" onClick={() => loadGcode(path, meta.size!, meta.modified!)} title={t('preview.screen.reload_title')}>
+          <button className="btn btn-sm btn-ghost max-sm:h-8 max-sm:w-8 max-sm:p-0" onClick={() => loadGcode(path, meta.size!, meta.modified!)} aria-label={t('preview.screen.reload')} title={t('preview.screen.reload_title')}>
             <RotateCw size={14} />
             <span className="hidden sm:inline">{t('preview.screen.reload')}</span>
           </button>
         )}
       </PageHeader>
       {body}
-    </>
+    </div>
   )
 }

@@ -11,14 +11,14 @@ import { PathCache } from './results'
 import { send } from '../../control/common'
 import { confirmedMove, usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
-import { ResultRow } from './ResultScreen'
 import { MovesBody } from './Inspector'
 import { areaWords, useCalibrationArea } from './area'
 import { PhaseReportView } from '../PhaseReport'
 import { HowItWorks } from '../PhaseHowItWorks'
 import { fmtPct, fmtSpeed, fmtUm, seqColor } from '../PhaseCharts'
+import { useScrollEdges } from '../../../lib/browser'
 import { useTheme } from '../../../lib/theme'
-import { TuneCamera } from '../TuneCamera'
+import { MotionSide, PastRuns } from './MotionSide'
 import {
   PHASE_COMMANDS,
   STOP_METHOD,
@@ -179,14 +179,16 @@ export default function PhaseTool() {
           </div>
         )}
       </div>
-      <div className="motion-insp">
-        <TuneCamera />
-        <h3 className="motion-head">{t('tune.phase.title')}</h3>
-        <p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.about')}</p>
+      <MotionSide head={<h3 className="motion-head">{t('tune.phase.title')}</h3>} about={<p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.about')}</p>}>
         {status.available && <Controls status={status} busy={busy || status.active} profile={profile} hasPrevious={hasPrevious} onHow={() => setHow(true)} />}
-        <div className="sep" />
-        <ReportList entries={entries} shown={shown?.path ?? null} onOpen={open} />
-      </div>
+        <PastRuns
+          title={t('tune.phase.reports')}
+          empty={<div className="text-[12.5px] text-ink-3">{t('tune.phase.no_reports')}</div>}
+          runs={entries.map((e) => ({ key: e.path, time: e.time, note: kind(e), label: t('tune.phase.open_named', { name: e.filename }) }))}
+          shown={shown?.path ?? null}
+          onOpen={open}
+        />
+      </MotionSide>
     </>
   )
 }
@@ -296,7 +298,7 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
         <Play size={16} /> {t('tune.phase.calibrate')}
       </button>
       <div className="text-[12.5px] text-ink-3">{t('tune.phase.empty_bed')}</div>
-      <div className="motion-pair flex gap-2">
+      <div className="motion-pair flex flex-wrap gap-2">
         <button type="button" className="btn" disabled={busy || !calibrated} onClick={verify} title={calibrated ? undefined : t('tune.phase.verify_needs')}>
           <ScanLine size={15} /> {t('tune.phase.verify')}
         </button>
@@ -327,7 +329,7 @@ function Running({ status, progress, harmonics }: { status: PhaseStatus; progres
     if (!(await attempt(() => client.call(STOP_METHOD)))) setStopping(false)
   }
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="grid gap-2 rounded-xl bg-accent-tint px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <Spinner size={18} />
@@ -367,6 +369,15 @@ function LiveGrid({ grid, mode }: { grid: ProgressGrid; mode: 'calibrate' | 'ver
   for (const c of grid.cells.values()) max = Math.max(max, c.before ?? 0, c.after ?? 0)
   const lo = max / 300
   const f = (v: number | null) => (v != null && v > lo ? Math.log(v / lo) / Math.log(max / lo) : 0)
+  const scroller = useRef<HTMLDivElement>(null)
+  useScrollEdges(scroller)
+  // On a narrow screen the column being measured stays in view.
+  const at = grid.current ? grid.speeds.indexOf(grid.current.speed) : -1
+  useEffect(() => {
+    const el = scroller.current
+    const cell = el?.querySelector<HTMLElement>(`[data-speed="${at}"]`)
+    if (el && cell) el.scrollTo({ left: cell.offsetLeft + cell.offsetWidth + 32 - el.clientWidth, behavior: 'smooth' })
+  }, [at])
   const rowLabel = (r: string) => (mode === 'calibrate' ? `H${r.slice(0, -1)} ${r.endsWith('+') ? '+' : '−'}` : r === '+' ? '+' : '−')
   return (
     <div className="grid gap-1.5">
@@ -374,7 +385,7 @@ function LiveGrid({ grid, mode }: { grid: ProgressGrid; mode: 'calibrate' | 'ver
         <span className="text-[13px] font-semibold">{grid.motor}</span>
         <span className="text-[12px] text-ink-3">{mode === 'calibrate' ? t('tune.phase.grid_legend_cal') : t('tune.phase.grid_legend_verify')}</span>
       </div>
-      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+      <div ref={scroller} className="relative -mx-1 overflow-x-auto px-1 pb-1">
         <div className="grid gap-[3px]" style={{ gridTemplateColumns: `44px repeat(${Math.max(1, grid.speeds.length)}, minmax(30px, 1fr))` }}>
           {grid.rows.map((r) => (
             <div key={r} className="contents">
@@ -412,8 +423,8 @@ function LiveGrid({ grid, mode }: { grid: ProgressGrid; mode: 'calibrate' | 'ver
             </div>
           ))}
           <span />
-          {grid.speeds.map((s) => (
-            <span key={s} className="num text-center text-[10.5px] text-ink-3">
+          {grid.speeds.map((s, i) => (
+            <span key={s} data-speed={i} className="num text-center text-[10.5px] text-ink-3">
               {fmtSpeed(s)}
             </span>
           ))}
@@ -424,23 +435,6 @@ function LiveGrid({ grid, mode }: { grid: ProgressGrid; mode: 'calibrate' | 'ver
 }
 
 const kind = (e: ReportEntry) => (e.kind === 'calibration' ? t('tune.phase.kind_calibration') : t('tune.phase.kind_verify'))
-
-function ReportList({ entries, shown, onOpen }: { entries: ReportEntry[]; shown: string | null; onOpen: (path: string) => void }) {
-  return (
-    <>
-      <div className="section-label">{t('tune.phase.reports')}</div>
-      {entries.length ? (
-        <div className="grid gap-1">
-          {entries.map((e) => (
-            <ResultRow key={e.path} on={shown === e.path} time={e.time} note={kind(e)} label={t('tune.phase.open_named', { name: e.filename })} onClick={() => onOpen(e.path)} />
-          ))}
-        </div>
-      ) : (
-        <div className="text-[12.5px] text-ink-3">{t('tune.phase.no_reports')}</div>
-      )}
-    </>
-  )
-}
 
 function ReportActions({ entry, onDeleted }: { entry: ReportEntry; onDeleted: () => void }) {
   const remove = async () => {

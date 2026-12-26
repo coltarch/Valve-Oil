@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { useResize } from '../../lib/resize'
 import { useStore } from '../../lib/store'
 import { useConnected } from '../../state/printer'
 import { applyCompletion, completions, currentCommand } from './model'
@@ -20,7 +21,20 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState(0)
   const hist = useRef({ index: -1, saved: '' })
-  const field = useRef<HTMLTextAreaElement>(null)
+  // As tall as its text, wrapped lines too, up to its largest height, where it scrolls.
+  const width = useRef(0)
+  const fit = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }
+  const field = useResize<HTMLTextAreaElement>((el) => {
+    if (el.offsetWidth === width.current) return
+    width.current = el.offsetWidth
+    fit(el)
+  })
+  useLayoutEffect(() => {
+    if (field.current) fit(field.current)
+  }, [value, field])
   const seenFocus = useRef(focusReq)
 
   // Clicking a command in the output puts it here.
@@ -37,13 +51,12 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
       el.focus()
       requestAnimationFrame(() => el.setSelectionRange(text.length, text.length))
     }
-  }, [focusReq])
+  }, [focusReq, field])
 
   const { matches } = useMemo(() => completions(value, caret, names), [value, caret, names])
   const shown = open ? matches.slice(0, 8) : []
   const cmd = currentCommand(value, caret)
   const cmdHelp = help[cmd]?.split('\n')[0]
-  const lines = value.split('\n').length
 
   const set = (text: string, keepHistory = false) => {
     setValue(text)
@@ -131,8 +144,8 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
         <textarea
           ref={field}
           data-home-console-command={compact ? '' : undefined}
-          className={`field resize-none font-mono leading-[1.45] ${compact ? 'text-[12.5px]' : 'text-[13px]'}`}
-          rows={Math.min(8, lines)}
+          className={`field max-h-[calc(8lh+14px)] resize-none font-mono leading-[1.45] ${compact ? 'text-[12.5px]' : 'text-[13px]'}`}
+          rows={1}
           placeholder={t('console.input.placeholder')}
           value={value}
           autoFocus={autoFocus}
@@ -158,7 +171,7 @@ export function CommandInput({ autoFocus, compact, dropUp = true }: { autoFocus?
         </button>
       </form>
       {(!compact || (cmd && cmdHelp)) && (
-        <div className="mt-1 flex min-h-[18px] items-baseline gap-2 px-0.5 text-[11.5px] text-ink-3">
+        <div className="mt-1 flex items-baseline sm:min-h-[18px] gap-2 px-0.5 text-[11.5px] text-ink-3">
           {cmd && cmdHelp ? (
             <span className="min-w-0 truncate">
               <b className="font-mono font-semibold text-ink-2">{cmd}</b> {cmdHelp}

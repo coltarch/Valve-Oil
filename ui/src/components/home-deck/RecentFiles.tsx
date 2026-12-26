@@ -10,7 +10,7 @@ import { fileHistory, useFiles, type HistoryJob } from '../../state/files'
 import { t } from '../../i18n'
 
 const RECENT_ROWS_KEY = 'vo-home-recent-rows'
-// A FileRow's height; the list is capped at 340 px in the narrower layouts.
+// A FileRow's height.
 const RECENT_ROW_PX = 52
 
 export function RecentFiles({ jobs, limit = 20, hideTitle = false }: { jobs: HistoryJob[] | null; limit?: 5 | 10 | 20; hideTitle?: boolean }) {
@@ -53,11 +53,13 @@ function RecentRows({ jobs, onOpen, limit }: { jobs: HistoryJob[] | null; onOpen
   }, [files, recent.length])
   const reserved = files ? undefined : Math.min(Number(readLocal(RECENT_ROWS_KEY)) || 0, limit) * RECENT_ROW_PX
   return (
-    <div className="grow-body -mx-1.5 max-wide:max-h-[340px] max-wide:overflow-auto" style={reserved ? { minHeight: Math.min(reserved, 340) } : undefined}>
-      {recent.map((f) => (
-        <FileRow key={f.path} path={f.path} last={f.history?.last} count={f.history?.count ?? 0} onOpen={() => onOpen(f.path)} />
-      ))}
-      {files && files.length === 0 && <div className="px-1.5 text-ink-3">{t('home.recent.none')}</div>}
+    <div className="grow-body -mx-1.5">
+      <div data-home-content style={reserved ? { minHeight: reserved } : undefined}>
+        {recent.map((f) => (
+          <FileRow key={f.path} path={f.path} last={f.history?.last} count={f.history?.count ?? 0} onOpen={() => onOpen(f.path)} />
+        ))}
+        {files && files.length === 0 && <div className="px-1.5 text-ink-3">{t('home.recent.none')}</div>}
+      </div>
     </div>
   )
 }

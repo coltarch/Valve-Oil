@@ -184,7 +184,7 @@ function PresetDialog({ preset, targets, onClose, onSave }: { preset: Temperatur
               return (
                 <div key={key} className="flex flex-wrap items-center gap-3 py-2">
                   <label className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={v.active} onChange={(e) => setValue(key, { active: e.target.checked })} />
+                    <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={v.active} onChange={(e) => setValue(key, { active: e.target.checked })} />
                     <span className="min-w-0 font-medium break-words">{target?.label ?? targetLabel(key)}</span>
                     {!target && <span className="text-[12px] text-ink-3">{t('settings.presets.not_on_printer')}</span>}
                   </label>

@@ -19,29 +19,29 @@ export function ConsoleTools({ shown, search, onSearch, commands = true, iconOnl
   const [manage, setManage] = useState(false)
   const [list, setList] = useState(false)
   const settings = useConsoleSettings()
-  const label = iconOnly ? 'sr-only' : 'max-sm:hidden'
+  const label = iconOnly ? 'sr-only' : 'max-xl:hidden'
   return (
     <>
-      <SearchField className={iconOnly ? 'w-full @[22rem]:w-auto @[22rem]:min-w-[120px] @[22rem]:flex-1' : 'min-w-[140px] flex-1 sm:max-w-[240px] sm:flex-none'} inputClassName="py-1.5!" placeholder={t('console.search')} value={search} onChange={onSearch} aria-label={t('console.search')} spellCheck={false} clearLabel={t('console.clear_search')} />
+      <SearchField className={iconOnly ? 'w-full @[22rem]:w-auto @[22rem]:min-w-[120px] @[22rem]:flex-1' : 'console-search min-w-[140px] flex-1 sm:max-w-[240px] sm:flex-none'} inputClassName="py-1.5!" placeholder={t('console.search')} value={search} onChange={onSearch} aria-label={t('console.search')} spellCheck={false} clearLabel={t('console.clear_search')} />
       <FilterMenu onManage={() => setManage(true)} iconOnly={iconOnly} />
-      <button type="button" className={`btn btn-sm ${settings.flip ? 'text-accent-ink' : ''}`} onClick={() => settings.setFlip(!settings.flip).catch(() => {})} title={t('console.flip_hint')} aria-pressed={settings.flip}>
+      <button type="button" className={`btn btn-sm min-h-7 max-sm:px-2! ${settings.flip ? 'text-accent-ink' : ''}`} onClick={() => settings.setFlip(!settings.flip).catch(() => {})} title={t('console.flip_hint')} aria-pressed={settings.flip}>
         <ArrowDownUp size={14} />
         <span className={label}>{t('console.flip')}</span>
       </button>
       {shown.length > 0 && (
-        <button type="button" className="btn btn-sm" onClick={() => copyLines(shown)} title={t('console.copy_hint')}>
+        <button type="button" className="btn btn-sm min-h-7 max-sm:px-2!" onClick={() => copyLines(shown)} title={t('console.copy_hint')}>
           <Copy size={14} />
           <span className={label}>{t('console.copy')}</span>
         </button>
       )}
-      <button type="button" className="btn btn-sm" onClick={() => settings.clear().catch(() => {})} title={t('console.clear_hint')}>
+      <button type="button" className="btn btn-sm min-h-7 max-sm:px-2!" onClick={() => settings.clear().catch(() => {})} title={t('console.clear_hint')}>
         <Eraser size={14} />
         <span className={label}>{t('console.clear')}</span>
       </button>
       {commands && (
-        <button type="button" className="btn btn-sm" onClick={() => setList(true)} title={t('console.commands')}>
+        <button type="button" className="btn btn-sm min-h-7 max-sm:px-2!" onClick={() => setList(true)} title={t('console.commands')}>
           <BookOpen size={14} />
-          <span className={iconOnly ? 'sr-only' : ''}>{t('console.commands')}</span>
+          <span className={iconOnly ? 'sr-only' : 'max-md:hidden'}>{t('console.commands')}</span>
         </button>
       )}
       <FiltersDialog open={manage} onClose={() => setManage(false)} />

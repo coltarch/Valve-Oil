@@ -7,7 +7,7 @@ import { LivePreview } from '../gcode-preview/LivePreview'
 import { useJobActive } from '../../state/job'
 import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
-import { CameraView, camMaxWidth, cameraRatio } from '../camera/CameraView'
+import { CameraView, camMaxWidth, cameraRatio, savedShape } from '../camera/CameraView'
 import type { Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
@@ -55,7 +55,7 @@ export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
       />
     </div>
   )
-  const layersRatio = shown[0] ? cameraRatio(shown[0]) : 16 / 9
+  const layersRatio = shown[0] ? cameraRatio(shown[0], savedShape(shown[0])) : 16 / 9
   if (layers)
     return (
       <section className="card relative p-2.5!">
@@ -95,8 +95,9 @@ export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
     ) : undefined
 
   return (
-    <section className="card p-2.5!">
-      <div className="flex justify-center gap-2.5">
+    <section className="card @container p-2.5!">
+      {/* Two cameras in a narrow card go one above the other. */}
+      <div className="flex justify-center gap-2.5 @max-[480px]:flex-col @max-[480px]:items-center">
         {shown.map((cam, i) => (
           <CameraView key={cam.name} cam={cam} fit name={picker(i)} toggle={i === shown.length - 1 ? toggle : undefined} />
         ))}

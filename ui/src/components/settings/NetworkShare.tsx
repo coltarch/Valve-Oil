@@ -63,7 +63,7 @@ function ShareFormCard({ saved }: { saved: ShareSettings | null }) {
 
   return (
     <SettingsCard title={t('settings.share.title')} icon={<FolderSync size={14} />}>
-      <form className="grid divide-y divide-line" onSubmit={submit} noValidate>
+      <form className="grid grid-cols-1 divide-y divide-line" onSubmit={submit} noValidate>
         <Row title={t('settings.share.kind')}>
           <Segmented value={form.kind} onChange={(kind) => set({ kind })} label={t('settings.share.kind')} options={SHARE_KINDS.map((kind) => ({ value: kind, label: NAMES[kind] }))} />
         </Row>
@@ -84,7 +84,7 @@ function ShareFormCard({ saved }: { saved: ShareSettings | null }) {
             <input className="field w-full" type="password" value={form.password} onChange={(e) => set({ password: e.target.value })} aria-label={t('settings.share.password')} placeholder={keepsPassword(form, saved) ? '••••••••' : undefined} autoComplete="new-password" />
           </Row>
         )}
-        <div className="grid gap-2.5 py-3 last:pb-0">
+        <div className="grid grid-cols-1 gap-2.5 py-3 last:pb-0">
           {error && (
             <Notice tone="bad" onClose={() => setError('')}>
               {error}

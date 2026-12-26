@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "ツール",
+    "calibrate": "キャリブレーション",
     "clean_nozzle": "ノズルを清掃",
     "park_toolhead": "ツールヘッドを退避"
   },

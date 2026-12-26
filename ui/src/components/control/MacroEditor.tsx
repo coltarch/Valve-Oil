@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Play, Save, Trash2 } from 'lucide-react'
-import { Card, Empty, Field, Loading, Notice, PageHeader, Segmented, Spinner, confirm } from '../ui'
+import { Card, Empty, Field, Loading, Notice, Segmented, Spinner, confirm } from '../ui'
 import { attempt, toast } from '../toast'
 import { href, navigate, setLeaveGuard } from '../../lib/router'
 import { printer as printerStore, runGcode, usePrinter } from '../../state/printer'
@@ -8,6 +8,7 @@ import { useJobActive } from '../../state/job'
 import { saveUserMacro, useUserMacroFile, useUserMacrosAvailable, useUserMacrosStatus } from '../../state/user-macros'
 import { useGcodeHelp } from '../console/store'
 import { useTheme } from '../../lib/theme'
+import { BreakableName } from './common'
 import { useMacrosDb } from './Macros'
 import { categoriesOf, macroParams, saveMacros, UNCATEGORIZED } from './macro-settings'
 import { lubeExample, macroNameProblem, pastedMacro, stepsGcode, type Limits, type Step, type UserMacro } from './user-macros'
@@ -80,12 +81,18 @@ export function MacroEditor({ name, example }: { name: string | null; example?: 
 function EditorPage({ title, named = true, actions, children }: { title: string; named?: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="dashboard-page" data-route="control">
-      <PageHeader title={<span className="flex min-w-0 items-center gap-2">
-        <a className="iconbtn" href={href('control', 'macros')} aria-label={t('control.macro_editor.back')} title={t('control.macro_editor.back')}>
-          <ArrowLeft size={18} />
-        </a>
-        <span className={`truncate ${named ? 'code' : ''}`}>{title}</span>
-      </span>}>{actions}</PageHeader>
+      {/* The buttons have a row of their own on a phone, which leaves the name the page's width. */}
+      <div className="page-head">
+        <h1 className="flex flex-1 items-center gap-2 max-sm:basis-full">
+          <a className="iconbtn" href={href('control', 'macros')} aria-label={t('control.macro_editor.back')} title={t('control.macro_editor.back')}>
+            <ArrowLeft size={18} />
+          </a>
+          <span className={`min-w-0 wrap-anywhere ${named ? 'code' : ''}`}>
+            <BreakableName>{title}</BreakableName>
+          </span>
+        </h1>
+        {actions}
+      </div>
       <div className="mt-3.5">{children}</div>
     </div>
   )
@@ -235,7 +242,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   // Steps apply to a new macro and one built from them; one written as G-code stays G-code.
   const stepsApply = draft.mode === 'steps' || draft.steps.length > 0 || !draft.gcode.trim()
   const actions = active ? null : (
-    <span className="flex flex-nowrap items-center gap-2">
+    <span className="ml-auto flex flex-none items-center gap-2">
       {original && (
         <button className="iconbtn" disabled={busy} onClick={remove} aria-label={t('control.macro_editor.delete_named', { name: original })} title={t('common.delete')}>
           <Trash2 size={16} />
@@ -255,13 +262,17 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
 
   return (
     <EditorPage title={name || t('control.macro_editor.title_new')} named={!!name} actions={actions}>
-      <div className="grid gap-3.5">
+      <div className="grid grid-cols-1 gap-3.5">
         {active && <Notice tone="info">{t('control.macro_editor.printing')}</Notice>}
         {error && <Notice tone="bad">{t('control.macro_editor.not_loaded', { message: error })}</Notice>}
         {/* On a phone the name comes first, then the steps or G-code, then the rest. */}
-        <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:grid-rows-[auto_1fr]">
-          <div className="grid min-w-0 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            {stepsApply && <Segmented label={t('control.macro_editor.mode')} value={draft.mode} onChange={setMode} options={[{ value: 'steps', label: t('control.macro_editor.steps') }, { value: 'gcode', label: t('control.macro_editor.gcode') }]} />}
+        <div className={`grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:grid-rows-[auto_1fr] ${draft.mode === 'steps' ? 'wide:grid-cols-[minmax(0,900px)_minmax(300px,480px)]' : ''}`}>
+          <div className="grid min-w-0 grid-cols-1 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            {stepsApply && (
+              <div className="flex">
+                <Segmented label={t('control.macro_editor.mode')} value={draft.mode} onChange={setMode} options={[{ value: 'steps', label: t('control.macro_editor.steps') }, { value: 'gcode', label: t('control.macro_editor.gcode') }]} />
+              </div>
+            )}
             {draft.mode === 'steps' ? (
               <StepsEditor steps={draft.steps} limits={limits} onChange={(steps) => update({ steps })} onExample={!original && !draft.steps.length ? () => setDraft((d) => ({ ...d, ...asDraft(lubeExample(limits, exampleText()), d.categoryId), name: d.name || 'LUBE_RAILS' })) : undefined} onPaste={() => setMode('gcode')} />
             ) : (
@@ -310,7 +321,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
               <Variables variables={draft.variables} onChange={(variables) => update({ variables })} />
             ) : (
               <Card title={t('control.macro_editor.preview')} aside={draft.steps.length > 0 && <button className="btn btn-sm" onClick={() => setMode('gcode')}>{t('control.macro_editor.edit_gcode')}</button>}>
-                {macro.gcode ? <pre className="code m-0 overflow-x-auto rounded-lg bg-inset px-3 py-2 text-[12px] leading-relaxed text-ink-2">{macro.gcode}</pre> : <div className="text-ink-3">{t('control.macro_editor.preview_empty')}</div>}
+                {macro.gcode ? <pre className="code m-0 rounded-lg bg-inset px-3 py-2 text-[12px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-ink-2">{macro.gcode}</pre> : <div className="text-ink-3">{t('control.macro_editor.preview_empty')}</div>}
               </Card>
             )}
           </div>

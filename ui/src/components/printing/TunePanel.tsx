@@ -35,7 +35,7 @@ export function TuneDialog({ onClose }: { onClose: () => void }) {
   const quietSpeed = usePrinter((s) => (s.status.vo_quiet_hours?.slowing === true ? Number(s.status.vo_quiet_hours.speed) : null))
   return (
     <Dialog open onClose={onClose} title={t('home.tune.title')} size="wide">
-      <div className="grid gap-3">
+      <div className="grid gap-3 @container">
         {quietSpeed != null && Number.isFinite(quietSpeed) && (
           <Notice tone="info" icon={<Moon size={15} />}>
             {t('home.tune.quiet_hours', { speed: quietSpeed })}
@@ -55,7 +55,7 @@ export function TuneDialog({ onClose }: { onClose: () => void }) {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <span className="text-ink-2">{t('home.tune.z_step')}</span>
             <Choices value={zStep} options={Z_STEPS.map((v) => ({ value: v, label: String(v) }))} onChange={setZStep} />
           </span>
@@ -67,8 +67,9 @@ export function TuneDialog({ onClose }: { onClose: () => void }) {
 
 function Tile({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
-    // A row on a phone, so the whole panel fits on one screen; a tile with the label on top from sm up.
-    <div className="tile grid-cols-[88px_minmax(0,1fr)] items-center gap-x-2! gap-y-2! py-2.5! sm:grid-cols-1">
+    // A row on a phone, so the whole panel fits on one screen; a tile with the label on top from sm up, and on a phone
+    // too narrow for the label and the stepper side by side.
+    <div className="tile grid-cols-1 items-center gap-x-2! gap-y-2! py-2.5! max-sm:@min-[300px]:grid-cols-[88px_minmax(0,1fr)]">
       <div className="flex flex-wrap items-center gap-x-1.5 text-[12.5px] font-semibold text-ink-2">
         <span className="text-accent-ink">{icon}</span>
         {label}

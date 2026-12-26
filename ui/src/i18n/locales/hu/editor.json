@@ -13,7 +13,6 @@
   "not_while_printing": "Nyomtatás közben nem lehet",
   "save_then_firmware_restart": "Mentés, majd FIRMWARE_RESTART",
   "save_then_restart": "Mentés, majd {{service}} újraindítása",
-  "restart": "Újraindítás",
   "locked": "A nyomtatón a fluidd.cfg csak olvasható. A Valve Oil a gyári QIDI-változatot hagyja meg.",
   "phrases": {
     "find": "Keresés",

@@ -85,7 +85,7 @@ export function FaultCheckCard() {
   const finished = check?.finished_at ? new Date(check.finished_at) : null
   return (
     <Card title={title} icon={icon}>
-      <p className="m-0 text-ink-2">{t('system.diagnostics.check.about')}</p>
+      <p className="m-0 max-w-[80ch] text-ink-2">{t('system.diagnostics.check.about')}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
         <Segmented
           value={since}
@@ -106,7 +106,7 @@ export function FaultCheckCard() {
         </button>
         {issueUrl && <OpenIssueButton className="btn" disabled={!loaded} />}
       </div>
-      <p className="mb-0 mt-2 text-[13px] text-ink-3">{t('system.diagnostics.check.bundle_hint')}</p>
+      <p className="mb-0 mt-2 max-w-[80ch] text-[13px] text-ink-3">{t('system.diagnostics.check.bundle_hint')}</p>
       {error && <p className="mb-0 text-warn">{error}</p>}
       {supportError && (
         <p className="mb-0 text-warn">
@@ -124,7 +124,7 @@ export function FaultCheckCard() {
             <Spinner size={15} /> {t('system.diagnostics.check.running')}
           </p>
         ) : check?.state === 'failed' ? (
-          <div className="grid gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5 [overflow-wrap:anywhere]">
             <p className="m-0 font-semibold text-warn">{t('system.diagnostics.check.failed')}</p>
             {check.error && <p className="m-0 text-ink-2">{check.error}</p>}
           </div>
@@ -153,8 +153,8 @@ function Reach({ result }: { result: FaultResult }) {
 
 function ResultView({ result, finished }: { result: FaultResult; finished: Date | null }) {
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-3">
+      <div className="grid grid-cols-1 gap-1">
         {result.findings.length === 0 ? (
           <p className="m-0 font-semibold text-good">{t('system.diagnostics.check.none_found')}</p>
         ) : (
@@ -174,23 +174,23 @@ function FindingView({ finding: f }: { finding: FaultFinding }) {
   // i18n-ignore: log times and a dash between them
   const when = f.first && f.last && f.first !== f.last ? `${f.first} – ${f.last}` : (f.first ?? f.last)
   return (
-    <article className="grid gap-2 rounded-xl well p-3.5">
+    <article className="grid grid-cols-1 gap-2 rounded-xl well p-3.5">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <b className="text-[14.5px] text-ink">{f.title}</b>
-        <span className={`pill ${SEVERITY_TONE[f.severity]} pill-sm`}>{t(`system.diagnostics.check.severity.${f.severity}` as MessageKey)}</span>
+        <span className={`pill ${SEVERITY_TONE[f.severity]} pill-sm whitespace-normal`}>{t(`system.diagnostics.check.severity.${f.severity}` as MessageKey)}</span>
       </div>
       <div className="flex flex-wrap gap-x-3 text-[12.5px] text-ink-3">
         {f.count > 0 && <span>{t('system.diagnostics.check.times', { count: f.count })}</span>}
         {when && <span className="num">{when}</span>}
       </div>
-      {f.meaning && <p className="m-0 text-ink-2">{f.meaning}</p>}
+      {f.meaning && <p className="m-0 max-w-[80ch] text-ink-2">{f.meaning}</p>}
       {f.action && (
-        <p className="m-0">
+        <p className="m-0 max-w-[80ch]">
           <b>{t('system.diagnostics.check.what_to_do')}</b> {f.action}
         </p>
       )}
       {f.details.length > 0 && (
-        <ul className="m-0 grid gap-0.5 pl-5 text-ink-2">
+        <ul className="m-0 grid grid-cols-1 gap-0.5 pl-5 text-ink-2 [overflow-wrap:anywhere]">
           {f.details.map((d, i) => (
             <li key={i}>{d}</li>
           ))}

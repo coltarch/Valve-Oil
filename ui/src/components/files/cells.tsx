@@ -1,4 +1,6 @@
+import { useRef, type ReactNode } from 'react'
 import type { HistoryJob } from '../../state/files'
+import { useScrollEdges } from '../../lib/browser'
 import { fmtDuration, fmtSize } from '../../lib/format'
 import { asList, columnValue, type FsEntry } from './fs'
 import { locale, t } from '../../i18n'
@@ -89,6 +91,20 @@ export function Cell({ entry, column, job }: { entry: FsEntry; column: string; j
   if (Array.isArray(v)) return <>{v.join(', ')}</>
   if (typeof v === 'object') return <>{JSON.stringify(v)}</>
   return <>{String(v)}</>
+}
+
+/**
+ * A table's sideways scroller. The name's cells take the `stick-start` class and the row menu's `stick-end`, so both stay
+ * in view and the columns between them fade out where there are more.
+ */
+export function TableScroll({ className = '', children }: { className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useScrollEdges(ref)
+  return (
+    <div ref={ref} className={`table-scroll ${className}`}>
+      {children}
+    </div>
+  )
 }
 
 /** A print's status as a colored pill. */

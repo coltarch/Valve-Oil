@@ -89,7 +89,8 @@ export function MotorRing({ ring, size = 260 }: { ring: Ring; size?: number }) {
   const glow = Math.sin(Math.PI * tt)
   return (
     <div className="grid justify-items-center gap-2">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={t('tune.phase.ring_label', { factor: ring.factor })} className="max-w-full overflow-visible">
+      {/* Wider than the ring by the names of the steps at its sides. */}
+      <svg width={size + 32} height={size} viewBox={`-16 0 ${size + 32} ${size}`} role="img" aria-label={t('tune.phase.ring_label', { factor: ring.factor })} className="max-w-full overflow-visible">
         <defs>
           <radialGradient id="pc-ring-glow">
             <stop offset="55%" stopColor={mixed} stopOpacity={0} />
@@ -160,7 +161,7 @@ export function HeadlineFigure({ h, kind }: { h: Headline; kind: 'calibration' |
   return (
     <div className="grid content-center justify-items-center gap-1 py-2 text-center">
       <span className="section-label">{kind === 'verify' ? t('tune.phase.headline_removed') : t('tune.phase.headline_expected')}</span>
-      <span className="text-[56px] leading-none font-semibold tracking-tight" aria-live="off">
+      <span className="text-[56px] leading-none font-semibold tracking-tight whitespace-nowrap" aria-live="off">
         {fmtPct(shown)}
       </span>
       <span className="text-[13px] text-ink-2">{t('tune.phase.headline_um', { off: fmtUm(h.offUm), on: fmtUm(h.onUm) })}</span>

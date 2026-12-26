@@ -22,7 +22,7 @@ export function ExternalSpoolDeck() {
       asideClassName="flex items-center gap-0.5"
       aside={<FilamentLibraryLink />}
     >
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {(box.task || box.sent) && <Operation box={box} />}
         <SlotPanel box={box} slot={slot} />
       </div>

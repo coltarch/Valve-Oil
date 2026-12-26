@@ -111,6 +111,7 @@
     "move": "移動",
     "folder": "フォルダー",
     "sort_by": "並べ替え",
+    "list_options": "並べ替え、表示、フィルター",
     "descending": "降順",
     "ascending": "昇順",
     "clear_selection": "選択を解除",

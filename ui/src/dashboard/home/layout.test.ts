@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resolveLayout } from '..'
-import { builtIn, resolveHome } from './model'
+import { builtIn, resolveHome, SIZES, type Size } from './model'
 
 vi.stubGlobal('location', { search: '', origin: 'http://localhost', protocol: 'http:', host: 'localhost' })
 const { homeDefinition } = await import('./layout')
 
-function page(view: 'normal' | 'compact', size: 'desktop' | 'tablet' | 'phone', available = true) {
+function page(view: 'normal' | 'compact', size: Size, available = true) {
   const model = builtIn(view)
   const resolved = resolveHome(model, view, size)
   return homeDefinition(resolved, view, model.settings, {
@@ -15,12 +15,11 @@ function page(view: 'normal' | 'compact', size: 'desktop' | 'tablet' | 'phone', 
 }
 
 describe('Home dashboard mapping', () => {
-  it('uses the real model on all three sizes and both views', () => {
-    for (const view of ['normal', 'compact'] as const) for (const size of ['desktop', 'tablet', 'phone'] as const) {
+  it('uses the real model on every size and in both views', () => {
+    for (const view of ['normal', 'compact'] as const) for (const size of SIZES) {
       const model = builtIn(view)
       const resolved = resolveHome(model, view, size)
-      const definition = page(view, size)
-      const layout = resolveLayout(definition, size)
+      const layout = resolveLayout(page(view, size), 'desktop')
       expect(layout.blocks.map((block) => block.id)).toEqual(resolved.panels.map((panel) => panel.id))
       expect(layout.blocks.every((block) => block.width > 0 && block.x >= 0)).toBe(true)
       expect(layout.columns).toBe(resolved.grid.tracks)
@@ -39,7 +38,7 @@ describe('Home dashboard mapping', () => {
     expect(definition.registry.console.render({ grouped: true })).toMatchObject({ props: { hideTitle: true, limit: 150 } })
     expect(definition.registry.recent.render({ grouped: false })).toMatchObject({ props: { hideTitle: false, limit: 5 } })
   })
-  it('keeps the same live rows in Edit, even with no camera or Spoolman', () => {
+  it('shows the same cards in the same order in Edit, on its rows, even with no camera or Spoolman', () => {
     const model = builtIn('normal')
     const measured = Object.fromEntries(model.panels.filter((p) => !['camera', 'spoolman'].includes(p.id)).map(({ id }) => {
       const folded = id === 'console' || id === 'macros'
@@ -47,15 +46,19 @@ describe('Home dashboard mapping', () => {
     }))
     const resolved = resolveHome(model, 'normal', 'phone', 390, measured)
     const cards = { boxPresent: true, spoolman: false, camera: false, cameras: [], jobs: [], renderPrint: () => null }
-    const normal = resolveLayout(homeDefinition(resolved, 'normal', model.settings, cards), 'phone')
+    const normal = resolveLayout(homeDefinition(resolved, 'normal', model.settings, cards), 'desktop')
     const edit = resolveLayout(homeDefinition(resolved, 'normal', model.settings, {
       ...cards, editor: { toolbar: null, decoratePanel: () => null },
-    }), 'phone')
-    expect(edit).toEqual(normal)
+    }), 'desktop')
+    expect(normal.mode).toBe('placed')
+    expect(normal.blocks.slice(0, 2).map(({ id, y, height }) => [id, y, height])).toEqual([['print', 0, 440], ['filament', 456, 440]])
+    expect(normal.blocks.at(-1)).toMatchObject({ id: 'console', height: 52 })
+    expect(edit.mode).toBe('cells')
     expect(edit.blocks.map(({ id, y, height }) => [id, y, height])).toEqual([
-      ['filament', 0, 6], ['outputs', 6, 6], ['toolhead', 12, 6], ['temperatures', 18, 6],
-      ['print', 24, 6], ['recent', 30, 6], ['macros', 36, 1], ['console', 37, 1],
+      ['print', 0, 6], ['filament', 6, 6], ['outputs', 12, 6], ['toolhead', 18, 6],
+      ['temperatures', 24, 6], ['recent', 30, 6], ['macros', 36, 1], ['console', 37, 1],
     ])
+    expect(normal.blocks.map(({ id }) => id)).toEqual(edit.blocks.map(({ id }) => id))
   })
   it('maps saved explicit rectangles without a second placement tree', () => {
     const model = builtIn('normal')
@@ -65,8 +68,9 @@ describe('Home dashboard mapping', () => {
     const definition = homeDefinition(resolved, 'normal', model.settings, {
       boxPresent: false, spoolman: true, camera: true,
       cameras: [], jobs: [], renderPrint: () => null,
+      editor: { toolbar: null, decoratePanel: () => null },
     })
-    const layout = resolveLayout(definition, 'phone')
+    const layout = resolveLayout(definition, 'desktop')
     expect(layout.mode).toBe('cells')
     expect(layout.blocks.map((block) => [block.id, block.x, block.y, block.width, block.height])).toEqual(
       resolved.panels.map((panel) => [panel.id, panel.rect.x, panel.rect.y, panel.rect.width, panel.rect.height]),

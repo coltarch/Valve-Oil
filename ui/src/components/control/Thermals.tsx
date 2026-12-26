@@ -22,7 +22,7 @@ const heaterName = (obj: string) => heaterLabel(obj, (n) => t('control.temps.box
 
 /** Temperature history, independent of heater controls. */
 export function TemperatureChartCard() {
-  return <div className="h-[300px]"><TempChart className="h-full" /></div>
+  return <TempChart className="min-h-[300px]" />
 }
 
 /** Presets and Cool down, beside the temperatures. Home hides Presets while filament dries on the bed, and puts its Dry button between. */
@@ -34,7 +34,7 @@ export function TempsActions({ presets: showPresets = true, children }: { preset
     <>
       {!showPresets ? null : presets.length ? (
         <MenuButton
-          className="btn btn-sm px-2! py-0.5! text-[11.5px]"
+          className="btn btn-sm in-[.card]:px-2! in-[.card]:py-0.5! in-[.card]:text-[11.5px] max-sm:px-2! max-sm:text-[11.5px]"
           label={t('control.temps.presets')}
           button={
             <>
@@ -44,14 +44,14 @@ export function TempsActions({ presets: showPresets = true, children }: { preset
           items={presets.map((p) => ({ label: p.name, onSelect: () => void attempt(() => applyPreset(p)), disabled: !ready }))}
         />
       ) : (
-        <button type="button" className="btn btn-sm px-2! py-0.5! text-[11.5px]" aria-label={`${t('control.temps.presets')}: ${t('control.temps.no_presets')}`} onClick={() => navigate('settings', 'presets')}>
+        <button type="button" className="btn btn-sm in-[.card]:px-2! in-[.card]:py-0.5! in-[.card]:text-[11.5px] max-sm:px-2! max-sm:text-[11.5px]" aria-label={`${t('control.temps.presets')}: ${t('control.temps.no_presets')}`} onClick={() => navigate('settings', 'presets')}>
           {t('control.temps.presets')}
         </button>
       )}
       {children}
       <button
         type="button"
-        className="btn btn-sm px-2! py-0.5! text-[11.5px]"
+        className="btn btn-sm in-[.card]:px-2! in-[.card]:py-0.5! in-[.card]:text-[11.5px] max-sm:px-2! max-sm:text-[11.5px]"
         disabled={!ready}
         onClick={coolDown}
       >
@@ -66,7 +66,7 @@ export function HeatersCard() {
   const plain = heaters.filter((o) => boxHeaterNumber(o) == null)
   const box = heaters.filter((o) => boxHeaterNumber(o) != null)
   return (
-    <Card title={t('control.temps.heaters')} icon={<Flame size={14} />}>
+    <Card className="@container" title={t('control.temps.heaters')} icon={<Flame size={14} />}>
       <div className="grid gap-1">
         {plain.map((o) => (
           <HeaterRow key={o} obj={o} boxLimit={null} />
@@ -105,7 +105,7 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
   const range = targetRange(cfg, boxLimit ?? advertised, target)
   const label = heaterName(obj)
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)_auto]">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-1 py-1.5 @[25rem]:grid-cols-[minmax(0,1fr)_minmax(150px,190px)_auto]">
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
           <span className="min-w-0 truncate font-semibold">{label}</span>
@@ -121,10 +121,10 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
           <span className="num w-9 text-right text-[11.5px] text-ink-3" title={t('control.temps.heater_power')}>{target > 0 ? `${Math.round(power * 100)}%` : ''}</span>
         </div>
       </div>
-      <div className="col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+      <div className="col-span-2 row-start-2 @[25rem]:col-span-1 @[25rem]:col-start-2 @[25rem]:row-start-1">
         <TargetStepper label={label} start={startTarget(obj)} target={target} range={range} disabled={!ready} onSet={(v) => send(heaterGcode(obj, v))} />
       </div>
-      <div className="col-start-2 row-start-1 sm:col-start-3">
+      <div className="col-start-2 row-start-1 @[25rem]:col-start-3">
         <MenuButton
           label={t('control.temps.actions', { name: label })}
           button={<Ellipsis size={16} />}
@@ -135,7 +135,7 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
           ]}
         />
       </div>
-      {range.locked && <div className="col-span-2 text-[12px] text-ink-3 sm:col-span-3">{t('control.temps.box_locked')}</div>}
+      {range.locked && <div className="col-span-2 text-[12px] text-ink-3 @[25rem]:col-span-3">{t('control.temps.box_locked')}</div>}
       {calibrate && <CalibrateDialog obj={obj} kind={calibrate} onClose={() => setCalibrate(null)} />}
     </div>
   )
@@ -198,7 +198,7 @@ export function TemperatureFansCard() {
   const fans = usePrinter((s) => pickObjects(s.objects, 'temperature fans', (objects) => objects.filter((o) => o.startsWith('temperature_fan ') && !o.slice(16).startsWith('_'))))
   if (!fans.length) return null
   return (
-    <Card title={t('control.temps.temperature_fans')} icon={<Fan size={14} />}>
+    <Card className="@container" title={t('control.temps.temperature_fans')} icon={<Fan size={14} />}>
       <div className="grid gap-1">
         {fans.map((o) => (
           <TemperatureFanRow key={o} obj={o} />
@@ -215,7 +215,7 @@ export function TemperatureFanRow({ obj }: { obj: string }) {
   const label = prettyName(obj)
   const ready = useKlippyReady()
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(150px,190px)] items-center gap-3 py-1.5">
+    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1.5 py-1.5 @[24rem]:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]">
       <div className="min-w-0">
         <div className="truncate font-semibold">{label}</div>
         <div className="num text-[12.5px] text-ink-3">
@@ -250,7 +250,7 @@ function SensorRow({ obj }: { obj: string }) {
   const lo = st.measured_min_temp as number | undefined
   const hi = st.measured_max_temp as number | undefined
   return (
-    <KV k={prettyName(obj)} kClassName="truncate">
+    <KV k={prettyName(obj)}>
       {temp != null ? `${temp.toFixed(1)} °C` : '—'}
       {lo != null && hi != null && <span className="ml-2 text-[11.5px] font-medium text-ink-3">{`${lo.toFixed(0)}–${hi.toFixed(0)}`}</span>}
     </KV>

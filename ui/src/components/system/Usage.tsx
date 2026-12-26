@@ -17,8 +17,8 @@ function InlineChart({ title, buf, lines, unit = ' %', digits = 1, max, min, hin
     return NaN
   }
   return (
-    <div className="min-w-0 rounded-xl well p-3" title={hint}>
-      <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+    <div className="flex min-w-0 flex-col rounded-xl well p-3" title={hint}>
+      <div className="mb-1 flex flex-1 flex-wrap content-start items-baseline gap-x-3 gap-y-0.5">
         <span className="text-[12.5px] font-semibold text-ink-2">{title}</span>
         <span className="ml-auto flex flex-wrap items-baseline gap-x-3">
           {series.map((s) => {
@@ -52,7 +52,8 @@ export function UsageCard({ cores }: { cores: number }) {
   const has = (buf: SeriesBuffer, col: string) => buf.cols[col]?.some(Number.isFinite)
   return (
     <Card title={t('system.usage.title')} icon={<Activity size={15} />} aside={t('system.usage.last_10')}>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      {/* Charts side by side line up under their readings, and an odd one at the end takes the whole row. */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 [&>:last-child:nth-child(odd)]:col-span-full">
         {has(b.host, 'cpu') && <InlineChart title={t('system.usage.host_cpu')} buf={b.host} lines={[{ col: 'cpu', label: 'CPU' }]} max={pctMax} />}
         {has(b.klipper, 'load') && <InlineChart title={t('system.usage.system_load')} buf={b.klipper} lines={[{ col: 'load', label: t('system.usage.load') }]} unit={` / ${cores}`} digits={2} max={(m) => Math.max(cores, m)} hint={t('system.usage.system_load_hint')} />}
         {has(b.host, 'memused') && <InlineChart title={t('system.usage.memory')} buf={b.host} lines={[{ col: 'memused', label: t('system.usage.memory_used') }]} max={pctMax} />}

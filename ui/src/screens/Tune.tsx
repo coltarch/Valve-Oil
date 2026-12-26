@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Loading, Segmented } from '../components/ui'
 import { href, useSubPath } from '../lib/router'
 import { registerObjects, useHasCommand, useObject, usePrinter } from '../state/printer'
@@ -7,12 +7,15 @@ import { HomingStatus } from '../components/tune/HomingStatus'
 import { SaveConfigNotice } from '../components/tune/SaveConfigNotice'
 import { TuneCamera, useTuneCamera } from '../components/tune/TuneCamera'
 import { meshPreview, MESH_CARD_ID } from '../components/tune/mesh'
+import { SOAK_CARD_ID } from '../components/tune/bed-soak-format'
 import { supportsCalibration } from '../components/tune/full-calibration'
 import { chopperShown } from '../components/tune/chopper-tuning'
 import { tuneTab, tuneTabs, type TuneTab } from '../components/tune/tabs'
 import { DashboardPage, regionPage, type GridDefinition } from '../dashboard'
 import { useMedia } from '../lib/browser'
 import { t } from '../i18n'
+// Klipper's replies, which Tune reads its probe results, sweeps, and mesh points from, arrive through the console's store.
+import '../components/console/store'
 
 const MeshCard = lazy(() => import('../components/tune/BedMesh').then((m) => ({ default: m.MeshCard })))
 const ProfilesCard = lazy(() => import('../components/tune/BedMesh').then((m) => ({ default: m.ProfilesCard })))
@@ -30,8 +33,11 @@ registerObjects((name) => name === 'bed_screws')
 
 type Region = { id: string; node: ReactNode; x?: number; span?: number }
 const pending = (node: ReactNode) => <Suspense fallback={<Loading className="py-16" size={24} />}>{node}</Suspense>
-function layout(regions: Region[], columns: number): GridDefinition {
-  return { mode: 'flow', columns, gap: 14, placements: regions.map(({ id, x, span }, y) => ({ id, x: columns === 1 ? 0 : (x ?? 0), y, width: columns === 1 ? 1 : (span ?? 1), sizing: 'intrinsic', sticky: id === 'camera' && columns > 1 })) }
+/** The camera stays in view beside its tab's cards where it has its column to itself. Over cards it would hide them. */
+export function layout(regions: Region[], columns: number): GridDefinition {
+  const camera = regions.find((r) => r.id === 'camera')
+  const alone = !regions.some((r) => r !== camera && r.x === camera?.x)
+  return { mode: 'flow', columns, gap: 14, placements: regions.map(({ id, x, span }, y) => ({ id, x: columns === 1 ? 0 : (x ?? 0), y, width: columns === 1 ? 1 : (span ?? 1), sizing: 'intrinsic', sticky: id === 'camera' && columns > 1 && alone })) }
 }
 
 export function TuneScreen() {
@@ -54,6 +60,23 @@ export function TuneScreen() {
   const wide = useMedia('(min-width: 1280px)')
   const savePending = !!useObject('configfile').save_config_pending
   useEffect(() => () => meshPreview.set(null), [])
+  // A bed soak that runs leads Bed, with its progress and Stop, and keeps that place for its results until Bed closes.
+  const soaking = usePrinter((s) => s.status.vo_bed_soak?.state === 'running')
+  const [soakFirst, setSoakFirst] = useState(soaking)
+  if (!soaking && soakFirst && tab !== 'bed') setSoakFirst(false)
+  // The page follows the card to the top when the card is in view as the soak starts, as after its Start.
+  const follow = useRef(false)
+  useEffect(() => {
+    if (!soaking) return
+    const card = document.getElementById(SOAK_CARD_ID)?.getBoundingClientRect()
+    follow.current = !!card && card.top < window.innerHeight && card.bottom > 0
+    setSoakFirst(true)
+  }, [soaking])
+  useLayoutEffect(() => {
+    if (soakFirst && follow.current) document.getElementById(SOAK_CARD_ID)?.scrollIntoView({ block: 'start' })
+    follow.current = false
+  }, [soakFirst])
+  const soak: Region[] = hasSoak ? [{ id: 'soak', node: <div id={SOAK_CARD_ID} className="scroll-mt-4">{pending(<BedSoakCard />)}</div>, x: 0 }] : []
 
   const regions: Region[] = [
     // Nothing on Skew moves the printer.
@@ -63,11 +86,12 @@ export function TuneScreen() {
       ...(camera ? [{ id: 'camera', node: <TuneCamera card tall />, x: 1 }] : []),
       { id: 'full', node: pending(<FullCalibration phase={phase} chopper={chopper} />), x: 0 },
     ] : tab === 'bed' ? [
+      ...(soakFirst ? soak : []),
       ...(hasMesh ? [{ id: 'mesh', node: <div id={MESH_CARD_ID} className="scroll-mt-4">{pending(<MeshCard />)}</div>, x: 0 }] : []),
       ...(camera ? [{ id: 'camera', node: <TuneCamera card />, x: 1 }] : []),
       ...(hasMesh ? [{ id: 'profiles', node: pending(<ProfilesCard />), x: 1 }] : []),
       ...(leveling ? [{ id: 'leveling', node: pending(<LevelingCard />), x: 1 }] : []),
-      ...(hasSoak ? [{ id: 'soak', node: pending(<BedSoakCard />), x: 0 }] : []),
+      ...(soakFirst ? [] : soak),
     ] : tab === 'probe' ? [
       ...(camera ? [{ id: 'camera', node: <TuneCamera card tall />, x: 1 }] : []),
       ...(accuracy ? [{ id: 'accuracy', node: pending(<ProbeAccuracyCard />), x: 0 }] : []),

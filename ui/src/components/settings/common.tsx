@@ -10,7 +10,7 @@ import { t } from '../../i18n'
 export function SettingsCard({ title, icon, aside, children, footer }: { title: ReactNode; icon?: ReactNode; aside?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
     <Card title={title} icon={icon} aside={aside}>
-      <div className="grid divide-y divide-line">{children}</div>
+      <div className="@container grid grid-cols-1 divide-y divide-line">{children}</div>
       {footer && <CardFooter>{footer}</CardFooter>}
     </Card>
   )
@@ -21,22 +21,25 @@ export function CardFooter({ children }: { children: ReactNode }) {
   return <div className="mt-3 border-t border-line pt-2.5 text-[12px] text-ink-3">{children}</div>
 }
 
-/** One setting. `wide` gives the control a fixed width beside the text, for fields and steppers. */
-export function Row({ title, sub, children, wide, id, className = '' }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; wide?: boolean; id?: string; className?: string }) {
+/**
+ * One setting. `wide` gives the control a fixed width beside the text, for fields and steppers, and the whole row where
+ * the card is narrow. `beside` keeps a small control, such as a switch, beside the text at any width.
+ */
+export function Row({ title, sub, children, wide, beside, id, className = '' }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; wide?: boolean; beside?: boolean; id?: string; className?: string }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0 ${className}`} id={id}>
-      <div className="min-w-[min(220px,100%)] flex-1">
+    <div className={`flex ${beside ? '' : 'flex-wrap'} items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0 ${className}`} id={id}>
+      <div className={`${beside ? 'min-w-0' : 'min-w-[min(220px,100%)]'} flex-1`}>
         <div className="font-medium">{title}</div>
         {sub && <div className="mt-0.5 text-[12.5px] text-ink-3">{sub}</div>}
       </div>
-      {children != null && <div className={wide ? 'w-full sm:w-[280px] sm:flex-none' : 'ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2'}>{children}</div>}
+      {children != null && <div className={wide ? 'w-full @min-[420px]:ml-auto @min-[420px]:max-w-[280px]' : beside ? 'flex flex-none items-center gap-2' : 'ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 *:justify-end-safe'}>{children}</div>}
     </div>
   )
 }
 
 export function ToggleRow({ title, sub, checked, onChange, disabled }: { title: ReactNode; sub?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <Row title={title} sub={sub}>
+    <Row title={title} sub={sub} beside>
       <Toggle checked={checked} onChange={onChange} disabled={disabled} label={typeof title === 'string' ? title : undefined} />
     </Row>
   )
@@ -193,7 +196,7 @@ export function KV({ k, children }: { k: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-4 py-0.5">
       <span className="text-ink-2">{k}</span>
-      <span className="min-w-0 text-right [overflow-wrap:anywhere]">{children}</span>
+      <span className="ml-auto min-w-0 text-right [overflow-wrap:anywhere]">{children}</span>
     </div>
   )
 }

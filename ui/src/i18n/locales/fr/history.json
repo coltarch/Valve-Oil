@@ -1,5 +1,6 @@
 {
   "title": "Historique",
+  "tab_jobs": "Impressions",
   "tab_queue": "File d’attente",
   "tab_timelapse": "Timelapse",
   "sections": "Sections de l’historique",
@@ -139,6 +140,8 @@
     "added": "Ajoutée {{time}}",
     "in_queue": "en file depuis {{time}}",
     "jump": "Passer en tête",
+    "move_up": "Monter",
+    "move_down": "Descendre",
     "unknown_jobs": "Impressions inconnues : {{n}}",
     "filament": "Filament : {{length}} / {{weight}}",
     "print_time": "Durée d’impression : {{time}}",

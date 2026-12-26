@@ -45,7 +45,7 @@ export function TimelapseSettingsSection() {
       await postTimelapseSettings({ [k]: v })
     })
   const bool = (k: string, title: string, sub?: string) => (
-    <Row title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : sub}>
+    <Row title={title} sub={blocked(k) ? t('settings.common.managed_by_config') : sub} beside>
       <Toggle checked={s[k] === true} disabled={blocked(k)} onChange={(v) => save(k, v)} label={title} />
     </Row>
   )

@@ -49,7 +49,7 @@ export function PasswordSettings() {
 
   return (
     <SettingsCard title={t('settings.password.title')} icon={<KeyRound size={14} />} footer={t('settings.password.footer')}>
-      <form className="grid divide-y divide-line" onSubmit={submit} noValidate>
+      <form className="grid grid-cols-1 divide-y divide-line" onSubmit={submit} noValidate>
         <Row title={t('settings.password.current')} wide>
           <input className="field w-full" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} aria-label={t('settings.password.current')} aria-invalid={tried && !current} />
         </Row>
@@ -59,7 +59,7 @@ export function PasswordSettings() {
         <Row title={t('settings.password.confirm')} wide>
           <input className="field w-full" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX * 2} value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label={t('settings.password.confirm')} aria-invalid={shown === 'mismatch'} />
         </Row>
-        <div className="grid gap-2.5 py-3 last:pb-0">
+        <div className="grid grid-cols-1 gap-2.5 py-3 last:pb-0">
           {tried && !current && <Notice tone="warn">{t('settings.password.enter_current')}</Notice>}
           {shown && <Notice tone="warn">{t(`settings.password.problem.${shown}` as MessageKey, { min: PASSWORD_MIN, max: PASSWORD_MAX })}</Notice>}
           {error && (

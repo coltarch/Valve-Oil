@@ -18,7 +18,11 @@ export type Placement = Pick<Rectangle, 'x' | 'y' | 'width'> & {
 }
 
 export type GridDefinition = {
-  mode: 'flow' | 'cells'
+  /**
+   * `flow` measures the blocks and stacks them, `cells` puts them on rows of equal height, and `placed` puts them at
+   * their own `y` and `height` in pixels, in the order given.
+   */
+  mode: 'flow' | 'cells' | 'placed'
   columns: number
   gap: number
   placements: readonly Placement[]
