@@ -1,22 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  calibrateCommand,
   parseProfile,
   parseProgress,
   parseReport,
   phaseStatus,
+  PHASE_COMMANDS,
   progressGrids,
   reportEntries,
   reportPath,
-  verifyCommand,
   waitsForHome,
   type CalibrationReport,
   type VerifyReport,
 } from './phase-correction'
 import {
   binCenters,
-  binOf,
   blendGrid,
   calHarmonicCurves,
   calHeatmap,
@@ -97,10 +95,9 @@ describe('status', () => {
 })
 
 describe('commands', () => {
-  it('builds the measurement commands with plain numbers', () => {
-    expect(calibrateCommand()).toBe('VO_PHASE_CORRECTION_CALIBRATE')
-    expect(calibrateCommand({ stepper: 'stepper_x', maxSpeed: 200 })).toBe('VO_PHASE_CORRECTION_CALIBRATE STEPPER=stepper_x MAX_SPEED=200')
-    expect(verifyCommand({ repeats: 3.4 })).toBe('VO_PHASE_CORRECTION_VERIFY REPEATS=3')
+  it('names the measurement commands', () => {
+    expect(PHASE_COMMANDS.calibrate).toBe('VO_PHASE_CORRECTION_CALIBRATE')
+    expect(PHASE_COMMANDS.verify).toBe('VO_PHASE_CORRECTION_VERIFY')
   })
 })
 
@@ -378,11 +375,6 @@ describe('verification detail data', () => {
     const c = binCenters(edges)
     expect(c.length).toBe(100)
     expect(c[0]).toBeCloseTo(Math.sqrt(edges[0] * edges[1]), 12)
-    expect(binOf(edges, 15)).toBe(0)
-    expect(binOf(edges, 1499.999)).toBe(99)
-    expect(binOf(edges, 14.9)).toBe(-1)
-    expect(binOf(edges, 1500)).toBe(-1)
-    expect(binOf(edges, c[42])).toBe(42)
     expect(fillGaps([NaN, 2, NaN, NaN, 5, NaN])).toEqual([2, 2, 2, 5, 5, 5])
     expect(fillGaps([NaN, NaN]).every(Number.isNaN)).toBe(true)
   })

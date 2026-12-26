@@ -1,7 +1,8 @@
 // The orbit projection the 3D charts share (the bed mesh's surface and phase correction's vibration landscape): a point
 // in a box normalised to about ±0.5, turned by azimuth and tilted by elevation, with a little perspective, and the
 // canvas drawing, turning, zooming, and theme redraws both use.
-import { useEffect, type Dispatch, type PointerEvent, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useRef, type Dispatch, type PointerEvent, type RefObject, type SetStateAction } from 'react'
+import { useHeldReading } from '../chart'
 
 export type OrbitView = { az: number; el: number; zoom: number }
 export type Projected = { sx: number; sy: number; depth: number }
@@ -38,12 +39,19 @@ export function shape(ctx: CanvasRenderingContext2D, pts: Point[]) {
   ctx.closePath()
 }
 
-/** Sizes a canvas's backing store for the device pixel ratio, only when it changes: a reassignment clears and reallocates it. */
-export function sizeCanvas(c: HTMLCanvasElement, width: number, height: number, dpr: number) {
+/** A canvas sized to its box and cleared, with a context drawing in CSS pixels; null without a canvas. */
+export function startCanvas(c: HTMLCanvasElement | null, width: number, height: number) {
+  const ctx = c?.getContext('2d')
+  if (!c || !ctx) return null
+  const dpr = window.devicePixelRatio || 1
+  // The backing store is sized only when it changes, since a reassignment clears and reallocates it.
   const W = Math.max(1, Math.round(width * dpr))
   const H = Math.max(1, Math.round(height * dpr))
   if (c.width !== W) c.width = W
   if (c.height !== H) c.height = H
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+  return { ctx, dpr }
 }
 
 type XY = { x: number; y: number }
@@ -90,17 +98,6 @@ export function releaseOrbit(d: OrbitDrag | null, e: Press): { drag: OrbitDrag |
   return { drag: d.pointers.size ? d : null, tap }
 }
 
-/** Calls `fn`, as first given, whenever the theme's class on the page changes the colours. */
-export function useThemeChange(fn: () => void) {
-  useEffect(() => {
-    const mo = new MutationObserver(fn)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-    // fn as first given, as above. Callers pass a new function each render that does the same thing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-}
-
 /**
  * Zoom with Ctrl or ⌘ and the wheel, or a trackpad's pinch, which browsers send as Ctrl and small steps. The wheel alone
  * scrolls the page. React's onWheel is passive, so it can't keep the browser from zooming the page instead.
@@ -117,4 +114,38 @@ export function useWheelZoom(canvas: RefObject<HTMLCanvasElement | null>, setVie
     c.addEventListener('wheel', onWheel, { passive: false })
     return () => c.removeEventListener('wheel', onWheel)
   }, [canvas, setView])
+}
+
+/**
+ * The canvas's pointer handlers: turning, pinching, and `setHover` with the point `pick` finds under a mouse or a
+ * finger's tap, which reads it until a tap elsewhere. A double click calls `reset`. `dragging` is the drag under way.
+ */
+export function useOrbitPointer<H>(setView: SetView, pick: (x: number, y: number) => H | null, setHover: (h: H | null) => void, reset: () => void) {
+  const dragging = useRef<OrbitDrag | null>(null)
+  const hold = useHeldReading(() => setHover(null))
+  const read = (e: PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setHover(pick(e.clientX - r.left, e.clientY - r.top))
+  }
+  const pointer = {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      dragging.current = pressOrbit(dragging.current, e)
+      setHover(null)
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      if (!moveOrbit(dragging.current, e, setView) && e.pointerType === 'mouse') read(e)
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => {
+      const { drag, tap } = releaseOrbit(dragging.current, e)
+      dragging.current = drag
+      if (e.pointerType !== 'touch' || !tap) return
+      hold(e.currentTarget)
+      read(e)
+    },
+    onPointerCancel: () => void (dragging.current = null),
+    onPointerLeave: (e: PointerEvent<HTMLElement>) => e.pointerType !== 'touch' && setHover(null),
+    onDoubleClick: reset,
+  }
+  return { dragging, pointer }
 }
