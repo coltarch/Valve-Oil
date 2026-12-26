@@ -232,8 +232,7 @@
   "status": {
     "run_in_progress": "másik frissítés fut",
     "printing": "nyomtatás fut vagy szünetel",
-    "invalid_response": "Érvénytelen válasz",
-    "not_connected": "Nincs kapcsolat a nyomtatóval"
+    "invalid_response": "Érvénytelen válasz"
   },
   "uninstall": {
     "title": "Valve Oil eltávolítása",

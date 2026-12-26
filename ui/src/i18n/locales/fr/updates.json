@@ -232,8 +232,7 @@
   "status": {
     "run_in_progress": "une autre mise à jour est encore en cours",
     "printing": "une impression est en cours ou en pause",
-    "invalid_response": "Réponse invalide",
-    "not_connected": "Pas connecté à cette imprimante"
+    "invalid_response": "Réponse invalide"
   },
   "uninstall": {
     "title": "Désinstaller Valve Oil",

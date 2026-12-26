@@ -346,7 +346,6 @@
     "unavailable": "此打印机上附加组件不可用。",
     "loading": "正在加载附加组件…",
     "none": "此打印机没有提供附加组件。",
-    "not_connected": "未连接到此打印机",
     "invalid_response": "响应无效",
     "state": {
       "installed": "已安装",
