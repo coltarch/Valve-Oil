@@ -127,10 +127,9 @@ describe('parseVoStatus', () => {
 
   it('reads a status whose fields are all missing or null as unknown', () => {
     expect(parseVoStatus({ schema: 1, release: null, printer: null, auto_update: null, check: null, pending: null, boards: null })).toEqual({
-      updated_at: null,
       release: { installed: null, channel: null, commit: null },
       printer: { id: null, name: null, firmware: null, target_firmware: null },
-      auto_update: { enabled: null, experimental: null, installed_build: null, available_build: null, source_checked: null, scheduled: null, window: null, check_hours: null },
+      auto_update: { enabled: null, experimental: null, installed_build: null, available_build: null, source_checked: null, window: null, check_hours: null },
       check: { at: null, result: null, message: '', next_at: null, running: false },
       check_now: null,
       pending: [],

@@ -6,7 +6,7 @@
 
 import { t } from '../i18n'
 import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
-import { isRecord, text } from '../lib/json'
+import { isRecord, oneOf, optionalText, record, records, strings, text, uniqueById } from '../lib/json'
 
 export type VoAddonState = 'not_installed' | 'installed' | 'update_available' | 'foreign'
 
@@ -76,14 +76,16 @@ export interface VoTailscaleStatus {
   problems: string[];
 }
 
-export type VoZerotierNetworkState =
-  | 'ok'
-  | 'requesting_configuration'
-  | 'access_denied'
-  | 'not_found'
-  | 'port_error'
-  | 'client_too_old'
-  | 'authentication_required'
+const ZEROTIER_NETWORK_STATES = [
+  'ok',
+  'requesting_configuration',
+  'access_denied',
+  'not_found',
+  'port_error',
+  'client_too_old',
+  'authentication_required'
+] as const
+export type VoZerotierNetworkState = (typeof ZEROTIER_NETWORK_STATES)[number]
 
 export interface VoZerotierNetwork {
   /** The 16-character network ID. */
@@ -109,11 +111,9 @@ export const VO_ADDONS_POLL_BUSY_MS = 2000
 export const VO_ADDONS_POLL_WAITING_MS = 10000
 export const VO_ADDONS_POLL_IDLE_MS = 30000
 
-const ADDON_STATES: readonly string[] = ['not_installed', 'installed', 'update_available', 'foreign']
-const ADDON_ACTIONS: readonly string[] = ['install', 'update', 'remove', 'relink']
-const JOB_STATES: readonly string[] = ['running', 'succeeded', 'failed']
-
-const optionalText = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null
+const ADDON_STATES: readonly VoAddonState[] = ['not_installed', 'installed', 'update_available', 'foreign']
+const ADDON_ACTIONS: readonly VoAddonAction[] = ['install', 'update', 'remove', 'relink']
+const JOB_STATES: readonly VoAddonJobState[] = ['running', 'succeeded', 'failed']
 
 const parseService = (value: unknown): VoAddonService | null => {
   if (!isRecord(value)) {
@@ -126,56 +126,38 @@ const parseService = (value: unknown): VoAddonService | null => {
   }
 }
 
-const parseAddon = (value: unknown): VoAddon | null => {
-  if (
-    !isRecord(value) ||
-    typeof value.id !== 'string' ||
-    value.id === '' ||
-    typeof value.state !== 'string' ||
-    !ADDON_STATES.includes(value.state)
-  ) {
+const parseAddon = (value: Record<string, unknown>): VoAddon | null => {
+  const id = optionalText(value.id)
+  const state = oneOf(ADDON_STATES, value.state)
+
+  if (id == null || state == null) {
     return null
   }
 
   return {
-    id: value.id,
-    name: text(value.name) || value.id,
+    id,
+    name: text(value.name) || id,
     description: text(value.description),
     homepage: /^https?:\/\//.test(text(value.homepage)) ? text(value.homepage) : '',
     available_version: optionalText(value.available_version),
     installed_version: optionalText(value.installed_version),
-    state: value.state as VoAddonState,
+    state,
     service: parseService(value.service),
     status: isRecord(value.status) ? value.status : null,
-    blocked_by: Array.isArray(value.blocked_by)
-      ? value.blocked_by.filter((name): name is string => typeof name === 'string' && name !== '')
-      : []
+    blocked_by: strings(value.blocked_by).filter(Boolean)
   }
 }
 
 const parseJob = (value: unknown): VoAddonJob | null => {
-  if (
-    !isRecord(value) ||
-    typeof value.id !== 'string' ||
-    typeof value.addon !== 'string' ||
-    typeof value.action !== 'string' ||
-    !ADDON_ACTIONS.includes(value.action) ||
-    typeof value.state !== 'string' ||
-    !JOB_STATES.includes(value.state)
-  ) {
+  const job = record(value)
+  const action = oneOf(ADDON_ACTIONS, job.action)
+  const state = oneOf(JOB_STATES, job.state)
+
+  if (typeof job.id !== 'string' || typeof job.addon !== 'string' || action == null || state == null) {
     return null
   }
 
-  return {
-    id: value.id,
-    addon: value.addon,
-    action: value.action as VoAddonAction,
-    state: value.state as VoAddonJobState,
-    message: text(value.message),
-    log: Array.isArray(value.log)
-      ? value.log.filter((line): line is string => typeof line === 'string')
-      : []
-  }
+  return { id: job.id, addon: job.addon, action, state, message: text(job.message), log: strings(job.log) }
 }
 
 /**
@@ -187,34 +169,18 @@ export const parseVoAddonsList = (value: unknown): VoAddonsList | null => {
     return null
   }
 
-  const seen = new Set<string>()
-  const addons = value.addons
-    .map(parseAddon)
-    .filter((addon): addon is VoAddon => {
-      if (addon == null || seen.has(addon.id)) {
-        return false
-      }
-
-      seen.add(addon.id)
-
-      return true
-    })
   const job = parseJob(value.job)
 
   return {
     busy: value.busy === true || job?.state === 'running',
     printer_busy: value.printer_busy === true,
-    addons,
+    addons: uniqueById(records(value.addons).map(parseAddon)),
     job
   }
 }
 
 /** Reads the job an install, update, or remove request started. */
-export const parseVoAddonsJob = (value: unknown): VoAddonJob | null => (
-  isRecord(value)
-    ? parseJob(value.job)
-    : null
-)
+export const parseVoAddonsJob = (value: unknown): VoAddonJob | null => parseJob(record(value).job)
 
 export const parseVoAddonLinkCode = (value: unknown): VoAddonLinkCode | null => {
   if (
@@ -249,9 +215,6 @@ export const parseVoTailscaleStatus = (value: unknown): VoTailscaleStatus | null
   }
 
   const state = TAILSCALE_STATES[value.state] ?? 'starting'
-  const strings = (list: unknown): string[] => Array.isArray(list)
-    ? list.filter((item): item is string => typeof item === 'string' && item !== '')
-    : []
   const expiry = Date.parse(text(value.key_expiry))
 
   return {
@@ -261,19 +224,9 @@ export const parseVoTailscaleStatus = (value: unknown): VoTailscaleStatus | null
     addresses: strings(value.addresses).filter(address => /^[0-9a-f:.]+$/i.test(address)),
     tailnet: text(value.tailnet),
     keyExpiry: Number.isFinite(expiry) && expiry > 0 ? expiry : null,
-    problems: strings(value.problems)
+    problems: strings(value.problems).filter(Boolean)
   }
 }
-
-const ZEROTIER_NETWORK_STATES: readonly string[] = [
-  'ok',
-  'requesting_configuration',
-  'access_denied',
-  'not_found',
-  'port_error',
-  'client_too_old',
-  'authentication_required'
-]
 
 const ZEROTIER_NETWORK_ID = /^[0-9a-f]{16}$/
 
@@ -292,21 +245,15 @@ export const parseVoZerotierStatus = (value: unknown): VoZerotierStatus | null =
     return null
   }
 
-  const networks = value.networks
-    .filter(isRecord)
+  const networks = records(value.networks)
     .filter(network => typeof network.id === 'string' && ZEROTIER_NETWORK_ID.test(network.id))
     .map((network): VoZerotierNetwork => ({
       id: network.id as string,
       name: text(network.name),
-      state: ZEROTIER_NETWORK_STATES.includes(text(network.status))
-        ? network.status as VoZerotierNetworkState
-        : 'requesting_configuration',
-      addresses: Array.isArray(network.addresses)
-        ? network.addresses
-          .filter((address): address is string => typeof address === 'string')
-          .map(address => address.split('/')[0])
-          .filter(address => /^[0-9a-f:.]+$/i.test(address))
-        : []
+      state: oneOf(ZEROTIER_NETWORK_STATES, network.status) ?? 'requesting_configuration',
+      addresses: strings(network.addresses)
+        .map(address => address.split('/')[0])
+        .filter(address => /^[0-9a-f:.]+$/i.test(address))
     }))
 
   return {

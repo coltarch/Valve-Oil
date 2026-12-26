@@ -15,17 +15,12 @@
 // when they're used. The service's own text (messages, step labels) is English and is shown as it arrives.
 import { t } from '../i18n'
 import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
-import { isRecord, record, text } from '../lib/json'
+import { isRecord, oneOf, optionalText, record, records, strings, text, uniqueById } from '../lib/json'
 
 export type VoPendingKind = 'release' | 'firmware' | 'board'
 
-export type VoBoardState =
-  | 'current'
-  | 'needs_image'
-  | 'unrecognized_firmware'
-  | 'unrecognized_bootloader'
-  | 'held'
-  | 'unknown'
+const BOARD_STATES = ['current', 'needs_image', 'unrecognized_firmware', 'unrecognized_bootloader', 'held', 'unknown'] as const
+export type VoBoardState = (typeof BOARD_STATES)[number]
 
 export type VoRunState = 'running' | 'succeeded' | 'failed' | 'interrupted'
 
@@ -147,14 +142,10 @@ export interface VoStatusBoard {
   firmware: string | null;
   /** "patched", "stock", "superseded", "qidi", "unrecognized", or null when not read. */
   build: string | null;
-  pinned: string | null;
-  bootloader: string | null;
   /** A prefilled Valve Oil issue form, only when it is one (see voIssueUrlValid). */
   issue_url: string | null;
-  report: string | null;
   /** The printer's own explanation, such as why it wasn't read or how to update it. */
   detail: string | null;
-  checked_at: string | null;
   /** Left as it is until the QIDI firmware update is installed; null from a service that doesn't say. */
   waiting_for_firmware_update: boolean | null;
 }
@@ -212,7 +203,6 @@ export interface VoStatusCheckNow extends VoStatusUpdateNow {
 }
 
 export interface VoStatus {
-  updated_at: string | null;
   release: {
     installed: string | null;
     /** The channel of the bundle that installed it, "release" or "dev"; null when the printer doesn't know or say. */
@@ -237,7 +227,6 @@ export interface VoStatus {
     available_build: string | null;
     /** Whether the last check read the selected feed: false just after experimental updates were turned on or off, null before any check or from an older service. */
     source_checked: boolean | null;
-    scheduled: boolean | null;
     /** null from a service without update windows. */
     window: VoStatusUpdateWindow | null;
     /** How often, in hours, the update check asks GitHub for a new release (VO_CHECK_HOURS); null from a service without the choice. */
@@ -373,7 +362,6 @@ export interface VoUpdateView {
   stepLabel: string;
   message: string;
   resumed: boolean;
-  startedAt: number | null;
   finishedAt: number | null;
   /** Update now's output, when this update is the one it started. */
   log: string[];
@@ -522,17 +510,12 @@ const parseNotes = (value: unknown): VoReleaseNotes[] => records(value).flatMap(
 /** The blocker a waiting item carries while automatic updates wait for the update window. */
 export const VO_OUTSIDE_WINDOW = 'outside_window'
 
-const PENDING_KINDS: readonly string[] = ['release', 'firmware', 'board']
-const TIMEZONE_SOURCES: readonly string[] = ['lookup', 'browser', 'operator']
-const BOARD_STATES: readonly string[] = ['current', 'needs_image', 'unrecognized_firmware', 'unrecognized_bootloader', 'held', 'unknown']
-const RUN_STATES: readonly string[] = ['running', 'succeeded', 'failed', 'interrupted']
-const RUN_KINDS: readonly string[] = ['update_now', 'automatic', 'install']
-const JOB_STATES: readonly string[] = ['running', 'succeeded', 'failed']
+const PENDING_KINDS: readonly VoPendingKind[] = ['release', 'firmware', 'board']
+const TIMEZONE_SOURCES: readonly VoTimezoneSource[] = ['lookup', 'browser', 'operator']
+const RUN_STATES: readonly VoRunState[] = ['running', 'succeeded', 'failed', 'interrupted']
+const RUN_KINDS: readonly VoRunKind[] = ['update_now', 'automatic', 'install']
+const JOB_STATES: readonly VoJobState[] = ['running', 'succeeded', 'failed']
 const boardNames = (): Record<string, string> => ({ thr: 'THR', mcu: t('updates.boards.mainboard'), closed_loop: t('updates.boards.closed_loop') })
-
-const records = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(isRecord) : []
-
-const optionalText = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null
 
 const optionalBoolean = (value: unknown): boolean | null => typeof value === 'boolean' ? value : null
 
@@ -633,37 +616,36 @@ const parseUpdateWindow = (autoUpdate: Record<string, unknown>): VoStatusUpdateW
   }
 
   const timezone = optionalText(autoUpdate.timezone)
-  const source = autoUpdate.timezone_source
 
   return {
     hours,
     timezone,
-    timezone_source: timezone != null && typeof source === 'string' && TIMEZONE_SOURCES.includes(source)
-      ? source as VoTimezoneSource
-      : null,
+    timezone_source: timezone != null ? oneOf(TIMEZONE_SOURCES, autoUpdate.timezone_source) : null,
     in_window: hours == null || autoUpdate.in_window !== false
   }
 }
 
 const parsePending = (value: Record<string, unknown>): VoStatusPending | null => {
-  if (typeof value.kind !== 'string' || !PENDING_KINDS.includes(value.kind)) {
+  const kind = oneOf(PENDING_KINDS, value.kind)
+
+  if (kind == null) {
     return null
   }
 
   return {
-    kind: value.kind as VoPendingKind,
+    kind,
     version: optionalText(value.version),
     current: optionalText(value.current),
     board: optionalText(value.board),
-    reinstall: value.kind === 'release' && value.reinstall === true,
-    source_change: value.kind === 'release' && value.source_change === true,
-    notes: value.kind === 'release' ? parseNotes(value.notes) : [],
-    notes_url: value.kind === 'release' ? githubPage(value.notes_url) : null,
+    reinstall: kind === 'release' && value.reinstall === true,
+    source_change: kind === 'release' && value.source_change === true,
+    notes: kind === 'release' ? parseNotes(value.notes) : [],
+    notes_url: kind === 'release' ? githubPage(value.notes_url) : null,
     blocked_by: parseBlockers(value.blocked_by)
   }
 }
 
-const SCREEN_RUNNING: readonly string[] = ['valve_oil', 'fallback', 'qidi']
+const SCREEN_RUNNING: readonly VoScreenRunning[] = ['valve_oil', 'fallback', 'qidi']
 
 const parseScreen = (value: unknown): VoScreen | null => {
   if (!isRecord(value) || typeof value.installed !== 'boolean') {
@@ -676,7 +658,7 @@ const parseScreen = (value: unknown): VoScreen | null => {
 
   return {
     installed: value.installed,
-    running: SCREEN_RUNNING.includes(value.running as string) ? value.running as VoScreenRunning : null,
+    running: oneOf(SCREEN_RUNNING, value.running),
     fallback: fallback
       ? {
           reason: fallback.reason === 'unsupported_panel' ? 'unsupported_panel' : 'failed',
@@ -698,18 +680,19 @@ const parseUpdateNow = (value: unknown): VoStatusUpdateNow | null => (
     : null
 )
 
-const CHECK_NOW_STATES: VoCheckNowState[] = ['running', 'done', 'failed']
+const CHECK_NOW_STATES: readonly VoCheckNowState[] = ['running', 'done', 'failed']
 
-const parseCheckNowLast = (value: unknown): VoCheckNowLast | null => (
-  isRecord(value) && CHECK_NOW_STATES.includes(value.state as VoCheckNowState)
-    ? {
-        state: value.state as VoCheckNowState,
-        started_at: optionalText(value.started_at),
-        finished_at: optionalText(value.finished_at),
-        error: optionalText(value.error)
-      }
-    : null
-)
+const parseCheckNowLast = (value: unknown): VoCheckNowLast | null => {
+  const last = record(value)
+  const state = oneOf(CHECK_NOW_STATES, last.state)
+
+  return state && {
+    state,
+    started_at: optionalText(last.started_at),
+    finished_at: optionalText(last.finished_at),
+    error: optionalText(last.error)
+  }
+}
 
 const parseCheckNow = (value: unknown): VoStatusCheckNow | null => {
   const allowed = parseUpdateNow(value)
@@ -718,9 +701,7 @@ const parseCheckNow = (value: unknown): VoStatusCheckNow | null => {
 }
 
 /** Reads the check a Check now request started. */
-export const parseVoCheckNowAnswer = (value: unknown): VoStatusCheckNow | null => (
-  isRecord(value) ? parseCheckNow(value.check_now) : null
-)
+export const parseVoCheckNowAnswer = (value: unknown): VoStatusCheckNow | null => parseCheckNow(record(value).check_now)
 
 const parseBoard = (value: Record<string, unknown>): VoStatusBoard | null => {
   const id = optionalText(value.id)
@@ -731,68 +712,58 @@ const parseBoard = (value: Record<string, unknown>): VoStatusBoard | null => {
 
   return {
     id,
-    state: typeof value.state === 'string' && BOARD_STATES.includes(value.state)
-      ? value.state as VoBoardState
-      : 'unknown',
+    state: oneOf(BOARD_STATES, value.state) ?? 'unknown',
     name: optionalText(value.name) ?? voBoardName(id),
     firmware: optionalText(value.firmware),
     build: optionalText(value.build),
-    pinned: optionalText(value.pinned),
-    bootloader: optionalText(value.bootloader),
     issue_url: voIssueUrlValid(value.issue_url) ? value.issue_url : null,
-    report: optionalText(value.report),
     detail: optionalText(value.detail),
-    checked_at: optionalText(value.checked_at),
     waiting_for_firmware_update: optionalBoolean(value.waiting_for_firmware_update)
   }
 }
 
 const parseRun = (value: unknown): VoStatusRun | null => {
-  if (
-    !isRecord(value) ||
-    optionalText(value.id) == null ||
-    typeof value.state !== 'string' ||
-    !RUN_STATES.includes(value.state)
-  ) {
+  const run = record(value)
+  const id = optionalText(run.id)
+  const state = oneOf(RUN_STATES, run.state)
+
+  if (id == null || state == null) {
     return null
   }
 
   return {
-    id: text(value.id),
-    kind: typeof value.kind === 'string' && RUN_KINDS.includes(value.kind) ? value.kind as VoRunKind : 'other',
-    state: value.state as VoRunState,
-    step: text(value.step),
-    step_label: text(value.step_label),
-    started_at: optionalText(value.started_at),
-    finished_at: optionalText(value.finished_at),
-    message: text(value.message),
-    resumed: value.resumed === true,
-    firmware_update: optionalBoolean(value.firmware_update),
-    can_continue: optionalBoolean(value.can_continue)
+    id,
+    kind: oneOf(RUN_KINDS, run.kind) ?? 'other',
+    state,
+    step: text(run.step),
+    step_label: text(run.step_label),
+    started_at: optionalText(run.started_at),
+    finished_at: optionalText(run.finished_at),
+    message: text(run.message),
+    resumed: run.resumed === true,
+    firmware_update: optionalBoolean(run.firmware_update),
+    can_continue: optionalBoolean(run.can_continue)
   }
 }
 
 const parseJob = (value: unknown): VoStatusJob | null => {
-  if (
-    !isRecord(value) ||
-    optionalText(value.id) == null ||
-    typeof value.state !== 'string' ||
-    !JOB_STATES.includes(value.state)
-  ) {
+  const job = record(value)
+  const id = optionalText(job.id)
+  const state = oneOf(JOB_STATES, job.state)
+
+  if (id == null || state == null) {
     return null
   }
 
   return {
-    id: text(value.id),
-    kind: value.kind === 'uninstall' || value.kind === 'screen' || value.kind === 'usb_install' ? value.kind : 'update_now',
-    state: value.state as VoJobState,
-    started_at: optionalText(value.started_at),
-    finished_at: optionalText(value.finished_at),
-    log: Array.isArray(value.log)
-      ? value.log.filter((line): line is string => typeof line === 'string')
-      : [],
-    message: text(value.message),
-    run_id: optionalText(value.run_id)
+    id,
+    kind: job.kind === 'uninstall' || job.kind === 'screen' || job.kind === 'usb_install' ? job.kind : 'update_now',
+    state,
+    started_at: optionalText(job.started_at),
+    finished_at: optionalText(job.finished_at),
+    log: strings(job.log),
+    message: text(job.message),
+    run_id: optionalText(job.run_id)
   }
 }
 
@@ -813,10 +784,8 @@ export const parseVoStatus = (value: unknown): VoStatus | null => {
   const progress = parseProgress(value.progress)
   const job = parseJob(value.job)
   const support = record(value.support)
-  const seen = new Set<string>()
 
   return {
-    updated_at: optionalText(value.updated_at),
     release: {
       installed: optionalText(release.installed),
       channel: optionalText(release.channel),
@@ -834,7 +803,6 @@ export const parseVoStatus = (value: unknown): VoStatus | null => {
       installed_build: optionalText(autoUpdate.installed_build),
       available_build: optionalText(autoUpdate.available_build),
       source_checked: optionalBoolean(autoUpdate.source_checked),
-      scheduled: optionalBoolean(autoUpdate.scheduled),
       window: parseUpdateWindow(autoUpdate),
       check_hours: checkHours(autoUpdate.check_hours)
     },
@@ -849,17 +817,7 @@ export const parseVoStatus = (value: unknown): VoStatus | null => {
     pending: records(value.pending)
       .map(parsePending)
       .filter((item): item is VoStatusPending => item != null),
-    boards: records(value.boards)
-      .map(parseBoard)
-      .filter((board): board is VoStatusBoard => {
-        if (board == null || seen.has(board.id)) {
-          return false
-        }
-
-        seen.add(board.id)
-
-        return true
-      }),
+    boards: uniqueById(records(value.boards).map(parseBoard)),
     run,
     progress,
     job,
@@ -875,11 +833,7 @@ export const parseVoStatus = (value: unknown): VoStatus | null => {
 }
 
 /** Reads the job an Update now or Uninstall request started. */
-export const parseVoStatusJob = (value: unknown): VoStatusJob | null => (
-  isRecord(value)
-    ? parseJob(value.job)
-    : null
-)
+export const parseVoStatusJob = (value: unknown): VoStatusJob | null => parseJob(record(value).job)
 
 /**
  * Whether a run is a QIDI firmware update, as the service says. Fallback for a service that doesn't say: read from the
@@ -937,7 +891,6 @@ const updateView = (status: VoStatus): VoUpdateView | null => {
       stepLabel: current.state === 'running' || stopped ? current.step_label : '',
       message: current.message || (ownLog && job?.state === 'failed' ? job.message : ''),
       resumed: current.resumed,
-      startedAt: runStarted,
       finishedAt: state === 'running' ? null : time(current.finished_at),
       log: ownLog && job ? job.log : []
     }
@@ -955,7 +908,6 @@ const updateView = (status: VoStatus): VoUpdateView | null => {
       stepLabel: '',
       message: state === 'failed' ? job.message : '',
       resumed: false,
-      startedAt: jobStarted,
       finishedAt: state === 'running' ? null : jobFinished,
       log: job.log
     }
