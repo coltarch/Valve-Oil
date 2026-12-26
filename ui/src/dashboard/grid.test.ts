@@ -25,11 +25,10 @@ const desktop = flow(2, [
   { id: 'console', x: 1, y: 1, width: 1, sizing: 'fill' },
   { id: 'header', x: 0, y: 2, width: 1, sizing: 'intrinsic' },
 ])
-const tablet = flow(2, desktop.placements)
 const phone = flow(1, ['print', 'camera', 'console', 'header'].map((id, y) => ({ id, x: 0, y, width: 1, sizing: 'intrinsic' })))
 const definition: PageDefinition<'home'> = {
   route: 'home', allowedKinds: ['camera', 'print', 'console', 'header'], blocks, registry: widgets,
-  template: { id: 'normal', sizes: { desktop, tablet, phone } },
+  template: { sizes: { desktop, phone } },
 }
 const at = (size: DashboardSize) => resolveLayout(definition, size)
 
@@ -133,15 +132,15 @@ describe('regionPage', () => {
     const queue = () => 'Queue'
     const grid = stack(['header', 'queue'])
     const phone = stack(['queue'])
-    expect(regionPage({ route: 'history', title: 'History', regions: { header, queue: { available: false, render: queue } }, grid, phone, layout: 'jobs' })).toEqual({
+    expect(regionPage({ route: 'history', title: 'History', regions: { header, queue: { available: false, render: queue } }, grid, phone })).toEqual({
       route: 'history',
       title: 'History',
       allowedKinds: ['header', 'queue'],
       blocks: [{ id: 'header', kind: 'region', widget: 'header' }, { id: 'queue', kind: 'region', widget: 'queue' }],
       registry: { header: { kind: 'region', render: header }, queue: { kind: 'region', available: false, render: queue } },
-      template: { id: 'jobs', sizes: { desktop: grid, tablet: grid, phone } },
+      template: { sizes: { desktop: grid, phone } },
     })
     expect(grid).toEqual({ mode: 'flow', columns: 1, gap: 14, placements: [{ id: 'header', x: 0, y: 0, width: 1, sizing: 'intrinsic' }, { id: 'queue', x: 0, y: 1, width: 1, sizing: 'intrinsic' }] })
-    expect(regionPage({ route: 'system', regions: {}, grid }).template).toEqual({ id: 'system', sizes: { desktop: grid, tablet: grid, phone: grid } })
+    expect(regionPage({ route: 'system', regions: {}, grid }).template).toEqual({ sizes: { desktop: grid, phone: grid } })
   })
 })

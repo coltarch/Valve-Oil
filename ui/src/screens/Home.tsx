@@ -56,7 +56,7 @@ export function HomeScreen() {
     setHomeInteraction(hook.editing, hook.requestLeave)
     return () => setHomeInteraction(false, null)
   }, [hook.editing, hook.requestLeave])
-  return <>{hook.menu}<HomeLayout size={size} jobs={jobs} revision={hook.revision} view={hook.view} resolved={hook.resolved}
+  return <>{hook.menu}<HomeLayout size={size} jobs={jobs} view={hook.view} resolved={hook.resolved}
     activeView={hook.activeView} activeTabs={hook.activeTabs} editor={hook.editor} actions={hook.controls}
     onWidthChange={onWidthChange} onMeasure={hook.controller.setMeasurements} renderPrint={() => showJob ? <JobCard /> : <ReadyCard jobs={jobs} offer={offer} />} /></>
 }

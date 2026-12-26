@@ -55,10 +55,7 @@ export function resolveLayout(definition: PageDefinition, size: DashboardSize): 
     const own = cell || grid.mode === 'placed'
     const rows = placement.height
     if (!nonnegative(placement.x) || !nonnegative(placement.y) || !positive(placement.width) || placement.x + placement.width > grid.columns ||
-      (own ? (cell && placement.sizing !== 'cells') || rows === undefined || !positive(rows) || (cell && rows > 40) : (placement.sizing !== 'intrinsic' && placement.sizing !== 'fill') || rows !== undefined) ||
-      (placement.minWidth !== undefined && (!positive(placement.minWidth) || placement.minWidth > 2000)) ||
-      (placement.maxWidth !== undefined && (!positive(placement.maxWidth) || placement.maxWidth > 2000)) ||
-      (placement.minWidth !== undefined && placement.maxWidth !== undefined && placement.minWidth > placement.maxWidth)) {
+      (own ? (cell && placement.sizing !== 'cells') || rows === undefined || !positive(rows) || (cell && rows > 40) : (placement.sizing !== 'intrinsic' && placement.sizing !== 'fill') || rows !== undefined)) {
       invalid('invalid-placement', placement.id)
     }
     if (cell) {
