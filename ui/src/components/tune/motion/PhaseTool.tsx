@@ -2,7 +2,7 @@
 // Restore, the live progress of a running measurement, the reports in config/vo_phase_correction/, and How it works.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Lightbulb, Play, RotateCcw, ScanLine, Waves } from 'lucide-react'
-import { Toggle, confirm, Notice } from '../../ui'
+import { ToggleLabel, confirm, Notice } from '../../ui'
 import { useObject } from '../../../state/printer'
 import { send, useHomedAxes } from '../../control/common'
 import { usePrinterFlags } from '../common'
@@ -168,10 +168,13 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
           {t('tune.phase.setup_changed_hint')}
         </Notice>
       )}
-      <label className="flex items-center gap-2.5 text-[13px] font-semibold">
-        <Toggle checked={status.enabled} disabled={busy || !calibrated} label={t('tune.phase.switch')} onChange={(on) => send(on ? PHASE_COMMANDS.enable : PHASE_COMMANDS.disable)} />
-        {t('tune.phase.switch')}
-      </label>
+      <ToggleLabel
+        className="gap-2.5 text-[13px] font-semibold"
+        checked={status.enabled}
+        disabled={busy || !calibrated}
+        label={t('tune.phase.switch')}
+        onChange={(on) => send(on ? PHASE_COMMANDS.enable : PHASE_COMMANDS.disable)}
+      />
       <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={calibrate}>
         <Play size={16} /> {t('tune.phase.calibrate')}
       </button>

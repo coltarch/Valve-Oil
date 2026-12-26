@@ -131,6 +131,13 @@ function BedScrews({ zTilt }: { zTilt: boolean }) {
     return { kind: 'turn', minutes: s.minutes, sign: s.sign, level: s.level, offset: s.relativeZ }
   }
 
+  const checkButton = (label: string, primary = true) =>
+    idle && (
+      <button className={`btn ${primary ? 'btn-primary ' : ''}mt-2`} onClick={() => runCheck(stages)}>
+        {label}
+      </button>
+    )
+
   let side
   if (running) {
     const at = running.stages.indexOf(running.stage)
@@ -156,11 +163,7 @@ function BedScrews({ zTilt }: { zTilt: boolean }) {
           <CircleAlert size={18} /> {t('tune.calibrate.check_stopped')}
         </div>
         <p className="m-0 text-[13px] text-ink-2">{check.error}</p>
-        {idle && (
-          <button className="btn btn-primary mt-2" onClick={() => runCheck(stages)}>
-            {t('common.try_again')}
-          </button>
-        )}
+        {checkButton(t('common.try_again'))}
       </div>
     )
   } else if (summary.checked) {
@@ -177,13 +180,7 @@ function BedScrews({ zTilt }: { zTilt: boolean }) {
         )}
         <span className={`pill ${level ? 'tone-good' : 'tone-warn'} justify-self-start`}>{deviation}</span>
         {!level && <p className="m-0 text-[12.5px] text-ink-2">{t('tune.calibrate.turn_hint')}</p>}
-        {idle && (
-          <div className="mt-2 grid gap-1.5">
-            <button className={`btn ${level ? '' : 'btn-primary'}`} onClick={() => runCheck(stages)}>
-              {t('tune.calibrate.check_again')}
-            </button>
-          </div>
-        )}
+        {checkButton(t('tune.calibrate.check_again'), !level)}
       </div>
     )
   } else {
@@ -193,11 +190,7 @@ function BedScrews({ zTilt }: { zTilt: boolean }) {
         <p className="m-0 text-[12.5px] text-ink-2">
           {homed ? (tilt ? t('tune.calibrate.check_hint_tilt') : t('tune.calibrate.check_hint_homed')) : tilt ? t('tune.calibrate.check_hint') : t('tune.calibrate.check_hint_no_tilt')}
         </p>
-        {idle && (
-          <button className="btn btn-primary mt-2" onClick={() => runCheck(stages)}>
-            {t('tune.calibrate.check_screws')}
-          </button>
-        )}
+        {checkButton(t('tune.calibrate.check_screws'))}
       </div>
     )
   }

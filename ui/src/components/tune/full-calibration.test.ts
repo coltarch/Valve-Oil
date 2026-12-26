@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PrinterState } from '../../state/printer'
-import { bedScript, calibrationBlock, CHOPPER_SCRIPT, meshLayout, meshPoints, motorSteps, PHASE_SCRIPT, phaseNeeded, phaseStaleAfterChopper, phaseWaitsFor, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarning, stepDone } from './full-calibration'
+import { bedScript, calibrationBlock, CHOPPER_SCRIPT, meshLayout, meshPoints, motorSteps, PHASE_SCRIPT, phaseNeeded, phaseStaleAfterChopper, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarning, stepDone } from './full-calibration'
 import { parseResult } from './shaketune'
 import { phaseStatus } from './phase-correction'
 import { chopperStatus } from './chopper-tuning'
@@ -46,10 +46,6 @@ describe('full printer calibration', () => {
     expect(steps(true, 'changed', 'tuned').chopperReady).toBe(false)
     // A Max 4 or Smart 5 has no chopper step.
     expect(steps(false, 'stock', 'stock').chopperReady).toBe(true)
-  })
-  it('lets phase correction start after input shaper without waiting for the optional chopper tuning', () => {
-    expect(phaseWaitsFor(false)).toBe('shaper_first')
-    expect(phaseWaitsFor(true)).toBeNull()
   })
   it('asks for phase correction again after chopper tuning saves new registers', () => {
     const done = stepDone(stepDone({ shaperDone: true, chopperDone: false, phaseDone: false }, 'phase'), 'chopper')

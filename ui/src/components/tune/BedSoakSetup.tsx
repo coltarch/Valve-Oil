@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
-import { Choices, MenuButton, Spinner, Stepper, Toggle, Notice } from '../ui'
+import { Choices, MenuButton, Spinner, Stepper, ToggleLabel, Notice } from '../ui'
+import { useBusy } from '../../lib/browser'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { usePresets } from '../../state/presets'
 import { BED_SOAK_SETTLED_MESHES, bedSoakMilestones, bedSoakStartCommand, type BedSoakRun, type VoBedSoakState } from '../../qidi/vo-bed-soak'
@@ -34,7 +35,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
   const [stopWhenSettled, setStopWhenSettled] = useState(last?.stop_when_settled ?? true)
   const [timeLimit, setTimeLimit] = useState(last?.time_limit ?? 90)
   const [keepHeating, setKeepHeating] = useState(last?.keep_heating ?? false)
-  const [starting, setStarting] = useState(false)
+  const [starting, whileStarting] = useBusy()
   if (!chamberAvailable && chamber !== 0) setChamber(0)
 
   const bedMax = Number(settings.heater_bed?.max_temp ?? 120)
@@ -74,9 +75,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
 
   const start = async () => {
     if (!idle || starting) return
-    setStarting(true)
-    await send(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating }))
-    setStarting(false)
+    await whileStarting(() => send(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating })))
   }
 
   return (
@@ -108,14 +107,13 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
-        <label className="flex items-center gap-2.5" title={t('tune.soak.settled_tip', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES })}>
-          <Toggle checked={stopWhenSettled} onChange={setStopWhenSettled} label={t('tune.soak.stop_settled')} />
-          {t('tune.soak.stop_settled')}
-        </label>
-        <label className="flex items-center gap-2.5">
-          <Toggle checked={keepHeating} onChange={setKeepHeating} label={t('tune.soak.keep_heating')} />
-          {t('tune.soak.keep_heating')}
-        </label>
+        <ToggleLabel
+          title={t('tune.soak.settled_tip', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES })}
+          checked={stopWhenSettled}
+          onChange={setStopWhenSettled}
+          label={t('tune.soak.stop_settled')}
+        />
+        <ToggleLabel checked={keepHeating} onChange={setKeepHeating} label={t('tune.soak.keep_heating')} />
         <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {presetList.length > 0 && (
             <MenuButton
