@@ -8,7 +8,7 @@ import { useWidth } from './common'
 import { signed } from './chart'
 import { AxisText, PlacedTip, useChartPointer, useHeldReading } from '../chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { dragTurn, isTap, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
+import { moveOrbit, orbitProject, pressOrbit, releaseOrbit, seg, shape, sizeCanvas, useThemeChange, useWheelZoom, type OrbitDrag, type OrbitView, type Projected } from './orbit'
 import { prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
@@ -39,7 +39,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
   const [blend, setBlend] = useState(arm === 'on' ? 1 : 0)
   const [hover, setHover] = useState<Hover | null>(null)
   const hold = useHeldReading(() => setHover(null))
-  const drag = useRef<{ x: number; y: number; downX: number; downY: number } | null>(null)
+  const drag = useRef<OrbitDrag | null>(null)
   const cur = useRef(blend)
   // Whether any of the surface is on screen: the sink below the fold ends without drawing its frames.
   const seen = useRef(true)
@@ -292,27 +292,24 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           aria-label={t('tune.phase.landscape_label')}
           onPointerDown={(e) => {
             ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-            drag.current = { x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY }
+            drag.current = pressOrbit(drag.current, e)
             setHover(null)
           }}
           onPointerMove={(e) => {
-            const d = drag.current
-            if (d) {
-              dragTurn(d, e, setView)
-              return
-            }
+            if (moveOrbit(drag.current, e, setView)) return
             if (e.pointerType !== 'mouse') return
             const r = (e.target as HTMLElement).getBoundingClientRect()
             setHover(pick(e.clientX - r.left, e.clientY - r.top))
           }}
           onPointerUp={(e) => {
+            const { drag: left, tap } = releaseOrbit(drag.current, e)
+            drag.current = left
             // A finger's tap reads the point under it, until a tap elsewhere.
-            if (e.pointerType === 'touch' && drag.current && isTap(drag.current, e)) {
+            if (e.pointerType === 'touch' && tap) {
               const r = e.currentTarget.getBoundingClientRect()
               hold(e.currentTarget)
               setHover(pick(e.clientX - r.left, e.clientY - r.top))
             }
-            drag.current = null
           }}
           onPointerCancel={() => (drag.current = null)}
           onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}

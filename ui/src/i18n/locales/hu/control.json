@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "Eszközök",
+    "calibrate": "Kalibrálás",
     "clean_nozzle": "Fúvókatisztítás",
     "park_toolhead": "Fej parkolása"
   },

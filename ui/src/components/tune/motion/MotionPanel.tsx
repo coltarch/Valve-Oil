@@ -236,7 +236,7 @@ export function MotionPanel({ phase = false, chopper = false }: { phase?: boolea
               <ResultScreen tool={tool} run={shownRun} busy={flags.busy || status.active} shapers={status.shapers} onDeleted={closeResult} />
             )}
             {tool === 'live' ? (
-              <LiveInspector live={live} loop={loop} hold={hold} tapBlock={!streaming ? t('motion.block.offline') : holding || running ? t('motion.block.running') : null} opened={opened} onOpen={setOpened} />
+              <LiveInspector live={live} loop={loop} hold={hold} canTap={streaming && !holding && !running} opened={opened} onOpen={setOpened} />
             ) : (
               <ToolInspector
                 tool={tool}

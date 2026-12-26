@@ -40,6 +40,9 @@
 - In Valve Oil UI's print queue, a job's menu now has **Move up** and **Move down**, so you can reorder the queue on a phone.
 - Tune's probe accuracy, and the sweep and mesh points of **Full calibration**, now show their results even when neither Home nor Console was opened first.
 - Valve Oil UI's Console now opens at its latest line and keeps following new ones until you scroll up.
+- On Valve Oil UI's 3D bed mesh and vibration charts, scrolling now scrolls the page. Hold **Ctrl** or **⌘** while you scroll, or pinch, to zoom.
+- On a phone, Valve Oil UI's config editor no longer covers the emergency stop.
+- Valve Oil UI's **History** opens on a tab now called **Jobs**, and its table leaves out **Ended** until you turn it on under **Columns**. The **Tools** menu under **Control → Move** is now **Calibrate**.
 - The QIDI Box humidity warning can now cover every filament type, including PLA, ABS, and ASA. Turn on **Warn for all filament types** in Valve Oil UI under **Settings → Printer**. It's off by default. See [Box humidity](docs/qidi-box.md#box-humidity) and [issue #945](https://github.com/thelegendtubaguy/valve-oil/issues/945).
 
 ## 26.12.23.2

@@ -67,6 +67,7 @@ The VO screen SHALL read and control the printer only through what VO UI uses, S
 #### Scenario: Moves while printing
 - **WHEN** an operator tries to jog, home, turn the motors off, or save Klipper's configuration from the VO screen while a print is running or paused
 - **THEN** the VO screen refuses, as VO UI does
+- **AND** its Move tab keeps the controls in place and disabled, where VO UI hides them, so a small screen's layout doesn't change under the operator
 
 #### Scenario: Presets
 - **WHEN** an operator applies a temperature preset made in VO UI from the VO screen

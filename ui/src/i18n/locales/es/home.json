@@ -99,8 +99,7 @@
   "spool_choice": {
     "title": "Hay filamento cargado desde la bobina externa",
     "body": "El cabezal tiene filamento y el hub del Box está vacío. Imprime todos los filamentos desde la bobina externa o cancela la impresión.",
-    "external": "Imprimir desde la bobina externa",
-    "cancel": "Cancelar impresión"
+    "external": "Imprimir desde la bobina externa"
   },
   "ready": {
     "title": "Lista para imprimir",

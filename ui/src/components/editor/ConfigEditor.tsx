@@ -85,14 +85,21 @@ function usePermissions(root: string, path: string): string | undefined {
 
 /** The editor as a screen: full screen on phones, a tall card on larger screens. */
 export function ConfigEditor({ root, path, onClose }: { root: string; path: string; onClose: () => void }) {
-  // On larger screens the card fills the window below wherever it starts (banners above it come and go).
+  // On larger screens the card fills the window below wherever it starts (banners above it come and go). On a phone it
+  // covers all but the top bar, which has the emergency stop.
   const box = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState<number | undefined>()
+  const [top, setTop] = useState(0)
   useLayoutEffect(() => {
-    const fit = () => box.current && setHeight(Math.max(420, innerHeight - box.current.getBoundingClientRect().top - 18))
+    const bar = document.querySelector('.topbar')
+    const fit = () => {
+      if (box.current) setHeight(Math.max(420, innerHeight - box.current.getBoundingClientRect().top - 18))
+      setTop(bar?.getBoundingClientRect().bottom ?? 0)
+    }
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(document.body)
+    if (bar) ro.observe(bar)
     window.addEventListener('resize', fit)
     return () => (ro.disconnect(), window.removeEventListener('resize', fit))
   }, [])
@@ -199,7 +206,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
   }
 
   return (
-    <div ref={box} style={{ ['--editor-h' as string]: height ? `${height}px` : undefined }} className="fixed inset-0 z-[45] flex flex-col bg-canvas md:static md:z-auto md:h-[var(--editor-h,calc(100dvh-120px))] md:overflow-hidden md:rounded-[14px] md:bg-surface md:shadow-[var(--shadow-card)]">
+    <div ref={box} style={{ ['--editor-h' as string]: height ? `${height}px` : undefined, ['--editor-top' as string]: `${top}px` }} className="fixed inset-x-0 top-[var(--editor-top)] bottom-0 z-[45] flex flex-col bg-canvas md:static md:z-auto md:h-[var(--editor-h,calc(100dvh-120px))] md:overflow-hidden md:rounded-[14px] md:bg-surface md:shadow-[var(--shadow-card)]">
       <div className="flex flex-none flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2 py-2 sm:flex-nowrap md:px-3">
         <button className="iconbtn" onClick={close} aria-label={t('common.close')} title={t('common.close')}>
           <ArrowLeft size={18} />

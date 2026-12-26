@@ -61,53 +61,51 @@ export function MovesBody({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- live
 
-export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { live: LiveAccel; loop: FrameLoop; hold: HoldControl; tapBlock: string | null; opened: string | null; onOpen: (path: string) => void }) {
+export function LiveInspector({ live, loop, hold, canTap, opened, onOpen }: { live: LiveAccel; loop: FrameLoop; hold: HoldControl; canTap: boolean; opened: string | null; onOpen: (path: string) => void }) {
   const tap = live.tap
   const tapping = tap?.state === 'armed' || tap?.state === 'recording'
+  const canHold = hold.holding || !hold.block
   return (
     <MotionSide head={<Head tool="live" />} after={<ExcitationResults opened={opened} onOpen={onOpen} />}>
       <Label>{t('motion.live.level')}</Label>
       <Meters data={live.data} loop={loop} />
       <Sep />
       <Label topic="shake">{t('motion.live.shake')}</Label>
-      <div className="flex items-center gap-1.5">
-        <Choices
-          value={hold.axis}
-          onChange={hold.setAxis}
-          disabled={!hold.holding && !!hold.block}
-          options={[
-            { value: 'x', label: 'X' },
-            { value: 'y', label: 'Y' },
-          ]}
-        />
-        <b className="num ml-auto text-[16px]">{t('motion.live.hz', { value: hold.freq.toFixed(1) })}</b>
-      </div>
-      <input
-        type="range"
-        min={hold.min}
-        max={hold.max}
-        step={0.5}
-        value={hold.freq}
-        aria-label={t('common.frequency')}
-        disabled={!hold.holding && !!hold.block}
-        onChange={(e) => hold.setFreq(Number(e.target.value))}
-      />
-      <div className="motion-pair flex flex-wrap gap-2">
-        {hold.holding ? (
+      {canHold ? (
+        <>
+          <div className="flex items-center gap-1.5">
+            <Choices
+              value={hold.axis}
+              onChange={hold.setAxis}
+              options={[
+                { value: 'x', label: 'X' },
+                { value: 'y', label: 'Y' },
+              ]}
+            />
+            <b className="num ml-auto text-[16px]">{t('motion.live.hz', { value: hold.freq.toFixed(1) })}</b>
+          </div>
+          <input type="range" min={hold.min} max={hold.max} step={0.5} value={hold.freq} aria-label={t('common.frequency')} onChange={(e) => hold.setFreq(Number(e.target.value))} />
+        </>
+      ) : (
+        <div className="text-[12.5px] text-ink-3">{t(`motion.block.${hold.block}` as MessageKey)}</div>
+      )}
+      <div className="motion-pair flex flex-wrap gap-2 empty:hidden">
+        {!canHold ? null : hold.holding ? (
           <button type="button" className="btn btn-danger" onClick={hold.stop}>
             <Square size={14} /> {t('motion.live.stop')}
           </button>
         ) : (
-          <button type="button" className="btn btn-primary" disabled={!!hold.block} onClick={hold.start}>
+          <button type="button" className="btn btn-primary" onClick={hold.start}>
             <Play size={15} /> {t('motion.live.hold')}
           </button>
         )}
-        <button type="button" className="btn" disabled={!!tapBlock || tapping} onClick={() => live.sendTap()}>
-          <Hand size={15} /> {t('motion.live.tap')}
-        </button>
+        {canTap && !tapping && (
+          <button type="button" className="btn" onClick={() => live.sendTap()}>
+            <Hand size={15} /> {t('motion.live.tap')}
+          </button>
+        )}
       </div>
       {hold.holding && hold.remaining != null && <div className="text-[12.5px] text-ink-3 num">{t('motion.run.seconds_left', { seconds: Math.ceil(hold.remaining) })}</div>}
-      {!hold.holding && hold.block && <div className="text-[12.5px] text-ink-3">{t(`motion.block.${hold.block}` as MessageKey)}</div>}
       {tap && (
         <>
           <Sep />

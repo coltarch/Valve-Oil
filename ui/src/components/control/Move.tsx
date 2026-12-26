@@ -298,17 +298,20 @@ export function useToolItems() {
   return toolsNow(tools, printing, active).map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: !ready || tool.disabled } : null))
 }
 
-/** The Tools menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them. */
+/** The menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them, and parking and cleaning. */
 export function ToolsMenu() {
   const items = useToolItems()
+  // A paused print leaves only parking and cleaning.
+  const active = useJobActive()
   if (!items.some(Boolean)) return null
+  const label = active ? t('control.tools.title') : t('control.tools.calibrate')
   return (
     <MenuButton
       className="btn btn-sm"
-      label={t('control.tools.title')}
+      label={label}
       button={
         <>
-          <Wrench size={13} /> {t('control.tools.title')} <ChevronDown size={13} />
+          <Wrench size={13} /> {label} <ChevronDown size={13} />
         </>
       }
       items={items}

@@ -160,7 +160,7 @@ export function JobCard() {
       {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
         {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
         {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
-        {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} onCancel={confirmCancel} />}
+        {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} />}
       </div>}
       {!finished ? (
         <>
