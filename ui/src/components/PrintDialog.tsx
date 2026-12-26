@@ -11,7 +11,7 @@ import { chooseSource, externalChosen, sourceCommands, sourceSlots, sourcesOk, t
 import { PRINT_SCHEDULE_OBJECT, dateInputValue, defaultScheduleAt, printScheduleCommand, scheduleAt, scheduleAtOk, scheduleDateRange, timeInputValue } from '../state/print-schedule'
 import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxFileMetadata } from '../qidi/qidi-box'
 import { displayName, fmtSize, fmtDuration, fmtAgo, fmtDayTime } from '../lib/format'
-import { useTicking } from '../lib/browser'
+import { useBusy, useTicking } from '../lib/browser'
 import { useBedDryHome, useJobActive, usePrintSchedule } from '../state/job'
 import { t } from '../i18n'
 import { isRecord } from '../lib/json'
@@ -42,7 +42,7 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
   const jobFile = usePrinter((s) => (s.status.print_stats?.filename ?? '') as string)
   const hasBox = box.boxCount > 0
   const [mapping, setMapping] = useState<PrintSources>({})
-  const [starting, setStarting] = useState(false)
+  const [starting, whileStarting] = useBusy()
   const variables = usePrinter((s) => {
     const v = s.status.save_variables?.variables
     return isRecord(v) ? v : NO_VARIABLES
@@ -110,41 +110,36 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
   // The external spool prints every filament: chosen for this print, or the Box is off.
   const external = !useBoxForPrint || (fileTools != null && externalChosen(fileTools.tools, mapping))
 
-  const start = async () => {
-    setStarting(true)
-    try {
-      // The Box's sources and the print's choices go in one script, which stops at the first line that fails.
-      const choice = printChoiceCommand(filename, chosen, defaults)
-      const lines = [...sourceCommands(sources), ...(choice ? [choice] : [])]
-      if (lines.length) await runGcode(lines.join('\n'))
-      try {
-        await client.print('start', { filename })
-      } catch (e) {
-        if (choice) void runGcode(PRINT_CHOICE_CLEAR).catch(() => {})
-        throw e
-      }
-      toast(t('app.print.started', { name: displayName(filename) }))
-      location.hash = '#/home'
-      onClose()
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error')
-    }
-    setStarting(false)
-  }
+  const start = () =>
+    whileStarting(() =>
+      attempt(async () => {
+        // The Box's sources and the print's choices go in one script, which stops at the first line that fails.
+        const choice = printChoiceCommand(filename, chosen, defaults)
+        const lines = [...sourceCommands(sources), ...(choice ? [choice] : [])]
+        if (lines.length) await runGcode(lines.join('\n'))
+        try {
+          await client.print('start', { filename })
+        } catch (e) {
+          if (choice) void runGcode(PRINT_CHOICE_CLEAR).catch(() => {})
+          throw e
+        }
+        toast(t('app.print.started', { name: displayName(filename) }))
+        location.hash = '#/home'
+        onClose()
+      }),
+    )
 
   // One line, with the Box's sources and the print's choices, which the printer sends itself at the time.
   const schedule = async () => {
     if (!scheduleAtOk(atMs, Date.now())) return
-    setStarting(true)
-    try {
-      await runGcode(printScheduleCommand(filename, atMs, sourceSlots(sources), chosen, defaults))
-      toast(t('app.print.scheduled', { file: displayName(filename), time: fmtDayTime(atMs / 1000) }))
-      location.hash = '#/home'
-      onClose()
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error')
-    }
-    setStarting(false)
+    await whileStarting(() =>
+      attempt(async () => {
+        await runGcode(printScheduleCommand(filename, atMs, sourceSlots(sources), chosen, defaults))
+        toast(t('app.print.scheduled', { file: displayName(filename), time: fmtDayTime(atMs / 1000) }))
+        location.hash = '#/home'
+        onClose()
+      }),
+    )
   }
 
   // The file leaves the lists at once; it comes back, with the error, if Moonraker can't delete it.

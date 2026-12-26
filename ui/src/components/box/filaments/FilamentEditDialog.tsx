@@ -2,7 +2,7 @@
 // each value that differs from Valve Oil's shows Valve Oil's beside it, and Reset puts Valve Oil's back. A nozzle
 // maximum above the printer's limit, its [extruder] max_temp, is kept; the pickers leave such a filament out.
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import { CancelButton, Dialog, Notice, SectionLabel, Toggle } from '../../ui'
+import { Dialog, DialogActions, Notice, SectionLabel, ToggleLabel } from '../../ui'
 import { draftDifferences, draftOf, draftProblems, fullName, type DraftField, type FilamentDraft, type ValueProblem, type VoFilament } from '../../../state/filament-library-model'
 import { t } from '../../../i18n'
 
@@ -65,10 +65,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
               {t('common.reset')}
             </button>
           )}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid || busy} onClick={save}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={!valid || busy} label={t('common.save')} />
         </>
       }
     >
@@ -91,10 +88,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         {field('boxMax', t('box.filaments.edit.box_max'), (id) => <Unit id={id} value={d.boxMax} unit="°C" onChange={(v) => set('boxMax', num(v))} />, t('box.filaments.edit.box_max_hint'))}
         {field('chamber', t('common.chamber'), (id) => <Unit id={id} value={d.chamber} unit="°C" onChange={(v) => set('chamber', num(v))} />)}
         <div className="col-span-2 grid gap-1">
-          <label className="flex items-center gap-3">
-            <Toggle checked={d.support} onChange={(v) => set('support', v)} label={t('box.filaments.edit.support')} />
-            <span className="font-medium">{t('box.filaments.edit.support')}</span>
-          </label>
+          <ToggleLabel className="gap-3 font-medium" checked={d.support} onChange={(v) => set('support', v)} label={t('box.filaments.edit.support')} />
           {was('support') && <span className="text-[11.5px] text-accent">{was('support')}</span>}
         </div>
         <SectionLabel className="col-span-2 mt-1">{t('box.filaments.edit.drying')}</SectionLabel>
