@@ -25,24 +25,21 @@ export function useComponent(name: string): boolean | null {
 /** How many of the newest jobs Home and the file browser read. */
 export const RECENT_JOBS = 500
 
-const recent = new Read<HistoryJob[]>(async () => {
+export const recentHistory = new Read<HistoryJob[]>(async () => {
   await afterKlipperAnswers()
   const r = await client.call<{ jobs: HistoryJob[] }>('server.history.list', { limit: RECENT_JOBS, order: 'desc' })
   return r.jobs
 })
 
-/** The kept recent history, for tests. */
-export const recentHistory = recent
-
 /** The newest `limit` jobs (up to RECENT_JOBS) while `enabled`: null until read, empty when the read fails. */
 export function useHistory(limit = 200, enabled = true): HistoryJob[] | null {
-  const s = useRead(recent, enabled)
+  const s = useRead(recentHistory, enabled)
   return useMemo(() => (s.value ? s.value.slice(0, limit) : s.error ? [] : null), [s.value, s.error, limit])
 }
 
 /** The newest `limit` jobs: the kept ones when current, else read. */
 export async function recentJobs(limit: number): Promise<HistoryJob[]> {
-  const s = recent.get()
+  const s = recentHistory.get()
   if (s.value && !s.stale && limit <= RECENT_JOBS) return s.value.slice(0, limit)
   try {
     return (await client.call<{ jobs: HistoryJob[] }>('server.history.list', { limit, order: 'desc' })).jobs
@@ -65,7 +62,7 @@ export function withJob<T extends { job_id: string; start_time: number; exists?:
 
 /** History changed without a notification (a job's status set by hand), so it's read again. */
 export function historyChanged() {
-  recent.invalidate()
+  recentHistory.invalidate()
   historyStale = true
   if (feeds > 0) reloadHistory()
 }
@@ -92,7 +89,7 @@ export async function loadHistory(limit = HISTORY_LOAD) {
   const load = ++historyLoad
   loadLimit = limit
   changedDuringLoad = []
-  const kept = recent.get()
+  const kept = recentHistory.get()
   if (limit > 0 && limit <= RECENT_JOBS && kept.value && !kept.stale) {
     const jobs = (kept.value.slice(0, limit) as unknown as Job[]).sort(byStart)
     history.set((s) => ({ ...s, jobs, loaded: true, loading: false, allLoaded: jobs.length < limit }))
@@ -134,7 +131,7 @@ function upsertJob(job: Job) {
 function dropJobs(ids: string[]) {
   const gone = new Set(ids)
   changeJobs((jobs) => jobs.filter((j) => !gone.has(j.job_id)))
-  recent.patch((jobs) => jobs.filter((j) => !gone.has(j.job_id)))
+  recentHistory.patch((jobs) => jobs.filter((j) => !gone.has(j.job_id)))
 }
 
 export async function deleteJob(uid: string) {
@@ -146,7 +143,7 @@ export async function deleteAllJobs() {
   await client.call<{ deleted_jobs: string[] }>('server.history.delete_job', { all: true })
   changeJobs(() => [])
   history.set((s) => ({ ...s, allLoaded: true }))
-  recent.patch(() => [])
+  recentHistory.patch(() => [])
 }
 
 /** Moonraker zeroes the totals; its reply carries only the previous ones. */
@@ -295,11 +292,11 @@ client.on('notify_history_changed', (p) => {
   const e = p[0] as { action?: string; job?: Job } | undefined
   const job = e?.job
   if (job && (e.action === 'added' || e.action === 'finished')) {
-    recent.patch((jobs) => withJob(jobs, job as unknown as HistoryJob))
+    recentHistory.patch((jobs) => withJob(jobs, job as unknown as HistoryJob))
     if (history.get().loaded || history.get().loading) upsertJob(job)
   } else if (job && e.action === 'deleted') dropJobs([job.job_id])
   else {
-    recent.invalidate()
+    recentHistory.invalidate()
     historyStale = true
   }
   totalsStale = true

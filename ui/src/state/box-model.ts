@@ -67,7 +67,6 @@ export type BoxState = {
   strandedSlot: number | null
   climates: BoxClimate[]
   printState: string
-  canCold: boolean
   /** Valve Oil's timed heat (vo_box_heat), which turns a Box heater off after a number of hours (BOX_START_DRYING). */
   canTimeHeat: boolean
   canJog: boolean
@@ -229,7 +228,6 @@ export function deriveBox(s: PrinterState, lists: Lists): BoxState {
     strandedSlot: strandedRecovery ? hubPick : null,
     climates,
     printState,
-    canCold: hasCommand(commands, 'VO_CUT_FILAMENT'),
     canTimeHeat: s.objects.includes('vo_box_heat') && hasCommand(commands, 'BOX_START_DRYING'),
     canJog: hasCommand(commands, 'VO_BOX_SLOT_JOG'),
     jogFree: ready && printState !== 'printing' && !qidiBoxSlotMoving(st) && (task == null || task.paused),
@@ -478,7 +476,7 @@ export function boxSwitch(box: Pick<BoxState, 'boxCount' | 'printState'>, klippy
 export type BoxSetting = 'auto_read_rfid' | 'auto_init_detect' | 'enable_box'
 
 // Unloads and ejects run cold between prints, the external spool's too, wherever Valve Oil can cut cold.
-const cold = (box: BoxState) => (box.canCold && box.printState !== 'paused' ? ' COLD=1' : '')
+const cold = (box: BoxState) => (box.canCut && box.printState !== 'paused' ? ' COLD=1' : '')
 
 const heaterCommand = (heater: string, target: number) => gcode`SET_HEATER_TEMPERATURE HEATER=${heater.replace(/^heater_generic /, '')} TARGET=${target}`
 
@@ -738,13 +736,8 @@ export function heatLeft(c: BoxClimate | undefined, now: number): number | null 
 
 /** Highest Box heater target: the lowest Box limit among loaded filaments, capped by the heater's config. */
 export function boxHeaterMax(box: BoxState, boxNumber: number, configMax: number | undefined): number {
-  const limits = box.slots
-    .filter((sl) => sl.index !== QIDI_BOX_EXTERNAL_SLOT && Math.floor(sl.index / 4) === boxNumber - 1 && sl.present)
-    .map((sl) => sl.boxMaxTemp)
-    .filter((x): x is number => x != null)
-  const limit = limits.length ? Math.min(...limits) : null
   const cfg = configMax ?? 65
-  return limit == null ? cfg : Math.min(limit, cfg)
+  return Math.min(boxHeatLimiters(box, boxNumber)[0]?.boxMaxTemp ?? cfg, cfg)
 }
 
 /** The present slots of a Box whose filament sets its heater limit, the lowest Box limit among them. */

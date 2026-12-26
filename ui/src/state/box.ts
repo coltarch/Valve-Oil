@@ -9,7 +9,7 @@ import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxSlot } from '../q
 import { qidiBoxSlotMoving, qidiBoxTask } from '../qidi/qidi-box-task'
 import { blankTagQuestion, blankTagQuestions, deriveBox, heatLeft, sentRuns, TAG_FORMAT_KEY, tagFormat, type BlankTagQuestion, type BoxClimate, type BoxSent, type BoxState, type Lists } from './box-model'
 import { useCheckedItem } from './database'
-import { record } from '../lib/json'
+import { record, strings } from '../lib/json'
 
 export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
 export type { QidiBoxSlot }
@@ -95,8 +95,7 @@ const NOT_NOW_KEY = 'vo-box.blank-tags-not-now'
 
 function loadNotNow(): string[] {
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(NOT_NOW_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((k): k is string => typeof k === 'string') : []
+    return strings(JSON.parse(sessionStorage.getItem(NOT_NOW_KEY) ?? '[]'))
   } catch {
     // Unreadable or refused: nothing put off yet.
     return []
