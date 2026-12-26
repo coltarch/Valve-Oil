@@ -4,6 +4,7 @@
 // place. Tapping it asks once, then shows the start until the USB installer takes the screen.
 import type { ReactNode } from 'react'
 import { CircleX, HardDrive, LoaderCircle, RefreshCw } from 'lucide-react'
+import { Dim } from './flow'
 import { Row, SettingsFrame } from './system'
 
 function Toggle({ on }: { on: boolean }) {
@@ -68,13 +69,9 @@ function Updates({ drive, overlay }: { drive: Drive; overlay?: ReactNode }) {
   )
 }
 
-function Sheet({ children }: { children: ReactNode }) {
-  return <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">{children}</div>
-}
-
 function Confirm() {
   return (
-    <Sheet>
+    <Dim>
       <div className="card flex w-[460px] flex-col gap-3 p-5!">
         <div className="text-[20px] font-bold">Open the USB installer?</div>
         <div className="text-[15px] text-ink-2">Valve Oil 26.12.11.1 from the drive. Nothing changes until you tap Install.</div>
@@ -83,31 +80,31 @@ function Confirm() {
           <button className="btn btn-primary h-[56px] text-[16px]!"><HardDrive size={20} /> Open installer</button>
         </div>
       </div>
-    </Sheet>
+    </Dim>
   )
 }
 
 function Starting() {
   return (
-    <Sheet>
+    <Dim>
       <div className="card flex w-[460px] flex-col items-center gap-3 p-6! text-center">
         <LoaderCircle size={36} className="text-accent-ink" />
         <div className="text-[20px] font-bold">Starting the USB installer</div>
         <div className="text-[15px] text-ink-2">Copying Valve Oil 26.12.11.1 from the drive…</div>
       </div>
-    </Sheet>
+    </Dim>
   )
 }
 
 function Failed() {
   return (
-    <Sheet>
+    <Dim>
       <div className="card flex w-[460px] flex-col gap-3 p-5!">
         <div className="flex items-center gap-2 text-[20px] font-bold"><CircleX size={22} className="text-bad" /> The USB installer didn't start</div>
         <div className="text-[15px] text-ink-2">This drive mixes Valve Oil releases. Empty its QD_Update folder and extract the USB download to the drive again.</div>
         <button className="btn mt-2 h-[56px] text-[16px]!">Close</button>
       </div>
-    </Sheet>
+    </Dim>
   )
 }
 

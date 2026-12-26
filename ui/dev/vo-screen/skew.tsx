@@ -2,6 +2,7 @@
 // calculator's line can be pasted, so the row shows only once there is one.
 import type { ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Dim } from './flow'
 import { Chip, Row, SettingsFrame, chosen } from './system'
 
 function Printer({ overlay }: { overlay?: ReactNode }) {
@@ -31,14 +32,14 @@ function Printer({ overlay }: { overlay?: ReactNode }) {
 
 function Picker() {
   return (
-    <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
+    <Dim>
       <div className="card grid w-[640px] gap-3 p-5!">
         <div className="text-[20px] font-bold">Skew correction</div>
         <div className="grid grid-cols-2 gap-2">
           {['Off', 'Calilantern', 'Calilantern ASA'].map((v) => <button key={v} className={`btn h-[52px] text-[16px]! ${v === 'Calilantern' ? chosen : ''}`}>{v}</button>)}
         </div>
       </div>
-    </div>
+    </Dim>
   )
 }
 

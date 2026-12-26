@@ -22,10 +22,9 @@ const TREE = {
   Empty: [],
 }
 const SHARE = { kind: 'smb', server: 'nas', folder: 'prints', user: 'printer', password: true }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export function install(fake) {
-  const send = fake.json
+  const { json: send, printing: busy, sleep: wait } = fake
   let share = null
   let copy = null
   let off = false
@@ -39,7 +38,6 @@ export function install(fake) {
     copy = null
     return `Network share: ${name}`
   }
-  const busy = () => ['printing', 'paused'].includes(fake.state.status.print_stats.state)
   const refuse = (res, status, code, detail = '') => send(res, status, { error: code, code, detail })
   const end = (code) => Object.assign(copy, { state: 'failed', failure: { code, detail: '' } })
 

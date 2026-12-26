@@ -180,8 +180,9 @@ function baseStatus() {
     vo_pause_timeout: { resuming: false },
     vo_klipper_health: { timers: 61, main_thread_load: 0.22, timer_delay: 0.001 },
     vo_box_rfid: { readers: {}, last_tag: {}, last_report: null, job: { run: 0, running: false } },
-    mcu: { last_stats: { mcu_awake: 0.031, mcu_task_avg: 0.00002 } },
-    'mcu THR': { last_stats: { mcu_awake: 0.012 } },
+    // System lists the boards in this order, and system.mjs fills these two in.
+    mcu: {},
+    'mcu THR': {},
     'mcu mcu_box1': { last_stats: { mcu_awake: 0.004 } },
     'mcu mcu_box2': { last_stats: { mcu_awake: 0.004 } },
     'temperature_sensor mcu_temp': { temperature: 41.2 },
@@ -647,16 +648,7 @@ const handlers = {
     for (const k of Object.keys(p.objects)) {
       if (k === 'gcode') out.gcode = { commands: { ...Object.fromEntries(Object.keys(extraCommands).map((c) => [c, { help: extraCommands[c] }])), ...Object.fromEntries(['G28', 'M84', 'SET_KINEMATIC_POSITION', 'SET_HEATER_TEMPERATURE', 'BOX_START_DRYING', 'BOX_STOP_DRYING', 'SAVE_VARIABLE', 'VO_CUT_FILAMENT', 'VO_BOX_SLOT_JOG', 'VO_BOX_MOTION', 'VO_BOX_RFID_TEST', 'VO_BOX_RFID_WRITE', 'VO_RESET_TOOL_MAPPINGS', 'LOAD_FILAMENT_CONTROL', 'SET_ENABLE_RFID_READ', 'FLOW_RETRY', 'FLOW_STOP', 'PRINT_START', 'M600', 'CLEAR_NOZZLE', 'BED_MESH_CALIBRATE', 'SHAPER_CALIBRATE'].map((c) => [c, { help: '' }])) } }
       else if (k === 'configfile')
-        out.configfile = {
-          settings: {
-            extruder: { min_temp: 0, max_temp: 350 },
-            heater_bed: { min_temp: 0, max_temp: 120 },
-            'heater_generic chamber': { min_temp: 0, max_temp: 70 },
-            'heater_generic heater_box1': { min_temp: 0, max_temp: 70, target_max_temp: 65 },
-            'heater_generic heater_box2': { min_temp: 0, max_temp: 70, target_max_temp: 65 },
-            ...extraSettings,
-          },
-        }
+        out.configfile = { settings: extraSettings }
       else if (state.status[k]) out[k] = state.status[k]
     }
     return { eventtime: now(), status: out }
@@ -839,6 +831,7 @@ const BLOCKERS = {
   check_running: 'an update check is running',
   // As the service names the rescue to run, for the mainboard write the firmware-rescue scenario leaves unverified.
   recovery_required: "a mainboard firmware write wasn't verified; run ./mainboard-firmware.sh rescue first",
+  firmware_update_pending: "a QIDI firmware update hasn't finished; finish it with Update now or ./install.sh first",
 }
 const WAITING_FOR_FIRMWARE = { waiting_for_firmware_update: true, detail: 'will be updated after the QIDI firmware update to 01.01.07.01' }
 // The update check's timer: hourly, a few minutes past the hour.
@@ -1114,11 +1107,9 @@ function voStatusBody() {
   }
 }
 
-const UNINSTALL_BLOCKERS = { ...BLOCKERS, firmware_update_pending: "a QIDI firmware update hasn't finished; finish it with Update now or ./install.sh first" }
-
 function voUninstallOffer(running, live) {
   const codes = [running ? 'run_in_progress' : Date.now() < vo.installerBusyUntil ? 'installer_busy' : null, ...live, vo.continueFirmware ? 'firmware_update_pending' : null, vo.recovery ? 'recovery_required' : null].filter(Boolean)
-  return { allowed: codes.length === 0, blocked_by: codes.map((code) => ({ code, message: UNINSTALL_BLOCKERS[code] })) }
+  return { allowed: codes.length === 0, blocked_by: codes.map((code) => ({ code, message: BLOCKERS[code] })) }
 }
 
 // installer/runtime/cli.py auto-update --run --check-only, run by the status service's Check now: it publishes what's

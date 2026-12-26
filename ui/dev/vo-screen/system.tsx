@@ -2,6 +2,7 @@
 // FilamentDialog, HeaterDialog, Settings, Updates, Network, KlippyStrip); the touchscreen settings are VO UI's to add first.
 import type { ReactNode } from 'react'
 import {
+  ArrowLeft,
   Check,
   Delete,
   Droplets,
@@ -25,9 +26,7 @@ import { Toggle } from './flow'
 export function Back({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <button className="btn h-[38px] w-[44px] p-0!">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
-      </button>
+      <button className="btn h-[38px] w-[44px] p-0!"><ArrowLeft size={20} /></button>
       <div className="min-w-0 truncate text-[18px] font-bold">{children}</div>
     </div>
   )
@@ -152,7 +151,11 @@ export function Row({ name, sub, children, first, tight }: { name: string; sub?:
   )
 }
 
-export function SettingsScreen() {
+export const ACCENTS = ['#f0b158', '#c94558', '#30a6a6', '#3f82cf', '#8b5ec9', '#3ea35f', '#d161a2', '#6f819b']
+
+/** Settings → Screen: `saver` is the Screensaver row, `name` what the Printer name row shows, and `children` the rows
+ * under Accent color. */
+export function ScreenPane({ saver, name, children }: { saver?: ReactNode; name: ReactNode; children?: ReactNode }) {
   return (
     <SettingsFrame pane="screen">
       <div className="card p-0!">
@@ -166,25 +169,38 @@ export function SettingsScreen() {
         <Row tight name="Sleep when idle">
           <div className="flex gap-1.5">{['Never', '5 m', '10 m', '30 m'].map((v) => <Chip key={v} on={v === '10 m'} className="h-[44px]! px-3!">{v}</Chip>)}</div>
         </Row>
+        {saver}
       </div>
       <div className="card p-0!">
-        <Row tight first name="Printer name">
-          <button className="btn h-[48px] min-w-[200px] justify-between! px-4! text-[16px]!">QIDI Max 4 <Pencil size={17} className="text-ink-3" /></button>
-        </Row>
+        <Row tight first name="Printer name">{name}</Row>
         <Row tight name="Accent color">
           <div className="flex gap-1.5">
-            {['#f0b158', '#c94558', '#30a6a6', '#3f82cf', '#8b5ec9', '#3ea35f', '#d161a2', '#6f819b'].map((c, i) => (
+            {ACCENTS.map((c, i) => (
               <button key={c} className={`grid h-[44px] w-[44px] place-items-center rounded-xl ${i === 0 ? 'shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--ink)]' : ''}`} style={{ background: c }}>
                 {i === 0 && <Check size={20} className="text-[#1b1407]" />}
               </button>
             ))}
           </div>
         </Row>
-        <Row tight name="Icon" sub="Change it in Valve Oil UI → Settings → General">
-          <span className="grid h-[48px] w-[48px] place-items-center rounded-xl bg-inset"><img src="/favicon.svg" alt="" width={18} height={32} /></span>
-        </Row>
+        {children}
       </div>
     </SettingsFrame>
+  )
+}
+
+export function NameButton() {
+  return <button className="btn h-[48px] min-w-[200px] justify-between! px-4! text-[16px]!">QIDI Max 4 <Pencil size={17} className="text-ink-3" /></button>
+}
+
+export function PrinterIcon() {
+  return <span className="grid h-[48px] w-[48px] place-items-center rounded-xl bg-inset"><img src="/favicon.svg" alt="" width={18} height={32} /></span>
+}
+
+export function SettingsScreen() {
+  return (
+    <ScreenPane name={<NameButton />}>
+      <Row tight name="Icon" sub="Change it in Valve Oil UI → Settings → General"><PrinterIcon /></Row>
+    </ScreenPane>
   )
 }
 
