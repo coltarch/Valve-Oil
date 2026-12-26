@@ -41,7 +41,7 @@ async function page({ fail = false, rows }: { fail?: boolean; rows?: ReturnType<
   const { t } = await import('../../i18n')
   // The open dialog asks for the whole list.
   const selection = async (spoolId: number | null) => {
-    const { container } = render(createElement(SpoolSelectionDialog, { open: true, onClose: () => {}, target: null, slot: { slot: 1, spool: spoolId, loaded: false } }))
+    const { container } = render(createElement(SpoolSelectionDialog, { onClose: () => {}, target: null, slot: { slot: 1, spool: spoolId, loaded: false } }))
     await act(() => vi.advanceTimersByTimeAsync(0))
     return container
   }
