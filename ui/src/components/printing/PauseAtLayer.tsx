@@ -3,14 +3,13 @@ import { Layers } from 'lucide-react'
 import { Dialog, DialogActions, Field, Toggle } from '../ui'
 import { pickObjects, send } from '../control/common'
 import { encodeGcodeParamValue, gcode } from '../control/gcode'
-import { registerObjects, useKlippyReady, usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
 import { num, record } from '../../lib/json'
 import { t } from '../../i18n'
 
 // Pause at layer, as Fluidd's PauseAtLayerDialog: it needs the SET_PAUSE_NEXT_LAYER or SET_PAUSE_AT_LAYER macros, and
 // reads their state from the SET_PRINT_STATS_INFO macro's variables. QIDI's stock macros don't have them, so this shows
 // only on printers that add them.
-registerObjects((n) => n === 'gcode_macro SET_PRINT_STATS_INFO')
 
 type PauseNextLayer = { enable: boolean; call: string }
 type PauseAtLayerState = { enable: boolean; call: string; layer: number }

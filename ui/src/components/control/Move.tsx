@@ -4,16 +4,13 @@ import { Card, Choices, MenuButton, Segmented, Stepper } from '../ui'
 import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHomedAxes, useHoming, usePercent, useZOffset } from './common'
 import { useJobActive, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zAdjustGcode, zEnds } from './gcode'
-import { registerObjects, useHasCommand, useKlippyReady, usePrinter, type PrinterState } from '../../state/printer'
+import { useHasCommand, useKlippyReady, usePrinter, type PrinterState } from '../../state/printer'
 import { num } from '../../lib/json'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { confirmAndSaveConfig } from '../save-config'
 import { useUiSetting } from '../settings/fluidd'
-
-// Klipper's BED_SCREWS_ADJUST helper and the client move macro aren't in the app's default subscription.
-registerObjects((n) => n === 'bed_screws' || n === 'gcode_macro _CLIENT_LINEAR_MOVE')
 
 // Fluidd's defaults (uiSettings.general): 130 mm/s for X and Y, 10 mm/s for Z, and 10 mm at 5 mm/s for the extruder.
 export const XY_SPEED = 130

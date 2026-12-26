@@ -179,10 +179,11 @@ const SUBSCRIBE = [
   'dotstar ',
   'pwm_cycle_time ',
   'gcode_macro VO_LIGHT_EFFECT',
+  // Pause at layer's state.
+  'gcode_macro SET_PRINT_STATS_INFO',
   // Valve Oil's print start asking to print from the external spool.
   START_SPOOL_CHOICE_OBJECT,
 ]
-const extraMatchers: ((name: string) => boolean)[] = []
 /**
  * The motor drivers that measure their own temperature: X and Y on the Max 4 (closed_loop), Plus 5, Q2, and Q2C
  * (tmc2240). It's null while a tmc2240's motor is off and while a closed_loop driver doesn't answer.
@@ -198,16 +199,8 @@ let partial = new Set<string>()
 /** Whether this page subscribes to only some of an object's fields, so its status here lacks the others. */
 export const partlySubscribed = (name: string) => partial.has(name)
 
-/** Lets feature modules subscribe to more objects (for example the QIDI Box). */
-export function registerObjects(match: (name: string) => boolean) {
-  extraMatchers.push(match)
-}
-
 function wanted(name: string) {
-  for (const p of SUBSCRIBE) {
-    if (p.endsWith(' ') || p.endsWith('_') ? name.startsWith(p) : name === p) return true
-  }
-  return extraMatchers.some((m) => m(name))
+  return SUBSCRIBE.some((p) => (p.endsWith(' ') || p.endsWith('_') ? name.startsWith(p) : name === p))
 }
 
 const TEMP_TYPES = ['extruder', 'heater_bed', 'heater_generic ', 'temperature_sensor ', 'temperature_fan ']

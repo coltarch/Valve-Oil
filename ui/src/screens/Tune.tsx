@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Loading, Segmented } from '../components/ui'
 import { href, useSubPath } from '../lib/router'
-import { registerObjects, useHasCommand, useObject, usePrinter } from '../state/printer'
+import { useHasCommand, useObject, usePrinter } from '../state/printer'
 import { useHasBed, useLeveling } from '../components/tune/bed-tools'
 import { HomingStatus } from '../components/tune/HomingStatus'
 import { SaveConfigNotice } from '../components/tune/SaveConfigNotice'
@@ -27,9 +27,6 @@ const EndstopsCard = lazy(() => import('../components/tune/ProbeCards').then((m)
 const MotionPanel = lazy(() => import('../components/tune/motion/MotionPanel').then((m) => ({ default: m.MotionPanel })))
 const SkewCard = lazy(() => import('../components/tune/SkewCard').then((m) => ({ default: m.SkewCard })))
 const FullCalibration = lazy(() => import('../components/tune/FullCalibration').then((m) => ({ default: m.FullCalibration })))
-
-// Klipper's BED_SCREWS_ADJUST helper isn't in the app's default subscription.
-registerObjects((name) => name === 'bed_screws')
 
 type Region = { id: string; node: ReactNode; x?: number; span?: number }
 const pending = (node: ReactNode) => <Suspense fallback={<Loading className="py-16" size={24} />}>{node}</Suspense>
