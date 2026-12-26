@@ -232,7 +232,7 @@ describe('qidiBoxHubSlot', () => {
   const hubSlot = (overrides: Parameters<typeof printer>[0]) => {
     const state = printer({ hub: 0, ...overrides })
 
-    return qidiBoxHubSlot(state, qidiBoxSlots(state, null))
+    return qidiBoxHubSlot(state, qidiBoxSlots(state))
   }
 
   it('takes the slot recorded at the hub or the last-loaded slot while its inlet has filament', () => {
@@ -255,7 +255,7 @@ describe('qidiBoxLoadedSlot', () => {
   const loadedSlot = (overrides: Parameters<typeof printer>[0]) => {
     const state = printer(overrides)
 
-    return qidiBoxLoadedSlot(state, qidiBoxSlots(state, null))
+    return qidiBoxLoadedSlot(state, qidiBoxSlots(state))
   }
 
   it('takes the Box slot synced to the extruder', () => {

@@ -1,18 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matchQidiBoxSlots, qidiColorNearBackground, parseQidiFilamentDatabase, parseQidiFilamentList, qidiBoxFileTools, qidiBoxSlots, qidiBoxToolButtons } from '../qidi-box'
-
-const filamentList = parseQidiFilamentList([
-  '[fila18]',
-  'filament                       = ASA',
-  'box_max_temp                   = 45',
-  'type                           = ASA',
-  '',
-  '[colordict]',
-  '2                              = #060606',
-  '',
-  '[vendor_list]',
-  '0                              = Generic'
-].join('\n'))
+import { matchQidiBoxSlots, qidiColorNearBackground, parseQidiFilamentDatabase, qidiBoxFileTools, qidiBoxSlots, qidiBoxToolButtons } from '../qidi-box'
 
 const filamentInfo = (index: number, type: string, color: string) => ({
   index,
@@ -24,25 +11,28 @@ const filamentInfo = (index: number, type: string, color: string) => ({
   box_max_temp: 0
 })
 
+// One Box, with 1A to 1C loaded.
+const ONE_BOX = {
+  save_variables: { variables: { box_count: 1 } },
+  box_extras: {
+    boxes: [{
+      filament_info: [
+        filamentInfo(0, 'PLA', '#228332'),
+        filamentInfo(1, 'PLA', 'ff362d'),
+        filamentInfo(2, 'PETG', '#FFFFFF'),
+        filamentInfo(3, 'PLA', '#000000')
+      ]
+    }]
+  },
+  'box_stepper slot0': { runout_button: 0 },
+  'box_stepper slot1': { runout_button: 0 },
+  'box_stepper slot2': { runout_button: 0 },
+  'box_stepper slot3': { runout_button: 1 }
+}
+
 describe('qidiBoxSlots', () => {
   it('reads firmware 01.01.07.01 resolved slot filaments', () => {
-    const slots = qidiBoxSlots({
-      save_variables: { variables: { box_count: 1 } },
-      box_extras: {
-        boxes: [{
-          filament_info: [
-            filamentInfo(0, 'PLA', '#228332'),
-            filamentInfo(1, 'PLA', 'ff362d'),
-            filamentInfo(2, 'PETG', '#FFFFFF'),
-            filamentInfo(3, 'PLA', '#000000')
-          ]
-        }]
-      },
-      'box_stepper slot0': { runout_button: 0 },
-      'box_stepper slot1': { runout_button: 0 },
-      'box_stepper slot2': { runout_button: 0 },
-      'box_stepper slot3': { runout_button: 1 }
-    }, null)
+    const slots = qidiBoxSlots(ONE_BOX)
 
     expect(slots.map(slot => [slot.label, slot.present, slot.type, slot.color])).toStrictEqual([
       ['1A', true, 'PLA', '#228332'],
@@ -68,47 +58,33 @@ describe('qidiBoxSlots', () => {
       ...extra
     })
 
-    const whole = qidiBoxSlots(status({ box_extras: { boxes } }), null)
-    const fromController = qidiBoxSlots(status({ box_extras: { b_endstop_state: 1 }, multi_color_controller: { box: { b_endstop_state: 1, box0_aht20_temp: 25.8, ...flat } } }), null)
+    const whole = qidiBoxSlots(status({ box_extras: { boxes } }))
+    const fromController = qidiBoxSlots(status({ box_extras: { b_endstop_state: 1 }, multi_color_controller: { box: { b_endstop_state: 1, box0_aht20_temp: 25.8, ...flat } } }))
 
     expect(fromController).toStrictEqual(whole)
     expect(fromController[1]).toMatchObject({ label: '1B', type: 'PLA', color: '#FF362D' })
     expect(fromController[5]).toMatchObject({ label: '2B', type: 'ASA', minTemp: 240, maxTemp: 280, boxMaxTemp: 45 })
 
     // A controller update that changes one key gives a new box object, read again.
-    const changed = qidiBoxSlots(status({ multi_color_controller: { box: { ...flat, box0_filament_info_0_filament_type: 'PETG' } } }), null)
+    const changed = qidiBoxSlots(status({ multi_color_controller: { box: { ...flat, box0_filament_info_0_filament_type: 'PETG' } } }))
     expect(changed[1].type).toBe('PETG')
     expect(changed[0].type).toBe('PLA')
   })
 
-  it('resolves numeric IDs from earlier firmware through the filament list', () => {
-    const [slot] = qidiBoxSlots({
-      save_variables: { variables: { box_count: 1, filament_slot0: 18, color_slot0: 2, vendor_slot0: 0 } },
+  it('keeps the filament ID earlier firmware saves, and gives no color for a color ID', () => {
+    const slot = (color: unknown) => qidiBoxSlots({
+      save_variables: { variables: { box_count: 1, filament_slot0: 18, color_slot0: color, vendor_slot0: 0 } },
       'box_stepper slot0': { runout_button: 0 }
-    }, filamentList)
+    })[0]
 
-    expect(slot).toMatchObject({ present: true, name: 'ASA', type: 'ASA', vendor: 'Generic', color: '#060606', boxMaxTemp: 45 })
+    expect(slot(2)).toMatchObject({ present: true, filamentId: '18', name: null, type: null, vendor: null, color: null, boxMaxTemp: null })
+    expect(slot('123456').color).toBeNull()
+    expect(slot('#060606').color).toBe('#060606')
   })
 })
 
 describe('matchQidiBoxSlots', () => {
-  const slots = qidiBoxSlots({
-    save_variables: { variables: { box_count: 1 } },
-    box_extras: {
-      boxes: [{
-        filament_info: [
-          filamentInfo(0, 'PLA', '#228332'),
-          filamentInfo(1, 'PLA', '#FF362D'),
-          filamentInfo(2, 'PETG', '#FFFFFF'),
-          filamentInfo(3, 'PLA', '#000000')
-        ]
-      }]
-    },
-    'box_stepper slot0': { runout_button: 0 },
-    'box_stepper slot1': { runout_button: 0 },
-    'box_stepper slot2': { runout_button: 0 },
-    'box_stepper slot3': { runout_button: 1 }
-  }, null)
+  const slots = qidiBoxSlots(ONE_BOX)
 
   it('gives each tool the nearest-colored unused loaded slot of its type', () => {
     expect(matchQidiBoxSlots([
@@ -176,13 +152,7 @@ describe('parseQidiFilamentDatabase', () => {
 })
 
 describe('qidiBoxToolButtons', () => {
-  const slots = qidiBoxSlots({
-    save_variables: { variables: { box_count: 1 } },
-    'box_stepper slot0': { runout_button: 0 },
-    'box_stepper slot1': { runout_button: 0 },
-    'box_stepper slot2': { runout_button: 0 },
-    'box_stepper slot3': { runout_button: 1 }
-  }, null)
+  const slots = qidiBoxSlots(ONE_BOX)
 
   it('lists only tools mapped to a connected Box slot', () => {
     // One Box: T4 maps to the external spool, T5 past the Box, and T6 shares 1B.

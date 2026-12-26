@@ -23,9 +23,6 @@ export interface QidiBoxSlot {
   reading: boolean;
 }
 
-// QIDI's officiall_filas_list.cfg: [filaN] filament entries, [colordict] and [vendor_list] ID maps.
-export type QidiFilamentList = Record<string, Record<string, string>>
-
 // An entry of the firmware filament database (01.01.07.01 filament-0.4.json), keyed by its QF filament ID.
 export interface QidiFilament {
   id: string;
@@ -83,31 +80,6 @@ export const qidiBoxSlotNumber = (value: unknown): number | null => {
   const match = /^slot(\d+)$/.exec(String(value ?? ''))
 
   return match ? parseInt(match[1], 10) : null
-}
-
-export const parseQidiFilamentList = (text: string): QidiFilamentList => {
-  const list: QidiFilamentList = {}
-  let section: Record<string, string> | undefined
-
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-
-    if (!line || line.startsWith('#')) continue
-
-    const header = /^\[(.+)\]$/.exec(line)
-
-    if (header) {
-      section = list[header[1].trim()] = {}
-    } else if (section) {
-      const separator = line.indexOf('=')
-
-      if (separator > 0) {
-        section[line.slice(0, separator).trim()] = line.slice(separator + 1).trim().replace(/['"]/g, '')
-      }
-    }
-  }
-
-  return list
 }
 
 export const parseQidiFilamentDatabase = (data: unknown): QidiFilament[] => {
@@ -220,33 +192,24 @@ export const qidiBoxSlotFilament = (printer: Status, index: number): Record<stri
   }
 }
 
-// Earlier firmware saves numeric IDs that resolve through officiall_filas_list.cfg.
-const legacyFilament = (variables: Record<string, unknown>, list: QidiFilamentList | null, index: number) => {
-  const filamentId = variables[`filament_slot${index}`]
-  const filament = list?.[`fila${filamentId}`]
+// Earlier firmware saves a slot's filament ID and color. A number for the color is an ID in QIDI's own list, which
+// isn't read here, so it gives no color.
+const legacyFilament = (variables: Record<string, unknown>, index: number): Record<string, unknown> => {
   const colorId = variables[`color_slot${index}`]
 
   return {
-    filament_id: filamentId != null ? String(filamentId) : null,
-    filament_str: filament?.filament,
-    filament_type: filament?.type,
-    vendor_str: list?.vendor_list?.[String(variables[`vendor_slot${index}`])],
-    color_rgb_str: typeof colorId === 'number' || /^\d+$/.test(String(colorId))
-      ? list?.colordict?.[String(colorId)]
-      : colorId,
-    min_temp: filament?.min_temp,
-    max_temp: filament?.max_temp,
-    box_max_temp: filament?.box_max_temp
+    filament_id: variables[`filament_slot${index}`],
+    color_rgb_str: typeof colorId === 'number' || /^\d+$/.test(String(colorId)) ? null : colorId
   }
 }
 
-export const qidiBoxSlots = (printer: Status, list: QidiFilamentList | null): QidiBoxSlot[] => {
+export const qidiBoxSlots = (printer: Status): QidiBoxSlot[] => {
   const variables = record(printer.save_variables?.variables)
   const boxCount = Math.max(0, Math.min(4, toNumber(variables.box_count) ?? 0))
   const indexes = [...Array.from({ length: boxCount * 4 }, (_, index) => index), QIDI_BOX_EXTERNAL_SLOT]
 
   return indexes.map(index => {
-    const info = qidiBoxSlotFilament(printer, index) ?? legacyFilament(variables, list, index)
+    const info = qidiBoxSlotFilament(printer, index) ?? legacyFilament(variables, index)
     const stepper = printer[`box_stepper slot${index}`]
 
     return {
