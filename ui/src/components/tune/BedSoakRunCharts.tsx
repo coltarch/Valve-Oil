@@ -1,7 +1,8 @@
 import { memo, useState } from 'react'
 import { BedSoakColors, type BedSoakRun, type BedSoakTemp, type VoBedSoakMilestones } from '../../qidi/vo-bed-soak'
 import { BedSoakChart, type BedSoakChartEvent, type BedSoakChartSeries } from './BedSoakChart'
-import { bedSoakClock, bedSoakMeshName } from './bed-soak-format'
+import { fmtClock } from '../../lib/format'
+import { bedSoakMeshName } from './bed-soak-format'
 import { t } from '../../i18n'
 
 /** Temperature, bed movement, and still-moving charts of one run, on one time axis with a shared crosshair. */
@@ -13,7 +14,7 @@ export const BedSoakRunCharts = memo(function BedSoakRunCharts({ run, temps, mil
   const times = [0, ...(temps.length ? [temps[0][0], temps[temps.length - 1][0]] : []), ...run.meshes.flatMap((m) => [m.start ?? m.time, m.end ?? m.time]), elapsed ?? 0].map((s) => s / 60)
   const xMin = Math.floor(Math.min(...times))
   const xMax = Math.max(xMin + 10, Math.ceil(Math.max(...times) / 5) * 5)
-  const timeLabel = (minutes: number) => (minutes < 0 ? t('tune.soak.time_before', { time: bedSoakClock(-minutes * 60) }) : t('tune.soak.time_after', { time: bedSoakClock(minutes * 60) }))
+  const timeLabel = (minutes: number) => (minutes < 0 ? t('tune.soak.time_before', { time: fmtClock(-minutes * 60) }) : t('tune.soak.time_after', { time: fmtClock(minutes * 60) }))
 
   const degrees = (v: number) => `${v.toFixed(1)} °C`
   const temperature: BedSoakChartSeries[] = [{ name: t('common.bed'), color: BedSoakColors.bed, format: degrees, data: temps.filter((s) => s[1] != null).map((s) => ({ x: s[0] / 60, y: s[1] ?? 0 })) }]

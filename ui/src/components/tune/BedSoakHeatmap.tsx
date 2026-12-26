@@ -1,12 +1,13 @@
 import { memo, useMemo, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { Toggle } from '../ui'
+import { ToggleLabel } from '../ui'
 import { PlacedTip, useChartPointer } from '../chart'
 import { useWidth } from './common'
 import { navigate } from '../../lib/router'
 import { useTheme } from '../../lib/theme'
 import { BedSoakColors, bedSoakChangeGrid, bedSoakHeatmapColor, bedSoakPointPosition, bedSoakProblemPoints, type BedSoakMesh, type BedSoakProblemPoint, type BedSoakRun } from '../../qidi/vo-bed-soak'
-import { bedSoakClock, bedSoakMeshList, bedSoakMeshName, bedSoakPointName, formatChange } from './bed-soak-format'
+import { fmtClock } from '../../lib/format'
+import { bedSoakMeshList, bedSoakMeshName, bedSoakPointName, formatChange } from './bed-soak-format'
 import { MESH_CARD_ID, meshPreview, type MeshMarker } from './mesh'
 import { t } from '../../i18n'
 
@@ -80,7 +81,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
   })
   const hoverCell = cells.find((c) => c.key === hover)
 
-  const meshLabel = !mesh ? '' : mesh.index === 0 ? bedSoakMeshName(0) : [bedSoakMeshName(mesh.index), bedSoakClock(mesh.time), ...(mesh.used ? [] : [t('tune.soak.not_used')])].join(' · ')
+  const meshLabel = !mesh ? '' : mesh.index === 0 ? bedSoakMeshName(0) : [bedSoakMeshName(mesh.index), fmtClock(mesh.time), ...(mesh.used ? [] : [t('tune.soak.not_used')])].join(' · ')
 
   const meshes = (indices: number[]) => (indices.length <= 6 ? t('tune.soak.in_meshes', { count: indices.length, list: bedSoakMeshList(indices) }) : t('tune.soak.in_n_of', { n: indices.length, total: run.meshes.length }))
   const problemText = (p: BedSoakProblemPoint) =>
@@ -112,9 +113,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
 
   return (
     <div ref={wrap} className="min-w-0">
-      <div className="flex items-center gap-1.5">
-        <span className="text-[13px] font-semibold">{t('tune.soak.change_from_cold')}</span>
-      </div>
+      <div className="text-[13px] font-semibold">{t('tune.soak.change_from_cold')}</div>
       <div className="text-[12px] text-ink-3">{t('tune.soak.top_view')}</div>
       {grid ? (
         <div className="relative mt-2" style={{ width: size }}>
@@ -180,10 +179,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
           )}
           <div className="text-[12.5px] text-ink-2">{meshLabel}</div>
           <div className="mt-2 flex items-center gap-2">
-            <label className="flex items-center gap-2">
-              <Toggle checked={withHeight} onChange={setWithHeight} label={t('tune.soak.height')} />
-              {t('tune.soak.height')}
-            </label>
+            <ToggleLabel className="gap-2" checked={withHeight} onChange={setWithHeight} label={t('tune.soak.height')} />
             <span className="flex-1" />
             <button className="btn btn-sm" onClick={viewIn3d}>
               {t('tune.soak.view_3d')}

@@ -17,7 +17,8 @@ import {
 } from '../../qidi/vo-bed-soak'
 import { BedSoakRunCharts } from './BedSoakRunCharts'
 import { BedSoakHeatmap } from './BedSoakHeatmap'
-import { bedSoakClock, bedSoakDuration, bedSoakPointName, bedSoakStateLabel, bedSoakTargets, fmtDateTime } from './bed-soak-format'
+import { fmtClock } from '../../lib/format'
+import { bedSoakDuration, bedSoakPointName, bedSoakStateLabel, bedSoakTargets, fmtDateTime } from './bed-soak-format'
 import { t, type MessageKey } from '../../i18n'
 
 // What the live run is doing, by its step; nozzle and mesh steps name the temperature and the mesh.
@@ -77,7 +78,7 @@ export function BedSoakRunView({ run, status, live, liveTemps = NO_TEMPS, file }
   const targets = bedSoakTargets(settings.bed, settings.chamber)
   const meshSize = `${settings.probeCount} × ${settings.probeCount}`
   const runLine = isLive
-    ? [stepText, ...(status!.elapsed != null ? [t('tune.soak.since_heaters_on', { time: bedSoakClock(status!.elapsed) })] : []), targets, meshSize]
+    ? [stepText, ...(status!.elapsed != null ? [t('tune.soak.since_heaters_on', { time: fmtClock(status!.elapsed) })] : []), targets, meshSize]
     : [...(settings.started ? [fmtDateTime(settings.started)] : []), targets, meshSize, bedSoakStateLabel(run?.result?.state ?? 'incomplete')]
 
   const stats: Stat[] = (() => {
