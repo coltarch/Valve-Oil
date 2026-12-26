@@ -7,12 +7,12 @@ from installer.tests.gcode_flow.qidi import BoxSetup
 from installer.tests.printer_geometry import REAR_LIMITS
 
 PRINTERS = (*FIRMWARE, "q2")
-# Each X/Y home's touches after the homing override's own G28.6245197: Y, then X, then each again. The Smart 5's
-# second touch of each is QIDI's checked second homing.
-XY_TOUCHES = ["Y", "X", "Y", "X"]
+# Each X/Y home's axis homes after the homing override's own G28.6245197: Y, then X, then each again. The Smart 5's
+# second home of each is QIDI's checked second homing. Each of the Max 4's already touches twice, so it does one round.
+XY_TOUCHES = {"max4": ["Y", "X"], **dict.fromkeys(("plus5", "smart5", "q2"), ["Y", "X", "Y", "X"])}
 # X alone with Y homed: the Max 4's X/Y prep makes Y's position up, so it homes Y too; the Smart 5 touches X twice,
 # its single touch and its checked second homing.
-LONE_X_TOUCHES = {"max4": XY_TOUCHES, "plus5": ["X"], "smart5": ["X", "X"], "q2": ["X"]}
+LONE_X_TOUCHES = {"max4": XY_TOUCHES["max4"], "plus5": ["X"], "smart5": ["X", "X"], "q2": ["X"]}
 
 
 class HomingTests(checks.FlowTestCase):
@@ -58,8 +58,8 @@ class HomingTests(checks.FlowTestCase):
     def test_an_xy_home_touches_y_first_and_comes_straight_forward_out_of_the_chute(self):
         """A Smart 5 home after an unload left the toolhead in the waste chute homed X first, to the left, and the
         toolhead hit the rear window it backs into (operator report). Every printer's X/Y home touches Y first, which
-        homes toward the front, so from the chute the toolhead comes straight forward, then X, then each again, with
-        no X move behind the rear limit, from the chute or the middle of the bed."""
+        homes toward the front, so from the chute the toolhead comes straight forward, then X, with no X move
+        behind the rear limit, from the chute or the middle of the bed."""
         for printer_id in PRINTERS:
             for command, homed, then in (("G28", "", ["Z"]), ("G28 X Y", "", []), ("G28 X Y", "xyz", []),
                                          ("G28 O X Y", "z", [])):
@@ -72,7 +72,7 @@ class HomingTests(checks.FlowTestCase):
                         printer, homes, since = self.start(printer_id, at, homed)
                         printer.command(command)
                         checks.assert_no_errors(self, printer)
-                        self.assertEqual([axes for axes, _, _ in homes[1:]], XY_TOUCHES + then)
+                        self.assertEqual([axes for axes, _, _ in homes[1:]], XY_TOUCHES[printer_id] + then)
                         checks.assert_x_homes_clear_of_the_rear(self, printer, homes, since)
                         self.assertEqual(printer.status("toolhead")["homed_axes"], "xyz" if then or "z" in homed
                                          else "xy")
@@ -94,7 +94,7 @@ class HomingTests(checks.FlowTestCase):
                     if "y" in homed:
                         self.assertEqual(touches, LONE_X_TOUCHES[printer_id])
                     else:
-                        self.assertEqual(touches, XY_TOUCHES)
+                        self.assertEqual(touches, XY_TOUCHES[printer_id])
                     checks.assert_x_homes_clear_of_the_rear(self, printer, homes, since)
                     if touches[0] == "X":
                         # Straight forward to the bed's rear edge, keeping Y's homed position, before X moves.
