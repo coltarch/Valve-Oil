@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ChartLine, Flame } from 'lucide-react'
 import { send } from '../control/common'
-import { Card, draftField } from '../ui'
+import { Card, useDraftField } from '../ui'
 import { advertisedMax, boxHeaterNumber, heaterGcode, heaterLabel, targetError, targetRange, type HeaterConfig } from '../control/heaters'
 import { heaterObjects } from '../TempChart'
 import { bucketPoints, linePath } from '../temp-chart-points'
@@ -236,13 +236,11 @@ function Spark({ vals, first, color }: { vals: number[]; first: number; color: s
 
 /** The target: plain text until you hover or click it, "off" when the heater is off. Enter sets it; 0 turns it off. */
 function TargetField({ label, value, disabled, onSet }: { label: string; value: number; disabled?: boolean; onSet: (v: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const commit = () => {
-    if (draft == null) return
-    const v = Math.round(Number(draft))
-    setDraft(null)
-    if (draft.trim() !== '' && Number.isFinite(v) && v !== value) onSet(v)
-  }
+  const shown = value > 0 ? String(value) : ''
+  const { draft, field } = useDraftField(shown, shown, (typed) => {
+    const v = Math.round(typed)
+    if (Number.isFinite(v) && v !== value) onSet(v)
+  })
   return (
     <label className={`tc-tgt ${value > 0 ? 'set' : ''}`} title={disabled ? undefined : t('home.temps.target_hint', { name: label.toLowerCase() })}>
       <span className="arrow">→</span>
@@ -252,10 +250,7 @@ function TargetField({ label, value, disabled, onSet }: { label: string; value: 
         aria-label={t('control.target_stepper.target', { name: label })}
         disabled={disabled}
         placeholder={t('app.temps.off')}
-        value={draft ?? (value > 0 ? String(value) : '')}
-        onFocus={(e) => (setDraft(value > 0 ? String(value) : ''), e.target.select())}
-        onChange={(e) => setDraft(e.target.value)}
-        {...draftField(value > 0 ? String(value) : '', setDraft, commit)}
+        {...field}
       />
       {(value > 0 || draft != null) && <span className="unit">°</span>}
     </label>
