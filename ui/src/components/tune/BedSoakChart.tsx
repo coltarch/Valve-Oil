@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useWidth } from './common'
-import { Legend, TipRow, niceStep } from './chart'
-import { AxisText, PlacedTip, useChartPointer } from '../chart'
+import { Legend, TipRow, XTicks, YTicks, niceStep } from './chart'
+import { PlacedTip, useChartPointer } from '../chart'
 import { t } from '../../i18n'
 
 export type BedSoakChartPoint = { x: number; y: number; name?: string }
@@ -119,20 +119,9 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
       <div ref={wrap} className="relative" style={{ height: chartH }}>
         <svg width={width} height={chartH} className="block touch-pan-y" {...pointer}>
           {band && <rect x={LEFT} width={plotW} y={sy(Math.min(hi, band.to))} height={Math.max(0, sy(Math.max(lo, band.from)) - sy(Math.min(hi, band.to)))} fill={band.color} />}
-          {yTicks.map((y) => (
-            <g key={`y${y}`}>
-              <line x1={LEFT} x2={LEFT + plotW} y1={sy(y)} y2={sy(y)} stroke="var(--line)" />
-              <AxisText x={LEFT - 6} y={sy(y) + 4} textAnchor="end">
-                {fmtTick(y)}
-              </AxisText>
-            </g>
-          ))}
+          <YTicks ticks={yTicks} at={sy} x={LEFT} to={LEFT + plotW} label={fmtTick} />
           <line x1={LEFT} x2={LEFT + plotW} y1={top + plotH} y2={top + plotH} stroke="var(--line-strong)" />
-          {xTicks.map((x) => (
-            <AxisText key={`x${x}`} x={sx(x)} y={top + plotH + 15} textAnchor="middle">
-              {x === 0 ? t('common.time.minutes', { m: 0 }) : fmtTick(x)}
-            </AxisText>
-          ))}
+          <XTicks ticks={xTicks} at={sx} y={top + plotH} label={(x) => (x === 0 ? t('common.time.minutes', { m: 0 }) : fmtTick(x))} />
           {references.map((r, i) => (
             <g key={`r${i}`}>
               <line x1={LEFT} x2={LEFT + plotW} y1={sy(r.y)} y2={sy(r.y)} stroke={r.color ?? 'var(--ink-3)'} strokeDasharray="4 4" strokeOpacity={r.color ? 1 : 0.7} />

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { CancelButton, Card, confirm, Dialog, Field } from '../ui'
+import { Card, confirm, Dialog, DialogActions, Field } from '../ui'
 import { useObject } from '../../state/printer'
 import { send } from '../control/common'
 import { t } from '../../i18n'
@@ -54,12 +54,7 @@ function AddProfile({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={t('tune.skew.add_title')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!result || !name.trim() || badName || saving} onClick={save}>{t('tune.skew.save')}</button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={!result || !name.trim() || badName || saving} label={t('tune.skew.save')} />}
     >
       <div className="grid gap-4">
         <Field label={t('tune.skew.line')}>

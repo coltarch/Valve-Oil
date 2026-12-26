@@ -1,38 +1,21 @@
 // One phase correction report drawn: the hero row, then the calibration or verification detail, per motor.
 import { useMemo, useState } from 'react'
-import { Segmented, Notice } from '../ui'
+import { Notice } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { AFTER, BEFORE, Caption, Panel, ChangeBars, ChartHead, DASH, DOT, HeatmapWipe, ScaleBar, XYChart, fmtPct, fmtSpeed, fmtUm, harmonicColor, seqStops, type XYSeries } from './PhaseCharts'
 import { HeadlineFigure, MotorRing, ToolheadTrace } from './PhaseHero'
-import { ConsoleSummary } from './ShakeTuneResults'
+import { MotorReport } from './MotorReport'
 import { ChangeHeatmap, LandscapeSurface } from './PhaseLandscape'
-import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, lineBins, motorRing, nearestIndex, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
+import { binCenters, calHarmonicCurves, calHeatmap, changeBars, harmonicHz, headline, landscape, lineBins, motorRing, residualRatios, shiftModel, tableCurves, tracePhasors, worstSpeed } from './phase-math'
 import { hasTables, type CalMotor, type CalibrationReport, type PhaseReport, type Profile, type VerifyMotor, type VerifyReport } from './phase-correction'
+import { nearestIndex } from '../../lib/nearest'
 import { t } from '../../i18n'
 
 export function PhaseReportView({ report, profile }: { report: PhaseReport; profile: Profile | null }) {
-  const [motor, setMotor] = useState(report.motors[0]?.name ?? '')
-  const m = report.motors.find((x) => x.name === motor) ?? report.motors[0]
-  if (!m) return <p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.no_motors')}</p>
-  return (
-    <div className="grid grid-cols-1 gap-3.5">
-      {report.motors.length > 1 && (
-        <div className="-mx-1 overflow-x-auto px-1">
-          <Segmented value={m.name} onChange={setMotor} label={t('tune.phase.motor')} options={report.motors.map((x) => ({ value: x.name, label: x.name }))} />
-        </div>
-      )}
-      {report.kind === 'calibration' ? <CalibrationView key={m.name} report={report} m={m as CalMotor} /> : <VerifyView key={m.name} report={report} m={m as VerifyMotor} profile={profile} />}
-      {report.warnings.length > 0 && (
-        <Notice tone="warn" icon={false} className="text-[12.5px]">
-          {report.warnings.map((w, i) => (
-            <div key={i} className="mt-1 first:mt-0">
-              {w}
-            </div>
-          ))}
-        </Notice>
-      )}
-      {report.summary.length > 0 && <ConsoleSummary lines={report.summary} />}
-    </div>
+  return report.kind === 'calibration' ? (
+    <MotorReport {...report}>{(m) => <CalibrationView key={m.name} report={report} m={m} />}</MotorReport>
+  ) : (
+    <MotorReport {...report}>{(m) => <VerifyView key={m.name} report={report} m={m} profile={profile} />}</MotorReport>
   )
 }
 

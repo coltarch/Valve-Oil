@@ -62,15 +62,11 @@ function ScrewCell({ name, state, right, rear, compact, stacked }: { name: strin
   const size = compact ? 50 : 64
   const icon = compact ? 20 : 24
   const big = compact ? 'text-[19px]' : 'text-[24px]'
-  let dial: ReactNode
+  let dial: ReactNode = <Dial tone="muted" size={size}><Dot /></Dial>
   let line1: ReactNode = null
   let line2: ReactNode = null
   switch (state.kind) {
-    case 'idle':
-      dial = <Dial tone="muted" size={size}><Dot /></Dial>
-      break
     case 'waiting':
-      dial = <Dial tone="muted" size={size}><Dot /></Dial>
       line1 = <span className="text-[12.5px] text-ink-3">{t('tune.calibrate.waiting')}</span>
       break
     case 'probing':

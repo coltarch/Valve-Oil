@@ -2,7 +2,7 @@ import type { PrinterState } from '../../state/printer'
 import type { PhaseStatus } from './phase-correction'
 import { chopperReady, type ChopperStatus } from './chopper-tuning'
 import { hasCommand } from '../../state/klipper-commands'
-import { record } from '../../lib/json'
+import { record, records, text } from '../../lib/json'
 import { usesShaper, type ShakeTuneResult, type ShaperInUse } from './shaketune'
 
 /** Tune → Full calibration shows where the printer has Shake&Tune's input shaper calibration and a bed mesh. */
@@ -18,10 +18,7 @@ export function shaperWarning(id: string) {
 }
 
 export function shaperWarningActive(state: PrinterState) {
-  const warnings: unknown = state.status.vo_printer_warnings?.warnings
-  return Array.isArray(warnings) && warnings.some((item: unknown) =>
-    typeof item === 'object' && item !== null && 'id' in item && typeof item.id === 'string' && shaperWarning(item.id),
-  )
+  return records(state.status.vo_printer_warnings?.warnings).some((warning) => shaperWarning(text(warning.id)))
 }
 
 /** A saved input shaper calibration, as vo_macro_status reads it, that no warning says to run again. */
@@ -31,8 +28,7 @@ export function savedShaper(state: PrinterState) {
 
 /** A full bed mesh saved as the profile Full calibration saves, "default". */
 export function savedMesh(state: Pick<PrinterState, 'status'>) {
-  const profiles: unknown = state.status.bed_mesh?.profiles
-  return typeof profiles === 'object' && profiles !== null && 'default' in profiles
+  return 'default' in record(state.status.bed_mesh?.profiles)
 }
 
 /** Whether a motor still needs phase correction calibrated: never calibrated, or its driver setup changed since. */
@@ -73,11 +69,6 @@ export function motorSteps(o: { chopper: boolean; phase: boolean; done: StepsDon
 /** Whether phase correction needs calibrating again because chopper tuning saved new registers for a motor. */
 export function phaseStaleAfterChopper(phase: PhaseStatus, chopper: ChopperStatus) {
   return phase.motors.some((m) => m.why === 'setup changed') && chopper.motors.some((m) => m.state === 'tuned')
-}
-
-/** Why phase correction can't start yet: input shaper first. */
-export function phaseWaitsFor(shaperReady: boolean): 'shaper_first' | null {
-  return shaperReady ? null : 'shaper_first'
 }
 
 /** A pending save is not ours to silently write along with a new calibration. */

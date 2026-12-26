@@ -5,7 +5,7 @@ import type { LivePeak } from './live-protocol'
 import { WATERFALL_ROWS, type LiveData, type Plane } from './live-data'
 import { columnBins, decadeTicks, fmtPow, freqTicks, LevelWindow, linear, median, peakText, placePeakLabels, PowerRange } from './scales'
 import { levelLog } from './live-protocol'
-import { sizeCanvas } from '../orbit'
+import { startCanvas } from '../orbit'
 
 export const FONT = '"Montserrat Variable", Montserrat, system-ui, sans-serif'
 
@@ -46,15 +46,11 @@ export function readPalette(el: Element): Palette {
   }
 }
 
-/** Sizes a canvas to its box at the device pixel ratio and returns a context drawing in CSS pixels. */
+/** Sizes a canvas to its box at the device pixel ratio and clears it; returns a context drawing in CSS pixels. */
 export function fitCanvas(canvas: HTMLCanvasElement) {
-  const dpr = window.devicePixelRatio || 1
   const w = canvas.clientWidth
   const h = canvas.clientHeight
-  sizeCanvas(canvas, w, h, dpr)
-  const ctx = canvas.getContext('2d')!
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  return { ctx, w, h, dpr }
+  return { ...startCanvas(canvas, w, h)!, w, h }
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -118,7 +114,6 @@ export class SpectrumRenderer {
     const P = SPECTRUM_PAD
     const pw = w - P.l - P.r
     const ph = h - P.t - P.b
-    ctx.clearRect(0, 0, w, h)
     const bw = data.binWidth
     const n = data.bins
     const X = linear(o.fmin, o.fmax, P.l, P.l + pw)
@@ -429,7 +424,6 @@ export class WaterfallRenderer {
       for (let i = Math.max(this.painted, data.rowCount - this.rows); i < data.rowCount; i++) this.paintRow(data, i)
       this.painted = data.rowCount
     }
-    ctx.clearRect(0, 0, w, h)
     ctx.fillStyle = pal.bgRgb
     ctx.fillRect(P.l, P.t, pw, ph)
     if (this.off) {
@@ -461,7 +455,6 @@ export class TracesRenderer {
   /** Draws the traces; returns whether they still move (scrolling to the newest samples, or a lane's scale easing). */
   draw(canvas: HTMLCanvasElement, data: LiveData, pal: Palette, now: number, frozen: boolean): boolean {
     const { ctx, w, h } = fitCanvas(canvas)
-    ctx.clearRect(0, 0, w, h)
     const axes = ['x', 'y', 'z'] as const
     const lh = h / axes.length
     const rate = data.traceRate
