@@ -41,17 +41,13 @@ export type LiveAccel = {
  * runs, which ends with its viewer, so hiding the page closes the socket at once. `shown`: the view is on screen; while
  * it isn't, the socket stays closed.
  */
-export function useLiveAccel(
-  { printing = false, holding = false, shown = true }: { printing?: boolean; holding?: boolean; shown?: boolean } = {},
-  env?: () => LiveEnv,
-): LiveAccel {
+export function useLiveAccel({ printing, holding, shown }: { printing: boolean; holding: boolean; shown: boolean }): LiveAccel {
   const [data] = useState(() => new LiveData())
   const [state, setState] = useState<ConnectionState>('connecting')
   const [reason, setReason] = useState<string | null>(null)
   const [peaks, setPeaks] = useState<LivePeak[]>([])
   const [tap, setTap] = useState<TapResult | null>(null)
   const conn = useRef<LiveConnection | null>(null)
-  const makeEnv = useRef(env ?? browserLiveEnv)
   const printingNow = useRef(printing)
   printingNow.current = printing
   const shownNow = useRef(shown)
@@ -60,7 +56,7 @@ export function useLiveAccel(
     printingNow.current ? { state: 'printing' as const, reason: t('motion.veil.printing_reason') } : !shownNow.current ? { state: 'hidden' as const, reason: null } : null
 
   useEffect(() => {
-    const c = new LiveConnection(makeEnv.current(), {
+    const c = new LiveConnection(browserLiveEnv(), {
       frame: (f) => (f.type === 'spectrum' ? data.pushSpectrum(f) : data.pushTraces(f, performance.now())),
       text: (f) => {
         if (f.type === 'peaks') setPeaks((p) => (samePeaks(p, f.peaks) ? p : f.peaks))

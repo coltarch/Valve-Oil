@@ -15,7 +15,7 @@ import { resultRuns, shakeTuneStatus } from './shaketune'
 import { useResults, useRunResults } from './motion/results'
 import { consoleLines } from './calibrate'
 import { meshColor } from './mesh'
-import { bedScript, calibrationBlock, CHOPPER_SCRIPT, meshLayout, meshPoints, motorSteps, PHASE_SCRIPT, phaseStaleAfterChopper, phaseWaitsFor, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarningActive, stepDone, type CalibrationStep } from './full-calibration'
+import { bedScript, calibrationBlock, CHOPPER_SCRIPT, meshLayout, meshPoints, motorSteps, PHASE_SCRIPT, phaseStaleAfterChopper, savedMesh, savedShaper, SHAPER_SCRIPT, shaperSweep, shaperTiles, shaperWarningActive, stepDone, type CalibrationStep } from './full-calibration'
 
 type Operation = CalibrationStep
 type BedResult = 'not-run' | 'confirmed' | 'unconfirmed'
@@ -195,7 +195,6 @@ export function FullCalibration({ phase, chopper = false }: { phase: boolean; ch
   const { shaperDone, chopperDone, phaseDone, bedResult, active, homing, shaperFrom, bedFrom, error } = useStore(progress, (state) => state)
   const shaperReady = shaperDone || saved
   const { chopperReady, phaseReady } = motorSteps({ chopper, phase, done: { shaperDone, chopperDone, phaseDone }, chopperStatus: chopperState, phaseStatus: phaseState })
-  const phaseWait = phaseWaitsFor(shaperReady)
   const phaseStale = phase && chopper && !phaseReady && phaseStaleAfterChopper(phaseState, chopperState)
   // A saved "default" mesh counts, as a saved shaper does. One this page couldn't confirm still asks for a check.
   const meshSaved = usePrinter(savedMesh)
@@ -247,8 +246,8 @@ export function FullCalibration({ phase, chopper = false }: { phase: boolean; ch
             state={running('phase') ?? (phaseState.active ? { tone: 'running', label: t('tune.full.phase_running') } : phaseReady ? done : phaseStale ? { tone: 'warn', label: t('tune.full.again') } : todo(t('tune.full.not_calibrated')))}
           >
             {phaseStale && !phaseState.active && <p className="m-0 font-semibold text-ink">{t('tune.full.phase_after_chopper')}</p>}
-            {!busy && !phaseWait && !block && button(phaseReady ? t('tune.full.again') : t('tune.full.phase_start'), () => run('phase', () => (savedShaper(printer.get()) || progress.get().shaperDone)))}
-            <Note text={phaseWait ? t(`tune.full.${phaseWait}`) : blockText(block)} />
+            {!busy && shaperReady && !block && button(phaseReady ? t('tune.full.again') : t('tune.full.phase_start'), () => run('phase', () => (savedShaper(printer.get()) || progress.get().shaperDone)))}
+            <Note text={shaperReady ? blockText(block) : t('tune.full.shaper_first')} />
           </Step>
         )}
         <Step

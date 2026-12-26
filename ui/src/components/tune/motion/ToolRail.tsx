@@ -1,14 +1,13 @@
 // Motion's tools with their last values: a column beside the scope on wide screens, a row of chips above it on narrower ones.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Activity, AudioWaveform, Axis3d, Infinity as BeltIcon, SlidersHorizontal, Vibrate, Waves } from 'lucide-react'
 import { useObject, usePrinter } from '../../../state/printer'
-import type { ShakeTuneResult } from '../shaketune'
 import { phaseStatus } from '../phase-correction'
 import { chopperStatus } from '../chopper-tuning'
 import { MOTION_TOOLS, motorTools, type MotionPick, type MotionTool } from './motion-tools'
 import { chopperRailText } from './chopper-text'
 import { needsResult, summary } from './rail-summary'
-import { readResult, useResults } from './results'
+import { useResults, useRunResults } from './results'
 import { useScrollEdges } from '../../../lib/browser'
 import { t, type MessageKey } from '../../../i18n'
 
@@ -69,20 +68,7 @@ export function ToolRail({ tool, onSelect, live, running, phase, chopper = false
 /** The newest result of a tool, read once; none is read while `wanted` is false. */
 function useNewest(tool: Exclude<MotionTool, 'live'>, wanted: boolean) {
   const { entries } = useResults(tool)
-  const path = wanted ? (entries[0]?.path ?? null) : null
-  const [result, setResult] = useState<{ path: string; r: ShakeTuneResult } | null>(null)
-  useEffect(() => {
-    if (!path) return
-    let live = true
-    readResult(path).then(
-      (r) => live && setResult({ path, r }),
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [path])
-  return path && result?.path === path ? result.r : null
+  return useRunResults(wanted && entries[0] ? [entries[0].path] : [])?.results[0] ?? null
 }
 
 function ToolValue({ tool }: { tool: Exclude<MotionTool, 'live'> }) {

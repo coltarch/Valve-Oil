@@ -7,7 +7,8 @@ import { client } from '../../state/printer'
 import { BED_SOAK_FOLDER, BED_SOAK_ROOT, BedSoakColors, BedSoakRunColors, bedSoakMilestones, bedSoakProblemPoints, type BedSoakRun } from '../../qidi/vo-bed-soak'
 import { BedSoakChart, type BedSoakChartSeries } from './BedSoakChart'
 import { useWidth } from './common'
-import { bedSoakClock, bedSoakDuration, bedSoakStateLabel, bedSoakTargetsShort, fmtDateTime } from './bed-soak-format'
+import { fmtClock } from '../../lib/format'
+import { bedSoakDuration, bedSoakStateLabel, bedSoakTargetsShort, fmtDateTime } from './bed-soak-format'
 import { t } from '../../i18n'
 
 export type BedSoakRunEntry = {
@@ -71,9 +72,9 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     else if (state === 'finished') settled = { text: t('tune.soak.still_moving_at', { limit: run?.settings.time_limit ?? '—' }), icon: 'warning' }
     else if (run) settled = { text: '—' }
     let note = ''
-    if (entry.path === liveFile) note = bedSoakStateLabel('running') ?? ''
-    else if (run && !run.result) note = bedSoakStateLabel('incomplete') ?? ''
-    else if (state === 'stopped' || state === 'failed') note = bedSoakStateLabel(state) ?? ''
+    if (entry.path === liveFile) note = bedSoakStateLabel('running')
+    else if (run && !run.result) note = bedSoakStateLabel('incomplete')
+    else if (state === 'stopped' || state === 'failed') note = bedSoakStateLabel(state)
     const probeCount = run?.meshes[0]?.matrix.length ?? run?.settings.probe_count
     return {
       ...entry,
@@ -97,7 +98,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     .map((e) => ({ entry: e, run: e.run, color: colorFor(e.path) ?? BedSoakRunColors[0], name: bedSoakTargetsShort(e.run.settings.bed, e.run.settings.chamber) }))
   const times = compareRuns.flatMap(({ run }) => [...run.meshes.map((m) => m.time), run.temps.length ? run.temps[run.temps.length - 1][0] : 0])
   const xMax = Math.max(10, Math.ceil(Math.max(0, ...times) / 60 / 5) * 5)
-  const timeLabel = (minutes: number) => t('tune.soak.time_after', { time: bedSoakClock(minutes * 60) })
+  const timeLabel = (minutes: number) => t('tune.soak.time_after', { time: fmtClock(minutes * 60) })
   const heightSeries: BedSoakChartSeries[] = compareRuns.map(({ run, color, name }) => ({
     name,
     color,

@@ -23,13 +23,9 @@ export type MeshProfileEntry = { name: string; active: boolean; adaptive: boolea
 export function meshProfiles(bedMesh: BedMeshStatus | undefined): MeshProfileEntry[] {
   if (!bedMesh) return []
   const profiles = bedMesh.profiles ?? {}
-  const out: MeshProfileEntry[] = Object.entries(profiles).map(([name, p]) => {
-    const flat = p.points.flat()
-    return { name, active: name === bedMesh.profile_name, adaptive: false, range: flat.length ? Math.max(...flat) - Math.min(...flat) : 0 }
-  })
+  const out: MeshProfileEntry[] = Object.entries(profiles).map(([name, p]) => ({ name, active: name === bedMesh.profile_name, adaptive: false, range: meshStats(p.points).range }))
   if (bedMesh.profile_name && !(bedMesh.profile_name in profiles)) {
-    const flat = bedMesh.mesh_matrix?.flat() ?? []
-    out.push({ name: bedMesh.profile_name, active: true, adaptive: true, range: flat.length ? Math.max(...flat) - Math.min(...flat) : 0 })
+    out.push({ name: bedMesh.profile_name, active: true, adaptive: true, range: meshStats(bedMesh.mesh_matrix ?? []).range })
   }
   return out.sort((a, b) => +(b.name === 'default') - +(a.name === 'default') || a.name.localeCompare(b.name))
 }

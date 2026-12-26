@@ -79,7 +79,7 @@ function RunActions({ run, onDeleted }: { run: ResultRun; onDeleted: () => void 
   )
 }
 
-function Empty({ tool }: { tool: ToolId }) {
+export function Empty({ tool }: { tool: ToolId | 'chopper' | 'phase' }) {
   return (
     <div className="grid place-items-center px-4 py-16 text-center">
       <p className="m-0 max-w-[46ch] text-[14px] text-ink-2">{t(`motion.empty.${tool}` as MessageKey)}</p>

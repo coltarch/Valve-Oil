@@ -20,9 +20,6 @@ export const folders = new FolderCache({
     return (r.files ?? []).map((f) => ({ name: f.filename, path: `${path}/${f.filename}`, modified: f.modified, size: f.size }))
   },
   connected: () => client.state === 'open',
-  now: () => Date.now(),
-  setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: (id) => clearTimeout(id),
 })
 
 let wired = false
