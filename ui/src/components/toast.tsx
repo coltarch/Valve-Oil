@@ -16,12 +16,12 @@ function dismiss(id: number) {
   toasts.set((t) => t.filter((x) => x.id !== id))
 }
 
-/** Runs an async action and reports a failure as a toast. */
-export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {
+/** Runs an async action and reports a failure as a toast, which `message` words around the error. */
+export async function attempt<T>(fn: () => Promise<T>, message = (error: string) => error): Promise<T | undefined> {
   try {
     return await fn()
   } catch (e) {
-    toast(errorText(e), 'error')
+    toast(message(errorText(e)), 'error')
     return undefined
   }
 }

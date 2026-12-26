@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { CancelButton, confirm, Dialog, Spinner, Notice } from '../ui'
+import { confirm, Dialog, DialogActions, Spinner, Notice } from '../ui'
 import {
   parseVoAddonLinkCode,
   parseVoTailscaleStatus,
@@ -264,14 +264,7 @@ function ObicoServerDialog({ cloud, server, onClose, onSave }: { cloud: boolean;
       open
       onClose={onClose}
       title={t('settings.addons.panel.obico.server_title')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid} onClick={() => onSave(choice === 'cloud' ? VO_OBICO_CLOUD : input.trim())}>
-            {t('settings.addons.panel.obico.use_server')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={() => onSave(choice === 'cloud' ? VO_OBICO_CLOUD : input.trim())} disabled={!valid} label={t('settings.addons.panel.obico.use_server')} />}
     >
       <p className="m-0 mb-3 text-ink-2">{t('settings.addons.panel.obico.change_note')}</p>
       <div className="grid gap-2">

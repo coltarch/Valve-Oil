@@ -1,9 +1,8 @@
 import { Tablet } from 'lucide-react'
 import { useEffect } from 'react'
-import { Card, Choices, confirm, Spinner, Notice } from '../ui'
+import { Card, Choices, confirm, ErrorNotice, Spinner, Notice } from '../ui'
 import { Slider } from '../control/common'
-import { toast } from '../toast'
-import { errorText } from '../../lib/browser'
+import { attempt } from '../toast'
 import { BRIGHTNESS_MIN, SCREENSAVERS, SLEEP_CHOICES, useVoScreenBrightness, useVoScreenCaselightSleep, useVoScreenRgbSleep, useVoScreenSaver, useVoScreenSleep, useVoScreenSleepDuringPrint } from '../../state/vo-screen-settings'
 import { useBoxPresent } from '../../state/box'
 import { usePrinter } from '../../state/printer'
@@ -45,13 +44,8 @@ async function tryAgain() {
 }
 
 /** Saves one of the VO screen's settings, and says so when the printer refuses it. */
-async function saveDisplay<T>(save: (v: T) => Promise<void>, value: T) {
-  try {
-    await save(value)
-  } catch (e) {
-    toast(t('settings.touchscreen.display_failed', { error: errorText(e) }), 'error')
-  }
-}
+const saveDisplay = <T,>(save: (v: T) => Promise<void>, value: T) =>
+  attempt(() => save(value), (error) => t('settings.touchscreen.display_failed', { error }))
 
 function DisplaySettings() {
   const [level, setLevel, levelLoaded] = useVoScreenBrightness()
@@ -173,11 +167,10 @@ export function TouchscreenSettings() {
         )}
 
         {failed && !retrying && <Notice tone="bad">{t('settings.touchscreen.retry_failed', { error: voSentence(failed) })}</Notice>}
-        {s.screenError && (
-          <Notice tone="bad" onClose={clearScreenError}>
-            {s.screenBlockedBy.length ? blockedText(s.screenBlockedBy) : t('settings.touchscreen.retry_failed', { error: voSentence(s.screenError) })}
-          </Notice>
-        )}
+        <ErrorNotice
+          error={s.screenError && (s.screenBlockedBy.length ? blockedText(s.screenBlockedBy) : t('settings.touchscreen.retry_failed', { error: voSentence(s.screenError) }))}
+          onClose={clearScreenError}
+        />
 
         <DisplaySettings />
       </div>

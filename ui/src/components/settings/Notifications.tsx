@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bell, ChevronRight, ExternalLink, Pencil, Plus, Send, Trash2 } from 'lucide-react'
-import { CancelButton, confirm, Dialog, Empty, Field, Loading, Notice, SearchField, Segmented, Spinner } from '../ui'
+import { CancelButton, confirm, Dialog, DialogActions, Empty, Field, Loading, Notice, SearchField, Segmented, Spinner } from '../ui'
 import { attempt, toast } from '../toast'
 import { errorText } from '../../lib/browser'
-import { SettingsCard, ToggleRow, WaitingCard } from './common'
+import { RetryCard, SettingsCard, ToggleRow } from './common'
 import { DEFAULT_EVENTS, findServices, missingFields, NOTIFY_EVENTS, serviceAddress, type Destination, type FieldValues, type NotifyEvent, type NotifyService } from '../../state/notify-model'
 import { deleteDestination, readDestinations, readServices, saveDestination, testDestination } from '../../state/notify'
 import { t, type MessageKey } from '../../i18n'
@@ -19,38 +19,25 @@ export function NotificationSettings() {
   const [editing, setEditing] = useState<Destination | 'new' | null>(null)
   const [testing, setTesting] = useState<number | null>(null)
 
-  const load = useCallback(
-    () =>
-      readDestinations().then(
-        (r) => (setList(r), setError('')),
-        (e) => setError(errorText(e)),
-      ),
-    [],
-  )
-  useEffect(() => void load(), [load])
-
-  if (!list)
-    return (
-      <WaitingCard title={t('settings.notifications.title')} icon={<Bell size={14} />} waiting={!error}>
-        {error || t('common.loading')}
-        {error && (
-          <button className="btn btn-sm" onClick={load}>
-            {t('common.try_again')}
-          </button>
-        )}
-      </WaitingCard>
+  const load = () =>
+    void readDestinations().then(
+      (r) => (setList(r), setError('')),
+      (e) => setError(errorText(e)),
     )
+  useEffect(load, [])
+
+  if (!list) return <RetryCard title={t('settings.notifications.title')} icon={<Bell size={14} />} error={error} onRetry={load} />
 
   const test = async (d: Destination) => {
     setTesting(d.id)
     const sent = await attempt(() => testDestination(d.id))
     if (sent !== undefined) toast(t('settings.notifications.test_sent', { name: d.name }))
     setTesting(null)
-    await load()
+    load()
   }
   const remove = async (d: Destination) => {
     const ok = await confirm({ title: t('common.remove_named', { name: d.name }), body: t('settings.notifications.remove_confirm', { service: d.service }), confirm: t('common.remove'), danger: true })
-    if (ok && (await attempt(() => deleteDestination(d.id))) !== undefined) await load()
+    if (ok && (await attempt(() => deleteDestination(d.id))) !== undefined) load()
   }
 
   return (
@@ -97,7 +84,7 @@ export function NotificationSettings() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
-            void load()
+            load()
           }}
         />
       )}
@@ -176,11 +163,7 @@ function DestinationDialog({ destination, onClose, onSaved }: { destination: Des
       footer={
         <>
           {hint && <span className="mr-auto min-w-0 flex-1 text-[12.5px] text-ink-3">{hint}</span>}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!!hint || saving} onClick={save}>
-            {saving && <Spinner size={13} />}
-            {destination ? t('common.save') : t('common.add')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={!!hint || saving} label={<>{saving && <Spinner size={13} />}{destination ? t('common.save') : t('common.add')}</>} />
         </>
       }
     >
