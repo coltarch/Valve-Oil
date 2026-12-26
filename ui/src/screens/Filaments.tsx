@@ -17,7 +17,6 @@ export function FilamentsScreen() {
       library: () => <FilamentLibrary />,
     },
     grid: layout,
-    layout: 'library',
   })
   return <DashboardPage definition={definition} />
 }

@@ -378,7 +378,7 @@ it('rotation cancels pointer capture and unfinished displacement', () => {
 it.each(['pause', 'runout', 'recovery', 'disconnect', 'start'])('suspends on %s and reveals saved operation without losing the draft', (reason) => {
   const c = setup(); const saved = c.view; c.begin(); remove(c, ['recent']); const draft = c.view
   c.configure({ ...c.options, safety: { ready: reason !== 'disconnect', attention: reason, eventKey: reason } })
-  expect(c.session.suspended).toBe(true); expect(c.blocked).toBe(false); expect(c.view).toEqual(saved)
+  expect(c.session.suspended).toBe(true); expect(c.editing).toBe(false); expect(c.view).toEqual(saved)
   c.configure({ ...c.options, safety: { ready: true, eventKey: 'ready' } }); expect(c.editing).toBe(false); c.resume(); expect(c.view).toEqual(draft)
 })
 it('a steady print keeps the layout editor open without a print shortcut', () => {
@@ -404,7 +404,7 @@ it('Escape resolves the innermost state before selection or leaving', () => {
 })
 it('preview preserves the live model/draft and guards inputs', () => {
   const c = setup(); c.begin(); const before = c.view; c.setPreview(true)
-  expect(c.view).toEqual(before); expect(c.blocked).toBe(true); expect(c.edit({ kind: 'remove', widgets: ['recent'] })).toBe(false)
+  expect(c.view).toEqual(before); expect(c.editing).toBe(true); expect(c.edit({ kind: 'remove', widgets: ['recent'] })).toBe(false)
 })
 it('keeps the release-click guard after suspension and permits a fresh deliberate press', () => {
   const win = new EventTarget()
