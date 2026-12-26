@@ -180,6 +180,9 @@ function baseStatus() {
     vo_pause_timeout: { resuming: false },
     vo_klipper_health: { timers: 61, main_thread_load: 0.22, timer_delay: 0.001 },
     vo_box_rfid: { readers: {}, last_tag: {}, last_report: null, job: { run: 0, running: false } },
+    // System lists the boards in this order, and system.mjs fills these two in.
+    mcu: {},
+    'mcu THR': {},
     'mcu mcu_box1': { last_stats: { mcu_awake: 0.004 } },
     'mcu mcu_box2': { last_stats: { mcu_awake: 0.004 } },
     'temperature_sensor mcu_temp': { temperature: 41.2 },
