@@ -65,7 +65,7 @@ class Q2ChuteMoveTests(checks.FlowTestCase):
             self.assertLessEqual(abs(position - (km["print_min"][i] + km["print_max"][i]) / 2), radius, homes)
 
     def test_a_full_home_finds_y_then_x_then_each_again_then_z_on_the_bed(self):
-        """QIDI's Q2 full home, Y, X, Y again, with a second X touch as on every printer, then Z on the bed."""
+        """QIDI's Q2 full home, Y, X, Y again, with a second X touch as on the Plus 5, then Z on the bed."""
         printer = FlowPrinter("q2", box=BoxSetup())
         homes = self.homes(printer)
         printer.command("G28")
