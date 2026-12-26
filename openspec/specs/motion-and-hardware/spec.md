@@ -355,7 +355,7 @@ On the Plus 5, Valve Oil's macros SHALL use the Plus 5's homing sequence, positi
 
 #### Scenario: Plus 5 homing uses QIDI's sensorless currents without staging moves
 - **WHEN** X or Y homes on a Plus 5
-- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X, as on every printer
+- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X
 - **AND** both X/Y drivers use QIDI's homing current during the home, `run_current` is restored afterwards, and each axis backs off as QIDI's Plus 5 macros do
 - **AND** no closed-loop homing mode or enforce-mode command is sent
 
@@ -415,7 +415,7 @@ On the Smart 5, Valve Oil's macros SHALL use the Smart 5's homing sequence, posi
 
 #### Scenario: Smart 5 homing uses QIDI's touches without staging moves
 - **WHEN** X or Y homes on a Smart 5
-- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X, as on every printer
+- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X
 - **AND** each axis's first touch is QIDI's single touch at QIDI's homing current and its second QIDI's checked second homing, and each backs off 20 mm
 - **AND** no `SET_TMC_CURRENT`, closed-loop homing mode, or enforce-mode command is sent
 
@@ -595,12 +595,12 @@ After Z homes, QIDI's check touches the bed twice and repeats while the two touc
 - **THEN** homing fails with an error saying how far the last pair disagreed, and Z isn't moved again
 
 ### Requirement: Every printer homes X and Y in the same order, clear of the rear
-Valve Oil's homing SHALL touch Y, then X, then Y again, then X again in every full or X/Y home, on every supported printer, from anywhere the toolhead can be. Each touch SHALL keep the printer's own homing currents, back-offs, homing modes, and speeds, and on the Max 4 QIDI's closed-loop handling and the X/Y homing guard. X SHALL never move behind the bed's rear edge while it homes, where only the chute fits. The command order is the homing contracts' in `openspec/contracts/gcode-paths/`.
+Valve Oil's homing SHALL home Y, then X in every full or X/Y home, on every supported printer, from anywhere the toolhead can be, then both again except on the Max 4, whose every X or Y home already touches twice. Each touch SHALL keep the printer's own homing currents, back-offs, homing modes, and speeds, and the Max 4's closed-loop handling and X/Y homing guard. X SHALL never move behind the bed's rear edge while it homes. The command order is in `openspec/contracts/gcode-paths/`.
 
 #### Scenario: A full or X/Y home from the chute
 - **WHEN** the toolhead is in or at the waste chute, or anywhere on the bed, and a full or X/Y home runs
 - **THEN** Y homes first, toward the front, so the toolhead comes straight forward out of the chute before X moves
-- **AND** X then homes, and Y and X touch again, each backing off as the printer's homing does, and a full home goes on to Z
+- **AND** X then homes, and on every printer but the Max 4 Y and X home again, each backing off as the printer's homing does, and a full home goes on to Z
 
 #### Scenario: X homed alone
 - **WHEN** X homes alone, by `G28 X`, by a lazy home with Y homed and X not, as before the cut and the move to the chute, or by a QIDI Box flow

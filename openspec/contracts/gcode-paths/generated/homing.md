@@ -7,11 +7,11 @@ Contract: `openspec/contracts/gcode-paths/homing.path.json`
 
 ## Branches
 
-### full_home_y_x_y_x_then_z
+### full_home_y_x_then_z
 
 Condition: `X, Y, and Z are homed, or Z alone before X and Y are; Y first, straight forward from the chute`
 
-Source: `installer/klipper/printers/max4/homing.cfg:142-151`
+Source: `installer/klipper/printers/max4/homing.cfg:142-149`
 
 Direct visible macro calls in branch slice:
 
@@ -26,8 +26,6 @@ Ordered invariants:
 - `_VO_PREP_XY_HOME SET_Z=1 MOVE_Z=5`
 - `_VO_HOME_Y_AND_BACKOFF`
 - `_VO_HOME_X_AND_BACKOFF`
-- `_VO_HOME_Y_AND_BACKOFF`
-- `_VO_HOME_X_AND_BACKOFF`
 - `_VO_RESTORE_XY_HOMING_STATE`
 - `_VO_HOME_Z_FROM_SAFE_POINT_RAW`
 
@@ -39,11 +37,11 @@ Forbidden patterns:
 `
 - `G28`
 
-### xy_home_y_x_y_x
+### xy_home_y_x
 
 Condition: `X and Y, or X alone, are homed without Z; Y first, straight forward from the chute`
 
-Source: `installer/klipper/printers/max4/homing.cfg:152-160`
+Source: `installer/klipper/printers/max4/homing.cfg:150-156`
 
 Direct visible macro calls in branch slice:
 
@@ -55,8 +53,6 @@ Direct visible macro calls in branch slice:
 Ordered invariants:
 
 - `_VO_PREP_XY_HOME`
-- `_VO_HOME_Y_AND_BACKOFF`
-- `_VO_HOME_X_AND_BACKOFF`
 - `_VO_HOME_Y_AND_BACKOFF`
 - `_VO_HOME_X_AND_BACKOFF`
 - `_VO_RESTORE_XY_HOMING_STATE`
@@ -90,7 +86,7 @@ Forbidden patterns:
 
 Condition: `Z alone with X and Y already homed`
 
-Source: `installer/klipper/printers/max4/homing.cfg:167-170`
+Source: `installer/klipper/printers/max4/homing.cfg:163-166`
 
 Direct visible macro calls in branch slice:
 
@@ -112,7 +108,7 @@ Forbidden patterns:
 
 Condition: `the end of every homing request; nothing after it can raise and leave homing acceleration set`
 
-Source: `installer/klipper/printers/max4/homing.cfg:182-183`
+Source: `installer/klipper/printers/max4/homing.cfg:178-179`
 
 Direct visible macro calls in branch slice:
 
