@@ -14,8 +14,6 @@ export interface TimeZoneStatus {
 }
 
 export const UTC_ZONE = 'Etc/UTC'
-const UTC_NAMES = ['Etc/UTC', 'UTC']
-
 
 /** The service's body, or null when it isn't one. */
 export function parseTimeZone(value: unknown): TimeZoneStatus | null {
@@ -26,7 +24,7 @@ export function parseTimeZone(value: unknown): TimeZoneStatus | null {
   }
 }
 
-const isUtc = (name: string) => UTC_NAMES.includes(name)
+const isUtc = (name: string) => name === UTC_ZONE || name === 'UTC'
 
 /** A zone as the page shows it: `America/New York`, and `UTC` for UTC. */
 export const zoneLabel = (name: string): string => (isUtc(name) ? 'UTC' : name.replace(/_/g, ' '))

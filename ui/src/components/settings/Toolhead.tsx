@@ -1,7 +1,7 @@
 import { CircleCheck, Move, Pipette, ArrowUpDown } from 'lucide-react'
-import { Choices, Stepper } from '../ui'
+import { Choices } from '../ui'
 import { usePrinter } from '../../state/printer'
-import { NumberList, Row, SettingsCard, UiToggleRow } from './common'
+import { NumberList, Row, SettingsCard, StepperRow, UiToggleRow } from './common'
 import { useUiSetting } from './fluidd'
 import { t } from '../../i18n'
 
@@ -21,17 +21,13 @@ export function ToolheadSettings() {
     <>
       <SettingsCard title={t('settings.toolhead.moves')} icon={<Move size={14} />}>
         <Row title={t('settings.toolhead.distances')} sub={t('settings.toolhead.distances_sub')} wide>
-          <NumberList label={t('settings.toolhead.distances_label')} value={distances} onChange={setDistances} min={1} max={6} />
+          <NumberList label={t('settings.toolhead.distances_label')} value={distances} onChange={setDistances} />
         </Row>
         <Row title={t('settings.toolhead.move_length')}>
           <Choices value={moveLength} options={distances.map((d) => ({ value: d, label: `${d}` }))} onChange={setMoveLength} />
         </Row>
-        <Row title={t('settings.toolhead.xy_speed')} wide>
-          <Stepper label={t('settings.toolhead.xy_speed')} value={xySpeed} onChange={setXySpeed} step={10} min={1} max={maxVelocity} unit="mm/s" />
-        </Row>
-        <Row title={t('settings.toolhead.z_speed')} wide>
-          <Stepper label={t('settings.toolhead.z_speed')} value={zSpeed} onChange={setZSpeed} step={1} min={1} max={maxZVelocity} unit="mm/s" />
-        </Row>
+        <StepperRow title={t('settings.toolhead.xy_speed')} value={xySpeed} onChange={setXySpeed} step={10} min={1} max={maxVelocity} unit="mm/s" />
+        <StepperRow title={t('settings.toolhead.z_speed')} value={zSpeed} onChange={setZSpeed} step={1} min={1} max={maxZVelocity} unit="mm/s" />
         <UiToggleRow path="general.useGcodeCoords" title={t('settings.toolhead.gcode_coords')} sub={t('settings.toolhead.gcode_coords_sub')} />
         <UiToggleRow path="general.axis.x.inverted" title={t('settings.toolhead.invert_x')} />
         <UiToggleRow path="general.axis.y.inverted" title={t('settings.toolhead.invert_y')} />
@@ -39,17 +35,13 @@ export function ToolheadSettings() {
       </SettingsCard>
 
       <SettingsCard title={t('settings.toolhead.extruder')} icon={<Pipette size={14} />}>
-        <Row title={t('settings.toolhead.extrude_length')} wide>
-          <Stepper label={t('settings.toolhead.extrude_length')} value={extrudeLength} onChange={setExtrudeLength} step={5} min={0.1} max={1000} digits={1} unit="mm" />
-        </Row>
-        <Row title={t('settings.toolhead.extrude_speed')} wide>
-          <Stepper label={t('settings.toolhead.extrude_speed')} value={extrudeSpeed} onChange={setExtrudeSpeed} step={1} min={0.1} max={100} digits={1} unit="mm/s" />
-        </Row>
+        <StepperRow title={t('settings.toolhead.extrude_length')} value={extrudeLength} onChange={setExtrudeLength} step={5} min={0.1} max={1000} digits={1} unit="mm" />
+        <StepperRow title={t('settings.toolhead.extrude_speed')} value={extrudeSpeed} onChange={setExtrudeSpeed} step={1} min={0.1} max={100} digits={1} unit="mm/s" />
       </SettingsCard>
 
       <SettingsCard title={t('settings.toolhead.z_offset')} icon={<ArrowUpDown size={14} />}>
         <Row title={t('settings.toolhead.z_adjust')} sub={t('settings.toolhead.z_adjust_sub')} wide>
-          <NumberList label={t('settings.toolhead.z_adjust')} value={zAdjust} onChange={setZAdjust} min={1} max={6} />
+          <NumberList label={t('settings.toolhead.z_adjust')} value={zAdjust} onChange={setZAdjust} />
         </Row>
       </SettingsCard>
 

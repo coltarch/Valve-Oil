@@ -55,16 +55,15 @@ function Cropper({ file, onSaved, onClose }: { file: File; onSaved: () => void; 
   }
 
   // The wheel zooms. React's wheel handler can't stop the page scrolling, so it's a listener of its own.
-  const wheel = useRef(zoomTo)
-  wheel.current = zoomTo
-  const zoomRef = useRef(zoom)
-  zoomRef.current = zoom
+  const zoomBy = (factor: number) => zoomTo(zoom * factor)
+  const wheel = useRef(zoomBy)
+  wheel.current = zoomBy
   useEffect(() => {
     const el = frame.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      wheel.current(zoomRef.current * Math.exp(-e.deltaY * 0.0015))
+      wheel.current(Math.exp(-e.deltaY * 0.0015))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
