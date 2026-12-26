@@ -10,7 +10,7 @@ const seen = vi.hoisted(() => ({ options: null as HomeEditorOptions | null }))
 vi.mock('../dashboard/home/editor/useHomeEditor', () => ({
   useHomeEditor: (options: HomeEditorOptions) => {
     seen.options = options
-    return { controller: { setMeasurements: () => {} }, editing: false, requestLeave: null, menu: null, controls: null, editor: undefined, activeTabs: {}, activeView: 'normal', view: null, resolved: null, revision: 0 }
+    return { controller: { setMeasurements: () => {} }, editing: false, requestLeave: null, menu: null, controls: null, editor: undefined, activeTabs: {}, activeView: 'normal', view: null, resolved: null }
   },
 }))
 vi.mock('../state/files', async (original) => ({ ...(await original<typeof import('../state/files')>()), useHistory: () => null }))

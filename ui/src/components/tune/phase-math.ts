@@ -7,6 +7,7 @@
 // shift_vectors.json), the motor ring, the toolhead trace, the calibration heat map, the verification bars, and the
 // vibration landscape. Nothing here touches the DOM.
 import type { CalMotor, Comparison, Tables, VerifyMotor } from './phase-correction'
+import { nearestIndex } from '../../lib/nearest'
 
 // ---------------------------------------------------------------- the step filter (phase_shift.c)
 
@@ -217,13 +218,6 @@ export function niceDown(x: number, fine = false): number {
   return (steps.find((s) => n >= s) ?? 1) * p
 }
 
-/** The index of the value nearest x. */
-export function nearestIndex(values: number[], x: number): number {
-  let best = 0
-  for (let i = 1; i < values.length; i++) if (Math.abs(values[i] - x) < Math.abs(values[best] - x)) best = i
-  return best
-}
-
 const rms = (v: number[]) => (v.length ? Math.sqrt(v.reduce((s, x) => s + x * x, 0) / v.length) : NaN)
 
 // ---------------------------------------------------------------- calibration charts
@@ -275,15 +269,9 @@ export function tableCurves(tables: Tables, harmonics: number[], periodMm: numbe
 
 /** The speed whose uncorrected vibration is largest, where the hero row looks. */
 export function worstSpeed(m: CalMotor | VerifyMotor): number | null {
-  if ('points' in m) {
-    let best: number | null = null
-    let top = -1
-    for (const c of m.curve) if (c.offUm > top) (top = c.offUm), (best = c.speed)
-    return best ?? m.speeds[0] ?? null
-  }
   let best: number | null = null
   let top = -1
-  for (const c of m.harmonic?.cells ?? []) if (Number.isFinite(c.offUm) && c.offUm > top) (top = c.offUm), (best = c.speed)
+  for (const c of 'points' in m ? m.curve : (m.harmonic?.cells ?? [])) if (c.offUm > top) (top = c.offUm), (best = c.speed)
   return best ?? m.speeds[0] ?? null
 }
 
@@ -423,19 +411,6 @@ export function changeBars(c: Comparison | null, speeds: number[]): ChangeBar[] 
 
 /** The geometric centre of each log-spaced bin. */
 export const binCenters = (edges: number[]) => edges.slice(0, -1).map((e, i) => Math.sqrt(e * edges[i + 1]))
-
-/** The bin a frequency falls in, or -1 outside the edges. */
-export function binOf(edges: number[], f: number): number {
-  if (!(f >= edges[0]) || !(f < edges[edges.length - 1])) return -1
-  let lo = 0
-  let hi = edges.length - 1
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1
-    if (edges[mid] <= f) lo = mid
-    else hi = mid
-  }
-  return lo
-}
 
 /**
  * A spectrum row with its empty bins (no FFT line in them, at the low end) filled from the nearest bin with a value, so

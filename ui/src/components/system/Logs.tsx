@@ -1,14 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Download, FileText, RefreshCw, ScrollText } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Loading, Spinner, Toggle, SearchField } from '../ui'
+import { Card, Dialog, DialogActions, Empty, Loading, SearchField, Spinner, ToggleLabel } from '../ui'
 import { attempt, toast } from '../toast'
 import { client, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
-import { errorText } from '../../lib/browser'
-import { fmtAgo } from '../../lib/format'
+import { errorText, useBusy } from '../../lib/browser'
+import { fmtAgo, fmtSize } from '../../lib/format'
 import { LogButtons, RefreshButton, useLogFiles, type LogFile } from './bits'
-import { fmtSize } from '../../lib/format'
 import { hasMore, readEarlier, readNew, readTail, shownBytes, type LogTail } from './log-tail'
+import { markSearch } from '../console/model'
 import { onPageShown, pageHidden, useDebounced } from '../visibility'
 import { locale, t } from '../../i18n'
 
@@ -26,7 +26,7 @@ export function Logs() {
   return (
     <div className="grid max-w-[1200px] grid-cols-1 gap-3.5">
       <Card
-        title={t('system.logs.title')}
+        title={t('system.tabs.logs')}
         icon={<ScrollText size={15} />}
         aside={
           <span className="flex items-center gap-1">
@@ -49,8 +49,8 @@ export function Logs() {
               <thead>
                 <tr>
                   <th>{t('common.name')}</th>
-                  <th className="hidden w-px text-right sm:table-cell">{t('system.logs.size')}</th>
-                  <th className="hidden w-px sm:table-cell">{t('system.logs.modified')}</th>
+                  <th className="hidden w-px text-right sm:table-cell">{t('files.columns.size')}</th>
+                  <th className="hidden w-px sm:table-cell">{t('files.columns.modified')}</th>
                   <th className="w-px" />
                 </tr>
               </thead>
@@ -213,13 +213,9 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
           <SearchField className="min-w-0 flex-1 basis-56 [@media(height<30rem)]:basis-28" placeholder={t('common.search')} value={query} onChange={setQuery} aria-label={t('system.logs.search_log')} />
           {q && <span className="num text-[12.5px] text-ink-3">{t('system.logs.matching', { count: matches })}</span>}
           {q && (
-            <label className="flex items-center gap-2 text-[13px] text-ink-2">
-              <Toggle checked={onlyMatches} onChange={setOnlyMatches} label={t('system.logs.only_matching')} /> {t('system.logs.only_matching')}
-            </label>
+            <ToggleLabel className="gap-2 text-[13px] text-ink-2" label={t('system.logs.only_matching')} checked={onlyMatches} onChange={setOnlyMatches} />
           )}
-          <label className="flex items-center gap-2 text-[13px] text-ink-2" title={t('system.logs.follow_hint')}>
-            <Toggle checked={follow} onChange={setFollow} label={t('system.logs.follow')} /> {t('system.logs.follow')}
-          </label>
+          <ToggleLabel className="gap-2 text-[13px] text-ink-2" title={t('system.logs.follow_hint')} label={t('system.logs.follow')} checked={follow} onChange={setFollow} />
           <button className="btn btn-sm" onClick={refresh} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'spin' : ''} /> {t('common.refresh')}
           </button>
@@ -256,7 +252,7 @@ const LogBlock = memo(
       <div style={{ contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${rows.length * 19}px` }}>
         {rows.map((l) => (
           <div key={l.n} className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${ERROR_LINE.test(l.text) ? 'text-bad' : ''}`}>
-            {q ? highlight(l.text, q) : l.text || ' '}
+            {q ? markSearch({ text: l.text }, q).map((s, i) => (s.mark ? <mark key={i} className="rounded-sm bg-accent-tint px-px text-accent-ink">{s.text}</mark> : s.text)) : l.text || ' '}
           </div>
         ))}
       </div>
@@ -265,22 +261,10 @@ const LogBlock = memo(
   (a, b) => a.q === b.q && a.rows.length === b.rows.length && a.rows.every((r, i) => r.n === b.rows[i].n && r.text === b.rows[i].text),
 )
 
-function highlight(text: string, q: string) {
-  const lower = text.toLowerCase()
-  const out: React.ReactNode[] = []
-  let i = 0
-  for (let at = lower.indexOf(q); at >= 0; at = lower.indexOf(q, at + q.length)) {
-    out.push(text.slice(i, at), <mark key={at} className="rounded-sm bg-accent-tint px-px text-accent-ink">{text.slice(at, at + q.length)}</mark>)
-    i = at + q.length
-  }
-  out.push(text.slice(i))
-  return out
-}
-
 function RolloverDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const busyPrinting = useJobActive()
   const [app, setApp] = useState<'' | 'klipper' | 'moonraker'>('')
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   // Opening, or a print starting or ending while it's open, sets the choice again.
   const [picked, setPicked] = useState<[boolean, boolean] | null>(null)
   if (picked?.[0] !== open || picked?.[1] !== busyPrinting) {
@@ -288,9 +272,7 @@ function RolloverDialog({ open, onClose, onDone }: { open: boolean; onClose: () 
     if (open) setApp(busyPrinting ? 'moonraker' : '')
   }
   const go = async () => {
-    setBusy(true)
-    const ok = await attempt(async () => (await client.call('server.logs.rollover', app ? { application: app } : {}), true))
-    setBusy(false)
+    const ok = await whileBusy(() => attempt(async () => (await client.call('server.logs.rollover', app ? { application: app } : {}), true)))
     if (ok) {
       toast(t('system.logs.rolled_over'))
       onClose()
@@ -308,14 +290,7 @@ function RolloverDialog({ open, onClose, onDone }: { open: boolean; onClose: () 
       open={open}
       onClose={onClose}
       title={t('system.logs.rollover_logs')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" onClick={go} disabled={busy}>
-            {busy && <Spinner size={14} />} {t('system.logs.rollover')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={go} disabled={busy} label={<>{busy && <Spinner size={14} />} {t('system.logs.rollover')}</>} />}
     >
       <p className="mt-0 text-ink-2">{busyPrinting ? t('system.logs.rollover_about_printing') : t('system.logs.rollover_about')}</p>
       <div className="grid gap-0.5">

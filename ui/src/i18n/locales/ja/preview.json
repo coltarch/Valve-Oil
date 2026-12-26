@@ -11,7 +11,6 @@
   "viewer": {
     "exclude_title": "オブジェクトを除外",
     "exclude_body": "<b>{{name}}</b> を印刷から除外してもよろしいですか？",
-    "exclude": "除外",
     "view_label": "レイヤービュー。上下の矢印キーでレイヤーを切り替え、左右の矢印キーでそのレイヤーの移動を1つずつ進めます。",
     "fit_bed": "ベッドに合わせる",
     "fit_print": "造形物に合わせる",
@@ -22,8 +21,6 @@
     "flip_vertical": "上下反転",
     "draw_origin": "原点を表示",
     "draw_background": "背景を表示",
-    "layer": "レイヤー",
-    "layer_height": "レイヤー高さ",
     "progress": "進捗",
     "move": "移動",
     "previous_layer": "前のレイヤー",
@@ -40,7 +37,6 @@
     "retractions": "リトラクト",
     "parts": "パーツ",
     "color_by": "色分け",
-    "objects": "オブジェクト",
     "excluded_count_other": "{{count}}個を除外",
     "excluded": "除外済み",
     "no_roles": "このファイルには造形タイプの情報がありません。"

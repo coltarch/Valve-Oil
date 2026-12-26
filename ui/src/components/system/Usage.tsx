@@ -69,7 +69,7 @@ export function UsageCard({ cores }: { cores: number }) {
           <InlineChart
             title={t('system.usage.timers_title')}
             buf={b.klipper}
-            lines={[{ col: 'timers', label: t('system.usage.timers') }]}
+            lines={[{ col: 'timers', label: t('app.health.timers') }]}
             unit=""
             digits={0}
             min={0}

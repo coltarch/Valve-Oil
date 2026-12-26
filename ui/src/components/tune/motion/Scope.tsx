@@ -96,7 +96,7 @@ export function Scope({
     let readoutX = NaN
     let readoutWidth = 0
     let upTo = Infinity
-    const now = t('motion.scope.now')
+    const now = t('app.chart.now')
     const ago = (s: number) => t('motion.scope.seconds_ago', { seconds: s })
     return loop.add((time, dt) => {
       const o = opts.current

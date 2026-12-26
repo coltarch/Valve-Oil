@@ -7,7 +7,7 @@ import { downloadFile, readText, writeText } from '../../state/files'
 import { baseName, configService, isLocked, joinPath, parentOf, rootProps } from '../files/fs'
 import { useJobActive } from '../../state/job'
 import { useTheme } from '../../lib/theme'
-import { errorText } from '../../lib/browser'
+import { errorText, useBusy } from '../../lib/browser'
 import type { EditorHandle } from './codemirror'
 import { t } from '../../i18n'
 
@@ -118,7 +118,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
   const [changed, setChanged] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [saving, whileSaving] = useBusy()
   const changedRef = useRef(false)
   changedRef.current = changed
 
@@ -179,9 +179,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
     if (readOnly || saving || !editor.current) return
     const doc = editor.current.getDoc()
     const text = doc.toString()
-    setSaving(true)
-    const ok = await attempt(async () => (await writeText(root, path, text), true))
-    setSaving(false)
+    const ok = await whileSaving(() => attempt(async () => (await writeText(root, path, text), true)))
     if (ok === undefined) return
     markDirty(false)
     // Text typed while it saved is still unsaved.
@@ -217,7 +215,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
             {changed && <span className="h-2 w-2 flex-none rounded-full bg-accent" title={t('editor.unsaved')} aria-label={t('editor.unsaved')} />}
             {readOnly && (
               <span className="pill tone-muted flex-none pill-xs">
-                <Lock size={11} /> {t('editor.read_only')}
+                <Lock size={11} /> {t('files.read_only')}
               </span>
             )}
           </div>

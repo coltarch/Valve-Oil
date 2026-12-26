@@ -101,7 +101,7 @@ export function LiveInspector({ live, loop, hold, canTap, opened, onOpen }: { li
         )}
         {canTap && !tapping && (
           <button type="button" className="btn" onClick={() => live.sendTap()}>
-            <Hand size={15} /> {t('motion.live.tap')}
+            <Hand size={15} /> {t('motion.mode.tap')}
           </button>
         )}
       </div>
@@ -110,7 +110,7 @@ export function LiveInspector({ live, loop, hold, canTap, opened, onOpen }: { li
         <>
           <Sep />
           <div className="flex items-center gap-2">
-            <Label>{t('motion.live.tap')}</Label>
+            <Label>{t('motion.mode.tap')}</Label>
             <span className="flex-1" />
             {!tapping && (
               <button type="button" className="iconbtn -my-1.5" title={t('common.close')} aria-label={t('common.close')} onClick={live.clearTap}>
@@ -290,7 +290,7 @@ export function ToolInspector({
         title: t('motion.tool_options.confirm_title', { tool: toolName(tool) }),
         body: (
           <MovesBody>
-            <p className="m-0">{homed ? moves(tool, o) : t('tune.shaketune.homes_first', { moves: moves(tool, o) })}</p>
+            <p className="m-0">{homed ? moves(tool, o) : t('tune.phase.homes_first', { moves: moves(tool, o) })}</p>
           </MovesBody>
         ),
         confirm: tool === 'input_shaper' ? t('motion.tool_options.calibrate') : t('motion.tool_options.run'),
@@ -312,7 +312,7 @@ export function ToolInspector({
     <>
       {tool === 'input_shaper' && (
         <>
-          <Label>{t('tune.shaketune.axis')}</Label>
+          <Label>{t('control.macro_steps.axis')}</Label>
           <Choices
             value={o.axis}
             onChange={set('axis')}
@@ -332,14 +332,14 @@ export function ToolInspector({
           <NumField label={t('tune.shaketune.max_speed')} value={o.maxSpeed} onChange={set('maxSpeed')} unit="mm/s" min={o.minSpeed + 1} max={600} />
           <NumField label={t('tune.shaketune.speed_increment')} value={o.speedIncrement} onChange={set('speedIncrement')} unit="mm/s" min={1} max={20} />
           <NumField label={t('tune.shaketune.size')} value={o.size} onChange={set('size')} unit="mm" min={50} max={300} />
-          <NumField label={t('tune.shaketune.accel')} value={o.accel} onChange={set('accel')} unit="mm/s²" min={100} max={20000} />
+          <NumField label={t('control.limits.acceleration')} value={o.accel} onChange={set('accel')} unit="mm/s²" min={100} max={20000} />
           <NumField label={t('tune.shaketune.z_height')} value={o.zHeight} onChange={set('zHeight')} unit="mm" min={1} max={200} />
         </div>
       )}
       {tool === 'axes_map' && (
         <div className="grid grid-cols-2 gap-2">
           <NumField label={t('common.speed')} value={o.mapSpeed} onChange={set('mapSpeed')} unit="mm/s" min={20} max={300} />
-          <NumField label={t('tune.shaketune.accel')} value={o.mapAccel} onChange={set('mapAccel')} unit="mm/s²" min={100} max={10000} />
+          <NumField label={t('control.limits.acceleration')} value={o.mapAccel} onChange={set('mapAccel')} unit="mm/s²" min={100} max={10000} />
           <NumField label={t('tune.shaketune.z_height')} value={o.zHeight} onChange={set('zHeight')} unit="mm" min={1} max={200} />
         </div>
       )}

@@ -69,32 +69,10 @@ const trimmed = <T extends MoveArray>(source: T, length: number): T => {
   return new Kind(buffer.transfer(length * source.BYTES_PER_ELEMENT))
 }
 
-const growFloat32Array = (source: Float32Array<ArrayBuffer>, capacity: number) => {
-  const result = new Float32Array(capacity)
-
-  result.set(source)
-
-  return result
-}
-
-const growUint32Array = (source: Uint32Array<ArrayBuffer>, capacity: number) => {
-  const result = new Uint32Array(capacity)
-
-  result.set(source)
-
-  return result
-}
-
-const growUint16Array = (source: Uint16Array<ArrayBuffer>, capacity: number) => {
-  const result = new Uint16Array(capacity)
-
-  result.set(source)
-
-  return result
-}
-
-const growUint8Array = (source: Uint8Array<ArrayBuffer>, capacity: number) => {
-  const result = new Uint8Array(capacity)
+/** A copy of an array with room for more. */
+const grown = <T extends MoveArray>(source: T, capacity: number): T => {
+  const Kind = source.constructor as new (length: number) => T
+  const result = new Kind(capacity)
 
   result.set(source)
 
@@ -664,17 +642,17 @@ const parseGcode = async (
           if (moveCount === moveCapacity) {
             moveCapacity = Math.min(MAX_MOVES, Math.ceil(moveCapacity * MOVE_GROWTH_FACTOR))
 
-            moveX = growFloat32Array(moveX, moveCapacity)
-            moveY = growFloat32Array(moveY, moveCapacity)
-            moveZ = growFloat32Array(moveZ, moveCapacity)
-            moveI = growFloat32Array(moveI, moveCapacity)
-            moveJ = growFloat32Array(moveJ, moveCapacity)
-            moveTool = growUint8Array(moveTool, moveCapacity)
-            moveFlags = growUint8Array(moveFlags, moveCapacity)
-            moveRole = growUint8Array(moveRole, moveCapacity)
-            moveSpeed = growUint16Array(moveSpeed, moveCapacity)
-            moveFan = growUint8Array(moveFan, moveCapacity)
-            moveFilePosition = growUint32Array(moveFilePosition, moveCapacity)
+            moveX = grown(moveX, moveCapacity)
+            moveY = grown(moveY, moveCapacity)
+            moveZ = grown(moveZ, moveCapacity)
+            moveI = grown(moveI, moveCapacity)
+            moveJ = grown(moveJ, moveCapacity)
+            moveTool = grown(moveTool, moveCapacity)
+            moveFlags = grown(moveFlags, moveCapacity)
+            moveRole = grown(moveRole, moveCapacity)
+            moveSpeed = grown(moveSpeed, moveCapacity)
+            moveFan = grown(moveFan, moveCapacity)
+            moveFilePosition = grown(moveFilePosition, moveCapacity)
           }
 
           moveX[moveCount] = toolhead.x

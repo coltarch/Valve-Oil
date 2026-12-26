@@ -5,7 +5,6 @@
   "saved": "Сохранено: {{name}}",
   "saved_restarting_firmware": "Сохранено: {{name}}. Перезапуск прошивки…",
   "saved_restarting": "Сохранено: {{name}}. Перезапуск {{service}}…",
-  "read_only": "Только чтение",
   "search": "Поиск и замена",
   "search_shortcut": "Поиск и замена (Ctrl+F)",
   "reference": "Справочник по конфигурации",

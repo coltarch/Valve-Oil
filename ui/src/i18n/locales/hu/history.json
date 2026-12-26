@@ -1,8 +1,6 @@
 {
-  "title": "Előzmények",
   "tab_jobs": "Feladatok",
   "tab_queue": "Várólista",
-  "tab_timelapse": "Timelapse",
   "sections": "Előzmények részei",
   "no_component": "A Moonraker előzménykezelője nem töltődött be, így nincs előzményrögzítés.",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}} p {{s}} mp"
   },
   "columns": {
-    "name": "Név",
     "status": "Állapot",
     "start_time": "Kezdés",
     "end_time": "Véget ért",
@@ -30,34 +27,11 @@
     "total_duration": "Teljes idő",
     "filament_used": "Felhasznált szál",
     "user": "Felhasználó",
-    "object_height": "Magasság",
-    "first_layer_height": "Első réteg magassága",
-    "layer_height": "Rétegmagasság",
-    "filament_name": "Filament neve",
-    "filament_colors": "Filamentszínek",
-    "extruder_colors": "Extruderszínek",
-    "filament_temps": "Filament-hőmérsékletek",
-    "filament_type": "Filament típusa",
-    "filament_total": "Filament",
-    "filament_change_count": "Szálcserék",
-    "filament_weight_total": "Filament tömege",
-    "filament_weights": "Filamentek tömege",
     "mmu_print": "MMU-nyomtatás",
-    "referenced_tools": "Hivatkozott szerszámok",
-    "nozzle_diameter": "Fúvókaátmérő",
-    "slicer": "Szeletelő",
-    "slicer_version": "Szeletelő verziója",
-    "printer_vendor": "Nyomtató gyártója",
     "printer_model": "Nyomtató típusa",
     "printer_variant": "Nyomtatóváltozat",
-    "profile_version": "Profil verziója",
-    "estimated_time": "Becsült idő",
     "first_layer_bed_temp": "Első réteg asztalhőfoka",
-    "first_layer_extr_temp": "Első réteg extruderhőfoka",
-    "chamber_temp": "Kamrahőfok",
-    "file_processors": "Fájlfeldolgozók",
-    "modified": "Módosítva",
-    "size": "Méret"
+    "first_layer_extr_temp": "Első réteg extruderhőfoka"
   },
   "jobs": {
     "columns": "Oszlopok",
@@ -84,7 +58,6 @@
   "job": {
     "add_to_queue": "Sorba állítás",
     "added_to_queue": "Sorba állítva · {{name}}",
-    "print_again": "Újranyomtatás",
     "printer_busy": "A nyomtató foglalt",
     "file_deleted": "Fájl törölve",
     "file": "Fájl",
@@ -202,7 +175,6 @@
     "delete_body": "A fájl törlődik · {{file}}.",
     "delete_body_paired": "A(z) {{file}} és a bélyegképe törlődik.",
     "play": "{{name}} lejátszása",
-    "open": "{{name}} megnyitása",
     "kind_frames": "képkocka",
     "kind_image": "kép",
     "actions": "Videóműveletek"

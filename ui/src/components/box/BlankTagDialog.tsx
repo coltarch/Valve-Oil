@@ -27,8 +27,7 @@ export function BlankTagDialog({ question }: { question: BlankTagQuestion }) {
   const [pickedColors, setColors] = useState<string[] | null>(null)
   const id = pickedId ?? libraryFilament(database, slot?.filamentId)?.id ?? null
   const filament = database.find((f) => f.id === id)
-  const saved = savedTagColors(savedColor, slot?.color ?? null)
-  const colors = pickedColors ?? (saved.length ? saved.slice(0, 4) : ['#FFFFFF'])
+  const colors = pickedColors ?? savedTagColors(savedColor, slot?.color ?? null)
 
   const [running, setRunning] = useState<'set' | 'ignore' | null>(null)
   const run = async (action: 'set' | 'ignore', gcode: string) => {

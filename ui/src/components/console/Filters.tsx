@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Check, Filter, Pencil, Plus, Trash2 } from 'lucide-react'
-import { CancelButton, Choices, Dialog, Field, Toggle, confirm } from '../ui'
+import { Choices, Dialog, DialogActions, Field, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
-import { useAnchored } from '../../lib/anchored'
-import { usePopup, uuid } from '../../lib/browser'
+import { useAnchoredPopup } from '../../lib/anchored'
+import { uuid } from '../../lib/browser'
 import { validExpression, type ConsoleFilter, type ConsoleFilterType } from './model'
 import { useConsoleSettings } from './store'
 import { t, type MessageKey } from '../../i18n'
@@ -14,21 +14,18 @@ import { t, type MessageKey } from '../../i18n'
 /** The toolbar's filter button: Hide temp waits and each saved filter, on or off. */
 export function FilterMenu({ onManage, iconOnly = false }: { onManage: () => void; iconOnly?: boolean }) {
   const s = useConsoleSettings()
-  const { open, setOpen, ref } = usePopup()
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  useAnchored(open, buttonRef, menuRef)
+  const { open, setOpen, ref, button, popup } = useAnchoredPopup()
   const active = (s.hideTempWaits ? 1 : 0) + s.filters.filter((f) => f.enabled).length
   const toggle = (f: ConsoleFilter) => attempt(() => s.setFilters(s.filters.map((x) => (x.id === f.id ? { ...x, enabled: !x.enabled } : x))))
   return (
     <div className="relative inline-flex" ref={ref}>
-      <button ref={buttonRef} type="button" className={`btn btn-sm min-h-7 max-sm:px-2! ${active ? 'text-accent-ink' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={t('console.filters.filter')}>
+      <button ref={button} type="button" className={`btn btn-sm min-h-7 max-sm:px-2! ${active ? 'text-accent-ink' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={t('console.filters.filter')}>
         <Filter size={14} />
         <span className={iconOnly ? 'sr-only' : 'max-xl:hidden'}>{t('console.filters.filter')}</span>
         {active > 0 && <span className="num text-[11px]">{active}</span>}
       </button>
       {open && (
-        <div ref={menuRef} popover="manual" className="menu anchored max-w-[min(320px,calc(100vw-16px))] grid-cols-[minmax(0,1fr)]" role="menu">
+        <div ref={popup} popover="manual" className="menu anchored max-w-[min(320px,calc(100vw-16px))] grid-cols-[minmax(0,1fr)]" role="menu">
           <Row on={s.hideTempWaits} label={t('console.filters.hide_temp_waits')} onClick={() => attempt(() => s.setHideTempWaits(!s.hideTempWaits))} />
           {s.filters.length > 0 && <div className="sep my-1" />}
           {s.filters.map((f) => (
@@ -104,7 +101,7 @@ export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () =>
                   {typeLabel(f.type)}: <span className="font-mono">{f.value}</span>
                 </div>
               </div>
-              <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('console.filters.edit_named', { name: f.name })} title={t('common.edit')}>
+              <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('common.edit_named', { name: f.name })} title={t('common.edit')}>
                 <Pencil size={15} />
               </button>
               <button className="iconbtn" onClick={() => remove(f)} aria-label={t('console.filters.remove_named', { name: f.name })} title={t('common.remove')}>
@@ -128,19 +125,12 @@ function FilterEditor({ filter, others, onCancel, onSave }: { filter: ConsoleFil
       open
       onClose={onCancel}
       title={f.id ? t('console.filters.edit') : t('console.filters.add')}
-      footer={
-        <>
-          <CancelButton onClick={onCancel} />
-          <button className="btn btn-primary" disabled={!ok} onClick={() => onSave({ ...f, name: f.name.trim() })}>
-            {t('common.save')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onCancel} onConfirm={() => onSave({ ...f, name: f.name.trim() })} disabled={!ok} label={t('common.save')} />}
     >
       <div className="grid gap-4">
         <label className="flex items-center justify-between gap-3">
-          <span className="font-semibold">{t('console.filters.enable')}</span>
-          <Toggle checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} label={t('console.filters.enable')} />
+          <span className="font-semibold">{t('common.enable')}</span>
+          <Toggle checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} label={t('common.enable')} />
         </label>
         <Field label={t('console.filters.name')}>
           <input className="field" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />

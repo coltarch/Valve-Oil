@@ -43,9 +43,6 @@
     "title": "スプールの選択",
     "manage": "スプールを管理",
     "search_label": "スプールを検索",
-    "sort_by": "並べ替え",
-    "ascending": "昇順",
-    "descending": "降順",
     "sort_ascending": "昇順で並べ替え",
     "sort_descending": "降順で並べ替え",
     "all_materials": "すべての材料",
@@ -69,12 +66,8 @@
   },
   "sort": {
     "id": "ID",
-    "material": "材料",
     "remaining_weight": "残りの重量",
-    "used_weight": "使用した重量",
-    "location": "保管場所",
-    "first_used": "初回使用",
-    "last_used": "最終使用"
+    "used_weight": "使用した重量"
   },
   "check": {
     "no_spool": "スプールが選択されていません。フィラメントを追跡せずに印刷してもよろしいですか？",

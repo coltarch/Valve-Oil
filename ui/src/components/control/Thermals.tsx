@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, Ellipsis, Fan, Flame, Snowflake, Thermometer } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Field, MenuButton, KV } from '../ui'
+import { Card, Dialog, DialogActions, Field, MenuButton, KV, confirm } from '../ui'
 import { TempChart } from '../TempChart'
-import { Note, pickObjects, send } from './common'
+import { Note, RowsCard, pickObjects, send } from './common'
 import { prettyName } from '../../lib/format'
 import { isActive, useJobActive, usePrinting } from '../../state/job'
 import { TargetStepper, startTarget } from './TargetStepper'
@@ -16,19 +16,33 @@ import { useBoxSelect } from '../box/use-box-select'
 import { navigate } from '../../lib/router'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
-import { useCoolDownAction } from './use-cool-down'
 
-const heaterName = (obj: string) => heaterLabel(obj, (n) => t('control.temps.box_heater', { n }))
+/** The targets a heater takes now. A Box heater stays within the lowest limit among the filaments loaded in its Box. */
+export function useHeaterRange(obj: string, target: number) {
+  const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
+  const advertised = usePrinter((s) => advertisedMax(s.settings, obj))
+  const n = boxHeaterNumber(obj)
+  const limit = useBoxSelect(n != null ? (box) => boxHeaterMax(box, n, Infinity) : null) ?? Infinity
+  return targetRange(cfg, Number.isFinite(limit) ? limit : advertised, target)
+}
+
+const heaterName = (obj: string) => heaterLabel(obj, (n) => t('box.heater.dialog_title', { n }))
 
 /** Temperature history, independent of heater controls. */
 export function TemperatureChartCard() {
   return <TempChart className="min-h-[300px]" />
 }
 
+/** Turns heaters off from either temperature surface; print-end macros own active chamber ventilation. */
+async function coolDown() {
+  const active = isActive(printer.get().status.print_stats?.state)
+  if (active && !(await confirm({ title: t('control.temps.cool_down_title'), body: t('control.temps.cool_down_body'), confirm: t('control.temps.cool_down'), danger: true }))) return
+  send('TURN_OFF_HEATERS')
+}
+
 /** Presets and Cool down, beside the temperatures. Home hides Presets while filament dries on the bed, and puts its Dry button between. */
 export function TempsActions({ presets: showPresets = true, children }: { presets?: boolean; children?: ReactNode }) {
   const [presets] = usePresets()
-  const coolDown = useCoolDownAction()
   const ready = useKlippyReady()
   return (
     <>
@@ -68,33 +82,17 @@ export function HeatersCard() {
   return (
     <Card className="@container" title={t('control.temps.heaters')} icon={<Flame size={14} />}>
       <div className="grid gap-1">
-        {plain.map((o) => (
-          <HeaterRow key={o} obj={o} boxLimit={null} />
+        {[...plain, ...box].map((o) => (
+          <HeaterRow key={o} obj={o} />
         ))}
-        {box.length > 0 && <BoxHeaterRows objs={box} />}
       </div>
       <Note>{t('control.temps.heaters_note')}</Note>
     </Card>
   )
 }
 
-// The Box heaters' filament limits, read together, which re-render the rows only when a limit changes.
-function BoxHeaterRows({ objs }: { objs: string[] }) {
-  const limits = useBoxSelect((box) => objs.map((o) => boxHeaterMax(box, boxHeaterNumber(o)!, Infinity)))
-  return (
-    <>
-      {objs.map((o, i) => {
-        const limit = limits[i]
-        return <HeaterRow key={o} obj={o} boxLimit={Number.isFinite(limit) ? limit : null} />
-      })}
-    </>
-  )
-}
-
-function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) {
+function HeaterRow({ obj }: { obj: string }) {
   const st = usePrinter((s) => s.status[obj] ?? {})
-  const cfg = usePrinter((s) => s.settings[obj.toLowerCase()] as HeaterConfig | undefined)
-  const advertised = usePrinter((s) => advertisedMax(s.settings, obj))
   const printing = usePrinting()
   const ready = useKlippyReady()
   const mpc = useHasCommand('MPC_CALIBRATE')
@@ -102,7 +100,7 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
   const target = (st.target as number | undefined) ?? 0
   const temp = st.temperature as number | undefined
   const power = (st.power as number | undefined) ?? 0
-  const range = targetRange(cfg, boxLimit ?? advertised, target)
+  const range = useHeaterRange(obj, target)
   const label = heaterName(obj)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-1 py-1.5 @[25rem]:grid-cols-[minmax(0,1fr)_minmax(150px,190px)_auto]">
@@ -129,7 +127,7 @@ function HeaterRow({ obj, boxLimit }: { obj: string; boxLimit: number | null }) 
           label={t('control.temps.actions', { name: label })}
           button={<Ellipsis size={16} />}
           items={[
-            { label: t('control.temps.turn_off'), onSelect: () => send(heaterGcode(obj, 0)), disabled: printing || !ready || target === 0 },
+            { label: t('box.heater.turn_off'), onSelect: () => send(heaterGcode(obj, 0)), disabled: printing || !ready || target === 0 },
             { label: <span className="code">PID_CALIBRATE</span>, onSelect: () => setCalibrate('pid'), disabled: printing || !ready }, // i18n-ignore: command names
             mpc && obj === 'extruder' && { label: <span className="code">MPC_CALIBRATE</span>, onSelect: () => setCalibrate('mpc'), disabled: printing || !ready }, // i18n-ignore: command names
           ]}
@@ -165,14 +163,7 @@ function CalibrateDialog({ obj, kind, onClose }: { obj: string; kind: 'pid' | 'm
       open
       onClose={onClose}
       title={t('control.temps.calibrate_title', { kind: kind === 'pid' ? 'PID' : 'MPC', name })}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!!error || !!bpError || printing || !ready} onClick={run}>
-            {t('control.temps.calibrate')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={run} disabled={!!error || !!bpError || printing || !ready} label={t('control.temps.calibrate')} />}
     >
       <div className="grid gap-3">
         <Field label={t('control.temps.target_temperature')}>
@@ -196,16 +187,7 @@ function CalibrateDialog({ obj, kind, onClose }: { obj: string; kind: 'pid' | 'm
 
 export function TemperatureFansCard() {
   const fans = usePrinter((s) => pickObjects(s.objects, 'temperature fans', (objects) => objects.filter((o) => o.startsWith('temperature_fan ') && !o.slice(16).startsWith('_'))))
-  if (!fans.length) return null
-  return (
-    <Card className="@container" title={t('control.temps.temperature_fans')} icon={<Fan size={14} />}>
-      <div className="grid gap-1">
-        {fans.map((o) => (
-          <TemperatureFanRow key={o} obj={o} />
-        ))}
-      </div>
-    </Card>
-  )
+  return <RowsCard className="@container" title={t('control.temps.temperature_fans')} icon={<Fan size={14} />} objs={fans} row={TemperatureFanRow} rows="gap-1" />
 }
 
 export function TemperatureFanRow({ obj }: { obj: string }) {
@@ -229,19 +211,7 @@ export function TemperatureFanRow({ obj }: { obj: string }) {
 
 export function SensorsCard() {
   const sensors = usePrinter((s) => pickObjects(s.objects, 'sensors', (objects) => objects.filter((o) => (o.startsWith('temperature_sensor ') || o.startsWith('temperature_probe ')) && !o.split(' ')[1].startsWith('_'))))
-  return (
-    <Card title={t('control.temps.sensors')} icon={<Thermometer size={14} />}>
-      {sensors.length ? (
-        <div className="grid">
-          {sensors.map((o) => (
-            <SensorRow key={o} obj={o} />
-          ))}
-        </div>
-      ) : (
-        <Empty>{t('control.temps.no_sensors')}</Empty>
-      )}
-    </Card>
-  )
+  return <RowsCard title={t('control.temps.sensors')} icon={<Thermometer size={14} />} objs={sensors} row={SensorRow} rows="" empty={t('control.temps.no_sensors')} />
 }
 
 function SensorRow({ obj }: { obj: string }) {

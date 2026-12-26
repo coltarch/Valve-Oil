@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentProps } from 'react'
 import { ChevronDown, ChevronRight, Play, Plus, Search, Trash2 } from 'lucide-react'
-import { CancelButton, Dialog, Segmented, Spinner, Toggle, confirm } from '../ui'
+import { Dialog, DialogActions, Field as LabeledField, Segmented, Spinner, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
+import { useBusy } from '../../lib/browser'
 import { collectorPrinter, defaultMetric, deleteCard, evalCollectors, saveCard, type ChartAxis, type DiagnosticsCardConfig, type Metric } from './diagnostics-store'
 import { StateExplorer } from './StateExplorer'
 import { ColorInput } from '../settings/common'
@@ -17,20 +18,17 @@ export function DiagnosticsEditor({ card: initial, onClose }: { card: Diagnostic
     return c
   })
   const [tab, setTab] = useState<Tab>('card')
-  const [saving, setSaving] = useState(false)
+  const [saving, whileSaving] = useBusy()
   const isNew = initial.id === ''
   const setAxis = (i: number, a: ChartAxis) => setCard((c) => ({ ...c, axes: c.axes.map((x, j) => (j === i ? a : x)) }))
   const valid = card.title.trim() !== '' && Number(card.height) >= 1 && card.axes.every((a) => !a.enabled || a.unit.trim() !== '') && card.axes.every((a) => [a.min, a.max].every((v) => v === undefined || v === '' || Number.isFinite(Number(v))))
   const save = async () => {
-    setSaving(true)
     const out: DiagnosticsCardConfig = {
       ...card,
       height: Number(card.height),
       axes: card.axes.map((a) => ({ ...a, min: a.min === '' || a.min === undefined ? undefined : Number(a.min), max: a.max === '' || a.max === undefined ? undefined : Number(a.max) })),
     }
-    const ok = await attempt(async () => (await saveCard(out), true))
-    setSaving(false)
-    if (ok) onClose()
+    if (await whileSaving(() => attempt(async () => (await saveCard(out), true)))) onClose()
   }
   const remove = async () => {
     if (!(await confirm({ title: t('system.diagnostics.editor.remove_title'), body: t('system.diagnostics.editor.remove_body', { title: card.title }), confirm: t('common.remove'), danger: true }))) return
@@ -49,10 +47,7 @@ export function DiagnosticsEditor({ card: initial, onClose }: { card: Diagnostic
               <Trash2 size={14} /> <span className="hidden sm:inline">{t('common.remove')}</span>
             </button>
           )}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid || saving} onClick={save}>
-            {saving && <Spinner size={14} />} {isNew ? t('common.add') : t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={!valid || saving} label={<>{saving && <Spinner size={14} />} {isNew ? t('common.add') : t('common.save')}</>} />
         </>
       }
     >
@@ -73,12 +68,13 @@ export function DiagnosticsEditor({ card: initial, onClose }: { card: Diagnostic
           <Field label={t('system.diagnostics.editor.title')}>
             <input className="field" value={card.title} onChange={(e) => setCard({ ...card, title: e.target.value })} />
           </Field>
-          <Field label={t('system.diagnostics.editor.height')} hint={t('system.diagnostics.editor.height_hint')}>
+          <Field label={t('system.diagnostics.editor.height')}>
             <div className="relative max-w-40">
               <input className="field pr-9" inputMode="numeric" value={card.height} onChange={(e) => setCard({ ...card, height: e.target.value as unknown as number })} />
               {/* i18n-ignore: a unit */}
               <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] text-ink-3">px</span>
             </div>
+            <span className="text-[12px] text-ink-3">{t('system.diagnostics.editor.height_hint')}</span>
           </Field>
           <p className="m-0 text-[12.5px] text-ink-3">{t('system.diagnostics.editor.separate_axes')}</p>
         </div>
@@ -89,15 +85,7 @@ export function DiagnosticsEditor({ card: initial, onClose }: { card: Diagnostic
   )
 }
 
-function Field({ label, hint, className = '', children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
-  return (
-    <label className={`grid min-w-0 content-start gap-1.5 ${className}`}>
-      <span className="lbl">{label}</span>
-      {children}
-      {hint && <span className="text-[12px] text-ink-3">{hint}</span>}
-    </label>
-  )
-}
+const Field = ({ className = '', ...props }: ComponentProps<typeof LabeledField>) => <LabeledField className={`min-w-0 content-start gap-1.5 ${className}`} {...props} />
 
 function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (

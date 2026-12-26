@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleCheck, CircleX, ExternalLink, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
-import { Dialog, HoldButton, Notice } from '../ui'
+import { Dialog, ErrorNotice, HoldButton, Notice } from '../ui'
 import { CardRow } from './CardRow'
 import { LogoMark } from '../Logo'
 import { JobView, RunningBox } from '../settings/job-view'
@@ -62,11 +62,10 @@ export function UninstallRow({ s }: { s: ValveOilState }) {
         }
         note={!offer.allowed && blockedText(offer.blocked_by, OWN_BLOCKERS)}
       />
-      {u.error && (
-        <Notice tone="bad" onClose={clearUninstallError}>
-          {u.blockedBy.length > 0 ? t('updates.uninstall.blocked_now', { reasons: blockedText(u.blockedBy, OWN_BLOCKERS) }) : t('updates.uninstall.error', { error: u.error })}
-        </Notice>
-      )}
+      <ErrorNotice
+        error={u.error && (u.blockedBy.length > 0 ? t('updates.uninstall.blocked_now', { reasons: blockedText(u.blockedBy, OWN_BLOCKERS) }) : t('updates.uninstall.error', { error: u.error }))}
+        onClose={clearUninstallError}
+      />
 
       <Dialog
         open={confirm}
@@ -159,7 +158,7 @@ export function UninstallScreen() {
         </div>
         {phase === 'done' && (
           <a className="btn btn-primary btn-lg" href={rootUrl()}>
-            <ExternalLink size={16} /> {t('updates.uninstall.open_fluidd')}
+            <ExternalLink size={16} /> {t('app.nav.open_fluidd')}
           </a>
         )}
         {phase === 'failed' && (

@@ -1,6 +1,6 @@
 import { Fan, Lightbulb, ToggleRight } from 'lucide-react'
 import { Card, Empty, Toggle } from '../ui'
-import { ColorInput, Slider, pickObjects, send } from './common'
+import { ColorInput, RowsCard, Slider, pickObjects, send } from './common'
 import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { useKlippyReady, usePrinter } from '../../state/printer'
@@ -143,17 +143,7 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
 }
 
 export function PinsCard() {
-  const pins = usePins()
-  if (!pins.length) return null
-  return (
-    <Card title={t('control.outputs.output_pins')} icon={<ToggleRight size={14} />}>
-      <div className="grid gap-2.5">
-        {pins.map((o) => (
-          <PinRow key={o} obj={o} />
-        ))}
-      </div>
-    </Card>
-  )
+  return <RowsCard title={t('control.outputs.output_pins')} icon={<ToggleRight size={14} />} objs={usePins()} row={PinRow} />
 }
 
 export function PinRow({ obj }: { obj: string }) {
@@ -183,17 +173,7 @@ export function PinRow({ obj }: { obj: string }) {
 }
 
 export function LedsCard() {
-  const leds = useOutputs(LED_TYPES)
-  if (!leds.length) return null
-  return (
-    <Card title={t('control.outputs.lights')} icon={<Lightbulb size={14} />}>
-      <div className="grid gap-4">
-        {leds.map((o) => (
-          <LedRow key={o} obj={o} />
-        ))}
-      </div>
-    </Card>
-  )
+  return <RowsCard title={t('control.outputs.lights')} icon={<Lightbulb size={14} />} objs={useOutputs(LED_TYPES)} row={LedRow} rows="gap-4" />
 }
 
 const SWATCHES = ['#ffffff', '#ffd9a0', '#f2b05a', '#ff3b30', '#34c759', '#2a78d6', '#af52de']
@@ -265,20 +245,16 @@ export function LedRow({ obj }: { obj: string }) {
   const hasRgb = /[rgb]/.test(channels)
   const hasW = channels.includes('w')
   const brightness = Math.max(r, g, b)
-  const hex = '#' + [r, g, b].map((v) => Math.round((brightness ? v / brightness : 1) * 255).toString(16).padStart(2, '0')).join('')
+  // The color at full brightness, white while the light is off.
+  const full = [r, g, b].map((v) => (brightness ? v / brightness : 1))
+  const hex = '#' + full.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')
   const name = nameOf(obj)
   const ready = useKlippyReady()
   const sendColor = (c: Rgbw) => send(setLedGcode(name, channels, c))
+  const sendRgb = (c: number[], level: number) => sendColor({ ...color, r: c[0] * level, g: c[1] * level, b: c[2] * level })
   // A picked color sets the hue; brightness stays as it was (full when the light was off).
-  const pick = (h: string) => {
-    const [pr, pg, pb] = hue(h)
-    const level = brightness || 1
-    sendColor({ ...color, r: pr * level, g: pg * level, b: pb * level })
-  }
-  const setBrightness = (pct: number) => {
-    const base = brightness ? { r: r / brightness, g: g / brightness, b: b / brightness } : { r: 1, g: 1, b: 1 }
-    sendColor({ ...color, r: base.r * (pct / 100), g: base.g * (pct / 100), b: base.b * (pct / 100) })
-  }
+  const pick = (h: string) => sendRgb(hue(h), brightness || 1)
+  const setBrightness = (pct: number) => sendRgb(full, pct / 100)
   const on = brightness > 0 || w > 0
   return (
     <div className="grid gap-2">

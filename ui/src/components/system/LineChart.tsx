@@ -1,8 +1,9 @@
 import { useMemo, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChartTip } from '../ui'
 import { AxisText, beside, pointerX } from '../chart'
+import { nearestIndex } from '../../lib/nearest'
 import { useResize } from '../../lib/resize'
-import { locale } from '../../i18n'
+import { dateTimeFormat, locale } from '../../i18n'
 
 // A plain SVG time chart: thin lines, a recessive grid, gaps where a value is missing (NaN), and a crosshair with the
 // values under it on hover or touch. One y-axis per chart.
@@ -127,7 +128,7 @@ export function LineChart({
   const onMove = (e: RPointerEvent) => {
     const t = tStart + ((pointerX(e) - left) / plotW) * spanMs
     if (!times.length || t < times[0] - 2000) return setHover(null)
-    setHover(nearest(times, t))
+    setHover(nearestIndex(times, t))
   }
 
   const hv = hover != null && hover < times.length ? hover : null
@@ -150,7 +151,7 @@ export function LineChart({
           {axis &&
             xTicks.map((t) => (
               <AxisText key={t} x={x(t)} y={height - 4} textAnchor="middle">
-                {hourMinute().format(t)}
+                {dateTimeFormat({ hour: 'numeric', minute: '2-digit' }).format(t)}
               </AxisText>
             ))}
           {paths.map(({ s, area }) => area && <path key={`a${s.key}`} d={area} fill={s.color} fillOpacity={s.fill} stroke="none" />)}
@@ -183,25 +184,6 @@ export function LineChart({
       )}
     </div>
   )
-}
-
-let clock: { locale: string; format: Intl.DateTimeFormat } | null = null
-/** The axis labels' time format, made once per language rather than for every label. */
-function hourMinute() {
-  const l = locale()
-  if (clock?.locale !== l) clock = { locale: l, format: new Intl.DateTimeFormat(l, { hour: 'numeric', minute: '2-digit' }) }
-  return clock.format
-}
-
-function nearest(times: number[], t: number) {
-  let lo = 0
-  let hi = times.length - 1
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1
-    if (times[mid] < t) lo = mid
-    else hi = mid
-  }
-  return Math.abs(times[lo] - t) <= Math.abs(times[hi] - t) ? lo : hi
 }
 
 function niceStep(raw: number) {

@@ -283,10 +283,10 @@ describe('deriveBox', () => {
 
   it('finds Valve Oil’s cut, jog, and tag writing by the commands those actions send', () => {
     const without = box({ lists: DATABASE })
-    expect([without.canCut, without.canCold, without.canJog, without.canWriteTag]).toEqual([false, false, false, false])
+    expect([without.canCut, without.canJog, without.canWriteTag]).toEqual([false, false, false])
     const sent = [boxCommands.cut(), commandName(boxCommands.jog(0, 10)), commandName(boxCommands.writeTag(0, 'QF001', ['#FFFFFF']))]
     const installed = box({ lists: DATABASE, commands: sent })
-    expect([installed.canCut, installed.canCold, installed.canJog, installed.canWriteTag]).toEqual([true, true, true, true])
+    expect([installed.canCut, installed.canJog, installed.canWriteTag]).toEqual([true, true, true])
   })
 
   it('writes tags only with the filament library, whose IDs the tags carry', () => {

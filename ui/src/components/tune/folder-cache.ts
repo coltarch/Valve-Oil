@@ -31,9 +31,6 @@ type Folder = {
 export type FolderEnv = {
   list(root: string, path: string): Promise<FolderFile[]>
   connected(): boolean
-  now(): number
-  setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout>
-  clearTimeout(id: ReturnType<typeof setTimeout>): void
 }
 
 const NONE = () => false
@@ -67,7 +64,7 @@ export class FolderCache {
       f.listeners.delete(fn)
       f.users--
       if (!f.users && f.timer) {
-        this.env.clearTimeout(f.timer)
+        clearTimeout(f.timer)
         f.timer = null
       }
     }
@@ -105,9 +102,9 @@ export class FolderCache {
   /** Reads a watched, stale folder now, or once a second has passed since its last read. */
   private update(f: Folder) {
     if (!f.stale || !f.users || f.inflight || f.timer || !this.env.connected()) return
-    const wait = f.readAt + FOLDER_EVERY_MS - this.env.now()
+    const wait = f.readAt + FOLDER_EVERY_MS - Date.now()
     if (wait > 0) {
-      f.timer = this.env.setTimeout(() => {
+      f.timer = setTimeout(() => {
         f.timer = null
         this.update(f)
       }, wait)
@@ -115,7 +112,7 @@ export class FolderCache {
     }
     f.stale = false
     f.inflight = true
-    f.readAt = this.env.now()
+    f.readAt = Date.now()
     this.env
       .list(f.root, f.path)
       .catch(() => [] as FolderFile[])

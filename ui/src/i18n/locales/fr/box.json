@@ -132,7 +132,6 @@
     "title": "Outils"
   },
   "picker": {
-    "material": "Matière",
     "brand": "Marque",
     "custom_color": "Couleur personnalisée",
     "same_as": "Comme",
@@ -201,7 +200,6 @@
     "no_toolhead_sensor": "Charger et décharger demandent le capteur de filament de la tête, que Klipper ne signale pas.",
     "at_toolhead": "Chargé jusqu’à la tête",
     "not_at_toolhead": "Non chargé",
-    "tangled": "Emmêlé",
     "tangled_hint": "Libérez son filament, puis effacez Emmêlé.",
     "clear_tangled": "Effacer Emmêlé",
     "tag_reader": {
@@ -236,7 +234,6 @@
   },
   "filaments": {
     "title": "Filaments",
-    "unavailable": "La bibliothèque de filaments n’a pas pu être lue. Redémarrez l’imprimante, et réinstallez Valve Oil si ce message reste.",
     "import_button": "Importer",
     "export": "Exporter",
     "search_label": "Rechercher un filament",
@@ -272,7 +269,6 @@
       "at_least": "Au moins {{n}}",
       "range": "De {{min}} à {{max}}",
       "whole": "Nombres entiers seulement",
-      "vendor": "Marque",
       "type": "Type",
       "nozzle_min": "Buse min",
       "nozzle_max": "Buse max",

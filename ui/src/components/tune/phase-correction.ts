@@ -5,67 +5,43 @@
 // (rust/vo-services/src/phase_correction/README.md has every field): profile.json, profile.prev.json, progress.json,
 // calibration-<session>.json and verify-<session>.json. Everything here reads missing or misshapen fields as absent, so
 // a field named differently costs a chart, not the card.
-import { gcode } from '../control/gcode'
-import { sessionTime, type Json, type Obj } from './json'
-import { isRecord, num, nums, pair, record, strings } from '../../lib/json'
+import { dirOf, parseSkipped, sessionReports, sessionStatus, type Json, type Obj, type ReportEntry as Entry, type SessionStatus } from './json'
+import { isRecord, num, nums, optionalText, pair, record, records, strings } from '../../lib/json'
 
-export const PHASE_ROOT = 'config'
 export const PHASE_FOLDER = 'vo_phase_correction'
 export const PROFILE_PATH = `${PHASE_FOLDER}/profile.json`
 export const PROGRESS_PATH = `${PHASE_FOLDER}/progress.json`
-
-// ---------------------------------------------------------------- reading helpers
-
-const str = (v: Json): string | null => (typeof v === 'string' && v ? v : null)
-const dirOf = (v: Json): 1 | -1 | null => (v === 1 ? 1 : v === -1 ? -1 : null)
 
 // ---------------------------------------------------------------- status
 
 export type MotorState = { name: string; corrected: boolean; why: string | null }
 
-export type PhaseStatus = {
-  /** False when the object is missing, as on a Klipper without the module. */
-  present: boolean
-  available: boolean
-  reason: string | null
+export type PhaseStatus = SessionStatus & {
   enabled: boolean
-  phase: 'moving' | 'analyzing' | null
-  active: boolean
   progress: { done: number; total: number } | null
-  message: string
   motors: MotorState[]
   /** Relative to the config root, such as vo_phase_correction/calibration-20261208-011209.json */
   lastReport: string | null
-  lastError: string | null
 }
 
-/** A report path from the status, which may be the printer's absolute path, as one relative to the config root. */
-export function reportPath(v: string | null): string | null {
-  if (!v) return null
-  const name = v.split('/').pop() ?? ''
-  return /^(calibration|verify)-.+\.json$/.test(name) ? `${PHASE_FOLDER}/${name}` : null
-}
+const phaseReports = sessionReports(PHASE_FOLDER, 'calibration', 'verify')
+export const reportPath = phaseReports.path
+/** The folder's reports, newest first; the profile and progress files are left out. */
+export const reportEntries = phaseReports.entries
+export type ReportEntry = Entry<'calibration' | 'verify'>
 
 export function phaseStatus(raw: Obj | undefined): PhaseStatus {
-  const present = !!raw && Object.keys(raw).length > 0
-  const phase = raw?.phase === 'moving' || raw?.phase === 'analyzing' ? raw.phase : null
   const p = record(raw?.progress)
   const done = num(p.done)
   const total = num(p.total)
-  const motors: MotorState[] = Object.entries(record(raw?.motors)).map(([name, m]) => ({ name, corrected: !!record(m).corrected, why: str(record(m).why) }))
+  const motors: MotorState[] = Object.entries(record(raw?.motors)).map(([name, m]) => ({ name, corrected: !!record(m).corrected, why: optionalText(record(m).why) }))
   motors.sort((a, b) => a.name.localeCompare(b.name))
   return {
-    present,
-    available: !!raw?.available,
-    reason: str(raw?.reason),
+    ...sessionStatus(raw),
     enabled: !!raw?.enabled,
-    phase,
-    active: phase != null || !!raw?.active,
     progress: done != null && total != null && total > 0 ? { done, total } : null,
-    message: typeof raw?.message === 'string' ? raw.message : '',
     motors,
-    lastReport: reportPath(str(raw?.last_report)),
-    lastError: str(raw?.last_error),
+    lastReport: phaseReports.path(optionalText(raw?.last_report)),
   }
 }
 
@@ -91,18 +67,11 @@ export const PHASE_COMMANDS = {
  */
 export const STOP_METHOD = 'printer.vo_phase_correction.stop'
 
-export const calibrateCommand = (o: { stepper?: string | null; maxSpeed?: number | null } = {}) =>
-  `${PHASE_COMMANDS.calibrate}${o.stepper ? ` STEPPER=${o.stepper}` : ''}${o.maxSpeed != null && Number.isFinite(o.maxSpeed) ? gcode` MAX_SPEED=${o.maxSpeed}` : ''}`
-
-export const verifyCommand = (o: { stepper?: string | null; repeats?: number | null } = {}) =>
-  `${PHASE_COMMANDS.verify}${o.stepper ? ` STEPPER=${o.stepper}` : ''}${o.repeats != null && Number.isFinite(o.repeats) ? gcode` REPEATS=${Math.round(o.repeats)}` : ''}`
-
 // ---------------------------------------------------------------- progress.json
 
 export type ProgressPoint = { motor: string; speed: number; dir: 1 | -1; harmonic: number; beforeUm: number; afterUm: number; ok: boolean }
 export type ProgressRun = { motor: string; speed: number; dir: 1 | -1; arm: string; repeat: number; harmonicUm: number; bandUm: number }
 export type Progress = {
-  session: string
   mode: 'calibrate' | 'verify'
   done: number
   total: number
@@ -115,39 +84,32 @@ export function parseProgress(raw: Json): Progress | null {
   if (!isRecord(raw) || raw.format !== 'vo-phase-correction-progress') return null
   const mode = raw.mode === 'verify' ? 'verify' : 'calibrate'
   const c = record(raw.current)
-  const currentMotor = str(c.motor)
+  const currentMotor = optionalText(c.motor)
   const currentSpeed = num(c.speed)
   const currentDir = dirOf(c.dir)
-  const points: ProgressPoint[] = Array.isArray(raw.points)
-    ? raw.points.flatMap((item: unknown) => {
-        const p = record(item)
-        const motor = str(p.motor)
-        const speed = num(p.speed)
-        const dir = dirOf(p.dir)
-        const h = num(p.harmonic ?? p.h)
-        const b = num(p.before_um)
-        const a = num(p.after_um)
-        return motor && speed != null && dir && h != null && b != null && a != null ? [{ motor, speed, dir, harmonic: h, beforeUm: b, afterUm: a, ok: !!p.ok }] : []
-      })
-    : []
-  const runs: ProgressRun[] = Array.isArray(raw.runs)
-    ? raw.runs.flatMap((item: unknown) => {
-        const r = record(item)
-        const motor = str(r.motor)
-        const speed = num(r.speed)
-        const dir = dirOf(r.dir)
-        const arm = str(r.arm)
-        return motor && speed != null && dir && arm
-          ? [{ motor, speed, dir, arm, repeat: num(r.repeat) ?? 0, harmonicUm: num(r.harmonic_um) ?? NaN, bandUm: num(r.band_um) ?? NaN }]
-          : []
-      })
-    : []
+  const points: ProgressPoint[] = records(raw.points).flatMap((p) => {
+    const motor = optionalText(p.motor)
+    const speed = num(p.speed)
+    const dir = dirOf(p.dir)
+    const h = num(p.harmonic ?? p.h)
+    const b = num(p.before_um)
+    const a = num(p.after_um)
+    return motor && speed != null && dir && h != null && b != null && a != null ? [{ motor, speed, dir, harmonic: h, beforeUm: b, afterUm: a, ok: !!p.ok }] : []
+  })
+  const runs: ProgressRun[] = records(raw.runs).flatMap((r) => {
+    const motor = optionalText(r.motor)
+    const speed = num(r.speed)
+    const dir = dirOf(r.dir)
+    const arm = optionalText(r.arm)
+    return motor && speed != null && dir && arm
+      ? [{ motor, speed, dir, arm, repeat: num(r.repeat) ?? 0, harmonicUm: num(r.harmonic_um) ?? NaN, bandUm: num(r.band_um) ?? NaN }]
+      : []
+  })
   return {
-    session: str(raw.session) ?? '',
     mode,
     done: num(raw.done) ?? 0,
     total: num(raw.total) ?? 0,
-    current: currentMotor && currentSpeed != null && currentDir ? { motor: currentMotor, speed: currentSpeed, dir: currentDir, kind: str(c.kind) ?? '', arm: str(c.arm) } : null,
+    current: currentMotor && currentSpeed != null && currentDir ? { motor: currentMotor, speed: currentSpeed, dir: currentDir, kind: optionalText(c.kind) ?? '', arm: optionalText(c.arm) } : null,
     points,
     runs,
   }
@@ -218,7 +180,7 @@ export function progressGrids(p: Progress, harmonics: number[] = []): ProgressGr
 export type TablePoint = [number, number, number]
 /** Tables by direction and harmonic: tables.pos[h], tables.neg[h]. */
 export type Tables = { pos: Record<number, TablePoint[]>; neg: Record<number, TablePoint[]> }
-export type ProfileMotor = { name: string; tables: Tables; fingerprint: Obj; calibrated: string | null; periodMm: number | null; dirInverted: boolean | null }
+export type ProfileMotor = { name: string; tables: Tables; fingerprint: Obj; periodMm: number | null; dirInverted: boolean | null }
 export type Profile = { harmonics: number[]; saved: string | null; calibration: string | null; motors: ProfileMotor[] }
 
 function parseTables(v: Json): Tables {
@@ -256,13 +218,12 @@ export function parseProfile(raw: Json): Profile | null {
         name,
         tables: parseTables(m.tables),
         fingerprint,
-        calibrated: str(m.calibrated),
         periodMm: fingerprintPeriod(fingerprint),
         dirInverted: typeof fingerprint.dir_inverted === 'boolean' ? fingerprint.dir_inverted : null,
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
-  return { harmonics: nums(raw.harmonics).filter(Number.isFinite), saved: str(raw.saved), calibration: str(raw.calibration), motors }
+  return { harmonics: nums(raw.harmonics).filter(Number.isFinite), saved: optionalText(raw.saved), calibration: optionalText(raw.calibration), motors }
 }
 
 // ---------------------------------------------------------------- reports
@@ -295,24 +256,14 @@ export type CalMotor = {
   tables: Tables
 }
 
-export type CalibrationReport = {
-  kind: 'calibration'
-  session: string
-  finished: string | null
-  source: string
-  harmonics: number[]
-  summary: string[]
-  warnings: string[]
-  motors: CalMotor[]
-}
+type ReportBase = { source: string; harmonics: number[]; summary: string[]; warnings: string[] }
+export type CalibrationReport = ReportBase & { kind: 'calibration'; motors: CalMotor[] }
 
 export type CompareCell = { speed: number; pairs: number; offUm: number; onUm: number; change: number | null; ci: [number, number] | null }
 export type Comparison = {
   cells: CompareCell[]
   total: { change: number; ci: [number, number] | null; offUm: number; onUm: number } | null
-  overall: number | null
   worst: Change | null
-  best: Change | null
   bandHz: [number, number] | null
 }
 
@@ -329,18 +280,7 @@ export type VerifyMotor = {
   phasors: { speed: number; h: number; off: [number, number] | null; on: [number, number] | null }[]
 }
 
-export type VerifyReport = {
-  kind: 'verify'
-  session: string
-  finished: string | null
-  source: string
-  harmonics: number[]
-  repeats: number | null
-  summary: string[]
-  warnings: string[]
-  motors: VerifyMotor[]
-}
-
+export type VerifyReport = ReportBase & { kind: 'verify'; repeats: number | null; motors: VerifyMotor[] }
 export type PhaseReport = CalibrationReport | VerifyReport
 
 function parseChange(v: Json): Change | null {
@@ -350,52 +290,37 @@ function parseChange(v: Json): Change | null {
   return speed != null && change != null ? { speed, change, offUm: num(v.off_um) ?? NaN, onUm: num(v.on_um) ?? NaN } : null
 }
 
-const parseSkipped = (v: Json) =>
-  Array.isArray(v)
-    ? v.flatMap((item: unknown) => {
-        const s = record(item)
-        const speed = num(s.speed)
-        return speed != null ? [{ speed, reason: typeof s.reason === 'string' ? s.reason : '' }] : []
-      })
-    : []
-
 function parseCalMotor(name: string, m: Obj): CalMotor | null {
   const periodMm = num(m.period_mm) ?? fingerprintPeriod(m.fingerprint)
   if (periodMm == null || !(periodMm > 0)) return null
-  const points: CalPoint[] = Array.isArray(m.points)
-    ? m.points.flatMap((item: unknown) => {
-        const p = record(item)
-        const speed = num(p.speed)
-        const dir = dirOf(p.dir)
-        const h = num(p.h)
-        const b = num(p.before_um)
-        if (speed == null || !dir || h == null || b == null) return []
-        return [
-          {
-            speed,
-            dir,
-            h,
-            freqHz: num(p.freq_hz) ?? (h * speed) / periodMm,
-            beforeUm: b,
-            // A point that kept no correction is unchanged; its after is only its last run's residual.
-            afterUm: p.ok ? (num(p.after_um) ?? b) : b,
-            before: pair(p.before_phasor_um),
-            after: p.ok ? pair(p.after_phasor_um) : pair(p.before_phasor_um),
-            ok: !!p.ok,
-            why: str(p.why),
-          },
-        ]
-      })
-    : []
-  const curve = Array.isArray(m.curve)
-    ? m.curve.flatMap((item: unknown) => {
-        const c = record(item)
-        const speed = num(c.speed)
-        const offUm = num(c.off_um)
-        const onUm = num(c.on_um)
-        return speed != null && offUm != null && onUm != null ? [{ speed, offUm, onUm, change: num(c.change) ?? onUm / offUm - 1 }] : []
-      })
-    : []
+  const points: CalPoint[] = records(m.points).flatMap((p) => {
+    const speed = num(p.speed)
+    const dir = dirOf(p.dir)
+    const h = num(p.h)
+    const b = num(p.before_um)
+    if (speed == null || !dir || h == null || b == null) return []
+    return [
+      {
+        speed,
+        dir,
+        h,
+        freqHz: num(p.freq_hz) ?? (h * speed) / periodMm,
+        beforeUm: b,
+        // A point that kept no correction is unchanged; its after is only its last run's residual.
+        afterUm: p.ok ? (num(p.after_um) ?? b) : b,
+        before: pair(p.before_phasor_um),
+        after: p.ok ? pair(p.after_phasor_um) : pair(p.before_phasor_um),
+        ok: !!p.ok,
+        why: optionalText(p.why),
+      },
+    ]
+  })
+  const curve = records(m.curve).flatMap((c) => {
+    const speed = num(c.speed)
+    const offUm = num(c.off_um)
+    const onUm = num(c.on_um)
+    return speed != null && offUm != null && onUm != null ? [{ speed, offUm, onUm, change: num(c.change) ?? onUm / offUm - 1 }] : []
+  })
   const s = record(m.summary)
   const summaryChange = num(s.change)
   const speeds = nums(m.speeds).filter(Number.isFinite)
@@ -417,26 +342,21 @@ function parseCalMotor(name: string, m: Obj): CalMotor | null {
 
 function parseComparison(v: Json): Comparison | null {
   if (!isRecord(v)) return null
-  const cells: CompareCell[] = Array.isArray(v.cells)
-    ? v.cells.flatMap((item: unknown) => {
-        const c = record(item)
-        const speed = num(c.speed)
-        return speed != null ? [{ speed, pairs: num(c.pairs) ?? 0, offUm: num(c.off_um) ?? NaN, onUm: num(c.on_um) ?? NaN, change: num(c.change), ci: pair(c.ci) }] : []
-      })
-    : []
+  const cells: CompareCell[] = records(v.cells).flatMap((c) => {
+    const speed = num(c.speed)
+    return speed != null ? [{ speed, pairs: num(c.pairs) ?? 0, offUm: num(c.off_um) ?? NaN, onUm: num(c.on_um) ?? NaN, change: num(c.change), ci: pair(c.ci) }] : []
+  })
   const tot = record(v.total)
   const totalChange = num(tot.change)
   return {
     cells,
     total: totalChange != null ? { change: totalChange, ci: pair(tot.ci), offUm: num(tot.off_um) ?? NaN, onUm: num(tot.on_um) ?? NaN } : null,
-    overall: num(v.overall),
     worst: parseChange(v.worst),
-    best: parseChange(v.best),
     bandHz: pair(v.band_hz),
   }
 }
 
-function parseVerifyMotor(name: string, m: Obj, rows: unknown[]): VerifyMotor | null {
+function parseVerifyMotor(name: string, m: Obj, runs: Obj[]): VerifyMotor | null {
   const periodMm = num(m.period_mm)
   if (periodMm == null || !(periodMm > 0)) return null
   const ph = m.per_harmonic
@@ -454,8 +374,7 @@ function parseVerifyMotor(name: string, m: Obj, rows: unknown[]): VerifyMotor | 
   }
   // Phasors for the toolhead trace: the mean over repeats of each arm's displacement phasor, direction +.
   const acc = new Map<string, { off: [number, number, number]; on: [number, number, number] }>()
-  for (const row of rows) {
-    const r = record(row)
+  for (const r of runs) {
     if (r.motor !== name || r.dir !== 1 || r.disturbed || !isRecord(r.phasor_um)) continue
     const arm = r.arm === 'on' ? 'on' : r.arm === 'off' ? 'off' : null
     if (!arm || num(r.speed) == null) continue
@@ -491,10 +410,8 @@ function parseVerifyMotor(name: string, m: Obj, rows: unknown[]): VerifyMotor | 
 
 export function parseReport(raw: Json): PhaseReport | null {
   if (!isRecord(raw) || !isRecord(raw.motors)) return null
-  const base = {
-    session: str(raw.session) ?? '',
-    finished: str(raw.finished),
-    source: str(raw.source) ?? 'valve-oil',
+  const base: ReportBase = {
+    source: optionalText(raw.source) ?? 'valve-oil',
     harmonics: nums(raw.harmonics).filter(Number.isFinite),
     summary: strings(raw.summary),
     warnings: strings(raw.warnings),
@@ -507,25 +424,9 @@ export function parseReport(raw: Json): PhaseReport | null {
     return { kind: 'calibration', ...base, motors }
   }
   if (raw.format === 'vo-phase-correction-verify') {
-    const rows: unknown[] = Array.isArray(raw.rows) ? raw.rows : []
-    const motors = entries.map(([n, m]) => parseVerifyMotor(n, m, rows)).filter((m): m is VerifyMotor => !!m)
+    const runs = records(raw.rows)
+    const motors = entries.map(([n, m]) => parseVerifyMotor(n, m, runs)).filter((m): m is VerifyMotor => !!m)
     return { kind: 'verify', ...base, repeats: num(raw.repeats), motors }
   }
   return null
-}
-
-// ---------------------------------------------------------------- report files
-
-export type ReportEntry = { kind: 'calibration' | 'verify'; filename: string; path: string; time: number; session: string }
-
-/** The folder's reports, newest first; the profile and progress files are left out. */
-export function reportEntries(files: { filename: string; modified: number }[]): ReportEntry[] {
-  return files
-    .flatMap((f) => {
-      const m = /^(calibration|verify)-(.+)\.json$/.exec(f.filename)
-      if (!m) return []
-      const session = m[2]
-      return [{ kind: m[1] as 'calibration' | 'verify', filename: f.filename, path: `${PHASE_FOLDER}/${f.filename}`, time: sessionTime(session) ?? f.modified * 1000, session }]
-    })
-    .sort((a, b) => b.time - a.time || b.filename.localeCompare(a.filename))
 }

@@ -1,9 +1,6 @@
 {
   "title": "モーション",
   "tools": "モーションツール",
-  "tool": {
-    "live": "ライブ"
-  },
   "results": "結果",
   "mode": {
     "live": "ライブ",
@@ -19,7 +16,6 @@
     "tap": "タップテスト"
   },
   "scope": {
-    "now": "現在",
     "seconds_ago": "−{{seconds}}秒",
     "sum": "合計",
     "overflows_other": "オーバーフロー <b>{{count}}</b> 件",
@@ -41,7 +37,6 @@
     "hz": "{{value}} Hz",
     "stop": "停止",
     "hold": "保持",
-    "tap": "タップテスト",
     "tap_armed": "ツールヘッドを軽くたたいてください",
     "tap_recording": "記録中",
     "tap_none": "たたいた振動を検出できませんでした",
@@ -59,12 +54,10 @@
     "offline": "ライブビューが動作していません"
   },
   "run": {
-    "measuring": "測定中",
     "shaking": "{{axis}} を加振中",
     "belt": "ベルト {{belt}}",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "{{axis}} を移動中",
-    "analyzing": "解析中",
     "seconds_left": "残り{{seconds}}秒",
     "step_of": "{{step}} / {{steps}}"
   },
@@ -94,7 +87,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "接続中",
     "reconnecting": "再接続中",
     "paused": "ライブビューを一時停止中",
     "resume": "再開",
@@ -126,7 +118,6 @@
     "damping": "減衰 {{zeta}}",
     "recommended": "推奨",
     "max_accel": "最大 {{accel}} mm/s²",
-    "in_use_badge": "使用中",
     "use": "使用",
     "now_using": "{{value}} を使用中"
   },

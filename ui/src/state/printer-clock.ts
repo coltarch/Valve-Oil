@@ -63,12 +63,8 @@ async function read() {
   schedule()
 }
 
-function onVisibility() {
-  if (pageHidden()) {
-    clearTimeout(timer)
-    timer = undefined
-  } else void read()
-}
+// While the page is hidden, schedule() only clears the timer.
+const onVisibility = () => (pageHidden() ? schedule() : void read())
 
 let off: (() => void) | undefined
 function stop() {

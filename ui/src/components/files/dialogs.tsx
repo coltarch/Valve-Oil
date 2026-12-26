@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { ChevronRight, Folder, FolderPlus, House } from 'lucide-react'
-import { CancelButton, Dialog, KV, Loading, Swatches, prompt } from '../ui'
+import { Dialog, DialogActions, KV, Loading, Swatches, prompt } from '../ui'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { makeDir, thumbnailUrl, useDirectory, useFileMeta, type HistoryJob } from '../../state/files'
 import { alwaysHidden, asList, columnLabel, isVideo, joinPath, validName, type FsEntry } from './fs'
-import { fmtDuration } from '../../lib/format'
+import { fmtDuration, fmtSize } from '../../lib/format'
 import { fmtDate, outcomeText } from './cells'
-import { fmtSize } from '../../lib/format'
 import { t } from '../../i18n'
 
 /** Asks for a file or folder name; nothing when it's cancelled or left as `same`, or (with a toast) when it's invalid. */
@@ -41,10 +40,7 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
           <button className="btn btn-ghost mr-auto" onClick={newFolder} aria-label={t('files.move.new_folder')} title={t('files.move.new_folder')}>
             <FolderPlus size={15} /> <span className="max-[430px]:hidden">{t('files.move.new_folder')}</span>
           </button>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={at === from} onClick={() => onMove(at)}>
-            {t('files.move.move_here')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={() => onMove(at)} disabled={at === from} label={t('files.move.move_here')} />
         </>
       }
     >
@@ -106,8 +102,7 @@ function metaText(key: string, v: unknown): string {
   if (key === 'filament_weight_total') return `${Number(v).toFixed(1)} g`
   if (/height|diameter/.test(key)) return `${v} mm`
   if (/temp$/.test(key)) return `${v} °C`
-  if (key === 'print_start_time' || key === 'modified') return fmtDate(Number(v))
-  if (key === 'size') return fmtSize(Number(v))
+  if (key === 'print_start_time') return fmtDate(Number(v))
   if (key === 'filament_type' || key === 'filament_name') return [...new Set(asList(v))].join(', ')
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ')
   if (typeof v === 'object') return JSON.stringify(v)
@@ -143,7 +138,7 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
             </KV>
           )}
           {colors.length > 0 && (
-            <KV k={t('files.info.colors')} vClassName="flex justify-end">
+            <KV k={t('spoolman.row.colors')} vClassName="flex justify-end">
               <Swatches colors={colors} />
             </KV>
           )}

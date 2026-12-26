@@ -132,7 +132,7 @@ function Legend({ series, groups, hidden, picked, onShow, onHide, onPick }: { se
     )
   return (
     <div className="tcx-legend">
-      {section(t('home.temps.heaters'), series.filter((x) => x.heater))}
+      {section(t('control.temps.heaters'), series.filter((x) => x.heater))}
       {groups.map((g) => section(g.label, series.filter((x) => !x.heater && x.group === g.label), g.note))}
       <p className="hint">{t('home.temps.legend_hint')}</p>
     </div>

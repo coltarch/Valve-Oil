@@ -25,8 +25,8 @@ export type ProbeAccuracy = {
 const NUM = '(-?[\\d.]+)'
 const ACCURACY = new RegExp(`probe accuracy results: maximum ${NUM}, minimum ${NUM}, range ${NUM}, average ${NUM}, median ${NUM}, standard deviation ${NUM}`, 'i')
 export const ACCURACY_START = /^PROBE_ACCURACY at X:(-?[\d.]+) Y:(-?[\d.]+) Z:(-?[\d.]+) \(samples=(\d+)/
-/** A probe's report of one sample, which Klipper prints for each of PROBE_ACCURACY's samples. */
-export const PROBE_SAMPLE = /^probe at -?[\d.]+,-?[\d.]+ is z=(-?[\d.]+)$/
+/** Klipper's report of one probe, with where the toolhead was and the height. It prints one for each of PROBE_ACCURACY's samples. */
+export const PROBE_SAMPLE = /^probe at (-?[\d.]+),(-?[\d.]+) is z=(-?[\d.]+)$/
 
 /** The latest PROBE_ACCURACY result, with where it probed and how many samples, when the console still has them. */
 export function lastProbeAccuracy(lines: { text: string; time: number }[]): ProbeAccuracy | null {
@@ -43,7 +43,7 @@ export function lastProbeAccuracy(lines: { text: string; time: number }[]): Prob
         at = `X${Math.round(Number(s[1]))} Y${Math.round(Number(s[2]))}`
         points = lines.slice(j + 1, i).flatMap((l) => {
           const p = PROBE_SAMPLE.exec(l.text)
-          return p ? [Number(p[1])] : []
+          return p ? [Number(p[3])] : []
         })
         // A partial set, such as one the console pushed out the start of, would draw the wrong spread.
         if (points.length !== samples) points = []
@@ -145,9 +145,6 @@ export const formatTurn = (minutes: number) => `${String(Math.floor(minutes / 60
 /** A height against the base screw with its sign, a real minus for below. */
 export const formatOffset = (z: number) => `${z < 0 ? '\u2212' : '+'}${Math.abs(z).toFixed(3)}`
 
-/** Klipper's report of one probe, with where the toolhead was. */
-export const PROBE_AT = /^probe at (-?[\d.]+),(-?[\d.]+) is z=-?[\d.]+$/
-
 /** The screw nearest a point. */
 export function nearestScrew(screws: BedScrew[], x: number, y: number) {
   let best = 0
@@ -155,10 +152,14 @@ export function nearestScrew(screws: BedScrew[], x: number, y: number) {
   return best
 }
 
-/** The screw SCREWS_TILT_CALCULATE is probing: the one nearest its latest probe since `since`, or the first before any. */
-export function probingScrew(screws: BedScrew[], lines: { text: string; time: number }[], since: number) {
+/**
+ * The screw SCREWS_TILT_CALCULATE is probing, from the console's entries: the one nearest its latest probe since
+ * `since`, or the first before any.
+ */
+export function probingScrew(screws: BedScrew[], entries: { text: string; time: number }[], since: number) {
+  const lines = consoleLines(entries)
   for (let i = lines.length - 1; i >= 0 && lines[i].time >= since; i--) {
-    const m = PROBE_AT.exec(lines[i].text)
+    const m = PROBE_SAMPLE.exec(lines[i].text)
     if (m) return nearestScrew(screws, Number(m[1]), Number(m[2]))
   }
   return 0

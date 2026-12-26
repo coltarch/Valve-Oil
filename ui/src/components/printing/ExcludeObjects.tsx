@@ -39,7 +39,7 @@ export async function confirmExclude(name: string, ask: () => Promise<boolean>) 
 }
 
 const exclude = (name: string) =>
-  confirmExclude(name, () => confirm({ title: t('home.exclude.confirm_title', { name: partLabel(name) }), body: t('home.exclude.confirm_body'), confirm: t('home.exclude.confirm'), danger: true }))
+  confirmExclude(name, () => confirm({ title: t('home.exclude.confirm_title', { name: partLabel(name) }), body: t('home.exclude.confirm_body'), confirm: t('home.exclude.exclude'), danger: true }))
 
 /** A button for the print card that opens the object list, when the file defines objects. */
 export function ExcludeObjectsButton({ className = 'btn btn-sm' }: { className?: string }) {

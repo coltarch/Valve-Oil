@@ -8,7 +8,7 @@ const { homeDefinition } = await import('./layout')
 function page(view: 'normal' | 'compact', size: Size, available = true) {
   const model = builtIn(view)
   const resolved = resolveHome(model, view, size)
-  return homeDefinition(resolved, view, model.settings, {
+  return homeDefinition(resolved, model.settings, {
     boxPresent: true, spoolman: available, camera: available,
     cameras: [], jobs: [], renderPrint: () => null,
   })
@@ -46,8 +46,8 @@ describe('Home dashboard mapping', () => {
     }))
     const resolved = resolveHome(model, 'normal', 'phone', 390, measured)
     const cards = { boxPresent: true, spoolman: false, camera: false, cameras: [], jobs: [], renderPrint: () => null }
-    const normal = resolveLayout(homeDefinition(resolved, 'normal', model.settings, cards), 'desktop')
-    const edit = resolveLayout(homeDefinition(resolved, 'normal', model.settings, {
+    const normal = resolveLayout(homeDefinition(resolved, model.settings, cards), 'desktop')
+    const edit = resolveLayout(homeDefinition(resolved, model.settings, {
       ...cards, editor: { toolbar: null, decoratePanel: () => null },
     }), 'desktop')
     expect(normal.mode).toBe('placed')
@@ -65,7 +65,7 @@ describe('Home dashboard mapping', () => {
     const original = resolveHome(model, 'normal', 'phone')
     model.sizes.phone = { grid: original.grid, rects: Object.fromEntries(original.panels.map((p) => [p.id, p.rect])) }
     const resolved = resolveHome(model, 'normal', 'phone')
-    const definition = homeDefinition(resolved, 'normal', model.settings, {
+    const definition = homeDefinition(resolved, model.settings, {
       boxPresent: false, spoolman: true, camera: true,
       cameras: [], jobs: [], renderPrint: () => null,
       editor: { toolbar: null, decoratePanel: () => null },

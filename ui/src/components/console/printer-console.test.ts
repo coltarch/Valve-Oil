@@ -1,36 +1,8 @@
 // Printer state's console lines and command help, as the console reads them.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { answer, fake, loadPrinter } from '../../state/test-client'
 
-type Call = { method: string; resolve: (v: unknown) => void }
-const fake = vi.hoisted(() => ({ calls: [] as Call[], onState: null as ((s: string) => void) | null }))
-
-vi.mock('../../moonraker/client', () => ({
-  resolveMoonrakerOrigin: () => 'http://printer.test',
-  MoonrakerClient: class {
-    call(method: string) {
-      return new Promise((resolve) => fake.calls.push({ method, resolve }))
-    }
-    on() {}
-    onState(fn: (s: string) => void) {
-      fake.onState = fn
-    }
-    connect() {}
-  },
-}))
-
-async function load() {
-  vi.resetModules()
-  fake.calls.length = 0
-  vi.stubGlobal('__APP_VERSION__', 'test')
-  vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn, 0))
-  return import('../../state/printer')
-}
-async function answer(method: string, value: unknown) {
-  const i = fake.calls.findIndex((c) => c.method === method)
-  if (i < 0) throw new Error(`no pending ${method}`)
-  fake.calls.splice(i, 1)[0].resolve(value)
-  await vi.advanceTimersByTimeAsync(0)
-}
+vi.mock('../../moonraker/client', async () => (await import('../../state/test-client')).clientMock)
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -40,7 +12,7 @@ afterEach(() => {
 })
 
 it('records a burst of replies with one update, before a command sent after them', async () => {
-  const { printer, queueConsole, pushConsole } = await load()
+  const { printer, queueConsole, pushConsole } = await loadPrinter()
   const updates = vi.fn()
   printer.subscribe(updates)
   for (let i = 0; i < 20; i++) queueConsole(`line ${i}`, 'response')
@@ -55,7 +27,7 @@ it('records a burst of replies with one update, before a command sent after them
 })
 
 it('drops waiting replies when the history replaces the lines', async () => {
-  const { printer, queueConsole, replaceConsoleHistory } = await load()
+  const { printer, queueConsole, replaceConsoleHistory } = await loadPrinter()
   queueConsole('in the history', 'response')
   replaceConsoleHistory([{ message: 'in the history', time: 1, type: 'response' }])
   vi.advanceTimersByTime(16)
@@ -63,7 +35,7 @@ it('drops waiting replies when the history replaces the lines', async () => {
 })
 
 it('keeps each command help from the command list Klipper sends once per start', async () => {
-  const { printer, startPrinterConnection } = await load()
+  const { printer, startPrinterConnection } = await loadPrinter()
   startPrinterConnection()
   fake.onState?.('open')
   await answer('server.info', { klippy_state: 'ready', components: [], registered_directories: [], warnings: [] })

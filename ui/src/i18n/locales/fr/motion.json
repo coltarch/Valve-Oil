@@ -1,9 +1,6 @@
 {
   "title": "Mouvement",
   "tools": "Outils de mouvement",
-  "tool": {
-    "live": "En direct"
-  },
   "results": "Résultats",
   "mode": {
     "live": "En direct",
@@ -19,7 +16,6 @@
     "tap": "Test de frappe"
   },
   "scope": {
-    "now": "maintenant",
     "seconds_ago": "−{{seconds}} s",
     "sum": "Somme",
     "overflows_one": "<b>{{count}}</b> dépassement",
@@ -44,7 +40,6 @@
     "hz": "{{value}} Hz",
     "stop": "Arrêter",
     "hold": "Maintenir",
-    "tap": "Test de frappe",
     "tap_armed": "Tapotez la tête d’impression",
     "tap_recording": "Enregistrement",
     "tap_none": "Aucun choc détecté",
@@ -62,12 +57,10 @@
     "offline": "La vue en direct ne tourne pas"
   },
   "run": {
-    "measuring": "Mesure",
     "shaking": "Vibration sur {{axis}}",
     "belt": "Courroie {{belt}}",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "Déplacement sur {{axis}}",
-    "analyzing": "Analyse",
     "seconds_left": "{{seconds}} s restantes",
     "step_of": "{{step}} sur {{steps}}"
   },
@@ -97,7 +90,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "Connexion",
     "reconnecting": "Reconnexion",
     "paused": "Vue en direct en pause",
     "resume": "Reprendre",
@@ -129,7 +121,6 @@
     "damping": "amortissement {{zeta}}",
     "recommended": "Recommandé",
     "max_accel": "jusqu’à {{accel}} mm/s²",
-    "in_use_badge": "Utilisé",
     "use": "Utiliser",
     "now_using": "{{value}} est maintenant utilisé"
   },

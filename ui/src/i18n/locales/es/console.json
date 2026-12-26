@@ -1,5 +1,4 @@
 {
-  "title": "Consola",
   "search": "Buscar en la salida",
   "clear_search": "Borrar búsqueda",
   "flip": "Invertir diseño",
@@ -40,11 +39,9 @@
     "add": "Añadir filtro",
     "edit": "Editar filtro",
     "use": "Usar {{name}}",
-    "edit_named": "Editar {{name}}",
     "remove_named": "Quitar {{name}}",
     "remove_title": "Quitar filtro",
     "remove_body": "¿Seguro que quieres quitar el filtro de consola {{name}}?",
-    "enable": "Activar",
     "name": "Nombre",
     "name_taken": "Ya existe un filtro con este nombre.",
     "type": "Tipo",

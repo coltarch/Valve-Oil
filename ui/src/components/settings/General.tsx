@@ -6,16 +6,16 @@ import { setTheme, useThemePreference } from '../../lib/theme'
 import { deleteItem, getItem, VALVE_OIL_UI } from '../../state/database'
 import { ColorInput, Row, SettingsCard, TextField, UiToggleRow } from './common'
 import { useUiSetting } from './fluidd'
-import { browserLanguage, LANGUAGES, languageStore, locale, setLanguage, t, type LangChoice } from '../../i18n'
+import { browserLanguage, LANGUAGES, languageStore, locale, setLanguage, t, type LangChoice, type MessageKey } from '../../i18n'
 import { useStore } from '../../lib/store'
 import { poll, statusRequest, valveOil } from '../../state/valve-oil'
-import { voBrowserTimezone, VoStatusRequestError } from '../../qidi/vo-status'
-import { errorText } from '../../lib/browser'
-import { parseTimeZone, zoneClock, zoneGroups, zoneLabel, type TimeZoneStatus } from './time-zone'
+import { voBrowserTimezone } from '../../qidi/vo-status'
+import { errorText, useBusy } from '../../lib/browser'
+import { useStatusRead } from './status-read'
+import { parseTimeZone, zoneClock, zoneGroups, zoneLabel } from './time-zone'
 import { clockPick, type ClockPick } from './clock'
 import { pickClock, printerClock } from '../../state/printer-clock'
 import { ICON_MAX_BYTES, iconFileProblem, iconHref, isSvgIcon, PALETTE } from '../../lib/identity'
-import type { MessageKey } from '../../i18n'
 import { previewColor as showPreview, useAccentColor, useCurrentIcon, useIcon } from '../../state/identity'
 import { fmtSize } from '../../lib/format'
 import { usePrinter } from '../../state/printer'
@@ -29,7 +29,7 @@ export function GeneralSettings() {
 
   return (
     <>
-      <SettingsCard title={t('settings.general.title')} icon={<SlidersHorizontal size={14} />}>
+      <SettingsCard title={t('settings.sections.general.label')} icon={<SlidersHorizontal size={14} />}>
         <Row title={t('settings.general.printer_name')} sub={t('settings.general.printer_name_sub')} wide>
           <TextField value={name} onSave={setName} placeholder={model} label={t('settings.general.printer_name')} />
         </Row>
@@ -53,7 +53,7 @@ export function GeneralSettings() {
         <UiToggleRow path="general.confirmOnEstop" title={t('settings.general.confirm_estop')} />
       </SettingsCard>
 
-      <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />}>
+      <SettingsCard title={t('system.overview.warnings.title')} icon={<TriangleAlert size={14} />}>
         <UiToggleRow path="warnings.warnOnCpuThrottled" title={t('settings.general.warn_cpu')} sub={t('settings.general.warn_cpu_sub')} />
         {trinamic && <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} />}
       </SettingsCard>
@@ -92,9 +92,9 @@ function ZoneTime({ zone }: { zone: string }) {
 /** The printer's system time zone, which its clock, the VO screen, and the update window use. Set as root by the status
  * service; this browser's zone is offered when it differs. */
 function TimeZoneRow() {
-  const [status, setStatus] = useState<TimeZoneStatus | null>(null)
-  // An older Valve Oil, whose status service doesn't set the zone.
-  const [absent, setAbsent] = useState(false)
+  // absent: an older Valve Oil, whose status service doesn't set the zone. The error isn't shown, but without
+  // `unreadable` an answer the page can't read would count as absent too.
+  const { value: status, setValue: setStatus, absent } = useStatusRead('/time-zone', parseTimeZone, { unreadable: 'settings.general.time_zone_error' })
   const [saving, setSaving] = useState(false)
   const [browser] = useState(voBrowserTimezone)
   // About 420 zones; built again only when the list or the zone changes.
@@ -112,16 +112,6 @@ function TimeZoneRow() {
       )),
     [status],
   )
-
-  useEffect(() => {
-    const controller = new AbortController()
-    statusRequest('/time-zone', 'GET', controller.signal)
-      .then((v) => setStatus(parseTimeZone(v)))
-      .catch((e) => {
-        if (e instanceof VoStatusRequestError && e.status === 404) setAbsent(true)
-      })
-    return () => controller.abort()
-  }, [])
 
   if (absent) return null
   const set = async (zone: string) => {
@@ -176,19 +166,10 @@ function LanguageRow() {
  * whose status service has no clock. */
 function ClockRow() {
   const clock = useStore(printerClock, (s) => s)
-  const [saving, setSaving] = useState(false)
+  const [saving, whileSaving] = useBusy()
   if (!clock) return null
   const sample = (hours: 12 | 24) => new Date(2000, 0, 1, 15, 4).toLocaleTimeString(locale(hours), { hour: 'numeric', minute: '2-digit' })
-  const pick = async (choice: ClockPick) => {
-    setSaving(true)
-    try {
-      await pickClock(choice)
-    } catch (e) {
-      toast(t('settings.general.clock_error', { error: errorText(e) }), 'error')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const pick = (choice: ClockPick) => whileSaving(() => attempt(() => pickClock(choice), (error) => t('settings.general.clock_error', { error })))
   return (
     <Row title={t('settings.general.clock')}>
       <select className="field w-auto max-w-full" aria-label={t('settings.general.clock')} value={clockPick(clock)} disabled={saving} onChange={(e) => void pick(e.target.value as ClockPick)}>

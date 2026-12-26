@@ -11,7 +11,7 @@ type Tone = 'good' | 'warn' | 'muted' | 'accent'
 const STROKE: Record<Tone, string> = { good: 'var(--green)', warn: 'var(--orange)', muted: 'var(--ink-3)', accent: 'var(--accent)' }
 
 /** A screw head from above: the arc runs from 12 o'clock as far as the screw turns, its arrow the way it turns. */
-function Dial({ minutes, sign, tone, size, children }: { minutes?: number; sign?: 'CW' | 'CCW' | null; tone: Tone; size: number; children?: ReactNode }) {
+export function Dial({ minutes, sign, tone, size, children }: { minutes?: number; sign?: 'CW' | 'CCW' | null; tone: Tone; size: number; children?: ReactNode }) {
   const r = size / 2 - 6
   const c = size / 2
   const turns = minutes != null ? Math.floor(minutes / 60) : 0
@@ -56,21 +56,17 @@ export type ScrewState =
 const Dot = () => <span className="h-2.5 w-2.5 rounded-full bg-ink-3" />
 
 /** The accent ring of the screw the printer is at. */
-const Ringed = ({ children }: { children: ReactNode }) => <div className="rounded-full shadow-[0_0_0_3px_var(--accent),0_0_0_9px_var(--accent-tint)]">{children}</div>
+export const Ringed = ({ children }: { children: ReactNode }) => <div className="rounded-full shadow-[0_0_0_3px_var(--accent),0_0_0_9px_var(--accent-tint)]">{children}</div>
 
 function ScrewCell({ name, state, right, rear, compact, stacked }: { name: string; state: ScrewState; right: boolean; rear: boolean; compact: boolean; stacked: boolean }) {
   const size = compact ? 50 : 64
   const icon = compact ? 20 : 24
   const big = compact ? 'text-[19px]' : 'text-[24px]'
-  let dial: ReactNode
+  let dial: ReactNode = <Dial tone="muted" size={size}><Dot /></Dial>
   let line1: ReactNode = null
   let line2: ReactNode = null
   switch (state.kind) {
-    case 'idle':
-      dial = <Dial tone="muted" size={size}><Dot /></Dial>
-      break
     case 'waiting':
-      dial = <Dial tone="muted" size={size}><Dot /></Dial>
       line1 = <span className="text-[12.5px] text-ink-3">{t('tune.calibrate.waiting')}</span>
       break
     case 'probing':

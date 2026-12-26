@@ -29,12 +29,11 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
   const printable = resumed || (!!file && !!job.exists)
   const fileMeta = useFileMeta(resumed ? file : null)
 
-  const enqueue = async () => {
-    await attempt(async () => {
+  const enqueue = () =>
+    attempt(async () => {
       await queueActions.post([file!])
       toast(t('history.job.added_to_queue', { name: displayName(job.filename) }))
     })
-  }
 
   if (print && file) return <PrintDialog filename={file} onClose={() => (setPrint(false), onClose())} />
 
@@ -61,7 +60,7 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
           )}
           {printable && (
             <button className="btn btn-primary max-sm:flex-1" disabled={printing} onClick={() => setPrint(true)} title={printing ? t('history.job.printer_busy') : undefined}>
-              <Play size={15} /> {t('history.job.print_again')}
+              <Play size={15} /> {t('home.job.print_again')}
             </button>
           )}
         </>
@@ -90,12 +89,9 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
           <SectionLabel className="mt-5 mb-1">{t('history.job.file')}</SectionLabel>
           <div className="rows-2 max-sm:!grid-cols-1">
             {details.map((c) => (
-              <div key={c.key} className="row-k">
-                <span className="k">{c.label}</span>
-                <span className="v">
-                  <Cell job={job} col={c} />
-                </span>
-              </div>
+              <KV key={c.key} k={c.label}>
+                <Cell job={job} col={c} />
+              </KV>
             ))}
           </div>
         </>

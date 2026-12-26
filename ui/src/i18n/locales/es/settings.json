@@ -1,6 +1,5 @@
 {
   "general": {
-    "title": "General",
     "printer_name": "Nombre de la impresora",
     "printer_name_sub": "Se muestra en la barra superior y en las pestañas del navegador de esta impresora, para distinguir las impresoras.",
     "time_zone": "Zona horaria",
@@ -39,7 +38,6 @@
     "theme_dark": "Oscuro",
     "theme_light": "Claro",
     "confirm_estop": "Pedir confirmación en la parada de emergencia",
-    "warnings": "Avisos",
     "warn_cpu": "Avisar si se detecta limitación de la CPU",
     "warn_cpu_sub": "La limitación de la CPU puede hacer que fallen las impresiones.",
     "warn_drivers": "Avisar si un driver de motor se sobrecalienta",
@@ -109,7 +107,6 @@
     }
   },
   "screen": {
-    "title": "Ajustes",
     "back": "Volver a Ajustes",
     "sections": "Secciones de ajustes",
     "waiting": "Esperando a Moonraker…",
@@ -139,10 +136,8 @@
     "invert_x": "Invertir el control X",
     "invert_y": "Invertir el control Y",
     "invert_z": "Invertir el control Z",
-    "extruder": "Extrusor",
     "extrude_length": "Longitud de extrusión predeterminada",
     "extrude_speed": "Velocidad de extrusión predeterminada",
-    "z_offset": "Offset Z",
     "z_adjust": "Valores de ajuste de Z",
     "z_adjust_sub": "Los pasos para ajustar el offset Z, en mm. Hasta seis.",
     "confirmations": "Confirmaciones y asistentes",
@@ -184,7 +179,6 @@
     "hide_bounding_box": "Ocultar el cuadro delimitador al imprimir una sola pieza"
   },
   "cameras": {
-    "title": "Cámaras",
     "add": "Añadir cámara",
     "edit": "Editar cámara",
     "remove": "Quitar cámara",
@@ -223,7 +217,6 @@
     }
   },
   "presets": {
-    "title": "Preajustes de temperatura",
     "aux_fan": "Ventilador auxiliar",
     "box_heater": "Calentador de Box {{n}}",
     "add": "Añadir preajuste",
@@ -245,10 +238,8 @@
     "at_most": "Introduce como máximo {{max}} °C."
   },
   "timelapse": {
-    "title": "Timelapse",
     "read_failed": "No se pudieron leer los ajustes de timelapse.",
     "enabled": "Activado",
-    "camera": "Cámara",
     "default_camera": "Cámara predeterminada",
     "mode": "Modo",
     "mode_sub": "Layer Macro toma un fotograma en cada capa; Hyperlapse toma uno cada pocos segundos.",
@@ -301,15 +292,12 @@
     "title": "Información de versiones",
     "dev_build": "Compilación de desarrollo",
     "dev_build_n": "Compilación de desarrollo {{n}}",
-    "qidi_firmware": "Firmware de QIDI",
     "qidi_klipper": "Klipper de QIDI",
     "host_name": "Nombre del host",
     "updates": "Actualizaciones de Valve Oil",
-    "github": "Valve Oil en GitHub",
-    "open_fluidd": "Abrir Fluidd"
+    "github": "Valve Oil en GitHub"
   },
   "notifications": {
-    "title": "Notificaciones",
     "add": "Añadir servicio",
     "empty": "Añade un servicio, como ntfy, Discord o Telegram, para recibir mensajes sobre tus impresiones.",
     "choose": "Elige un servicio",
@@ -342,12 +330,9 @@
     }
   },
   "addons": {
-    "title": "Complementos",
     "unavailable": "Los complementos no están disponibles en esta impresora.",
     "loading": "Cargando complementos…",
     "none": "No se ofrecen complementos para esta impresora.",
-    "not_connected": "No hay conexión con esta impresora",
-    "invalid_response": "Respuesta no válida",
     "state": {
       "installed": "Instalado",
       "update_available": "Actualización disponible",
@@ -389,8 +374,6 @@
     "blocked": "Quita primero {{names}}. Solo se puede instalar un complemento de acceso remoto.",
     "printer_busy": "Los complementos se pueden cambiar cuando la impresora no está imprimiendo ni calibrando.",
     "foreign_notice": "{{name}} se instaló fuera de Valve Oil, así que no se puede actualizar ni quitar aquí.",
-    "show_log": "Mostrar registro",
-    "hide_log": "Ocultar registro",
     "panel": {
       "service": "Servicio",
       "service_state": {
@@ -486,7 +469,6 @@
     }
   },
   "touchscreen": {
-    "title": "Pantalla táctil",
     "loading": "Preguntando a la impresora qué hay en la pantalla táctil…",
     "unavailable": "El servicio de estado de Valve Oil no responde, así que no se sabe qué hay en la pantalla táctil.",
     "not_reported": "El Valve Oil de esta impresora no tiene la VO screen. Al actualizar Valve Oil se instala.",
@@ -520,7 +502,6 @@
       "title": "¿Probar de nuevo la VO screen?",
       "body": "La VO screen arranca de nuevo. Si vuelve a detenerse, la pantalla táctil vuelve a indicar que se detuvo."
     },
-    "brightness": "Brillo",
     "sleep": "Reposo sin uso",
     "sleep_minutes": "{{minutes}} min",
     "screensaver": "Salvapantallas",
@@ -553,12 +534,10 @@
     "display_failed": "No se guardó el ajuste de la VO screen: {{error}}"
   },
   "network": {
-    "title": "Red",
     "needs_newer": "El Valve Oil de esta impresora no muestra las redes. Actualiza Valve Oil para verlas aquí.",
     "connection": "Conexión",
     "wifi": "Wi-Fi",
     "ethernet": "Ethernet",
-    "no_adapter": "Esta impresora no tiene adaptador Wi-Fi.",
     "not_present": "No está en esta impresora",
     "not_connected": "Sin conexión",
     "connected": "Conectada",
@@ -566,7 +545,6 @@
     "connected_to": "Conectada a {{ssid}}",
     "connected_to_at": "Conectada a {{ssid}}, en {{address}}",
     "off": "Apagado",
-    "connecting": "Conectando…",
     "networks": "Redes Wi-Fi",
     "scan": "Buscar",
     "scanning": "Buscando redes…",
@@ -654,14 +632,10 @@
     "reset": "Restablecer a {{value}}",
     "restart": "Se aplica la próxima vez que Klipper se reinicie.",
     "unit_s": "s",
-    "unit_h": "h",
     "mesh_fresh": "Medir una malla nueva",
     "mesh_load": "Cargar {{name}}",
     "mesh_missing": "Cargar {{name}} (no guardada)",
     "play": "Reproducir",
-    "window_start": "Hora de inicio",
-    "window_to": "a",
-    "window_end": "Hora de fin",
     "window_invalid": "Elige una hora de inicio y de fin distintas.",
     "vo_start_bed_mesh_profile": "Malla de la cama al iniciar",
     "vo_start_bed_mesh_profile_sub": "Mide una malla del área de la impresión en cada inicio, o carga en su lugar una malla guardada.",
@@ -746,10 +720,8 @@
     "vo_box_link_monitor_sub": "Registra en vo_box_link.log por qué se desconecta un Box, para un informe de error."
   },
   "share": {
-    "title": "Carpeta de red",
     "kind": "Tipo",
     "server": "Servidor",
-    "folder": "Carpeta",
     "user": "Nombre de usuario",
     "password": "Contraseña",
     "saved": "La carpeta de red está configurada",

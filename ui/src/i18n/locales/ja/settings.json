@@ -1,6 +1,5 @@
 {
   "general": {
-    "title": "一般",
     "printer_name": "プリンター名",
     "printer_name_sub": "上部バーとこのプリンターのブラウザータブに表示され、プリンターを見分けるのに使います。",
     "time_zone": "タイムゾーン",
@@ -39,7 +38,6 @@
     "theme_dark": "ダーク",
     "theme_light": "ライト",
     "confirm_estop": "緊急停止時に確認を求める",
-    "warnings": "警告",
     "warn_cpu": "CPU のスロットリングを検出したら警告する",
     "warn_cpu_sub": "CPU のスロットリングは印刷失敗の原因になることがあります。",
     "warn_drivers": "ステッパードライバーが過熱したら警告する",
@@ -109,7 +107,6 @@
     }
   },
   "screen": {
-    "title": "設定",
     "back": "設定に戻る",
     "sections": "設定のセクション",
     "waiting": "Moonraker を待っています…",
@@ -139,10 +136,8 @@
     "invert_x": "X の操作を反転",
     "invert_y": "Y の操作を反転",
     "invert_z": "Z の操作を反転",
-    "extruder": "エクストルーダー",
     "extrude_length": "既定の押し出し長さ",
     "extrude_speed": "既定の押し出し速度",
-    "z_offset": "Z オフセット",
     "z_adjust": "Z 調整値",
     "z_adjust_sub": "Z オフセットを調整するステップ（mm）。最大6個。",
     "confirmations": "確認と補助",
@@ -184,7 +179,6 @@
     "hide_bounding_box": "パーツが1つの印刷ではパーツの外枠を非表示"
   },
   "cameras": {
-    "title": "カメラ",
     "add": "カメラを追加",
     "edit": "カメラを編集",
     "remove": "カメラを削除",
@@ -223,7 +217,6 @@
     }
   },
   "presets": {
-    "title": "温度プリセット",
     "aux_fan": "補助ファン",
     "box_heater": "Box {{n}} ヒーター",
     "add": "プリセットを追加",
@@ -245,10 +238,8 @@
     "at_most": "{{max}} °C 以下を入力してください。"
   },
   "timelapse": {
-    "title": "タイムラプス",
     "read_failed": "タイムラプスの設定を読み取れませんでした。",
     "enabled": "有効",
-    "camera": "カメラ",
     "default_camera": "既定のカメラ",
     "mode": "モード",
     "mode_sub": "レイヤーマクロはレイヤーごとに1フレーム、ハイパーラプスは数秒ごとに1フレームを撮影します。",
@@ -301,15 +292,12 @@
     "title": "バージョン情報",
     "dev_build": "開発ビルド",
     "dev_build_n": "開発ビルド {{n}}",
-    "qidi_firmware": "QIDI ファームウェア",
     "qidi_klipper": "QIDI の Klipper",
     "host_name": "ホスト名",
     "updates": "Valve Oil のアップデート",
-    "github": "GitHub の Valve Oil",
-    "open_fluidd": "Fluidd を開く"
+    "github": "GitHub の Valve Oil"
   },
   "notifications": {
-    "title": "通知",
     "add": "サービスを追加",
     "empty": "ntfy、Discord、Telegram などのサービスを追加すると、印刷に関するメッセージが届きます。",
     "choose": "サービスを選択",
@@ -342,12 +330,9 @@
     }
   },
   "addons": {
-    "title": "アドオン",
     "unavailable": "このプリンターではアドオンを利用できません。",
     "loading": "アドオンを読み込んでいます…",
     "none": "このプリンター向けのアドオンはありません。",
-    "not_connected": "このプリンターに接続されていません",
-    "invalid_response": "無効な応答",
     "state": {
       "installed": "インストール済み",
       "update_available": "アップデートあり",
@@ -389,8 +374,6 @@
     "blocked": "先に{{names}}を削除してください。リモートアクセスのアドオンは1つしかインストールできません。",
     "printer_busy": "アドオンは、プリンターが印刷中またはキャリブレーション中でないときに変更できます。",
     "foreign_notice": "{{name}}は Valve Oil 以外でインストールされたため、ここではアップデートや削除ができません。",
-    "show_log": "ログを表示",
-    "hide_log": "ログを隠す",
     "panel": {
       "service": "サービス",
       "service_state": {
@@ -486,7 +469,6 @@
     }
   },
   "touchscreen": {
-    "title": "タッチスクリーン",
     "loading": "タッチスクリーンに何が表示されているかプリンターに問い合わせています…",
     "unavailable": "Valve Oil のステータスサービスが応答しないため、タッチスクリーンに何が表示されているかわかりません。",
     "not_reported": "このプリンターの Valve Oil には VO screen がありません。Valve Oil をアップデートするとインストールされます。",
@@ -520,7 +502,6 @@
       "title": "VO screen をもう一度試しますか？",
       "body": "VO screen を再起動します。再び停止した場合、タッチスクリーンは停止した旨の表示に戻ります。"
     },
-    "brightness": "明るさ",
     "sleep": "待機中にスリープ",
     "sleep_during_print": "印刷中にスリープ",
     "sleep_minutes": "{{minutes}}分",
@@ -553,12 +534,10 @@
     "display_failed": "VO screen の設定を保存できませんでした: {{error}}"
   },
   "network": {
-    "title": "ネットワーク",
     "needs_newer": "このプリンターの Valve Oil はネットワークの一覧を表示できません。ここで確認するには Valve Oil をアップデートしてください。",
     "connection": "接続",
     "wifi": "Wi-Fi",
     "ethernet": "有線 LAN",
-    "no_adapter": "このプリンターには Wi-Fi アダプターがありません。",
     "not_present": "このプリンターにはありません",
     "not_connected": "未接続",
     "connected": "接続済み",
@@ -566,7 +545,6 @@
     "connected_to": "{{ssid}} に接続済み",
     "connected_to_at": "{{ssid}} に接続済み（{{address}}）",
     "off": "オフ",
-    "connecting": "接続中…",
     "networks": "Wi-Fi ネットワーク",
     "scan": "スキャン",
     "scanning": "ネットワークを探しています…",
@@ -656,9 +634,6 @@
     "mesh_load": "{{name}}を読み込む",
     "mesh_missing": "{{name}}を読み込む（未保存）",
     "play": "再生",
-    "window_start": "開始時刻",
-    "window_to": "〜",
-    "window_end": "終了時刻",
     "window_invalid": "開始時刻と終了時刻には別の時刻を選んでください。",
     "vo_start_bed_mesh_profile": "印刷開始時のベッドメッシュ",
     "vo_start_bed_mesh_profile_sub": "印刷開始のたびに印刷範囲のメッシュを測定するか、代わりに保存済みのメッシュを読み込みます。",
@@ -742,14 +717,11 @@
     "vo_box_link_monitor": "Box 接続モニター",
     "vo_box_link_monitor_sub": "バグ報告用に、Box が切断された理由を vo_box_link.log に記録します。",
     "more_named": "{{name}}について",
-    "unit_s": "秒",
-    "unit_h": "時間"
+    "unit_s": "秒"
   },
   "share": {
-    "title": "ネットワーク共有",
     "kind": "種類",
     "server": "サーバー",
-    "folder": "フォルダー",
     "user": "ユーザー名",
     "password": "パスワード",
     "saved": "ネットワーク共有を設定しました",

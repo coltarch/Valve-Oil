@@ -28,7 +28,6 @@
     "resuming_button": "继续中…",
     "resuming_heating": "正在将喷嘴加热到 {{target}}°",
     "resuming_purging": "排料并擦拭喷嘴",
-    "tune": "微调",
     "cancel_hold": "取消 <hint>长按</hint>",
     "cancel_confirm_title": "取消此打印？",
     "cancel_confirm_body": "打印机将停止并执行取消步骤。已取消的打印不能继续。长按取消可跳过此确认。",
@@ -42,7 +41,6 @@
   },
   "runout": {
     "title": "{{slot}} 已用尽",
-    "title_external": "外部料盘已用尽",
     "title_tangled": "Box 未能送入 {{slot}}",
     "title_no_slot": "T{{tool}} 没有对应的 Box 槽位",
     "hint": "可从任意颜色的 {{family}} 槽位、外部料盘或 {{slot}} 中的新料盘继续。",
@@ -59,11 +57,9 @@
     "tangled_note": "继续时会先卸载 {{slot}}。",
     "continuing": "正在加载 {{slot}} 并继续打印…",
     "continuing_external": "正在加热喷嘴。将外部料盘的耗材推入工具头，加载完成后打印会自动继续。",
-    "external": "外部料盘",
     "external_sub": "喷嘴加热后推入耗材",
     "suggested": "推荐",
     "refilled": "新料盘",
-    "unknown_filament": "未知耗材",
     "none_family": "已加载的槽位中没有 {{family}}。请加载料盘后继续。",
     "none_loaded": "Box 槽位中没有耗材。请加载料盘后继续。",
     "none_external": "Box 槽位中没有 {{family}}。请加载外部料盘后继续。",
@@ -130,7 +126,6 @@
     "missed": "当时打印机已关闭或 Klipper 已停止。"
   },
   "recent": {
-    "title": "最近的文件",
     "all": "所有文件",
     "none": "还没有文件。"
   },
@@ -145,13 +140,11 @@
   },
   "box": {
     "tools_locked": "打印机空闲时可更改工具映射",
-    "use_box_locked": "打印机空闲时可更改“使用 QIDI Box”",
-    "filament_library": "耗材库"
+    "use_box_locked": "打印机空闲时可更改“使用 QIDI Box”"
   },
   "exclude": {
     "confirm_title": "排除 {{name}}？",
     "confirm_body": "确定要从打印中排除此对象吗？打印机会在本次打印的剩余时间跳过它，且无法再添加回来。",
-    "confirm": "排除",
     "title": "排除对象",
     "objects": "对象",
     "count": "{{left}} / {{total}}",
@@ -162,7 +155,6 @@
     "map": "热床上的对象"
   },
   "pause_layer": {
-    "button": "在指定层暂停",
     "armed_next": "将在下一层暂停",
     "armed_layer": "将在第 {{layer}} 层暂停",
     "layer_error": "请输入大于 {{current}} 且不超过 {{total}} 的层数。",
@@ -179,7 +171,6 @@
     "z_step": "Z 偏移步长",
     "flow": "流量",
     "z_offset": "Z 偏移",
-    "part_fan": "模型风扇",
     "aux_fan": "辅助风扇",
     "exhaust_fan": "排风扇",
     "quiet_hours": "静音时段会将本次打印速度降至 {{speed}}%。"
@@ -239,7 +230,6 @@
     "col_trend": "趋势",
     "power": "功率",
     "window": "显示时长",
-    "heaters": "加热器",
     "printer": "打印机",
     "humidity": "湿度",
     "humidity_note": "湿度 {{pct}}%",
@@ -255,7 +245,6 @@
     "legend_hint": "轻点图线可显示，再次轻点可高亮，双击可隐藏。"
   },
   "outputs": {
-    "tab_fans": "风扇",
     "tab_lights": "照明控制",
     "fans_off": "关闭风扇",
     "klipper_runs": "由 Klipper 控制",

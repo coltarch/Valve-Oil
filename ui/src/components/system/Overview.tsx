@@ -118,7 +118,7 @@ function HostCard() {
           <Row k={t('system.overview.host.codename')}>{dist?.codename}</Row>
           <Row k={t('system.overview.host.kernel')}>{dist?.kernel_version}</Row>
           <Row k="Python">{system?.python?.version_string?.split(' ')[0]}</Row>
-          <Row k={t('system.overview.host.network')}>{network}</Row>
+          <Row k={t('settings.sections.network.label')}>{network}</Row>
           <Row k={t('system.overview.host.virtualization')}>{virt?.virt_type && virt.virt_type !== 'none' ? `${virt.virt_type} (${virt.virt_identifier})` : undefined}</Row>
         </div>
       )}
@@ -168,7 +168,7 @@ function DiskCard() {
       aside={
         <span className="flex items-center gap-1">
           {roots.length > 1 && (
-            <select className="field h-7 w-auto py-0 pl-2.5 text-[12.5px]" value={current} onChange={(e) => setRoot(e.target.value)} aria-label={t('system.overview.disk.folder')}>
+            <select className="field h-7 w-auto py-0 pl-2.5 text-[12.5px]" value={current} onChange={(e) => setRoot(e.target.value)} aria-label={t('files.browser.folder')}>
               {roots.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -318,15 +318,15 @@ type McuStatus = {
   non_critical_disconnected?: boolean
 }
 
+const rawRows = (entries: [string, unknown][]) =>
+  entries.map(([k, v]) => (
+    <Row key={k} k={<span className="code">{k}</span>} mono>
+      {String(v)}
+    </Row>
+  ))
+
 function McuDialog({ name, mcu, open, onClose }: { name: string; mcu: McuStatus; open: boolean; onClose: () => void }) {
-  const table = (rows: Record<string, unknown>) =>
-    Object.entries(rows)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => (
-        <Row key={k} k={<span className="code">{k}</span>} mono>
-          {String(v)}
-        </Row>
-      ))
+  const table = (rows: Record<string, unknown>) => rawRows(Object.entries(rows).sort(([a], [b]) => a.localeCompare(b)))
   const section = (title: string, body: ReactNode) => (
     <div>
       <SectionLabel className="mb-1">{title}</SectionLabel>
@@ -401,13 +401,7 @@ function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }
                 <Cable size={14} className="text-accent-ink" />
                 {String(d.product ?? d.camera_name ?? d.device_name ?? d.device_path ?? t('system.overview.devices.device'))}
               </div>
-              {Object.entries(d)
-                .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
-                .map(([k, v]) => (
-                  <Row key={k} k={<span className="code">{k}</span>} mono>
-                    {String(v)}
-                  </Row>
-                ))}
+              {rawRows(Object.entries(d).filter(([, v]) => v != null && v !== '' && typeof v !== 'object'))}
             </div>
           ))}
         </div>

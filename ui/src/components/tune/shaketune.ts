@@ -8,7 +8,7 @@
 // Everything here reads missing or misshapen fields as absent, so a field named differently costs a chart, not the card.
 import { gcode } from '../control/gcode'
 import { sessionTime, type Json, type Obj } from './json'
-import { isRecord, num, nums, pair, strings } from '../../lib/json'
+import { at, isRecord, num, nums, pair, record, records, strings, text } from '../../lib/json'
 
 export const SHAKETUNE_ROOT = 'config'
 export const SHAKETUNE_FOLDER = 'vo_shaketune'
@@ -67,12 +67,11 @@ export const usesShaper = (inUse: ShaperInUse | undefined, s: { name: string; fr
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
 
 function holdOf(v: unknown): ShakeTuneHold | null {
-  if (!v || typeof v !== 'object') return null
-  const h = v as Record<string, unknown>
-  const axis = typeof h.axis === 'string' ? h.axis.toLowerCase() : ''
-  const freq = typeof h.freq === 'number' && Number.isFinite(h.freq) ? h.freq : null
+  const h = record(v)
+  const axis = text(h.axis).toLowerCase()
+  const freq = num(h.freq)
   if ((axis !== 'x' && axis !== 'y') || freq == null) return null
-  return { axis, freq, remaining: typeof h.remaining === 'number' && Number.isFinite(h.remaining) ? h.remaining : null }
+  return { axis, freq, remaining: num(h.remaining) }
 }
 
 /**
@@ -207,11 +206,9 @@ export function resultRuns(entries: ResultEntry[]): ResultRun[] {
     } else merged.push(run)
   }
   for (const run of merged) {
-    const order = run.entries.map((e, i) => [axisOf(e) ?? '', i] as const).sort((a, b) => a[0].localeCompare(b[0]))
-    const entries = order.map(([, i]) => run.entries[i])
-    run.entries = entries
-    run.axes = entries.map(axisOf).filter((a): a is 'x' | 'y' => !!a)
-    run.time = Math.min(...entries.map((e) => e.time))
+    run.entries.sort((a, b) => (axisOf(a) ?? '').localeCompare(axisOf(b) ?? ''))
+    run.axes = run.entries.map(axisOf).filter((a): a is 'x' | 'y' => !!a)
+    run.time = Math.min(...run.entries.map((e) => e.time))
   }
   return merged
 }
@@ -285,7 +282,6 @@ export function interp(to: number[], from: number[], values: number[]): number[]
 export type ResultBase = {
   tool: ShakeTuneTool
   name: string
-  created: string | null
   params: Obj
   summary: string[]
   warnings: string[]
@@ -304,28 +300,20 @@ export type InputShaperData = {
   lowVibration: FittedShaper | null
   /** The shaper allowing the highest acceleration under 5% vibrations, when it differs from Klipper's choice */
   performance: FittedShaper | null
-  recommendations: string[]
   peaks: FreqPoint[]
   peaksThreshold: [number, number] | null
   /** Main resonance and damping ratio */
   fr: number | null
   zeta: number | null
-  scv: number | null
-  maxSmoothing: number | null
   maxFreq: number | null
   spectrogram: Spectrogram | null
-  /** A recording with no signal: no shapers, no peaks. */
-  flat: boolean
-  /** Klipper's choice is the highest frequency the search tried. */
-  bestAtLimit: boolean
 }
 
-export type BeltSignal = { belt: string; psd: number[]; peaks: (FreqPoint & { index: number })[] }
+export type BeltSignal = { belt: string; psd: number[] }
 /** A peak both belts have; `label` is the offset table's (α, β, …) */
 export type PairedPeak = { label: string; a: FreqPoint; b: FreqPoint; freqOffset: number | null; ampOffset: number | null }
 
 export type BeltsData = {
-  kinematics: string | null
   freqs: number[]
   signal1: BeltSignal
   signal2: BeltSignal
@@ -338,15 +326,12 @@ export type BeltsData = {
   maxFreq: number | null
   /** One belt much stronger than the other over a stretch of the swept range. */
   imbalance: BeltImbalance | null
-  /** The swept band the figures read, in Hz. */
-  band: [number, number] | null
 }
 
-/** The stronger belt, how many times stronger, and over which frequencies; `lowersHealth` when it lowered the MHI. */
-export type BeltImbalance = { belt: string; ratio: number | null; from: number | null; to: number | null; lowersHealth: boolean }
+/** The stronger belt, how many times stronger, and over which frequencies. */
+export type BeltImbalance = { belt: string; ratio: number | null; from: number | null; to: number | null }
 
 export type VibrationsData = {
-  kinematics: string | null
   accel: number | null
   speeds: number[]
   angles: number[]
@@ -368,7 +353,7 @@ export type VibrationsData = {
   motorProfiles: { angle: number; values: number[] }[]
   motorFr: number | null
   motorZeta: number | null
-  motors: { name: string; config: Obj; registers: Obj }[]
+  motors: { name: string; config: Obj }[]
   motorsDifferences: string | null
   maxFreq: number | null
 }
@@ -380,17 +365,14 @@ export type AxesMapData = {
   mapState: 'complete' | 'ambiguous' | 'no_motion' | null
   /** Z was taken from gravity, as X and Y agreed with it. */
   zFromGravity: boolean
-  mirrored: boolean
   axesMap: string | null
   current: string | null
   gravity: number | null
   noise: number | null
   quality: { status: string; messages: string[] } | null
   axes: AxesMapAxis[]
-  euler: number[] | null
   /** Acceleration during each axis's move */
   traces: { t: number[]; x: number[]; y: number[]; z: number[] }[]
-  accel: number | null
 }
 
 export type StaticData = { freq: number | null; duration: number | null; accelPerHz: number | null; spectrogram: Spectrogram | null; maxFreq: number | null }
@@ -411,7 +393,6 @@ export function parseResult(raw: Json, fallbackTool?: ShakeTuneTool): ShakeTuneR
   const d = isRecord(raw.data) ? raw.data : {}
   const base = {
     name: str(raw.name) ?? '',
-    created: str(raw.created),
     params: isRecord(raw.params) ? raw.params : {},
     summary: strings(raw.summary),
     warnings: strings(raw.warnings),
@@ -436,7 +417,7 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
   const psd = { sum: nums(cal.psd_sum), x: nums(cal.psd_x), y: nums(cal.psd_y), z: nums(cal.psd_z) }
   const table = isRecord(d.shaper_table_data) ? d.shaper_table_data : {}
   // The table's responses are on the spectrum's frequencies; Klipper's own results may be on each shaper's.
-  const fromTable: FittedShaper[] = (Array.isArray(table.shapers) ? table.shapers : []).filter(isRecord).map((s: Obj) => ({
+  const fromTable: FittedShaper[] = records(table.shapers).map((s) => ({
     name: String(s.type ?? s.name ?? '').toLowerCase(),
     freq: num(s.frequency ?? s.freq) ?? NaN,
     vals: nums(s.vals),
@@ -444,7 +425,7 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
     smoothing: num(s.smoothing) ?? NaN,
     maxAccel: num(s.max_accel),
   }))
-  const fromKlipper: FittedShaper[] = (Array.isArray(d.shapers) ? d.shapers : []).filter(isRecord).map((s: Obj) => {
+  const fromKlipper: FittedShaper[] = records(d.shapers).map((s) => {
     const vals = nums(s.vals)
     const bins = nums(s.freq_bins)
     return {
@@ -459,7 +440,7 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
   const shapers = (fromKlipper.length ? fromKlipper : fromTable).filter((s) => s.name)
   const find = (n: string | undefined) => (n ? shapers.find((s) => s.name === n) ?? null : null)
   // `recommended` ([{role, type, freq}]) is what VO_SHAKETUNE_APPLY takes; shaper_choices is upstream's.
-  const recommended: Obj[] = (Array.isArray(d.recommended) ? d.recommended : []).filter(isRecord)
+  const recommended = records(d.recommended)
   const byRole = (...roles: string[]): FittedShaper | null => {
     const r = recommended.find((x) => roles.includes(String(x.role)))
     if (!r || typeof r.type !== 'string') return null
@@ -473,7 +454,6 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
   const peaks: FreqPoint[] = peakIdx.length
     ? peakIdx.map((i, k) => ({ freq: peakFreqs[k] ?? freqs[i], psd: psd.sum[i] })).filter((p) => Number.isFinite(p.freq))
     : peakFreqs.map((f) => ({ freq: f, psd: NaN }))
-  const th = nums(d.peaks_threshold)
   const axis = str(params.axis) ?? (/^[xy]$/i.test(name.split('-').pop() ?? '') ? name.split('-').pop()! : null)
   return {
     axis: axis ? axis.toLowerCase() : null,
@@ -482,38 +462,23 @@ export function inputShaperData(d: Obj, params: Obj = {}, name = ''): InputShape
     shapers,
     lowVibration: recommended.length ? byRole('low_vibrations', 'best') : find(choices[0]),
     performance: recommended.length ? byRole('performance') : find(choices[1]),
-    recommendations: strings(table.recommendations).map((s) => s.trim().replace(/^->\s*/, '')),
     peaks,
-    peaksThreshold: th.length === 2 && th.every(Number.isFinite) ? [th[0], th[1]] : null,
+    peaksThreshold: pair(d.peaks_threshold),
     fr: num(d.fr),
     zeta: num(d.zeta ?? table.damping_ratio),
-    scv: num(d.scv ?? params.scv),
-    maxSmoothing: num(d.max_smoothing ?? params.max_smoothing),
     maxFreq: num(d.max_freq ?? params.max_freq),
     spectrogram: spectrogram(d),
-    flat: d.flat === true,
-    bestAtLimit: d.best_at_search_limit === true,
   }
 }
 
 /** Upstream's peak entry: [index, freq, psd]. */
-function peakTriple(v: Json): (FreqPoint & { index: number }) | null {
+function peakTriple(v: Json): FreqPoint | null {
   if (!Array.isArray(v) || v.length < 3) return null
   const [i, f, p] = v
-  return typeof i === 'number' && typeof f === 'number' && typeof p === 'number' ? { index: i, freq: f, psd: p } : null
+  return typeof i === 'number' && typeof f === 'number' && typeof p === 'number' ? { freq: f, psd: p } : null
 }
 
-function beltSignal(s: Json, fallbackName: string, freqs: number[]): BeltSignal {
-  const o = isRecord(s) ? s : {}
-  const psd = nums(o.psd)
-  return {
-    belt: fallbackName,
-    psd,
-    peaks: nums(o.peaks)
-      .filter((i) => Number.isInteger(i) && i >= 0 && i < psd.length)
-      .map((i) => ({ index: i, freq: freqs[i], psd: psd[i] })),
-  }
-}
+const beltSignal = (s: Json, belt: string): BeltSignal => ({ belt, psd: nums(record(s).psd) })
 
 /** A belt's label without its axis, as `A` for `A (axis 1,-1)`. */
 const beltName = (v: Json, fallback: string) => (str(v) ?? fallback).replace(/\s*\(.*\)\s*$/, '') || fallback
@@ -521,29 +486,23 @@ const beltName = (v: Json, fallback: string) => (str(v) ?? fallback).replace(/\s
 export function beltsData(d: Obj): BeltsData {
   const s1 = isRecord(d.signal1) ? d.signal1 : {}
   const freqs = nums(s1.freqs ?? d.freqs)
-  const signal1 = beltSignal(d.signal1, beltName(d.signal1_belt, 'A'), freqs)
-  const signal2 = beltSignal(d.signal2, beltName(d.signal2_belt, 'B'), freqs)
+  const signal1 = beltSignal(d.signal1, beltName(d.signal1_belt, 'A'))
+  const signal2 = beltSignal(d.signal2, beltName(d.signal2_belt, 'B'))
   const paired: PairedPeak[] = []
-  for (const p of Array.isArray(s1.paired_peaks) ? s1.paired_peaks : []) {
-    if (!Array.isArray(p)) continue
-    const a = peakTriple(p[0])
-    const b = peakTriple(p[1])
-    if (a && b) paired.push({ label: '', a: { freq: a.freq, psd: a.psd }, b: { freq: b.freq, psd: b.psd }, freqOffset: null, ampOffset: null })
-  }
   // The offset table is per paired peak, in the same order; the analyzer computes it from each belt's own peak.
-  const offsets: Obj[] = (Array.isArray(d.offsets) ? d.offsets : []).filter(isRecord)
-  paired.forEach((p, i) => {
-    const o = offsets[i]
-    p.label = (o && str(o.label)) || String(i + 1)
-    p.freqOffset = o ? num(o.frequency_offset) : null
-    p.ampOffset = o ? num(o.amplitude_offset) : null
-  })
+  const offsets = records(d.offsets)
+  for (const p of Array.isArray(s1.paired_peaks) ? s1.paired_peaks : []) {
+    const a = peakTriple(at(p, 0))
+    const b = peakTriple(at(p, 1))
+    if (!a || !b) continue
+    const o = offsets[paired.length]
+    paired.push({ label: text(o?.label) || String(paired.length + 1), a, b, freqOffset: num(o?.frequency_offset), ampOffset: num(o?.amplitude_offset) })
+  }
   const unpaired = (sig: Json, signal: BeltSignal) =>
     nums(isRecord(sig) ? sig.unpaired_peaks : [])
       .filter((i) => Number.isInteger(i) && i >= 0 && i < signal.psd.length)
       .map((i) => ({ freq: freqs[i], psd: signal.psd[i] }))
   return {
-    kinematics: str(d.kinematics),
     freqs,
     signal1,
     signal2,
@@ -554,7 +513,6 @@ export function beltsData(d: Obj): BeltsData {
     mhi: str(d.mhi),
     maxFreq: num(d.max_freq),
     imbalance: imbalanceOf(d.imbalance),
-    band: pair(d.band),
   }
 }
 
@@ -572,8 +530,7 @@ export function imbalanceOf(v: Json): BeltImbalance | null {
   const range = nums(o.range)
   const from = num(o.from_hz ?? o.from) ?? (Number.isFinite(range[0]) ? range[0] : null)
   const to = num(o.to_hz ?? o.to) ?? (Number.isFinite(range[1]) ? range[1] : null)
-  const ratio = num(o.ratio)
-  return { belt: beltName(belt, belt), ratio, from, to, lowersHealth: o.lowers_health === true || (o.lowers_health == null && ratio != null && ratio > 1.25) }
+  return { belt: beltName(belt, belt), ratio: num(o.ratio), from, to }
 }
 
 /** [start, end, energy] index ranges onto the axis's values. */
@@ -623,10 +580,9 @@ export function vibrationsData(d: Obj, params: Obj = {}): VibrationsData {
   const motorList: Json[] = Array.isArray(d.motors) ? d.motors : Array.isArray(params.motors) ? params.motors : []
   const motors = motorList
     .filter(isRecord)
-    .map((m: Obj) => ({ name: String(m.name ?? m._name ?? ''), config: isRecord(m.config) ? m.config : {}, registers: isRecord(m.registers) ? m.registers : {} }))
+    .map((m: Obj) => ({ name: String(m.name ?? m._name ?? ''), config: record(m.config) }))
   const diff = d.motors_config_differences
   return {
-    kinematics: str(d.kinematics ?? params.kinematics),
     accel: num(d.accel ?? params.accel),
     speeds,
     angles,
@@ -678,22 +634,18 @@ export function axesMapData(d: Obj, params: Obj = {}): AxesMapData {
     })
     .filter((x: unknown): x is AxesMapData['traces'][number] => !!x)
   const q = d.quality_status
-  const euler = nums(d.euler_angles)
   const formatted = str(d.formatted_direction_vector)
   const state = d.map_state
   return {
     mapState: state === 'complete' || state === 'ambiguous' || state === 'no_motion' ? state : formatted === 'no motion seen' ? 'no_motion' : null,
     zFromGravity: d.z_from_gravity === true,
-    mirrored: d.mirrored === true,
     axesMap: formatted,
     current: str(d.current_axes_map ?? params.current_axes_map),
     gravity: num(d.gravity),
     noise: num(d.noise_level),
     quality: isRecord(q) ? { status: String(q.status ?? ''), messages: strings(q.messages) } : null,
     axes,
-    euler: euler.length === 3 && euler.every(Number.isFinite) ? euler : null,
     traces,
-    accel: num(d.accel ?? params.accel),
   }
 }
 

@@ -28,7 +28,6 @@
     "resuming_button": "Resuming…",
     "resuming_heating": "Heating the nozzle to {{target}}°",
     "resuming_purging": "Purging and wiping the nozzle",
-    "tune": "Tune",
     "cancel_hold": "Cancel <hint>hold</hint>",
     "cancel_confirm_title": "Cancel this print?",
     "cancel_confirm_body": "The printer stops and runs its cancel steps. A cancelled print can't be resumed. Hold Cancel to skip this question.",
@@ -42,7 +41,6 @@
   },
   "runout": {
     "title": "{{slot}} ran out",
-    "title_external": "The external spool ran out",
     "title_tangled": "The Box couldn't feed {{slot}}",
     "title_no_slot": "T{{tool}} has no Box slot",
     "hint": "Continue from a {{family}} slot in any color, the external spool, or a new spool in {{slot}}.",
@@ -59,11 +57,9 @@
     "tangled_note": "Continuing unloads {{slot}} first.",
     "continuing": "Loading {{slot}} and resuming the print…",
     "continuing_external": "Heating the nozzle. Push the external spool's filament into the toolhead, and the print resumes once it's loaded.",
-    "external": "External spool",
     "external_sub": "Push its filament in when the nozzle is hot",
     "suggested": "Suggested",
     "refilled": "New spool",
-    "unknown_filament": "Unknown filament",
     "none_family": "No loaded slot holds {{family}}. Load a spool to continue.",
     "none_loaded": "No Box slot holds filament. Load a spool to continue.",
     "none_external": "No Box slot holds {{family}}. Load the external spool and resume.",
@@ -130,7 +126,6 @@
     "missed": "The printer was off or Klipper was stopped at that time."
   },
   "recent": {
-    "title": "Recent files",
     "all": "All files",
     "none": "No files yet."
   },
@@ -145,13 +140,11 @@
   },
   "box": {
     "tools_locked": "Tool mapping can be changed while the printer is idle",
-    "use_box_locked": "Use QIDI Box can be changed while the printer is idle",
-    "filament_library": "Filament library"
+    "use_box_locked": "Use QIDI Box can be changed while the printer is idle"
   },
   "exclude": {
     "confirm_title": "Exclude {{name}}?",
     "confirm_body": "Are you sure you want to exclude this object from printing? The printer skips it for the rest of this print, and it can’t be added back.",
-    "confirm": "Exclude",
     "title": "Exclude objects",
     "objects": "Objects",
     "count": "{{left}} of {{total}}",
@@ -162,7 +155,6 @@
     "map": "Objects on the bed"
   },
   "pause_layer": {
-    "button": "Pause at layer",
     "armed_next": "Pause at next layer",
     "armed_layer": "Pause at layer {{layer}}",
     "layer_error": "Enter a layer after {{current}}, up to {{total}}.",
@@ -179,7 +171,6 @@
     "z_step": "Z offset step",
     "flow": "Flow",
     "z_offset": "Z offset",
-    "part_fan": "Part fan",
     "aux_fan": "Aux fan",
     "exhaust_fan": "Exhaust fan",
     "quiet_hours": "Quiet hours slow this print to {{speed}}%."
@@ -239,7 +230,6 @@
     "col_trend": "Trend",
     "power": "Power",
     "window": "Time shown",
-    "heaters": "Heaters",
     "printer": "Printer",
     "humidity": "Humidity",
     "humidity_note": "Humidity {{pct}}%",
@@ -255,7 +245,6 @@
     "legend_hint": "Tap a line to show it, tap again to highlight it, and double-tap to hide it."
   },
   "outputs": {
-    "tab_fans": "Fans",
     "tab_lights": "Light control",
     "fans_off": "Fans off",
     "klipper_runs": "Klipper runs these",

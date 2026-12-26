@@ -39,8 +39,8 @@
   .motion-rail .motion-rail-label { display: block; padding: 4px 4px 6px; }
 }
 .motion-tool { display: grid; gap: 3px; flex: none; text-align: left; padding: 8px 12px; border-radius: 11px; border: 0; background: none; color: var(--ink); }
-.motion-tool:hover { background: var(--hover); }
-.motion-tool.on { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
+.motion-tool:hover, .motion-result-row:hover { background: var(--hover); }
+.motion-tool.on, .motion-result-row.on { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
 .motion-tool .nm { font-weight: 700; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .motion-tool .nm svg { color: var(--accent-ink); flex: none; }
 .motion-tool .vl { font-size: 12px; color: var(--ink-3); font-weight: 600; padding-left: 23px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; font-variant-numeric: tabular-nums; }
@@ -65,9 +65,9 @@
 /* A finger's worth of room around each. */
 @media (pointer: coarse) { .motion-ax { position: relative; } .motion-ax::after { content: ""; position: absolute; inset: -6px -3px; } }
 .motion-ax i { width: 12px; height: 3px; border-radius: 2px; background: currentColor; }
-.motion-ax.on.x { color: var(--sx); }
-.motion-ax.on.y { color: var(--sy); }
-.motion-ax.on.z { color: var(--sz); }
+.motion-ax.on.x, .motion-meter .k.x, .motion-peak .a.x { color: var(--sx); }
+.motion-ax.on.y, .motion-meter .k.y, .motion-peak .a.y { color: var(--sy); }
+.motion-ax.on.z, .motion-meter .k.z, .motion-peak .a.z { color: var(--sz); }
 .motion-ax.on.sum { color: var(--accent-ink); }
 .motion-ax.on { box-shadow: inset 0 0 0 1px currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
 .motion .iconbtn.on { color: var(--accent-ink); background: var(--accent-tint); }
@@ -118,9 +118,6 @@
 
 .motion-meter { line-height: 1.25; display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 10px; }
 .motion-meter .k { font-weight: 800; font-size: 12.5px; }
-.motion-meter .k.x { color: var(--sx); }
-.motion-meter .k.y { color: var(--sy); }
-.motion-meter .k.z { color: var(--sz); }
 .motion-meter .track { height: 8px; border-radius: 99px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; position: relative; }
 .motion-meter .track i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; transition: width 0.12s linear; }
 .motion-meter .track b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-3); opacity: 0.6; transition: left 0.4s; }
@@ -132,9 +129,6 @@
 .motion-peak .n { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-weight: 800; font-size: 11px; background: var(--accent-tint); color: var(--accent-ink); }
 .motion-peak b { font-size: 14px; }
 .motion-peak .a { font-weight: 800; }
-.motion-peak .a.x { color: var(--sx); }
-.motion-peak .a.y { color: var(--sy); }
-.motion-peak .a.z { color: var(--sz); }
 
 .motion input[type="range"] { accent-color: var(--accent); width: 100%; }
 .motion-bar { height: 6px; border-radius: 99px; background: var(--inset); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
@@ -147,8 +141,6 @@
 .motion-num span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--ink-3); font-weight: 600; pointer-events: none; }
 
 .motion-result-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 11px; border: 0; background: none; color: var(--ink); font-weight: 700; }
-.motion-result-row:hover { background: var(--hover); }
-.motion-result-row.on { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
 .motion-result-row small { color: var(--ink-3); font-weight: 600; font-size: 12px; margin-left: auto; }
 
 .motion-fade { animation: motion-fade 0.35s ease; }

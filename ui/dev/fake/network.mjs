@@ -97,6 +97,18 @@ export function install(fake) {
 
   let switching = false
   const send = fake.json
+  /** A POST's JSON body, null when it isn't JSON, or undefined once a wrong method or a missing header is answered. */
+  const post = async (req, res) => {
+    if (req.method !== 'POST') return void send(res, 405, { error: 'Use POST.' })
+    if (req.headers['x-valve-oil'] !== 'status') return void send(res, 403, { error: 'Missing X-Valve-Oil header.' })
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    try {
+      return JSON.parse(raw || '{}')
+    } catch {
+      return null
+    }
+  }
 
   let password = 'qiditech'
   let changing = false
@@ -106,16 +118,8 @@ export function install(fake) {
     if (path !== '/vo-status/api/password') return false
     if (fake.statusServiceDown) return false
     if (scenario === 'absent') return send(res, 404, { error: 'Not found.' })
-    if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
-    if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let request
-    try {
-      request = JSON.parse(raw || '{}')
-    } catch {
-      request = null
-    }
+    const request = await post(req, res)
+    if (request === undefined) return true
     if (typeof request?.current !== 'string' || typeof request?.new !== 'string') return send(res, 400, { error: 'Expected {"current": "...", "new": "..."}.' })
     const next = request.new
     const weak =
@@ -162,16 +166,8 @@ export function install(fake) {
   })
 
   const joinRoute = async (req, res) => {
-    if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
-    if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let request
-    try {
-      request = JSON.parse(raw || '{}')
-    } catch {
-      request = null
-    }
+    const request = await post(req, res)
+    if (request === undefined) return true
     if (typeof request?.ssid !== 'string' || !request.ssid) return send(res, 400, { error: 'Expected {"ssid": "...", "password": "..."}.' })
     const now = body()
     if (!now.scan_allowed) return send(res, 409, { error: `Wi-Fi can't be joined now: ${now.blocked_by.map((b) => b.message).join('; ')}.`, blocked_by: now.blocked_by })
@@ -202,16 +198,8 @@ export function install(fake) {
   }
 
   const powerRoute = async (req, res) => {
-    if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' })
-    if (req.headers['x-valve-oil'] !== 'status') return send(res, 403, { error: 'Missing X-Valve-Oil header.' })
-    let raw = ''
-    for await (const chunk of req) raw += chunk
-    let request
-    try {
-      request = JSON.parse(raw || '{}')
-    } catch {
-      request = null
-    }
+    const request = await post(req, res)
+    if (request === undefined) return true
     if (typeof request?.enabled !== 'boolean' || Object.keys(request).length !== 1) return send(res, 400, { error: 'Expected {"enabled": true} or {"enabled": false}.' })
     const on = request.enabled
     const now = body()

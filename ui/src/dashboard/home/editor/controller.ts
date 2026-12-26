@@ -65,7 +65,6 @@ export class HomeEditorController {
   snapshot = () => this.revision
   notify = () => { this.revision++; this.listeners.forEach((listener) => listener()) }
   get editing() { return this.session.editing }
-  get blocked() { return this.editing }
   get canEdit() { const s = this.options.safety; return s.ready && !s.attention && !s.busy && this.options.width > 0 }
   get pendingCommand() {
     if (typeof document === 'undefined') return false

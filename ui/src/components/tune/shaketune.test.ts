@@ -23,7 +23,16 @@ import {
   transpose,
   vibrationsCommand,
   vibrationsSpeedCount,
+  type ShakeTuneResult,
+  type ShakeTuneTool,
 } from './shaketune'
+
+/** A result read as its tool's, failing the test when it isn't. */
+function resultOf<T extends ShakeTuneTool>(raw: Record<string, unknown> & { tool: T }, tool: T = raw.tool) {
+  const r = parseResult(raw)
+  if (r?.tool !== tool) throw new Error(`not ${tool}`)
+  return r as Extract<ShakeTuneResult, { tool: T }>
+}
 
 describe('commands', () => {
   it('builds each tool command with plain numbers', () => {
@@ -63,27 +72,23 @@ describe('hold', () => {
 
 describe('belt imbalance', () => {
   it('reads the analysis’s imbalance, and the earlier shape', () => {
-    expect(imbalanceOf({ state: 'found', stronger: 'B', ratio: 1.42, from_hz: 115, to_hz: 145, lowers_health: true })).toEqual({ belt: 'B', ratio: 1.42, from: 115, to: 145, lowersHealth: true })
-    expect(imbalanceOf({ state: 'found', stronger: 'A (axis 1,-1)', ratio: 1.1, from_hz: 60, to_hz: 95, lowers_health: false })).toEqual({ belt: 'A', ratio: 1.1, from: 60, to: 95, lowersHealth: false })
-    expect(imbalanceOf({ belt: 'B', ratio: 1.42, range: [115, 145] })).toEqual({ belt: 'B', ratio: 1.42, from: 115, to: 145, lowersHealth: true })
+    expect(imbalanceOf({ state: 'found', stronger: 'B', ratio: 1.42, from_hz: 115, to_hz: 145, lowers_health: true })).toEqual({ belt: 'B', ratio: 1.42, from: 115, to: 145 })
+    expect(imbalanceOf({ state: 'found', stronger: 'A (axis 1,-1)', ratio: 1.1, from_hz: 60, to_hz: 95, lowers_health: false })).toEqual({ belt: 'A', ratio: 1.1, from: 60, to: 95 })
+    expect(imbalanceOf({ belt: 'B', ratio: 1.42, range: [115, 145] })).toEqual({ belt: 'B', ratio: 1.42, from: 115, to: 145 })
     expect(imbalanceOf({ state: 'none_found', stronger: null })).toBeNull()
     expect(imbalanceOf({ state: 'unavailable' })).toBeNull()
     expect(imbalanceOf(null)).toBeNull()
   })
 
-  it('comes with a belts result, with its band', () => {
-    const r = parseResult({ format: 'vo-shaketune-result', tool: 'belts', data: { imbalance: { state: 'found', stronger: 'B', ratio: 1.4, from_hz: 115, to_hz: 145, lowers_health: true }, band: [10, 110] } })
-    if (r?.tool !== 'belts') throw new Error('not belts')
-    expect(r.data.imbalance).toEqual({ belt: 'B', ratio: 1.4, from: 115, to: 145, lowersHealth: true })
-    expect(r.data.band).toEqual([10, 110])
+  it('comes with a belts result', () => {
+    const r = resultOf({ format: 'vo-shaketune-result', tool: 'belts', data: { imbalance: { state: 'found', stronger: 'B', ratio: 1.4, from_hz: 115, to_hz: 145, lowers_health: true } } })
+    expect(r.data.imbalance).toEqual({ belt: 'B', ratio: 1.4, from: 115, to: 145 })
   })
 
   it('reads the axes map’s state', () => {
-    const r = parseResult({ format: 'vo-shaketune-result', tool: 'axes_map', data: { map_state: 'no_motion', formatted_direction_vector: 'no motion seen', z_from_gravity: false, mirrored: true } })
-    if (r?.tool !== 'axes_map') throw new Error('not axes_map')
-    expect(r.data).toMatchObject({ mapState: 'no_motion', mirrored: true, zFromGravity: false })
-    const old = parseResult({ format: 'vo-shaketune-result', tool: 'axes_map', data: { formatted_direction_vector: 'y, z, -x' } })
-    if (old?.tool !== 'axes_map') throw new Error('not axes_map')
+    const r = resultOf({ format: 'vo-shaketune-result', tool: 'axes_map', data: { map_state: 'no_motion', formatted_direction_vector: 'no motion seen', z_from_gravity: false } })
+    expect(r.data).toMatchObject({ mapState: 'no_motion', zFromGravity: false })
+    const old = resultOf({ format: 'vo-shaketune-result', tool: 'axes_map', data: { formatted_direction_vector: 'y, z, -x' } })
     expect(old.data.mapState).toBeNull()
   })
 })
@@ -171,7 +176,7 @@ describe('helpers', () => {
   })
 })
 
-const envelope = (tool: string, data: unknown, params: Record<string, unknown> = {}) => ({
+const envelope = <T extends ShakeTuneTool>(tool: T, data: unknown, params: Record<string, unknown> = {}) => ({
   format: 'vo-shaketune-result',
   version: 1,
   tool,
@@ -191,7 +196,7 @@ describe('parseResult', () => {
   })
 
   it('reads an input shaper result', () => {
-    const r = parseResult(
+    const r = resultOf(
       envelope(
         'input_shaper',
         {
@@ -230,15 +235,12 @@ describe('parseResult', () => {
         { axis: 'x' },
       ),
     )
-    expect(r?.tool).toBe('input_shaper')
-    if (r?.tool !== 'input_shaper') return
     const d = r.data
     expect(d.axis).toBe('x')
     expect(d.freqs).toEqual([0, 10, 20, 30])
     expect(d.shapers.map((s) => s.name)).toEqual(['zv', 'mzv', 'ei'])
     expect(d.lowVibration?.name).toBe('mzv')
     expect(d.performance?.name).toBe('zv')
-    expect(d.recommendations).toEqual(['For performance: ZV @ 50.0 Hz', 'For low vibrations: MZV @ 48.4 Hz'])
     expect(d.peaks).toEqual([{ freq: 10, psd: 5 }])
     expect(d.peaksThreshold).toEqual([0.25, 0.6])
     expect(d.zeta).toBe(0.071)
@@ -247,14 +249,13 @@ describe('parseResult', () => {
   })
 
   it('takes Klipper’s shapers onto the spectrum’s frequencies without the table', () => {
-    const r = parseResult(
+    const r = resultOf(
       envelope('input_shaper', {
         calibration_data: { freq_bins: [0, 10, 20], psd_sum: [1, 2, 1] },
         shapers: [{ name: 'mzv', freq: 40, vals: [1, 0], freq_bins: [0, 20], vibrs: 0.01, smoothing: 0.05, max_accel: 9000 }],
         shaper_choices: ['MZV'],
       }),
     )
-    if (r?.tool !== 'input_shaper') throw new Error('not input shaper')
     expect(r.data.shapers[0].vals).toEqual([1, 0.5, 0])
     expect(r.data.lowVibration?.name).toBe('mzv')
     expect(r.data.performance).toBeNull()
@@ -262,7 +263,7 @@ describe('parseResult', () => {
   })
 
   it('reads a belts result, with n/a similarity', () => {
-    const r = parseResult(
+    const r = resultOf(
       envelope('belts', {
         signal1: { freqs: [0, 10, 20, 30], psd: [1, 8, 2, 6], peaks: [1, 3], paired_peaks: [[[1, 10, 8], [1, 10.5, 7]]], unpaired_peaks: [3] },
         signal2: { freqs: [0, 10, 20, 30], psd: [1, 7, 2, 1], peaks: [1], paired_peaks: [[[1, 10, 8], [1, 10.5, 7]]], unpaired_peaks: [] },
@@ -274,17 +275,15 @@ describe('parseResult', () => {
         max_freq: 200,
       }),
     )
-    if (r?.tool !== 'belts') throw new Error('not belts')
     expect(r.data.paired).toEqual([{ label: '1', a: { freq: 10, psd: 8 }, b: { freq: 10.5, psd: 7 }, freqOffset: null, ampOffset: null }])
     expect(r.data.unpaired1).toEqual([{ freq: 30, psd: 6 }])
     expect(r.data.unpaired2).toEqual([])
     expect(r.data.similarity).toBeNull()
     expect(r.data.mhi).toBe('Excellent mechanical health')
-    expect(r.data.signal1.peaks.map((p) => p.freq)).toEqual([10, 30])
   })
 
   it('reads a vibrations result, with angle energy as pairs and a transposed map', () => {
-    const r = parseResult(
+    const r = resultOf(
       envelope(
         'vibrations',
         {
@@ -322,7 +321,6 @@ describe('parseResult', () => {
         { motors: [] },
       ),
     )
-    if (r?.tool !== 'vibrations') throw new Error('not vibrations')
     const d = r.data
     expect(d.map).toEqual([
       [1, 3, 5],
@@ -344,7 +342,7 @@ describe('parseResult', () => {
   })
 
   it('reads an axes map result', () => {
-    const r = parseResult(
+    const r = resultOf(
       envelope(
         'axes_map',
         {
@@ -366,7 +364,6 @@ describe('parseResult', () => {
         { current_axes_map: 'y,z,-x' },
       ),
     )
-    if (r?.tool !== 'axes_map') throw new Error('not axes map')
     const d = r.data
     expect(d.axesMap).toBe('y, z, -x')
     expect(d.current).toBe('y,z,-x')
@@ -376,14 +373,12 @@ describe('parseResult', () => {
   })
 
   it('reads a static frequency result and survives missing data', () => {
-    const r = parseResult(envelope('static_freq', { freq: 25, duration: 30, accel_per_hz: 150, t: [0, 1], bins: [0, 10], pdata: [[1, 2], [3, 4]], max_freq: 200 }))
-    if (r?.tool !== 'static_freq') throw new Error('not static')
+    const r = resultOf(envelope('static_freq', { freq: 25, duration: 30, accel_per_hz: 150, t: [0, 1], bins: [0, 10], pdata: [[1, 2], [3, 4]], max_freq: 200 }))
     expect(r.data.freq).toBe(25)
     // Upstream's names are swapped: t holds the frequencies, bins the times
     expect(r.data.spectrogram?.freqs).toEqual([0, 1])
     expect(r.data.spectrogram?.times).toEqual([0, 10])
-    const empty = parseResult({ tool: 'static_freq' })
-    if (empty?.tool !== 'static_freq') throw new Error('not static')
+    const empty = resultOf({ tool: 'static_freq' })
     expect(empty.data.spectrogram).toBeNull()
     expect(empty.summary).toEqual([])
     // A tool taken from the folder when the file doesn't say
@@ -394,13 +389,12 @@ describe('parseResult', () => {
 // Results the Rust analyzer wrote from synthetic captures (rust/vo-services/src/shaketune/README.md), so a field the
 // UI reads under the wrong name fails here rather than drawing an empty chart. axes_map's velocity_data, which the UI
 // doesn't draw, is left out.
-const real = (tool: string) => parseResult(JSON.parse(readFileSync(new URL(`./fixtures/shaketune/${tool}.json`, import.meta.url), 'utf8')))
+const real = <T extends ShakeTuneTool>(tool: T) => resultOf(JSON.parse(readFileSync(new URL(`./fixtures/shaketune/${tool}.json`, import.meta.url), 'utf8')), tool)
 const filled = (a: number[]) => a.length > 0 && a.some((v) => Number.isFinite(v) && v !== 0)
 
 describe('real analyzer results', () => {
-  it('input shaper: spectra, shaper responses, recommendations, peaks, damping, spectrogram', () => {
+  it('input shaper: spectra, shaper responses, recommended shapers, peaks, damping, spectrogram', () => {
     const r = real('input_shaper')
-    if (r?.tool !== 'input_shaper') throw new Error('not input shaper')
     const d = r.data
     expect(d.axis).toBe('x')
     expect(filled(d.freqs)).toBe(true)
@@ -430,7 +424,6 @@ describe('real analyzer results', () => {
 
   it('belts: both spectra, paired peaks with the offset table, similarity, MHI', () => {
     const r = real('belts')
-    if (r?.tool !== 'belts') throw new Error('not belts')
     const d = r.data
     expect(filled(d.freqs)).toBe(true)
     expect(d.signal1.psd.length).toBe(d.freqs.length)
@@ -448,7 +441,6 @@ describe('real analyzer results', () => {
 
   it('vibrations: map on its pooled axes, angle and speed energy, peaks, motors', () => {
     const r = real('vibrations')
-    if (r?.tool !== 'vibrations') throw new Error('not vibrations')
     const d = r.data
     expect(d.map.length).toBe(d.mapAngles.length)
     expect(d.map[0].length).toBe(d.mapSpeeds.length)
@@ -474,7 +466,6 @@ describe('real analyzer results', () => {
 
   it('axes map: detected and current axes_map, each axis, acceleration traces', () => {
     const r = real('axes_map')
-    if (r?.tool !== 'axes_map') throw new Error('not axes map')
     const d = r.data
     expect(isValidAxesMap(d.axesMap)).toBe(true)
     expect(d.current).toBe('y, z, -x')
@@ -491,7 +482,6 @@ describe('real analyzer results', () => {
 
   it('static frequency: settings and spectrogram', () => {
     const r = real('static_freq')
-    if (r?.tool !== 'static_freq') throw new Error('not static')
     const d = r.data
     expect(d.freq).toBe(37)
     expect(d.duration).toBe(5)

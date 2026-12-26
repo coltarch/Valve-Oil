@@ -5,7 +5,7 @@ import { Segmented } from '../ui'
 import { useWidth } from './common'
 import { AxisText } from '../chart'
 import { AFTER, BEFORE, Caption, DASH, fmtPct, fmtSpeed, fmtUm } from './PhaseCharts'
-import { afterDelay, prefersReducedMotion, useTween } from './phase-anim'
+import { animate, easeInOut, prefersReducedMotion, useTween } from './phase-anim'
 import { countUp, niceDown, ringPoints, toolheadTrace, type Headline, type Ring } from './phase-math'
 import { t } from '../../i18n'
 
@@ -29,27 +29,15 @@ function useMorph(target: number, ms: number, delay: number, run: number): numbe
     const restart = lastRun.current !== run
     lastRun.current = run
     const from = restart ? 0 : cur.current
-    const wait = restart ? delay : 0
-    let start = 0
-    let frame = 0
-    const step = (now: number) => {
-      if (!start) start = now
-      const u = Math.min(1, Math.max(0, (now - start) / ms))
-      const e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
-      cur.current = from + (target - from) * e
-      setV(cur.current)
-      if (u < 1) frame = requestAnimationFrame(step)
-    }
-    // A restart shows the start at once; nothing moves during the delay, so no frame is asked for until it ends.
+    // A restart shows the start at once.
     if (restart) {
       cur.current = from
       setV(from)
     }
-    const cancel = afterDelay(wait, () => (frame = requestAnimationFrame(step)))
-    return () => {
-      cancel()
-      cancelAnimationFrame(frame)
-    }
+    return animate(ms, restart ? delay : 0, (u) => {
+      cur.current = from + (target - from) * easeInOut(u)
+      setV(cur.current)
+    })
   }, [target, ms, delay, run])
   return v
 }

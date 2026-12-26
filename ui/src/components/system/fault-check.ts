@@ -5,7 +5,7 @@
 // meanings, what to do, details, log lines, errors) is English and is shown as it arrives.
 //
 // Kept free of the printer store, so its tests don't load src/state/printer.ts.
-import { isRecord, text } from '../../lib/json'
+import { isRecord, optionalText, text } from '../../lib/json'
 import { webAddress } from '../../lib/links'
 
 export type FaultCheckSince = 'all' | 'day' | 'start'
@@ -67,7 +67,6 @@ export interface FaultCheck {
 
 const STATES: readonly string[] = ['idle', 'running', 'done', 'failed']
 
-const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [])
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0)
 

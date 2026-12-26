@@ -13,7 +13,6 @@ import {
   parseQidiShape,
   parseVoLibrary,
   sameValues,
-  voFilamentsApiBase,
   withinNozzle,
   type VoLibrary,
 } from './filament-library-model'
@@ -79,12 +78,6 @@ describe('reading the library', () => {
     expect(parseQidiShape({ x: { type: 'PLA' } })).toBeNull()
     expect(parseQidiShape([])).toBeNull()
     expect(parseQidiShape({})).toBeNull()
-  })
-
-  it('uses the printer serving the page only', () => {
-    expect(voFilamentsApiBase('http://192.168.1.166', { origin: 'http://192.168.1.166', hostname: '192.168.1.166' })).toBe('http://192.168.1.166/vo-filaments/api')
-    expect(voFilamentsApiBase('http://192.168.1.20:7125', { origin: 'http://192.168.1.166', hostname: '192.168.1.166' })).toBeNull()
-    expect(voFilamentsApiBase('', { origin: 'http://192.168.1.166', hostname: '192.168.1.166' })).toBeNull()
   })
 })
 

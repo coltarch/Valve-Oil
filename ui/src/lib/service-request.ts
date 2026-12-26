@@ -3,7 +3,6 @@ import { isRecord } from './json'
 
 export type ServiceRequestOptions = {
   method?: 'GET' | 'POST'
-  token?: string | null
   signal?: AbortSignal
   /** A POST's JSON body, such as {"enabled": true}. */
   body?: Record<string, unknown>
@@ -26,7 +25,6 @@ export const statusLine = (response: Response) => `${response.status} ${response
 export async function serviceRequest(base: string, path: string, service: string, errors: ServiceErrors, options: ServiceRequestOptions = {}): Promise<unknown> {
   const method = options.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (options.token) headers.Authorization = `Bearer ${options.token}`
   if (method === 'POST') {
     headers['X-Valve-Oil'] = service
     headers['Content-Type'] = 'application/json'

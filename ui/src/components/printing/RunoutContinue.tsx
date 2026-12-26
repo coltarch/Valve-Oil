@@ -54,7 +54,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
         <PlayIcon busy={loading === index} />
         {index === QIDI_BOX_EXTERNAL_SLOT ? (
           <span className="min-w-0">
-            <span className="font-semibold">{t('home.runout.external')}</span>
+            <span className="font-semibold">{t('box.external_spool')}</span>
             <span className="block text-[11.5px] font-medium opacity-80">{t('home.runout.external_sub')}</span>
           </span>
         ) : (
@@ -62,7 +62,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
             {s?.color ? <span className="swatch flex-none" style={{ background: s.color }} /> : null}
             <span className="min-w-0">
               <span className="font-semibold">{label(index)}</span>
-              <span className="opacity-80"> · {index === runout.slot ? t('home.runout.refilled') : (s?.name ?? s?.type ?? t('home.runout.unknown_filament'))}</span>
+              <span className="opacity-80"> · {index === runout.slot ? t('home.runout.refilled') : (s?.name ?? s?.type ?? t('box.unknown_filament'))}</span>
               {suggestion && <span className="block text-[11.5px] font-medium opacity-80">{t('home.runout.suggested')}</span>}
             </span>
           </>
@@ -109,7 +109,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
   const title = noSlot
     ? t('home.runout.title_no_slot', { tool: runout.tool })
     : external
-      ? t('home.runout.title_external')
+      ? t('home.pause_reason.external_runout.title')
       : tangled
         ? t('home.runout.title_tangled', { slot })
         : t('home.runout.title', { slot })

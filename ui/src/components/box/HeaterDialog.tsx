@@ -4,7 +4,7 @@
 //
 // While the heater runs, the dialog is that run: how close to its target, the time left when it has one, and the ways
 // to change it. While it's off, it's the temperature and when to turn off.
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Droplet, Flame, Thermometer, TriangleAlert } from 'lucide-react'
 import { Choices, Dialog, Stepper } from '../ui'
 import { send } from '../control/common'
@@ -116,7 +116,10 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
       <div className="grid gap-4">
         <Readings temp={c.temperature} humidity={c.humidity} />
         {heatLocked ? (
-          <Warn>{t('box.heater.zero_limit', { types, where })}</Warn>
+          <div className="hd-warn">
+            <TriangleAlert size={15} className="mt-px shrink-0" />
+            <span>{t('box.heater.zero_limit', { types, where })}</span>
+          </div>
         ) : (
           <>
             <Temps label={t('common.temperature')} value={heatTo} onChange={setHeatTo} max={max} />
@@ -203,15 +206,6 @@ function Temps({ label, value, onChange, max }: { label: string; value: number; 
     <div className="hd-field">
       <span className="k">{label}</span>
       <Choices value={value} options={TEMPS.filter((x) => x <= max).map((x) => ({ value: x, label: `${x} °C` }))} onChange={onChange} />
-    </div>
-  )
-}
-
-function Warn({ children }: { children: ReactNode }) {
-  return (
-    <div className="hd-warn">
-      <TriangleAlert size={15} className="mt-px shrink-0" />
-      <span>{children}</span>
     </div>
   )
 }
