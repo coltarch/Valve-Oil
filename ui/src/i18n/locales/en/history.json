@@ -1,5 +1,6 @@
 {
   "title": "History",
+  "tab_jobs": "Jobs",
   "tab_queue": "Queue",
   "tab_timelapse": "Timelapse",
   "sections": "History sections",
@@ -139,6 +140,8 @@
     "added": "Added {{time}}",
     "in_queue": "in queue {{time}}",
     "jump": "Jump to front",
+    "move_up": "Move up",
+    "move_down": "Move down",
     "unknown_jobs": "Unknown jobs: {{n}}",
     "filament": "Filament: {{length}} / {{weight}}",
     "print_time": "Print time: {{time}}",

@@ -25,7 +25,7 @@ export function ContextMenu({ x, y, items, header, onClose }: { x: number; y: nu
   }, [onClose])
   const shown = items.filter(Boolean).filter((it, i, a) => it !== 'sep' || (i > 0 && i < a.length - 1 && a[i - 1] !== 'sep'))
   return createPortal(
-    <div ref={ref} className="menu fixed max-h-[80dvh] overflow-auto" style={{ ...pos, position: 'fixed' }} role="menu" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className="menu max-h-[80dvh] w-max max-w-[calc(100vw-16px)] overflow-auto" style={{ ...pos, position: 'fixed' }} role="menu" onContextMenu={(e) => e.preventDefault()}>
       {header && <div className="max-w-[260px] truncate px-2.5 pt-1.5 pb-1 text-[12px] font-semibold text-ink-3">{header}</div>}
       {shown.map((it, i) => {
         if (it === 'sep') return <div key={i} className="sep my-1" />

@@ -107,7 +107,7 @@
 }
 
 @theme {
-  /* The three-column Home cockpit needs this much width; narrower screens get two columns. */
+  /* Where a wide screen's extra columns start. */
   --breakpoint-wide: 100rem;
   --font-sans: "Montserrat Variable", "Montserrat", -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -160,7 +160,9 @@
   /* An inset panel inside a card, such as a list, a log, or a thumbnail. */
   .well { background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
   .card-title { margin: 0 0 12px; font-size: 13px; font-weight: 700; color: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .card-title > svg { color: var(--accent-ink); }
+  .card-title > svg, .card-name > svg { flex: none; color: var(--accent-ink); }
+  /* A long title wraps beside its icon. */
+  .card-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .card-title .aside { margin-left: auto; font-weight: 600; color: var(--ink-3); text-align: right; }
   /* Small uppercase labels over a group of controls, as in the touchscreen's "BED MESH" and "THIS PRINT". */
   .section-label { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
@@ -172,15 +174,35 @@
   .help-tip { position: relative; display: inline-flex; vertical-align: middle; text-transform: none; letter-spacing: normal; }
   .help-tip-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -3px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink-3); cursor: pointer; }
   .help-tip-btn:hover, .help-tip-btn.on { color: var(--accent-ink); background: var(--hover); }
-  .help-tip-pop { position: fixed; z-index: 60; display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--surface); color: var(--ink-2); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / 0.22); font-size: 13px; font-weight: 500; line-height: 1.45; white-space: normal; text-align: left; }
+  .help-tip-pop { z-index: 60; display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--surface); color: var(--ink-2); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / 0.22); font-size: 13px; font-weight: 500; line-height: 1.45; white-space: normal; text-align: left; }
+  .help-tip-pop.anchored { width: 320px; color: var(--ink-2); }
   .help-tip-pop b { color: var(--ink); font-size: 13.5px; font-weight: 700; }
   .help-tip-use { padding-top: 6px; border-top: 1px solid var(--line); }
   /* Tune's camera, in its own shape and no taller than a third of the screen. */
   .tune-cam { display: flex; justify-content: center; --cam-max-h: 33vh; }
+  /* Over the cards in one wide column, small enough to leave the first of them in view. */
+  @media (40rem <= width < 80rem) { .tune-cam { --cam-max-h: 24vh; } }
   /* A camera with a column of its own, beside the cards from xl up. */
   @media (width >= 80rem) { .tune-cam-tall { --cam-max-h: calc(100dvh - 140px); } }
   .page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 40px; }
-  .page-head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .page-head h1 { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+
+  .page-head-tools { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  /* Tabs that don't fit beside the title go under it, and on a phone they always have that row to themselves. */
+  .page-head-tools:has(> nav.seg) { flex: 1 1 auto; max-width: 100%; }
+  @media (width < 64rem) {
+    .page-head-tools:has(> nav.seg) { justify-content: space-between; }
+    /* With buttons too, the buttons stay beside the title and the tabs go under it, after a full-width break. */
+    .page-head:has(nav.seg + *) > h1 { flex: 1 1 auto; }
+    .page-head-tools:has(> nav.seg + *) { display: contents; }
+    .page-head:has(nav.seg + *)::after { content: ""; order: 1; flex-basis: 100%; }
+    .page-head-tools > nav.seg:has(+ *) { order: 2; margin-top: -12px; }
+  }
+  @media (width < 40rem) {
+    .page-head:has(nav.seg) > h1 { flex: 1 1 auto; }
+    .page-head-tools:has(> nav.seg) { display: contents; }
+    .page-head-tools > nav.seg { order: 1; width: 100%; }
+  }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; border-radius: 10px; border: 0;
     background: var(--inset); color: var(--ink); box-shadow: var(--shadow-btn); font-weight: 650; white-space: nowrap; user-select: none; }
@@ -215,6 +237,11 @@
   .seg > button:hover, .seg > a:hover { color: var(--ink); }
   .seg > .on { background: var(--inset); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
 
+  /* A sideways scroller fades the edge that has more past it (useScrollEdges). */
+  [data-more-left], [data-more-right] { mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent); }
+  [data-more-left] { --fade-left: 32px; }
+  [data-more-right] { --fade-right: 32px; }
+
   /* − value + steppers, the touchscreen's thumb-sized pairs. */
   .pm { width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink);
     display: grid; place-items: center; flex: none; }
@@ -246,13 +273,14 @@
   .tile { padding: 12px 14px; border-radius: 12px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); display: grid; gap: 4px; position: relative; min-width: 0; text-align: left; border: 0; color: inherit; font: inherit; }
   .tile.box-selectable:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
   .tile.hot { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .tile .section-label { min-width: 0; overflow-wrap: anywhere; }
   .tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
   .tile .v small { font-size: 13px; color: var(--ink-3); font-weight: 600; }
 
   /* The spool tag writer's Box sketch: graphite on the panel color, the reader and tag in colored pencil. */
   .bs { --bs-paper: var(--inset); --bs-ink: color-mix(in srgb, var(--ink) 78%, transparent); --bs-faint: color-mix(in srgb, var(--ink) 38%, transparent);
     position: relative; border-radius: 12px; background: var(--bs-paper); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-  .bs svg { display: block; width: 100%; height: auto; }
+  .bs > svg { display: block; width: 100%; height: auto; }
   .bs .bs-replay { position: absolute; top: 6px; right: 6px; }
   .bs-reader, .bs-tag { animation: bs-pulse 1.4s ease-in-out infinite; }
   @keyframes bs-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -302,24 +330,56 @@
   .spin { animation: vo-spin 1s linear infinite; }
   .spin-slow { animation: vo-spin 3s linear infinite; }
 
-  /* Left rail, as on the touchscreen: an icon over its name, amber when it's the screen you're on. As narrow as the
-     longest name allows (Russian's Обновления, 75 px). */
-  .rail { width: 88px; flex: none; background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px 4px; overflow-y: auto; }
+  /* Left rail, as on the touchscreen: an icon over its name, amber when it's the screen you're on. As wide as the longest
+     name needs (Hungarian's Finomhangolás). */
+  .rail { width: max-content; min-width: 88px; flex: none; background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px 4px; overflow-y: auto; }
+  .rail-logo { display: grid; place-items: center; margin-bottom: 8px; padding: 4px 0; }
   .rail-item { position: relative; min-width: max-content; min-height: 54px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     color: var(--ink-3); font-size: 11px; font-weight: 650; text-align: center; line-height: 1.1; padding: 6px 2px; }
   .rail-item:hover { color: var(--ink); background: var(--hover); }
   .rail-item.on { color: var(--accent-ink); background: var(--accent-tint); }
   .rail-item .badge { position: absolute; top: 6px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--rail); }
 
+  /* A short window gets smaller items and no logo, so all of them show down to about 480 px tall. */
+  @media (height < 40rem) {
+    .rail > .rail-logo { display: none; }
+    .rail > .rail-item { flex: none; min-height: 42px; gap: 2px; padding-block: 3px; }
+  }
+
+  /* The notices between the top bar and the page. */
+  .strips { flex: none; }
+  @media (width < 48rem), (height <= 40rem) { .strips { max-height: 40dvh; overflow-y: auto; } }
+
+  /* A scroller with more under what it shows fades its bottom edge (App.tsx's useMoreBelow). */
+  [data-more-below] { mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+
+  /* What sits in the page's bottom corner, in one column above a phone's bottom bar. With no z-index of its own, each
+     thing in it keeps its own place over or under dialogs. */
+  .page-foot { position: absolute; inset: auto 0 calc(70px + max(10px, env(safe-area-inset-bottom))); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-inline: 12px; pointer-events: none; }
+  .page-foot > * { pointer-events: auto; }
+  @media (width >= 48rem) { .page-foot { bottom: 20px; padding-inline: 20px; } }
+
   .wordmark { font-weight: 800; letter-spacing: 0.16em; font-size: 13px; }
 
   .estop { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--crimson);
     color: var(--red); background: var(--red-tint); font-weight: 700; font-size: 12.5px; white-space: nowrap; }
-  .estop:hover { background: color-mix(in srgb, var(--crimson) 30%, transparent); }
+  .estop:disabled { opacity: 0.45; }
+  .estop:hover:not(:disabled) { background: color-mix(in srgb, var(--crimson) 30%, transparent); }
 
   .iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; border: 0; background: none; color: var(--ink-2); position: relative; flex: none; }
   .iconbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
   .iconbtn:disabled { opacity: 0.45; }
+  /* A window over the page that this button opens is open. */
+  .iconbtn.window-on { background: var(--accent-tint); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+  /* Small buttons take a fingertip a little past their edges, without looking larger. */
+  @media (pointer: coarse) {
+    .btn-sm { position: relative; }
+    .btn-sm::after, .iconbtn::after, .help-tip-btn::after { content: ""; position: absolute; inset: -6px -3px; }
+    .help-tip-btn { position: relative; }
+  }
+  /* iPhones zoom the page when a field's text is under 16 px. */
+  @media (pointer: coarse) and (width < 48rem) { .field { font-size: 16px; } }
 
   .hold { position: relative; overflow: hidden; }
   .hold .hold-fill { position: absolute; inset: 0; background: var(--red-tint); transform: scaleX(0); transform-origin: left; transition: transform 0.15s; }
@@ -328,11 +388,18 @@
 
   /* A dialog opened from a card title's aside, such as Home's Dry, starts from the page's text, not the aside's. */
   .dialog-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 60; padding: 16px; text-align: start; font-size: 13.5px; font-weight: 400; color: var(--ink); }
-  .dialog { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-overlay); }
+  /* The title and buttons stay in view and what's between them scrolls. A window too short for that scrolls it all. */
+  .dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; overflow-wrap: break-word; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-overlay); }
   .dialog.wide { width: min(880px, 100%); }
-  .dialog.full { width: min(1280px, 100%); height: calc(100dvh - 32px); display: flex; flex-direction: column; }
+  .dialog.full { width: min(1280px, 100%); height: calc(100dvh - 32px); }
+  .dialog-head { display: flex; flex: none; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 20px; }
+  .dialog-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+  @media (height < 26rem) { .dialog:not(.full) > .dialog-body { flex: none; overflow: visible; } }
 
   .menu { position: absolute; z-index: 50; min-width: 180px; padding: 5px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-overlay); display: grid; gap: 1px; }
+  /* A popup placed by useAnchored, over the browser's own look for a popover. */
+  .anchored { position: fixed; inset: auto; width: max-content; max-width: calc(100vw - 16px); margin: 0; overflow: auto; color: var(--ink); }
   .menu > button, .menu > a { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px; border: 0; background: none; color: var(--ink); text-align: left; font-weight: 550; white-space: nowrap; }
   .menu > button:hover:not(:disabled), .menu > a:hover { background: var(--hover); }
   .menu > button:disabled { opacity: 0.45; }
@@ -343,17 +410,28 @@
   .table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   .table tr:last-child td { border-bottom: 0; }
   .table tbody tr:hover td { background: var(--hover); }
+  .table tbody tr.picked td { background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--surface); }
+  /* A table wider than its card scrolls sideways (TableScroll) while its name and row menu stay put. The other columns
+     fade as they go under those two, instead of at the card's edges. */
+  .table-scroll { overflow-x: auto; }
+  .table-scroll:is([data-more-left], [data-more-right]):has(.stick-end) { mask-image: none; }
+  .table .stick-start, .table .stick-end { position: sticky; z-index: 1; background: var(--surface); }
+  .table .stick-start { left: 0; }
+  .table .stick-end { right: 0; }
+  [data-more-left] .stick-start::after, [data-more-right] .stick-end::before { content: ""; position: absolute; inset-block: 0; width: 24px; background: inherit; pointer-events: none; }
+  [data-more-left] .stick-start::after { left: 100%; mask-image: linear-gradient(to right, #000, transparent); }
+  [data-more-right] .stick-end::before { right: 100%; mask-image: linear-gradient(to left, #000, transparent); }
 
   .code { font-family: var(--font-mono); font-size: 12.5px; }
 
   .sep { height: 1px; background: var(--line); }
 
-  .row-k { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 5px 0; }
+  .row-k { display: grid; grid-template-columns: repeat(2, minmax(auto, max-content)); justify-content: space-between; gap: 8px; align-items: baseline; padding: 5px 0; }
   .row-k + .row-k { border-top: 1px solid var(--line); }
   .rows-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; }
   .rows-2 > .row-k { border-top: 0; border-bottom: 1px solid var(--line); }
   .row-k .k { color: var(--ink-2); }
-  .row-k .v { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+  .row-k .v { min-width: 0; overflow-wrap: anywhere; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
 }
 
 @keyframes vo-shim { to { transform: translateX(100%); } }
@@ -367,4 +445,9 @@
 /* A camera's name over its stream; a button when it picks the camera. */
 .cam-tag { display: inline-flex; align-items: center; gap: 3px; border: 0; border-radius: 9999px; background: rgb(0 0 0 / .55); padding: 2px 8px; font: inherit; font-size: 11px; font-weight: 600; color: #fff; backdrop-filter: blur(8px); }
 button.cam-tag { cursor: pointer; }
+/* A fingertip reaches past the camera's small buttons. */
+@media (pointer: coarse) {
+  button.cam-tag { position: relative; }
+  button.cam-tag::after, .cam-full::after { content: ''; position: absolute; inset: -10px; }
+}
 button.cam-tag:hover, button.cam-tag[aria-expanded="true"] { background: rgb(0 0 0 / .75); }

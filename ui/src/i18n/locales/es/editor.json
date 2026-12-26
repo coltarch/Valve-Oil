@@ -13,7 +13,6 @@
   "not_while_printing": "No durante la impresión",
   "save_then_firmware_restart": "Guardar y luego FIRMWARE_RESTART",
   "save_then_restart": "Guardar y luego reiniciar {{service}}",
-  "restart": "Reiniciar",
   "locked": "fluidd.cfg es de solo lectura en la impresora. Valve Oil lo deja tal como lo entrega QIDI.",
   "phrases": {
     "find": "Buscar",

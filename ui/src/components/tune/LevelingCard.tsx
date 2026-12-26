@@ -206,7 +206,7 @@ function BedScrews({ zTilt }: { zTilt: boolean }) {
   return (
     <div ref={ref} className="grid gap-2.5">
       <span className="section-label">{t('tune.calibrate.bed_screws')}</span>
-      <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_240px] items-start gap-4' : 'grid gap-3'}>
+      <div className={wide ? 'grid grid-cols-[minmax(0,460px)_minmax(240px,320px)] items-start gap-4' : 'grid gap-3'}>
         <div className={wide ? '' : 'mx-auto w-full max-w-[460px]'}>
           <ScrewMap screws={list} state={state} />
         </div>

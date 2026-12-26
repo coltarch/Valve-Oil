@@ -52,7 +52,7 @@ export function AboutSettings() {
   ]
   return (
     <Card title={t('settings.about.title')} icon={<Info size={14} />}>
-      <div className="grid">
+      <div className="grid grid-cols-1">
         {rows.filter(([id, , value]) => id !== 'fluidd' || value).map(([id, k, value, note]) => (
           <KV key={id} k={k} vClassName="[overflow-wrap:anywhere]">
             {value || <span className="font-normal text-ink-3">{id === 'valve_oil' && !s.unavailable && !s.status ? '…' : t('common.unknown')}</span>}

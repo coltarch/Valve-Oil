@@ -59,7 +59,7 @@ export function ToolheadCard() {
   const { step } = usePrefs()
   const zUp = useZUp()
   const move = (axis: 'X' | 'Y' | 'Z', dir: 1 | -1, Icon: typeof ArrowUp, text: string, label = text, sub?: string) => (
-    <Jog label={label} text={text} sub={sub} icon={<Icon size={18} />} disabled={printing || !ready || !homed.includes(axis.toLowerCase())} onClick={() => jogAxis(axis, dir * (axis === 'Z' ? Math.min(step, Z_STEP_MAX) : step), axisSpeed(axis), clientMacro)} />
+    <Jog label={label} text={text} sub={sub} icon={<Icon size={18} />} disabled={!ready || !homed.includes(axis.toLowerCase())} onClick={() => jogAxis(axis, dir * (axis === 'Z' ? Math.min(step, Z_STEP_MAX) : step), axisSpeed(axis), clientMacro)} />
   )
   // Z+ moves the bed down and Z− moves it up; the buttons say which, whichever way "Invert Z control" puts them.
   const zJog = (dir: 1 | -1, Icon: typeof ArrowUp) =>
@@ -74,7 +74,7 @@ export function ToolheadCard() {
         <span className="ax">Z {end.z}</span>
       </button>
     )
-  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={!ready || active} onClick={() => sendHome(command)} />
+  const home = (label: string, text: string, command: string) => <Jog label={label} text={text} icon={<House size={17} />} home disabled={!ready} onClick={() => sendHome(command)} />
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   return (
     <Card
@@ -82,55 +82,65 @@ export function ToolheadCard() {
       icon={<MoveIcon size={14} />}
       aside={<span className={`pill ${homing ? 'tone-info' : missing.length ? 'tone-warn' : 'tone-good'}`}>{homing ? t('control.toolhead.homing') : missing.length === 3 ? t('control.toolhead.not_homed') : missing.length ? t('control.toolhead.axes_not_homed', { axes: missing.join('') }) : t('control.toolhead.homed')}</span>}
     >
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
-        <div className="flex gap-3">
-          <div className="grid grid-cols-3 gap-1.5 self-center" role="group" aria-label={t('control.toolhead.move_xy')}>
-            <span />
-            {move('Y', 1, ArrowUp, 'Y+')}
-            <span />
-            {move('X', -1, ArrowLeft, 'X−')}
-            {home(`${t('control.toolhead.home_xy')} · XY`, 'XY', 'G28 X Y')}
-            {move('X', 1, ArrowRight, 'X+')}
-            <span />
-            {move('Y', -1, ArrowDown, 'Y−')}
-            <span />
-          </div>
-          <div className="jog-z grid gap-1.5" role="group" aria-label={t('control.toolhead.move_z')}>
-            {zEnd(zUp > 0 ? ends.down : ends.up, ArrowUpToLine)}
-            {zJog(zUp, ArrowUp)}
-            {home(t('control.toolhead.home_z'), 'Z', 'G28 Z')}
-            {zJog(zUp === 1 ? -1 : 1, ArrowDown)}
-            {zEnd(zUp > 0 ? ends.up : ends.down, ArrowDownToLine)}
-          </div>
-        </div>
-        <div className="grid min-w-[220px] flex-1 content-start gap-3">
-          <div>
-            <div className="section-label mb-1.5">{t('control.toolhead.step')}</div>
-            <Choices value={step} options={STEPS.map((v) => ({ value: v, label: `${v}` }))} onChange={(v) => setPref({ step: v })} />
-            <div className="mt-1.5">
-              <Note>{t('control.toolhead.z_note', { max: Z_STEP_MAX })}</Note>
+      {/* While a print runs the card is only the position. */}
+      {!printing && (
+        <div className="mb-4 flex flex-wrap items-start gap-x-6 gap-y-4 border-b border-line pb-4">
+          <div className="flex max-w-full gap-3">
+            <div className="grid flex-none grid-cols-3 gap-1.5 self-center" role="group" aria-label={t('control.toolhead.move_xy')}>
+              <span />
+              {move('Y', 1, ArrowUp, 'Y+')}
+              <span />
+              {move('X', -1, ArrowLeft, 'X−')}
+              {active ? <span /> : home(`${t('control.toolhead.home_xy')} · XY`, 'XY', 'G28 X Y')}
+              {move('X', 1, ArrowRight, 'X+')}
+              <span />
+              {move('Y', -1, ArrowDown, 'Y−')}
+              <span />
+            </div>
+            <div className="jog-z grid gap-1.5" role="group" aria-label={t('control.toolhead.move_z')}>
+              {zEnd(zUp > 0 ? ends.down : ends.up, ArrowUpToLine)}
+              {zJog(zUp, ArrowUp)}
+              {!active && home(t('control.toolhead.home_z'), 'Z', 'G28 Z')}
+              {zJog(zUp === 1 ? -1 : 1, ArrowDown)}
+              {zEnd(zUp > 0 ? ends.up : ends.down, ArrowDownToLine)}
             </div>
           </div>
-          <div>
-            <div className="section-label mb-1.5">{t('control.toolhead.home')}</div>
-            <div className="flex flex-wrap gap-1.5">
-              {['X', 'Y', 'Z'].map((a) => (
-                <button key={a} className="btn btn-sm" disabled={!ready || active} onClick={() => sendHome(`G28 ${a}`)}>
-                  {a}
-                </button>
-              ))}
-              <button className="btn btn-sm btn-primary" disabled={active || !ready} onClick={() => sendHome('G28')}>
-                <House size={13} /> {t('control.toolhead.home_all')}
-              </button>
-              <button className="btn btn-sm" disabled={active || !ready || !steppersOn} onClick={() => send('M84')}>
-                {t('control.toolhead.motors_off')}
-              </button>
+          <div className="@container grid max-w-[420px] min-w-[220px] flex-1 content-start gap-3">
+            {/* The six steps in one row, or two rows of three. */}
+            <div className="[&>.flex]:grid [&>.flex]:grid-cols-3 @[19rem]:[&>.flex]:grid-cols-6 [&_.choice]:px-0">
+              <div className="section-label mb-1.5">{t('control.toolhead.step')}</div>
+              <Choices value={step} options={STEPS.map((v) => ({ value: v, label: `${v}` }))} onChange={(v) => setPref({ step: v })} />
+              <div className="mt-1.5">
+                <Note>{t('control.toolhead.z_note', { max: Z_STEP_MAX })}</Note>
+              </div>
             </div>
+            {!active && (
+              <div>
+                <div className="section-label mb-1.5">{t('control.toolhead.home')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  <div className="flex gap-1.5">
+                    {['X', 'Y', 'Z'].map((a) => (
+                      <button key={a} className="btn btn-sm" disabled={!ready} onClick={() => sendHome(`G28 ${a}`)}>
+                        {a}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button className="btn btn-sm btn-primary" disabled={!ready} onClick={() => sendHome('G28')}>
+                      <House size={13} /> {t('control.toolhead.home_all')}
+                    </button>
+                    <button className="btn btn-sm" disabled={!ready || !steppersOn} onClick={() => send('M84')}>
+                      {t('control.toolhead.motors_off')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      )}
       <Position />
-      {printing ? <Note>{t('control.toolhead.locked_printing')}</Note> : missing.length ? <Note>{t('control.toolhead.home_first')}</Note> : null}
+      {!printing && !active && missing.length > 0 && <Note>{t('control.toolhead.home_first')}</Note>}
     </Card>
   )
 }
@@ -180,32 +190,35 @@ function Position() {
   const homed = useHomedAxes()
   const printing = usePrinting()
   const ready = useKlippyReady()
-  const locked = printing || !ready
   const clientMacro = useClientMacro()
   const { gcodeCoords } = usePrefs()
   const shown = gcodeCoords ? gcodePos : toolhead
   return (
-    <div className="mt-4 grid gap-2 border-t border-line pt-3">
+    <div className="grid grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="section-label mr-auto">{t('control.toolhead.position')}</span>
-        <Segmented
-          label={t('control.toolhead.coordinates')}
-          value={gcodeCoords ? 'gcode' : 'toolhead'}
-          options={[
-            { value: 'toolhead', label: t('control.toolhead.coords_toolhead') },
-            { value: 'gcode', label: 'G-code' },
-          ]}
-          onChange={(v) => setPref({ gcodeCoords: v === 'gcode' })}
-        />
-        <Segmented
-          label={t('control.toolhead.positioning')}
-          value={absolute ? 'abs' : 'rel'}
-          options={[
-            { value: 'abs', label: t('control.toolhead.absolute'), disabled: locked },
-            { value: 'rel', label: t('control.toolhead.relative'), disabled: locked },
-          ]}
-          onChange={(v) => send(v === 'abs' ? 'G90' : 'G91')}
-        />
+        <div className="flex max-w-full flex-wrap gap-2">
+          <Segmented
+            label={t('control.toolhead.coordinates')}
+            value={gcodeCoords ? 'gcode' : 'toolhead'}
+            options={[
+              { value: 'toolhead', label: t('control.toolhead.coords_toolhead') },
+              { value: 'gcode', label: 'G-code' },
+            ]}
+            onChange={(v) => setPref({ gcodeCoords: v === 'gcode' })}
+          />
+          {!printing && (
+            <Segmented
+              label={t('control.toolhead.positioning')}
+              value={absolute ? 'abs' : 'rel'}
+              options={[
+                { value: 'abs', label: t('control.toolhead.absolute'), disabled: !ready },
+                { value: 'rel', label: t('control.toolhead.relative'), disabled: !ready },
+              ]}
+              onChange={(v) => send(v === 'abs' ? 'G90' : 'G91')}
+            />
+          )}
+        </div>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {['X', 'Y', 'Z'].map((a, i) => (
@@ -221,13 +234,13 @@ function Position() {
               value={shown?.[i] ?? 0}
               digits={i === 2 ? 3 : 2}
               disabled={!homed.includes(a.toLowerCase())}
-              readOnly={locked}
+              readOnly={printing || !ready}
               onCommit={(v) => send(moveGcode({ [a]: v }, axisSpeed(a), true, clientMacro))}
             />
           </label>
         ))}
       </div>
-      <Note tone={printing ? 'warn' : undefined}>{t(printing ? 'control.toolhead.locked_printing' : 'control.toolhead.position_note')}</Note>
+      <Note>{t(printing ? 'control.toolhead.locked_printing' : 'control.toolhead.position_note')}</Note>
     </div>
   )
 }
@@ -272,31 +285,36 @@ export function tools(settings: PrinterState['settings'], objects: string[], pro
   return tools
 }
 
-/** Whether a tool waits for the print: every tool while it prints, and a calibration while it's paused too. */
-export const toolLocked = (tool: NonNullable<Tool>, printing: boolean, active: boolean) => printing || (active && !!tool.calibration)
+/** The tools a print leaves to use: none while it prints, and no calibration while it's paused. */
+export const toolsNow = (tools: Tool[], printing: boolean, active: boolean) => (printing ? [] : tools.filter((tool) => !(active && tool?.calibration)))
 
-/** The tools as menu items, all disabled while printing, and the calibrations while paused too. Tools that need the printer homed home it first. */
+/** The tools as menu items. Tools that need the printer homed home it first. */
 export function useToolItems() {
   const tools = useTools()
   const homed = usePrinter((s) => s.status.toolhead?.homed_axes === 'xyz')
   const printing = usePrinting()
   const active = useJobActive()
   const ready = useKlippyReady()
-  return tools.map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: toolLocked(tool, printing, active) || !ready || tool.disabled } : null))
+  return toolsNow(tools, printing, active).map((tool) => (tool ? { label: <span className="code">{tool.label ?? tool.name}</span>, onSelect: () => send(tool.homeFirst && !homed ? `G28\n${tool.name}` : tool.name), disabled: !ready || tool.disabled } : null))
 }
 
-/** The Tools menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them. */
+/** The menu in the page header: the printer's calibration commands, as Fluidd's toolhead card offers them, and parking and cleaning. */
 export function ToolsMenu() {
+  const items = useToolItems()
+  // A paused print leaves only parking and cleaning.
+  const active = useJobActive()
+  if (!items.some(Boolean)) return null
+  const label = active ? t('control.tools.title') : t('control.tools.calibrate')
   return (
     <MenuButton
       className="btn btn-sm"
-      label={t('control.tools.title')}
+      label={label}
       button={
         <>
-          <Wrench size={13} /> {t('control.tools.title')} <ChevronDown size={13} />
+          <Wrench size={13} /> {label} <ChevronDown size={13} />
         </>
       }
-      items={useToolItems()}
+      items={items}
     />
   )
 }
@@ -337,6 +355,7 @@ export function ExtruderCard() {
   const hasPa = typeof ext.pressure_advance === 'number'
   return (
     <Card
+      className="@container"
       title={t('control.extruder.title')}
       icon={<Pipette size={14} />}
       aside={
@@ -351,7 +370,7 @@ export function ExtruderCard() {
     >
       {!printing && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @sm:grid-cols-2">
             <Labeled label={t('control.extruder.length')}>
               <Stepper label={t('control.extruder.extrude_length')} value={eLength} onChange={(v) => setPref({ eLength: v })} step={5} min={0.1} max={maxLength} digits={1} unit="mm" />
             </Labeled>
@@ -374,7 +393,7 @@ export function ExtruderCard() {
               </Note>
             </div>
           )}
-          <button type="button" className="mt-3 flex w-full items-center gap-2 rounded-lg border-0 bg-inset px-3 py-2 text-left text-[12.5px] text-ink-2" onClick={() => setDetails((d) => !d)} aria-expanded={details}>
+          <button type="button" className="mt-3 flex w-full items-center gap-2 wide:max-w-[600px] rounded-lg border-0 bg-inset px-3 py-2 text-left text-[12.5px] text-ink-2" onClick={() => setDetails((d) => !d)} aria-expanded={details}>
             <span className="num min-w-0 flex-1">
               ~ {length} mm @ {flow} mm³/s, {maxPrintSpeed} mm/s
             </span>
@@ -391,7 +410,7 @@ export function ExtruderCard() {
         </>
       )}
       {hasPa && (
-        <div className={`grid gap-3 sm:grid-cols-2 ${printing ? '' : 'mt-4 border-t border-line pt-3'}`}>
+        <div className={`grid gap-3 @sm:grid-cols-2 ${printing ? '' : 'mt-4 border-t border-line pt-3'}`}>
           <Labeled label={t('control.extruder.pressure_advance')}>
             <Stepper label={t('control.extruder.pressure_advance')} value={ext.pressure_advance ?? 0} step={0.001} min={0} max={2} digits={3} disabled={!klippyReady} onChange={(v) => send(gcode`SET_PRESSURE_ADVANCE ADVANCE=${v}`)} />
           </Labeled>
@@ -440,15 +459,16 @@ export function ZOffsetCard() {
   return (
     <Card title={t('control.z_offset.title')} icon={<ArrowDown size={14} />} aside={<span className="num text-[15px] font-bold text-ink">{`${z >= 0 ? '+' : ''}${z.toFixed(3)} mm`}</span>}>
       <div className="grid gap-3">
-        <div>
+        <div className="max-w-[280px] [&_.choice]:px-0 [&>.flex]:grid [&>.flex]:grid-cols-4">
           <div className="section-label mb-1.5">{t('control.z_offset.step')}</div>
           <Choices value={step} options={Z_STEPS.map((v) => ({ value: v, label: `${v}` }))} onChange={setStep} />
         </div>
-        <div className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
-          <button className="btn" disabled={!ready} onClick={() => adjust(-step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
+        {/* Side by side where both labels fit. */}
+        <div className="flex flex-wrap gap-2">
+          <button className="btn flex-1 px-2!" disabled={!ready} onClick={() => adjust(-step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
             {t('control.z_offset.closer')}
           </button>
-          <button className="btn" disabled={!ready} onClick={() => adjust(step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
+          <button className="btn flex-1 px-2!" disabled={!ready} onClick={() => adjust(step)} title="SET_GCODE_OFFSET Z_ADJUST" /* i18n-ignore: a command name */>
             {t('control.z_offset.farther')}
           </button>
         </div>
@@ -500,8 +520,8 @@ export function SpeedFlowCard() {
     { label: t('control.speed_flow.flow'), value: flow, command: 'M221', step: 1, max: 200 },
   ]
   return (
-    <Card title={t('control.speed_flow.title')} icon={<Gauge size={14} />}>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <Card className="@container" title={t('control.speed_flow.title')} icon={<Gauge size={14} />}>
+      <div className="grid gap-3 @sm:grid-cols-2">
         {rows.map(({ label, value, command, step, max }) => (
           <div key={command} className="grid gap-1">
             <span className="section-label flex justify-between">

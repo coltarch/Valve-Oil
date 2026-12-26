@@ -70,7 +70,7 @@ Motion SHALL let the operator shake the toolhead on X or Y at one frequency betw
 
 #### Scenario: Hold refused
 - **WHEN** the printer prints, is paused, isn't homed, or runs another tool
-- **THEN** Shake is disabled with the reason, and nothing moves
+- **THEN** Motion shows the reason in place of Shake's controls, and nothing moves
 
 ### Requirement: A hold always ends
 A hold SHALL stop when the operator stops it, after 2 minutes, or when Motion's last viewer leaves. Acceleration and input shaping SHALL then be what they were before the hold.
@@ -475,7 +475,7 @@ Tune SHALL show Full calibration first where its commands exist, then Bed, Probe
 - **THEN** Tune shows no Motion tab
 
 ### Requirement: Motion stays dark
-Motion's panel SHALL use the dark theme whichever theme the operator chose, and SHALL fit narrow screens by stacking its tool list, scope and controls.
+Motion's panel SHALL use the dark theme whichever theme the operator chose, and SHALL fit narrow screens by stacking its tool list, controls and scope.
 
 #### Scenario: Light theme
 - **WHEN** the operator uses the light theme and opens Motion

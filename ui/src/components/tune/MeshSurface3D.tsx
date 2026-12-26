@@ -2,8 +2,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
 import { signed } from './chart'
-import { ChartTip } from '../ui'
-import { dragTurn, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type Projected } from './orbit'
+import { PlacedTip, useHeldReading } from '../chart'
+import { moveOrbit, orbitProject, pressOrbit, releaseOrbit, seg, shape, sizeCanvas, useThemeChange, useWheelZoom, type OrbitDrag, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
 
@@ -51,7 +51,7 @@ function readColors(el: Element): Colors {
 const sameHover = (a: Hover | null, b: Hover | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.z === b.z && a.sx === b.sx && a.sy === b.sy && a.label === b.label)
 
 /**
- * A bed mesh as a shaded surface on canvas: drag to rotate, scroll or pinch to zoom, hover for a point's height.
+ * A bed mesh as a shaded surface on canvas: drag to rotate, Ctrl or ⌘ and scroll or a pinch to zoom, hover for a point's height.
  * Drawn back to front, which is exact for a height field seen from above.
  */
 export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshSurface3D(props, ref) {
@@ -63,10 +63,11 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
   const [hover, setHoverState] = useState<Hover | null>(null)
   // A pointer move that lands on the same point keeps the state, so nothing renders again.
   const setHover = useCallback((h: Hover | null) => setHoverState((old) => (sameHover(old, h) ? old : h)), [])
+  const hold = useHeldReading(() => setHover(null))
   // Bumped when the theme changes, so the colours are read again then and not on every draw.
   const [theme, setTheme] = useState(0)
   const colors = useRef<{ theme: number; c: Colors } | null>(null)
-  const drag = useRef<{ x: number; y: number; pointers: Map<number, { x: number; y: number }>; pinch: number | null } | null>(null)
+  const drag = useRef<OrbitDrag | null>(null)
 
   // World to screen. x/y are normalised to the bed's longer side, z to the box height.
   const project = useCallback(
@@ -339,56 +340,44 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
     <div ref={wrap} className="relative w-full select-none" style={{ height }}>
       <canvas
         ref={canvas}
-        style={{ width: '100%', height, touchAction: 'none', cursor: drag.current ? 'grabbing' : 'grab', display: 'block' }}
+        style={{ width: '100%', height, touchAction: 'pan-y', cursor: drag.current ? 'grabbing' : 'grab', display: 'block' }}
         role="img"
         aria-label={t('tune.mesh.surface_label')}
         onPointerDown={(e) => {
           ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-          const d = drag.current ?? { x: e.clientX, y: e.clientY, pointers: new Map(), pinch: null }
-          d.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-          d.x = e.clientX
-          d.y = e.clientY
-          d.pinch = null
-          drag.current = d
+          drag.current = pressOrbit(drag.current, e)
           setHover(null)
         }}
         onPointerMove={(e) => {
-          const d = drag.current
-          if (d && d.pointers.has(e.pointerId)) {
-            d.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-            if (d.pointers.size === 2) {
-              const [p, q] = [...d.pointers.values()]
-              const dist = Math.hypot(p.x - q.x, p.y - q.y)
-              if (d.pinch) setView((v) => ({ ...v, zoom: Math.min(3, Math.max(0.5, (v.zoom * dist) / d.pinch!)) }))
-              d.pinch = dist
-              return
-            }
-            dragTurn(d, e, setView)
-            return
-          }
+          if (moveOrbit(drag.current, e, setView)) return
           if (e.pointerType !== 'mouse') return
           const rect = (e.target as HTMLElement).getBoundingClientRect()
           const p = pick(e.clientX - rect.left, e.clientY - rect.top)
           setHover(p ? { x: p.x, y: p.y, z: p.z, sx: p.sx, sy: p.sy, label: p.label } : null)
         }}
         onPointerUp={(e) => {
-          const d = drag.current
-          d?.pointers.delete(e.pointerId)
-          if (!d || d.pointers.size === 0) drag.current = null
+          const { drag: left, tap } = releaseOrbit(drag.current, e)
+          drag.current = left
+          // A finger's tap reads the point under it, until a tap elsewhere.
+          if (e.pointerType === 'touch' && tap) {
+            const rect = e.currentTarget.getBoundingClientRect()
+            hold(e.currentTarget)
+            setHover(pick(e.clientX - rect.left, e.clientY - rect.top))
+          }
         }}
         onPointerCancel={() => (drag.current = null)}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
         onDoubleClick={() => setView(DEFAULT_VIEW)}
       />
       <canvas ref={overlay} aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: '100%', height, pointerEvents: 'none', display: 'block' }} />
       {hover && (
-        <ChartTip style={{ left: Math.min(hover.sx + 12, width - 190), top: Math.max(0, hover.sy - 60) }}>
+        <PlacedTip from={hover.sx} width={width} top={Math.max(0, hover.sy - 60)}>
           {hover.label && <div className="mb-0.5 font-semibold text-warn">{hover.label}</div>}
           <div className="num text-ink-2">
             X {hover.x.toFixed(1)} · Y {hover.y.toFixed(1)}
           </div>
           <div className="num font-bold">Z {fmtZ(hover.z, unit, true)}</div>
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )

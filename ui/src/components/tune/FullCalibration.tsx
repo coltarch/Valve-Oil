@@ -93,7 +93,7 @@ function Step({ n, title, icon, detail, state, tag, children }: { n: number; tit
   )
   const aside = tag ? <span className="inline-flex flex-wrap items-center justify-end gap-1.5"><span className="pill tone-info">{tag}</span>{badge}</span> : badge
   return (
-    <Card title={`${n}. ${title}`} icon={icon} aside={aside} className={state.tone === 'done' ? 'shadow-[inset_0_0_0_1.5px_var(--green)]' : ''}>
+    <Card title={`${n}. ${title}`} icon={icon} aside={aside} className={`@container ${state.tone === 'done' ? 'shadow-[inset_0_0_0_1.5px_var(--green)]' : ''}`}>
       <div className="grid gap-3">
         <p className="m-0 text-ink-2">{detail}</p>
         {children}
@@ -111,7 +111,7 @@ function ShaperResults() {
   const axes = shaperTiles(inUse, state?.results ?? [])
   if (!axes.length) return null
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid gap-2 @md:grid-cols-2">
       {axes.map((a) => (
         <div key={a.axis} className="tile grid gap-1">
           <span className="text-[12px] font-semibold text-ink-3">{a.axis.toUpperCase()}</span>

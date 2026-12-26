@@ -41,7 +41,8 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
   const timed = left != null
   const hours = typeof turnOff === 'number' ? turnOff : null
   const fits = heatTo > 0 && heatTo <= max
-  const startLabel = hours != null ? t('box.heater.heat_for', { temp: heatTo, hours }) : t('box.heater.heat_to', { temp: heatTo })
+  // The no-break space keeps the target together where the button wraps.
+  const startLabel = (hours != null ? t('box.heater.heat_for', { temp: heatTo, hours }) : t('box.heater.heat_to', { temp: heatTo })).replace(' °C', '\u00a0°C')
   // With hours, the heat starts again for them; clearing the time puts the target back at once; otherwise only the
   // target changes, which keeps any time running.
   const apply = () => {
@@ -69,7 +70,7 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
               {t('box.heater.turn_off')}
             </button>
             {changed && max > 0 && (
-              <button className="btn btn-primary" disabled={!heater || !fits} onClick={apply}>
+              <button className="btn btn-primary max-sm:min-w-0 max-sm:flex-1 max-sm:text-balance max-sm:whitespace-normal" disabled={!heater || !fits} onClick={apply}>
                 {startLabel}
               </button>
             )}

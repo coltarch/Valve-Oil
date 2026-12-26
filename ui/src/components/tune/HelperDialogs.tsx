@@ -11,7 +11,6 @@ import { gcode } from '../control/gcode'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { acceptedScrews, configScrews } from './calibrate'
-import { useWidth } from './common'
 import { ScrewMap, type ScrewState } from './ScrewMap'
 
 type Helper = 'manual' | 'screws'
@@ -55,16 +54,16 @@ export function ManualProbeDialog() {
       title={t('tune.shared.manual_probe')}
       footer={<HelperFooter close={() => setOpen(false)} />}
     >
-      <p className="mt-0 text-ink-2">{t('tune.helpers.manual_hint')}</p>
+      <p className="mt-0 mb-3 text-ink-2">{t('tune.helpers.manual_hint')}</p>
       <div className="grid grid-cols-3 gap-2">
         {[
           { k: 'min', label: t('tune.helpers.z_min'), v: mp.z_position_lower },
           { k: 'z', label: 'Z', v: mp.z_position },
           { k: 'max', label: t('tune.helpers.z_max'), v: mp.z_position_upper },
         ].map(({ k, label, v }) => (
-          <div key={k} className={`tile text-center ${k === 'z' ? 'hot' : ''}`}>
+          <div key={k} className={`tile px-2! text-center ${k === 'z' ? 'hot' : ''}`}>
             <span className="section-label">{label}</span>
-            <span className="v num">{fmt(v)}</span>
+            <span className="v num max-[359px]:text-[17px]!">{fmt(v)}</span>
           </div>
         ))}
       </div>
@@ -102,7 +101,6 @@ export function BedScrewsDialog() {
   const cfg = usePrinter((s) => s.settings.bed_screws) as Record<string, unknown> | undefined
   const active = !!bs.is_active
   const [open, setOpen] = useAutoOpen('screws', active)
-  const [ref, width] = useWidth<HTMLDivElement>()
   const screws = configScrews(cfg)
   const total = screws.length || 1
   const current = typeof bs.current_screw === 'number' ? bs.current_screw : 0
@@ -123,26 +121,28 @@ export function BedScrewsDialog() {
         </HelperFooter>
       }
     >
-      <div ref={ref} className={width >= 600 ? 'grid grid-cols-[minmax(0,1fr)_260px] items-start gap-4' : 'grid gap-3'}>
-        <div className={width >= 600 ? '' : 'mx-auto w-full max-w-[420px]'}>
-          <ScrewMap screws={screws} state={state} />
-        </div>
-        <div className="grid content-start gap-3">
-          <div className="tile">
-            <span className="section-label">{t('tune.helpers.screw')}</span>
-            <span className="v">{screws[current]?.name ?? '—'}</span>
-            <span className="text-ink-3">
-              {bs.state === 'fine' ? t('tune.helpers.screw_of_fine', { current: current + 1, total }) : t('tune.helpers.screw_of', { current: current + 1, total })}
-            </span>
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @[600px]:grid-cols-[minmax(0,1fr)_260px] @[600px]:items-start @[600px]:gap-4">
+          <div className="mx-auto w-full max-w-[420px] @[600px]:max-w-none">
+            <ScrewMap screws={screws} state={state} />
           </div>
-          <div className="tile">
-            <span className="section-label">{t('tune.helpers.accepted_screws')}</span>
-            <span className="v num">{tr('tune.helpers.accepted_of', { accepted, total }, { small: (c) => <small>{c}</small> })}</span>
-            <div className="bar mt-1">
-              <i style={{ width: `${(Math.min(accepted, total) / total) * 100}%` }} />
+          <div className="grid content-start gap-3">
+            <div className="tile">
+              <span className="section-label">{t('tune.helpers.screw')}</span>
+              <span className="v">{screws[current]?.name ?? '—'}</span>
+              <span className="text-ink-3">
+                {bs.state === 'fine' ? t('tune.helpers.screw_of_fine', { current: current + 1, total }) : t('tune.helpers.screw_of', { current: current + 1, total })}
+              </span>
             </div>
+            <div className="tile">
+              <span className="section-label">{t('tune.helpers.accepted_screws')}</span>
+              <span className="v num">{tr('tune.helpers.accepted_of', { accepted, total }, { small: (c) => <small>{c}</small> })}</span>
+              <div className="bar mt-1">
+                <i style={{ width: `${(Math.min(accepted, total) / total) * 100}%` }} />
+              </div>
+            </div>
+            <p className="m-0 text-ink-2">{tr('tune.helpers.screws_hint', {}, { b: (c) => <b>{c}</b> })}</p>
           </div>
-          <p className="m-0 text-ink-2">{tr('tune.helpers.screws_hint', {}, { b: (c) => <b>{c}</b> })}</p>
         </div>
       </div>
     </Dialog>

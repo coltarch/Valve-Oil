@@ -117,6 +117,7 @@
     "move": "Mover",
     "folder": "Carpeta",
     "sort_by": "Ordenar por",
+    "list_options": "Orden, vista y filtros",
     "descending": "Descendente",
     "ascending": "Ascendente",
     "clear_selection": "Quitar selección",

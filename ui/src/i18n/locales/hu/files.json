@@ -117,6 +117,7 @@
     "move": "Mozgatás",
     "folder": "Mappa",
     "sort_by": "Rendezés",
+    "list_options": "Rendezés, nézet és szűrők",
     "descending": "Csökkenő",
     "ascending": "Növekvő",
     "clear_selection": "Kijelölés törlése",

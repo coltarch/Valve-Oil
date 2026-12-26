@@ -31,7 +31,7 @@ export function ProbeAccuracyCard() {
     ? [acc.samples != null ? t('tune.calibrate.samples_count', { count: acc.samples }) : null, acc.at, new Date(acc.time).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · ')
     : undefined
   return (
-    <Card title={t('tune.calibrate.probe_accuracy')} icon={<Ruler size={14} />} help={<HelpTip topic="probe_accuracy" />} aside={aside}>
+    <Card title={t('tune.calibrate.probe_accuracy')} icon={<Ruler size={14} />} help={<HelpTip topic="probe_accuracy" />} aside={aside} className="@container">
       <div className="flex flex-wrap items-end gap-2.5">
         <Field label={t('tune.calibrate.samples')} className="w-[150px] gap-1">
           <Stepper value={samples} onChange={setSamples} min={2} max={100} step={5} label={t('tune.calibrate.samples')} />
@@ -54,7 +54,7 @@ export function ProbeAccuracyCard() {
       ) : (
         !acc && <div className="mt-3 grid h-[260px] place-items-center rounded-xl bg-field text-[13px] text-ink-3 shadow-[0_0_0_1px_var(--line)]">{t('tune.calibrate.no_run')}</div>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6">
+      <div className="mt-3 grid grid-cols-2 gap-2 @lg:grid-cols-3 @4xl:grid-cols-6">
         {stats.map(([label, v], i) => (
           <Stat key={label} label={label} value={v == null ? '—' : v.toFixed(4)} unit="mm" hot={acc != null && i === 0} />
         ))}
@@ -85,8 +85,9 @@ export function EndstopsCard() {
           {loading ? <Spinner size={15} /> : <RefreshCw size={15} />}
         </button>
       }
+      className="@container"
     >
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid gap-2 @md:grid-cols-3">
         {Object.keys(states ?? { x: '', y: '', z: '' })
           .sort()
           .map((k) => {

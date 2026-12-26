@@ -1,6 +1,9 @@
+// @vitest-environment happy-dom
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { act, click, render } from '../../test/dom'
 import { en } from '../../i18n/en'
-import { HELP_TOPICS, helpPlace } from './HelpTip'
+import { HELP_TOPICS, HelpTip } from './HelpTip'
 import { MOTION_TOOLS } from './motion/motion-tools'
 
 describe('Tune help', () => {
@@ -16,8 +19,24 @@ describe('Tune help', () => {
   })
 })
 
-describe('helpPlace', () => {
-  it('opens under the button', () => expect(helpPlace({ left: 100, bottom: 50 }, 1600)).toEqual({ top: 56, left: 100, width: 320 }))
-  it('moves left to stay on a narrow screen', () => expect(helpPlace({ left: 170, bottom: 50 }, 390)).toEqual({ top: 56, left: 58, width: 320 }))
-  it('narrows on a very small screen', () => expect(helpPlace({ left: 10, bottom: 0 }, 300)).toEqual({ top: 6, left: 12, width: 276 }))
+describe('the help panel', () => {
+  const open = async () => {
+    const { container } = render(createElement(HelpTip, { topic: 'endstops' }))
+    await click(container.querySelector('button')!)
+    return container
+  }
+  const panel = (el: Element) => el.querySelector('[role=dialog]')
+
+  it('is drawn over the page beside its button', async () => {
+    const el = panel(await open())
+    expect(el?.classList.contains('anchored')).toBe(true)
+    expect(el?.getAttribute('popover')).toBe('manual')
+  })
+  it('closes as the page scrolls, and stays open as it scrolls itself', async () => {
+    const container = await open()
+    act(() => void panel(container)!.dispatchEvent(new Event('scroll')))
+    expect(panel(container)).not.toBeNull()
+    act(() => void document.body.dispatchEvent(new Event('scroll')))
+    expect(panel(container)).toBeNull()
+  })
 })

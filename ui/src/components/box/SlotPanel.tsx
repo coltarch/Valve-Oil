@@ -29,14 +29,17 @@ const JOG = 10
 function TagButtons({ box, slot, onWrite }: { box: BoxState; slot: QidiBoxSlot; onWrite: () => void }) {
   const a = slotActions(box, slot)
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
+  const reads = isBox && slot.present && !a.leftOut && !a.rfidHint
+  const writes = box.canWriteTag && isBox && !a.leftOut
+  if (!reads && !writes) return null
   return (
-    <span className="inline-flex gap-0.5 -mt-1 -mr-1.5">
-      {isBox && slot.present && !a.leftOut && !a.rfidHint && (
+    <span className="-my-1 -mr-1.5 inline-flex gap-0.5 self-start @min-[24rem]:row-span-2">
+      {reads && (
         <button className="iconbtn" disabled={!a.rfid} title={t('box.slot.read_rfid')} aria-label={t('box.slot.read_rfid')} onClick={() => send(boxCommands.rfid(box, slot.index))}>
           <Nfc size={16} />
         </button>
       )}
-      {box.canWriteTag && isBox && !a.leftOut && (
+      {writes && (
         <button className="iconbtn" disabled={!a.writeTag} title={t('box.slot.write_tag')} aria-label={t('box.slot.write_tag')} onClick={onWrite}>
           <WriteTagIcon size={16} />
         </button>
@@ -49,7 +52,7 @@ function TagButtons({ box, slot, onWrite }: { box: BoxState; slot: QidiBoxSlot; 
 export function TangledNotice({ slot, ready }: { slot: number; ready: boolean }) {
   return (
     <div className="tone-warn mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-ink">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-[1_1_160px]">
         <div className="font-semibold">{t('box.slot.tangled')}</div>
         <div className="text-[12.5px] text-ink-2">{t('box.slot.tangled_hint')}</div>
       </div>
@@ -85,7 +88,7 @@ function TagReaderRow() {
   return (
     <div role="status" title={reader} className="mt-2.5 flex items-center gap-1.5 text-[12.5px] text-ink-2">
       <img src={`${import.meta.env.BASE_URL}valve-tag-mark.svg`} alt="" aria-hidden="true" className="aspect-[470/520] h-[18px] shrink-0" />
-      <span className="truncate">{tagReaderText(status.last)}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{tagReaderText(status.last)}</span>
     </div>
   )
 }
@@ -170,26 +173,30 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   ]
   return (
     <section>
-      <div className="flex items-start gap-3">
-        {/* 44 px with its ring, as tall as the two lines beside it, and the same size as the slots' spools. */}
-        <Spool slot={idle ? { ...slot, present: false } : slot} size={SLOT_SPOOL} label={false} loaded={box.loadedSlot === slot.index} />
-        <div className="min-w-0 flex-1">
-          <div className="section-label truncate">{slotOverline(box, slot)}</div>
+      {/* The tag buttons stand beside both lines, or in a narrow card beside the first alone, so the filament's name has
+          the rest of the card and wraps rather than being cut. */}
+      <div className="@container">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3">
+          {/* 44 px with its ring, as tall as the two lines beside it, and the same size as the slots' spools. */}
+          <div className="row-span-2">
+            <Spool slot={idle ? { ...slot, present: false } : slot} size={SLOT_SPOOL} label={false} loaded={box.loadedSlot === slot.index} />
+          </div>
+          <div className="section-label col-start-2 self-center">{slotOverline(box, slot)}</div>
+          <TagButtons box={box} slot={slot} onWrite={() => setTagOpen(true)} />
           {/* The filament's name is its edit button: material, brand, and color. The tag chip follows it, outside the
               button, which hides its own icons while it's disabled. */}
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 @min-[24rem]:col-end-3">
             {box.canEditFilament && slot.present ? (
               <button type="button" className="sp-edit min-w-0" disabled={!slotActions(box, slot).edit} onClick={() => setEditOpen(true)} title={t('box.slot.change_filament')}>
-                <span className={`truncate ${idle ? 'text-ink-3' : ''}`}>{filament}</span>
+                <span className={`min-w-0 [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{filament}</span>
                 <Pencil size={15} />
               </button>
             ) : (
-              <div className={`min-w-0 truncate text-[18px] font-bold ${slot.present && name && !idle ? '' : 'text-ink-3'}`}>{filament}</div>
+              <div className={`min-w-0 text-[18px] font-bold [overflow-wrap:anywhere] ${slot.present && name && !idle ? '' : 'text-ink-3'}`}>{filament}</div>
             )}
             {tag && <TagChip format={tag} size={16} />}
           </div>
         </div>
-        <TagButtons box={box} slot={slot} onWrite={() => setTagOpen(true)} />
       </div>
       {details.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[12.5px] text-ink-3">

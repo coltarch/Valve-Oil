@@ -158,7 +158,7 @@ export function NetworkSettings() {
   return (
     <>
       <SettingsCard title={t('settings.network.connection')} icon={<EthernetPort size={14} />}>
-        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('settings.network.connecting') : wifiLinkText(wifi)) : undefined}>
+        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('settings.network.connecting') : wifiLinkText(wifi)) : undefined} beside>
           {wifi?.scan.current && !off && <SignalIcon signal={wifi.scan.current.signal} />}
           {switching && <Spinner size={14} />}
           {wifi && showWifiSwitch(wifi) && <Toggle checked={wifi.enabled === true} disabled={switching || !wifi.scanAllowed} label={t('settings.network.wifi')} onChange={power} />}
@@ -178,7 +178,7 @@ export function NetworkSettings() {
           ) : undefined
         }
       >
-        <div className="grid gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5">
           {movedTo && (
             <Notice tone="info" onClose={() => setMovedTo(null)}>
               {tr('settings.network.moved', { address: <a href={`${window.location.protocol}//${movedTo}${window.location.pathname}`}>{movedTo}</a> })}
@@ -196,7 +196,7 @@ export function NetworkSettings() {
           {off ? (
             <Empty>{t('settings.network.wifi_off')}</Empty>
           ) : wifi && wifi.scan.networks.length > 0 ? (
-            <ul className="m-0 grid list-none divide-y divide-line p-0" aria-busy={busy}>
+            <ul className="m-0 grid list-none grid-cols-1 divide-y divide-line p-0" aria-busy={busy}>
               {wifi.scan.networks.map((network) => (
                 <NetworkRow
                   key={network.ssid}
@@ -289,7 +289,7 @@ function NetworkRow({ network, canJoin, choosing, onChoose, onJoin }: NetworkRow
         <SignalIcon signal={network.signal} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate font-medium">{network.ssid}</span>
+            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{network.ssid}</span>
             {network.current && <span className="pill tone-good pill-sm">{t('settings.network.current')}</span>}
           </div>
           {details && <div className="text-[12.5px] text-ink-3">{details}</div>}
@@ -327,7 +327,7 @@ function JoinForm({ network, canJoin, onJoin }: { network: WifiNetwork; canJoin:
   }
 
   return (
-    <form className="mt-2.5 grid gap-2.5 rounded-lg border border-line p-3" onSubmit={submit} noValidate>
+    <form className="mt-2.5 grid grid-cols-1 gap-2.5 rounded-lg border border-line p-3 [overflow-wrap:anywhere]" onSubmit={submit} noValidate>
       {open ? (
         <p className="m-0 text-[13px] text-ink-2">{t('settings.network.join.open', { ssid: network.ssid })}</p>
       ) : (
@@ -345,7 +345,7 @@ function JoinForm({ network, canJoin, onJoin }: { network: WifiNetwork; canJoin:
       )}
       <div className="flex justify-end">
         <button type="submit" className="btn btn-primary btn-sm" disabled={sending || !canJoin}>
-          {sending && <Spinner size={13} />} {t('settings.network.join.join_named', { ssid: network.ssid })}
+          {sending && <Spinner size={13} />} {t('settings.network.join.action')}
         </button>
       </div>
     </form>

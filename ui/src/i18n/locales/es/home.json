@@ -99,8 +99,7 @@
   "spool_choice": {
     "title": "Hay filamento cargado desde la bobina externa",
     "body": "El cabezal tiene filamento y el hub del Box está vacío. Imprime todos los filamentos desde la bobina externa o cancela la impresión.",
-    "external": "Imprimir desde la bobina externa",
-    "cancel": "Cancelar impresión"
+    "external": "Imprimir desde la bobina externa"
   },
   "ready": {
     "title": "Lista para imprimir",
@@ -370,11 +369,13 @@
     },
     "sizes": {
       "desktop": "Diseño ancho",
+      "laptop": "Diseño grande",
       "tablet": "Diseño medio",
       "phone": "Diseño estrecho"
     },
     "sizes_hint": {
-      "desktop": "Se usa cuando Inicio mide 1100 px o más",
+      "desktop": "Se usa cuando Inicio mide 1476 px o más",
+      "laptop": "Se usa cuando Inicio mide de 1100 a 1475 px",
       "tablet": "Se usa cuando Inicio mide de 600 a 1099 px",
       "phone": "Se usa cuando Inicio mide menos de 600 px"
     }

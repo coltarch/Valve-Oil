@@ -387,7 +387,7 @@
     "remove_confirm": "Eltávolítod a nyomtatóról ezt: {{name}}?",
     "website": "{{name}} weboldala",
     "blocked": "Előbb távolítsd el ezt: {{names}}. Csak egy távoli elérési bővítmény telepíthető.",
-    "printer_busy": "Nyomtatáson és kalibráláson kívül érhető el",
+    "printer_busy": "A bővítmények akkor módosíthatók, amikor a nyomtató nem nyomtat és nem kalibrál.",
     "foreign_notice": "A(z) {{name}} telepítése a Valve Oilon kívül történt, így itt nem frissíthető és nem távolítható el.",
     "show_log": "Napló megjelenítése",
     "hide_log": "Napló elrejtése",
@@ -585,7 +585,6 @@
     },
     "join": {
       "action": "Csatlakozás",
-      "join_named": "Csatlakozás ehhez: {{ssid}}",
       "password_for": "Jelszó ehhez: {{ssid}}",
       "open": "A(z) {{ssid}} nyílt, jelszó nélküli hálózat.",
       "stays": "A gép a jelenlegi hálózaton marad, amíg létrejön a kapcsolat ezzel: {{ssid}}. Ha a(z) {{ssid}} nem működik, visszatér.",

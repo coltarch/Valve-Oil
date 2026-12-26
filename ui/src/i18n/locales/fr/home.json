@@ -99,8 +99,7 @@
   "spool_choice": {
     "title": "Le filament est chargé depuis la bobine externe",
     "body": "La tête contient du filament et le hub de la Box est vide. Imprimez tous les filaments depuis la bobine externe, ou annulez l’impression.",
-    "external": "Imprimer depuis la bobine externe",
-    "cancel": "Annuler l’impression"
+    "external": "Imprimer depuis la bobine externe"
   },
   "ready": {
     "title": "Prête à imprimer",
@@ -370,11 +369,13 @@
     },
     "sizes": {
       "desktop": "Disposition large",
+      "laptop": "Disposition grande",
       "tablet": "Disposition moyenne",
       "phone": "Disposition étroite"
     },
     "sizes_hint": {
-      "desktop": "Utilisée quand l’Accueil fait 1100 px de large ou plus",
+      "desktop": "Utilisée quand l’Accueil fait 1476 px de large ou plus",
+      "laptop": "Utilisée quand l’Accueil fait de 1100 à 1475 px de large",
       "tablet": "Utilisée quand l’Accueil fait de 600 à 1099 px de large",
       "phone": "Utilisée quand l’Accueil fait moins de 600 px de large"
     }

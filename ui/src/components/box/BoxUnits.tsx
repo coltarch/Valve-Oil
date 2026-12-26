@@ -30,8 +30,8 @@ export function BoxUnits({ box, ...h }: { box: BoxState } & Handlers) {
   const units = Array.from({ length: box.boxCount }, (_, i) => i + 1)
   const ext = box.slots.find((s) => s.index === QIDI_BOX_EXTERNAL_SLOT)
   return (
-    <div className="grid gap-3.5">
-      <div className="grid gap-3.5">
+    <div className="grid grid-cols-1 gap-3.5 @container">
+      <div className="grid grid-cols-1 gap-3.5">
         {units.map((u) => (
           <BoxUnit key={u} box={box} unit={u} {...h} />
         ))}
@@ -44,7 +44,7 @@ export function BoxUnits({ box, ...h }: { box: BoxState } & Handlers) {
 function BoxUnit({ box, unit, selected, onSelect, onTool, onHeater }: { box: BoxState; unit: number } & Handlers) {
   const slots = box.slots.filter((s) => s.index !== QIDI_BOX_EXTERNAL_SLOT && Math.floor(s.index / 4) === unit - 1)
   return (
-    <div className="grid min-w-0 content-start gap-2">
+    <div className="grid min-w-0 grid-cols-1 content-start gap-2">
       <ClimateRow box={box} unit={unit} onHeater={onHeater} />
       <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
         {slots.map((s) => (
@@ -112,10 +112,11 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
         {slot.present && (
           <>
             <span className="w-full truncate px-0.5 text-[14px] leading-tight font-bold">{slot.type ?? t('common.unknown')}</span>
-            <span className="w-full truncate px-0.5 text-[11.5px] leading-tight text-ink-2">{slot.vendor ?? '—'}</span>
+            {/* Left out where most brands would be cut. The slot's title and the picked slot's panel name it. */}
+            <span className="hidden w-full truncate px-0.5 text-[11.5px] leading-tight text-ink-2 @min-[66px]:block">{slot.vendor ?? '—'}</span>
           </>
         )}
-        {status && <span className={`mt-0.5 text-[10px] font-bold tracking-[0.07em] uppercase ${status.cls}`}>{t(status.textKey)}</span>}
+        {status && <span className={`mt-0.5 max-w-full text-[10px] font-bold [overflow-wrap:anywhere] uppercase @min-[66px]:tracking-[0.07em] ${status.cls}`}>{t(status.textKey)}</span>}
         <span className="sr-only">{details}</span>
       </button>
       {tools.length > 0 && toolButtons('mt-1 flex flex-wrap justify-center gap-0.5 @min-[92px]:hidden')}
@@ -127,15 +128,20 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
 function ClimateRow({ box, unit, onHeater }: { box: BoxState; unit: number; onHeater: (box: number) => void }) {
   const c = box.climates.find((x) => x.box === unit)
   const left = useHeatLeft(c)
-  const heaterText = !c
-    ? ''
-    : c.target
-      ? left
-        ? t('box.units.heating_temp_left', { temp: c.target, time: fmtDuration(left) })
-        : t('box.units.heating_temp', { temp: c.target })
-      : t('box.heater.heat')
+  const heating = c?.target ? (left ? t('box.units.heating_temp_left', { temp: c.target, time: fmtDuration(left) }) : t('box.units.heating_temp', { temp: c.target })) : null
+  // A narrow card shows the target, then the time left where there's room, and the heater's dialog has both.
+  const heaterText = heating ? (
+    <>
+      <span className="@max-[26rem]:hidden">{heating}</span>
+      <span className="num @min-[26rem]:hidden">
+        {c?.target} °C{left ? <span className="@max-[20rem]:hidden"> · {fmtDuration(left)}</span> : null}
+      </span>
+    </>
+  ) : (
+    t('box.heater.heat')
+  )
   return (
-    <div className="flex min-h-[30px] flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex min-h-[30px] flex-wrap items-center gap-x-2 gap-y-1 @min-[20rem]:gap-x-3">
       <span className="section-label">{t('box.box_n', { n: unit })}</span>
       {c?.temperature != null && (
         <span className="num inline-flex items-center gap-1 text-[12.5px] font-semibold">
@@ -147,13 +153,12 @@ function ClimateRow({ box, unit, onHeater }: { box: BoxState; unit: number; onHe
           <Droplet size={13} className={humidityLevel(c.humidity).cls} /> {c.humidity}%
         </span>
       )}
-      <span className="flex-1" />
       {c && (c.heater ? (
-        <button className={`btn btn-sm shrink-0 ${c.target ? 'tool-on' : ''}`} onClick={() => onHeater(unit)} title={c.target ? t('box.units.heater_heating_title') : t('box.units.heater_off_title')}>
+        <button className={`btn btn-sm ml-auto shrink-0 ${c.target ? 'tool-on' : ''}`} onClick={() => onHeater(unit)} aria-label={heating ?? undefined} title={c.target ? t('box.units.heater_heating_title') : t('box.units.heater_off_title')}>
           <Flame size={14} /> {heaterText}
         </button>
       ) : c.target ? (
-        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-accent-ink">
+        <span className="ml-auto inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-accent-ink">
           <Flame size={13} /> {heaterText}
         </span>
       ) : null)}
@@ -167,13 +172,18 @@ function ExternalRow({ box, slot, selected, onSelect, onTool }: { box: BoxState;
   // Not at the toolhead: an empty spool, with the saved filament dimmed, so it doesn't read as a spool on the holder.
   const idle = externalIdle(box, slot)
   const on = selected === slot.index
+  const state = loaded || idle ? <span className={`text-[10px] font-bold tracking-[0.07em] uppercase ${loaded ? 'text-accent-ink' : 'text-ink-3'}`}>{loaded ? t('box.units.status.loaded') : t('box.slot.not_at_toolhead')}</span> : null
   return (
     <div className={`tile box-selectable grid-cols-[minmax(0,1fr)_auto] items-center gap-3! px-3! py-2! ${on ? 'bg-accent-tint!' : ''}`} style={on ? SELECTED : undefined}>
       <button type="button" aria-pressed={on} onClick={() => onSelect(slot.index)} className="flex min-w-0 items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit">
         <Spool slot={idle ? { ...slot, present: false } : slot} size={30} label={false} loaded={loaded && !on} />
         <span className="min-w-0">
-          <span className="section-label block">{t('box.external_spool')}</span>
-          <span className={`block truncate font-semibold ${idle ? 'text-ink-3' : ''}`}>{slot.name || slot.type ? [slot.vendor, slot.name ?? slot.type].filter(Boolean).join(' ') : <span className="text-ink-3">{t('box.units.not_set')}</span>}</span>
+          {/* Its state is at the end of the row, or with the label in a narrow card, which leaves the name the room. */}
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="section-label">{t('box.external_spool')}</span>
+            {state && <span className="@min-[22rem]:hidden">{state}</span>}
+          </span>
+          <span className={`block font-semibold [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{slot.name || slot.type ? [slot.vendor, slot.name ?? slot.type].filter(Boolean).join(' ') : <span className="text-ink-3">{t('box.units.not_set')}</span>}</span>
         </span>
       </button>
       <div className="flex items-center gap-1.5">
@@ -182,8 +192,7 @@ function ExternalRow({ box, slot, selected, onSelect, onTool }: { box: BoxState;
             {tool}
           </button>
         ))}
-        {loaded && <span className="text-[10px] font-bold tracking-[0.07em] text-accent-ink uppercase">{t('box.units.status.loaded')}</span>}
-        {idle && <span className="text-[10px] font-bold tracking-[0.07em] text-ink-3 uppercase">{t('box.slot.not_at_toolhead')}</span>}
+        {state && <span className="@max-[22rem]:hidden">{state}</span>}
       </div>
     </div>
   )

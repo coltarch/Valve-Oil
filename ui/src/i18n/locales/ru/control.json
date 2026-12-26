@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "Инструменты",
+    "calibrate": "Калибровка",
     "clean_nozzle": "Очистить сопло",
     "park_toolhead": "Отвести головку"
   },

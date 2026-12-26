@@ -14,7 +14,7 @@ export function JobView({ id, failed, log, show, hide, children }: { id: string;
   }
   const logVisible = showLog ?? failed
   return (
-    <div className="grid gap-1.5">
+    <div className="grid grid-cols-1 gap-1.5">
       {children}
       {log.length > 0 && (
         <>
@@ -32,7 +32,7 @@ export function JobView({ id, failed, log, show, hide, children }: { id: string;
 /** A running job: what it's doing over a moving bar, then any more it says. */
 export function RunningBox({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="grid gap-1.5 rounded-lg well px-3 py-2.5">
+    <div className="grid grid-cols-1 gap-1.5 rounded-lg well px-3 py-2.5">
       <div className="font-medium">{title}</div>
       <div className="bar live">
         <i style={{ width: '100%' }} />

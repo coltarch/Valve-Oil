@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Activity, ChevronRight } from 'lucide-react'
 import { href } from '../lib/router'
 import { usePrinter } from '../state/printer'
@@ -5,6 +6,7 @@ import { num, record } from '../lib/json'
 import { useGcodesDisk } from '../state/files'
 import { fmtDuration, mcuLabel, prettyName } from '../lib/format'
 import { pickObjects } from './control/common'
+import { useAnchored } from '../lib/anchored'
 import { usePopup } from '../lib/browser'
 import { KV } from './ui'
 import { t } from '../i18n'
@@ -47,15 +49,18 @@ function useHealthLevel(): Level {
 export function HealthButton() {
   const lvl = useHealthLevel()
   const { open, setOpen, ref } = usePopup()
+  const button = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  useAnchored(open, button, popup)
   const tone = lvl === 'bad' ? 'text-bad' : lvl === 'warn' ? 'text-warn' : ''
   const label = lvl === 'bad' ? t('app.health.bad') : lvl === 'warn' ? t('app.health.warn') : t('app.health.title')
   return (
-    <div className="lg:relative" ref={ref}>
-      <button type="button" className={`iconbtn ${tone} ${open ? 'bg-hover' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label}>
+    <div ref={ref}>
+      <button ref={button} type="button" className={`iconbtn ${tone} ${open ? 'bg-hover' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label}>
         <Activity size={17} />
       </button>
       {open && (
-        <div className="absolute inset-x-2 top-[calc(100%+6px)] z-50 rounded-2xl bg-surface lg:inset-x-auto lg:right-0 lg:w-[440px]" style={{ boxShadow: 'var(--shadow-overlay)' }} role="dialog" aria-label={t('app.health.title')}>
+        <div ref={popup} popover="manual" className="anchored w-[440px] rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-overlay)' }} role="dialog" aria-label={t('app.health.title')}>
           <Health />
           <a href={href('system')} className="flex items-center justify-end gap-1 border-t border-line px-4 py-2.5 text-[12.5px] font-semibold text-accent-ink" onClick={() => setOpen(false)}>
             {t('app.nav.system')} <ChevronRight size={13} />
@@ -83,11 +88,11 @@ function Health() {
   const disk = useDisk()
   const mem = host?.memory ? 1 - host.memory.available / host.memory.total : null
   return (
-    <section className="px-4 pt-3 pb-3">
+    <section className="@container px-4 pt-3 pb-3">
       <h3 className="card-title">
         <Activity size={14} /> {t('app.health.title')}
       </h3>
-      <div className="rows-2">
+      <div className="rows-2 @max-[19rem]:grid-cols-1">
         {health?.main_thread_load != null && <KV k="Klipper"><LevelBar v={health.main_thread_load} limits={LIMITS.klipper} /></KV>}
         {health?.timers != null && <KV k={t('app.health.timers')}><span className={health.timers > LIMITS.timers ? 'text-warn' : ''}>{health.timers}</span></KV>}
         {host?.cpu != null && <KV k={t('app.health.host_cpu')}><LevelBar v={host.cpu / 100} limits={LIMITS.cpu} /></KV>}

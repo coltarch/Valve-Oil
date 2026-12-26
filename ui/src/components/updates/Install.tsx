@@ -85,19 +85,18 @@ export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusPr
 
   return (
     <Card>
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <div className="section-label">{progress.origin ? origin(progress.origin) : t('updates.install.installer')}</div>
-          <div className="mt-1 flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.01em]">
-            {running ? <LoaderCircle size={20} className="spin flex-none text-accent-ink" /> : <CircleX size={20} className="flex-none text-bad" />}
-            <span className="min-w-0">{running ? installTitle(progress) : progress.state === 'interrupted' ? t('updates.install.interrupted_title') : t('updates.install.failed_title')}</span>
-          </div>
-        </div>
-        <div className="grid justify-items-end gap-0.5 text-right">
+      {/* On a phone the title has the card's full width, under the step count. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1">
+        <div className="section-label">{progress.origin ? origin(progress.origin) : t('updates.install.installer')}</div>
+        <div className="grid justify-items-end gap-0.5 text-right sm:row-span-2">
           {current > 0 && (
             <span className="num text-[13px] font-semibold text-ink-2">{t('updates.install.step', { n: current, total: progress.steps.length })}</span>
           )}
           {elapsed != null && <span className="num text-[12.5px] text-ink-3">{running ? fmtElapsed(elapsed) : t('updates.install.ran', { time: fmtElapsed(elapsed) })}</span>}
+        </div>
+        <div className="col-span-2 flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.01em] sm:col-span-1">
+          {running ? <LoaderCircle size={20} className="spin flex-none text-accent-ink" /> : <CircleX size={20} className="flex-none text-bad" />}
+          <span className="min-w-0">{running ? installTitle(progress) : progress.state === 'interrupted' ? t('updates.install.interrupted_title') : t('updates.install.failed_title')}</span>
         </div>
       </div>
 
@@ -129,9 +128,9 @@ export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusPr
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         {running ? (
-          <span className="flex-1 font-medium text-warn">{t('updates.install.dont_turn_off')}</span>
+          <span className="min-w-[min(100%,260px)] flex-1 font-medium text-warn">{t('updates.install.dont_turn_off')}</span>
         ) : (
-          <span className="flex-1 text-ink-2">
+          <span className="min-w-[min(100%,260px)] flex-1 text-ink-2">
             {progress.state !== 'interrupted'
               ? t('updates.install.failed_body')
               : progress.origin === 'ssh' ? t('updates.install.interrupted_body') : t('updates.install.interrupted_finish')}

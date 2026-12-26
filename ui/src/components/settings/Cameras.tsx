@@ -118,26 +118,29 @@ export function CameraSettings() {
             <div className="h-[54px] w-[96px] flex-none overflow-hidden rounded-lg bg-[#14161b]">
               <Snapshot cam={cam} />
             </div>
-            <div className="min-w-[160px] flex-1">
-              <div className="flex flex-wrap items-center gap-2 font-medium">
-                {cam.name}
-                {!cam.enabled && <span className="pill tone-muted pill-sm">{t('common.off')}</span>}
+            {/* The picture has a line of its own where the name and buttons don't fit beside it. */}
+            <div className="flex min-w-[210px] flex-1 items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 font-medium [overflow-wrap:anywhere]">
+                  {cam.name}
+                  {!cam.enabled && <span className="pill tone-muted pill-sm">{t('common.off')}</span>}
+                </div>
+                <div className="text-[12.5px] text-ink-3 [overflow-wrap:anywhere]">
+                  {serviceLabel(cam.service)} · <span className="code text-[12px]">{cam.stream_url}</span>
+                </div>
+                {cam.source === 'config' && <div className="text-[12px] text-ink-3">{t('settings.common.managed_by_config')}</div>}
               </div>
-              <div className="text-[12.5px] text-ink-3">
-                {serviceLabel(cam.service)} · <span className="code text-[12px]">{cam.stream_url}</span>
-              </div>
-              {cam.source === 'config' && <div className="text-[12px] text-ink-3">{t('settings.common.managed_by_config')}</div>}
+              {cam.source !== 'config' && (
+                <div className="flex flex-none gap-1">
+                  <button className="iconbtn" onClick={() => setEditing({ ...NEW_CAMERA, ...cam })} aria-label={t('common.edit_named', { name: cam.name })} title={t('settings.cameras.edit')}>
+                    <Pencil size={16} />
+                  </button>
+                  <button className="iconbtn" onClick={() => remove(cam)} aria-label={t('common.remove_named', { name: cam.name })} title={t('settings.cameras.remove')}>
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              )}
             </div>
-            {cam.source !== 'config' && (
-              <div className="ml-auto flex gap-1">
-                <button className="iconbtn" onClick={() => setEditing({ ...NEW_CAMERA, ...cam })} aria-label={t('common.edit_named', { name: cam.name })} title={t('settings.cameras.edit')}>
-                  <Pencil size={16} />
-                </button>
-                <button className="iconbtn" onClick={() => remove(cam)} aria-label={t('common.remove_named', { name: cam.name })} title={t('settings.cameras.remove')}>
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            )}
           </div>
         ))
       )}
@@ -206,8 +209,8 @@ function CameraDialog({ camera, names, onClose }: { camera: Webcam; names: strin
         </>
       }
     >
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="grid content-start divide-y divide-line">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="@container grid grid-cols-1 content-start divide-y divide-line">
           <ToggleRow title={t('common.enable')} checked={c.enabled} onChange={(v) => set('enabled', v)} />
           <Row title={t('common.name')} wide>
             <input className="field" value={c.name} onChange={(e) => set('name', e.target.value)} aria-label={t('common.name')} autoFocus={!camera.uid} />

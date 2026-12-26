@@ -101,7 +101,7 @@ export function Services() {
   const services = Object.entries(system?.service_state ?? {}).sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))
   const canHost = system?.virtualization?.virt_type !== 'container'
   return (
-    <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid max-w-[1480px] grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Card title={t('system.services.title')} icon={<Cog size={15} />} aside={loading ? <Spinner size={14} /> : undefined}>
         {services.length === 0 ? (
           <Empty>{loading ? t('common.loading') : t('system.services.none')}</Empty>
@@ -112,7 +112,7 @@ export function Services() {
             ))}
           </div>
         )}
-        {updating && <p className="mb-0 text-[12.5px] text-ink-3">{t('system.services.locked')}</p>}
+        {updating && <p className="mt-3 mb-0 text-[12.5px] text-ink-3">{t('system.services.locked')}</p>}
       </Card>
       <div className="grid min-w-0 grid-cols-1 gap-3.5">
         {!updating && <KlipperCard printing={printing} />}
@@ -184,6 +184,15 @@ function ask(name: string, action: ServiceAction, printing: boolean): Promise<bo
   })
 }
 
+/** Two buttons side by side, or one over the other in a card too narrow for the longest language's words. */
+function ButtonPair({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-2 @min-[390px]:grid-cols-2 [&_svg]:flex-none">{children}</div>
+    </div>
+  )
+}
+
 function KlipperCard({ printing }: { printing: boolean }) {
   const klippy = usePrinter((s) => s.klippy)
   const message = usePrinter((s) => s.klippyMessage)
@@ -211,9 +220,9 @@ function KlipperCard({ printing }: { printing: boolean }) {
     </button>
   )
   return (
-    <Card title="Klipper" icon={<Zap size={15} />} aside={<span className={`pill ${klippy === 'ready' ? 'tone-good' : klippy === 'startup' ? 'tone-warn' : 'tone-bad'} pill-sm text-[11.5px]`}>{klippy}</span>}>
+    <Card title="Klipper" icon={<Zap size={15} />} aside={klippy !== 'ready' && klippy !== 'unknown' && <span className={`pill ${klippy === 'startup' ? 'tone-warn' : 'tone-bad'} pill-sm text-[11.5px]`}>{klippy}</span>}>
       {klippy !== 'ready' && message && <pre className="code m-0 mb-3 max-h-48 overflow-auto rounded-lg bg-inset p-2.5 whitespace-pre-wrap">{message}</pre>}
-      <div className="grid gap-2 sm:grid-cols-2">
+      <ButtonPair>
         {connected ? (
           <>
             {button('restart', RotateCw, t('system.services.klipper.restart_hint'), t('system.services.klipper.restart_title'), t('system.services.klipper.restart_body'), t('system.services.klipper.restart'), 'restart')}
@@ -222,7 +231,7 @@ function KlipperCard({ printing }: { printing: boolean }) {
         ) : (
           button('svc', RotateCw, t('system.services.klipper.svc_hint'), t('system.services.klipper.restart_title'), t('system.services.klipper.svc_body'), t('system.services.klipper.restart'), 'service-restart')
         )}
-      </div>
+      </ButtonPair>
     </Card>
   )
 }
@@ -244,14 +253,14 @@ function HostPowerCard({ printing, updating }: { printing: boolean; updating: bo
     <Card title={t('system.overview.host.title')} icon={<Power size={15} />}>
       <p className="mt-0 mb-3 text-ink-3">{t('system.services.host.about')}</p>
       {updating && <Notice tone="warn" icon={false} className="mb-3 text-[13px]">{t('system.services.host.update_locked')}</Notice>}
-      <div className="grid gap-2 sm:grid-cols-2">
+      <ButtonPair>
         <button className="btn btn-danger" disabled={updating} onClick={() => go('reboot')}>
           <RotateCw size={15} /> {t('system.services.host.reboot')}
         </button>
         <button className="btn btn-danger" disabled={updating} onClick={() => go('shutdown')}>
           <PowerOff size={15} /> {t('system.services.host.shutdown')}
         </button>
-      </div>
+      </ButtonPair>
     </Card>
   )
 }

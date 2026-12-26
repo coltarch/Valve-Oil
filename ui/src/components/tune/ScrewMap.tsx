@@ -58,7 +58,7 @@ const Dot = () => <span className="h-2.5 w-2.5 rounded-full bg-ink-3" />
 /** The accent ring of the screw the printer is at. */
 const Ringed = ({ children }: { children: ReactNode }) => <div className="rounded-full shadow-[0_0_0_3px_var(--accent),0_0_0_9px_var(--accent-tint)]">{children}</div>
 
-function ScrewCell({ name, state, right, compact }: { name: string; state: ScrewState; right: boolean; compact: boolean }) {
+function ScrewCell({ name, state, right, rear, compact, stacked }: { name: string; state: ScrewState; right: boolean; rear: boolean; compact: boolean; stacked: boolean }) {
   const size = compact ? 50 : 64
   const icon = compact ? 20 : 24
   const big = compact ? 'text-[19px]' : 'text-[24px]'
@@ -111,7 +111,7 @@ function ScrewCell({ name, state, right, compact }: { name: string; state: Screw
       break
   }
   return (
-    <div className={`flex items-center gap-2.5 ${right ? 'flex-row-reverse text-right' : ''}`}>
+    <div className={stacked ? `flex gap-1.5 ${rear ? 'flex-col' : 'flex-col-reverse'} ${right ? 'items-end text-right' : 'items-start'}` : `flex items-center gap-2.5 ${right ? 'flex-row-reverse text-right' : ''}`}>
       {dial}
       <div className="flex min-w-0 flex-col">
         <span className="text-[13.5px] leading-tight font-semibold text-ink-2">{name}</span>
@@ -133,16 +133,19 @@ export function ScrewMap({ screws, state }: { screws: BedScrew[]; state: (index:
   const midX = (minX + maxX) / 2
   const midY = (minY + maxY) / 2
   const compact = width < 400
+  // Too narrow for a name beside each dial, it goes between the dial and the bed's middle.
+  const stacked = width < 340
+  const [bedW, bedH] = [maxX - minX || 1, maxY - minY || 1]
   return (
     <div className="flex flex-col">
-      <div ref={ref} className="relative w-full rounded-xl border border-line-strong bg-inset" style={{ aspectRatio: `${maxX - minX || 1} / ${maxY - minY || 1}` }}>
+      <div ref={ref} className="relative w-full rounded-xl border border-line-strong bg-inset" style={stacked ? { height: Math.max(310, (width * bedH) / bedW) } : { aspectRatio: `${bedW} / ${bedH}` }}>
         <div className="absolute inset-0 rounded-xl opacity-40" style={{ backgroundImage: 'linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
         {screws.map((s, i) => {
           const right = s.x > midX
           const rear = s.y > midY
           return (
-            <div key={s.key} className={`absolute ${compact ? 'm-2.5' : 'm-4'} ${rear ? 'top-0' : 'bottom-0'} ${right ? 'right-0' : 'left-0'}`}>
-              <ScrewCell name={s.name} state={state(i)} right={right} compact={compact} />
+            <div key={s.key} className={`absolute ${compact ? 'm-2.5' : 'm-4'} ${rear ? 'top-0' : 'bottom-0'} ${right ? 'right-0' : 'left-0'} ${compact ? 'max-w-[calc(50%-14px)]' : 'max-w-[calc(50%-20px)]'}`}>
+              <ScrewCell name={s.name} state={state(i)} right={right} rear={rear} compact={compact} stacked={stacked} />
             </div>
           )
         })}

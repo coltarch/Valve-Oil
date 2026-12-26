@@ -13,7 +13,6 @@
   "not_while_printing": "打印时不可用",
   "save_then_firmware_restart": "保存，然后 FIRMWARE_RESTART",
   "save_then_restart": "保存，然后重启 {{service}}",
-  "restart": "重启",
   "locked": "fluidd.cfg 在打印机上为只读。Valve Oil 保持 QIDI 出厂时的内容。",
   "phrases": {
     "find": "查找",

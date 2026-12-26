@@ -26,16 +26,16 @@ const kindLabel = (kind: StepKind) => t(`control.macro_steps.kind.${kind}` as Me
 export function StepsEditor({ steps, limits, onChange, onExample, onPaste }: { steps: Step[]; limits: Limits; onChange: (steps: Step[]) => void; onExample?: () => void; onPaste: () => void }) {
   if (!steps.length)
     return (
-      <div className="grid justify-items-center gap-3 rounded-[14px] border border-dashed border-line-strong px-5 py-10 text-center">
+      <div className="grid justify-items-center gap-3 rounded-[14px] border border-dashed border-line-strong px-3 py-10 sm:px-5 text-center">
         <div className="text-ink-2">{t('control.macro_steps.empty')}</div>
         <div className="flex flex-wrap justify-center gap-2">
           <AddStep limits={limits} onAdd={(s) => onChange([s])} primary />
           {onExample && (
-            <button className="btn" onClick={onExample}>
+            <button className="btn whitespace-normal" onClick={onExample}>
               <Sparkles size={14} /> {t('control.macro_steps.example')}
             </button>
           )}
-          <button className="btn" onClick={onPaste}>
+          <button className="btn whitespace-normal" onClick={onPaste}>
             <ClipboardPaste size={14} /> {t('control.macro_steps.paste')}
           </button>
         </div>
@@ -107,7 +107,7 @@ function StepList({ steps, limits, onChange, nested }: { steps: Step[]; limits: 
 function StepCard({ index, step, limits, nested, onChange, onUp, onDown, onCopy, onRemove }: { index: number; step: Step; limits: Limits; nested?: boolean; onChange: (s: Step) => void; onUp?: () => void; onDown?: () => void; onCopy: () => void; onRemove: () => void }) {
   const label = kindLabel(step.kind)
   return (
-    <section className={`rounded-[14px] p-3 ${nested ? 'bg-inset' : 'bg-surface shadow-[var(--shadow-card)]'}`}>
+    <section className={`@container rounded-[14px] p-3 ${nested ? 'bg-inset' : 'bg-surface shadow-[var(--shadow-card)]'}`}>
       <div className="flex items-center gap-2">
         <span className="grid h-6 min-w-6 place-items-center rounded-md bg-inset px-1 text-[12px] font-bold text-ink-3">{index + 1}</span>
         <span className="text-accent-ink">{icon(step.kind)}</span>
@@ -125,6 +125,10 @@ function StepCard({ index, step, limits, nested, onChange, onUp, onDown, onCopy,
 }
 
 const row = 'mt-2.5 flex flex-wrap items-end gap-x-3 gap-y-2'
+// A row of number fields, in pairs that fill the card until it has room for all of them in one row.
+const pairs = 'mt-2.5 grid grid-cols-2 items-end gap-x-3 gap-y-2'
+const moveRow = `${pairs} @max-[30rem]:[&>label]:w-full! @[30rem]:flex`
+const sweepRow = `${pairs} @max-[38rem]:[&>label]:w-full! @[38rem]:flex`
 
 function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; onChange: (s: Step) => void }) {
   const chamber = usePrinter((s) => s.objects.includes('heater_generic chamber'))
@@ -140,7 +144,7 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
     case 'move':
       return (
         <>
-          <div className={row}>
+          <div className={moveRow}>
             {(['x', 'y', 'z'] as const).map((a) => (
               <Num key={a} label={a.toUpperCase()} unit="mm" value={step[a]} optional warn={outside.includes(a)} onChange={(v) => onChange({ ...step, [a]: v })} />
             ))}
@@ -154,8 +158,8 @@ function StepFields({ step, limits, onChange }: { step: Step; limits: Limits; on
     case 'sweep':
       return (
         <>
-          <div className={row}>
-            <Labeled label={t('control.macro_steps.axis')}>
+          <div className={sweepRow}>
+            <Labeled label={t('control.macro_steps.axis')} className="col-span-2">
               <Choices
                 value={step.axis}
                 onChange={(axis) => onChange({ ...step, axis, from: Math.ceil(limits[axis].min + 10), to: Math.floor(limits[axis].max - 10), speed: axis === 'Z' ? 10 : step.axis === 'Z' ? 100 : step.speed })}
@@ -247,16 +251,16 @@ function MacroStepFields({ step, onChange }: { step: Extract<Step, { kind: 'macr
           ))}
         </datalist>
       </Labeled>
-      <Labeled label={t('control.macro_steps.params')} grow>
+      <Labeled label={t('control.macro_steps.params')} className="min-w-[160px] flex-1">
         <input className="field code" spellCheck={false} placeholder={'SPEED=100' /* i18n-ignore */} value={step.params} onChange={(e) => onChange({ ...step, params: e.target.value })} />
       </Labeled>
     </div>
   )
 }
 
-function Labeled({ label, children, grow }: { label: string; children: ReactNode; grow?: boolean }) {
+function Labeled({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <label className={`grid gap-1 ${grow ? 'min-w-[160px] flex-1' : ''}`}>
+    <label className={`grid gap-1 ${className}`}>
       <span className="lbl">{label}</span>
       {children}
     </label>
@@ -284,14 +288,15 @@ function Num({ label, unit, value, onChange, optional, min, max, whole, warn }: 
     setDraft(text)
     if (valid(text)) onChange(text.trim() ? Number(text) : null)
   }
+  const wide = !!unit && unit.length > 2
   // A number the step can't take is marked while it's typed, and the field goes back to the last good one after.
   const range = t('control.macro_steps.invalid', { min: min ?? '−∞', max: max ?? '∞' }) // i18n-ignore
   return (
-    <label className="grid gap-1">
+    <label className={`grid gap-1 ${wide ? 'w-[118px]' : 'w-[104px]'}`}>
       <span className="lbl">{label}</span>
       <span className="relative">
         <input
-          className={`field num ${unit && unit.length > 2 ? 'w-[118px]! pr-12!' : 'w-[104px]! pr-10!'} text-right ${warn || bad ? 'text-warn shadow-[inset_0_0_0_1.5px_var(--warn)]!' : ''}`}
+          className={`field num ${wide ? 'pr-12!' : 'pr-10!'} text-right ${warn || bad ? 'text-warn shadow-[inset_0_0_0_1.5px_var(--orange)]!' : ''}`}
           inputMode="decimal"
           aria-invalid={bad || warn}
           title={bad ? range : undefined}

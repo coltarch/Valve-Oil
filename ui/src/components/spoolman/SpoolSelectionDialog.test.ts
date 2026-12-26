@@ -66,6 +66,18 @@ it("puts the pencil only beside the slot's spool, and only when Spoolman knows i
   expect(await pencils(null)).toBe(0)
 })
 
+it('brings the current spool into view once, not again when the list updates', async () => {
+  vi.useFakeTimers()
+  const scrolled = vi.fn()
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled(this.textContent) })
+  const p = await page()
+  await p.selection(3)
+  expect(scrolled).toHaveBeenCalledTimes(1)
+  expect(scrolled.mock.calls[0][0]).toContain('612.4 g')
+  await p.slots({})
+  expect(scrolled).toHaveBeenCalledTimes(1)
+})
+
 it('sets the filament left with Set, and Spool selection shows the new weight', async () => {
   vi.useFakeTimers()
   const p = await page()
