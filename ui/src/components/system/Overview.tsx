@@ -118,7 +118,7 @@ function HostCard() {
           <Row k={t('system.overview.host.codename')}>{dist?.codename}</Row>
           <Row k={t('system.overview.host.kernel')}>{dist?.kernel_version}</Row>
           <Row k="Python">{system?.python?.version_string?.split(' ')[0]}</Row>
-          <Row k={t('system.overview.host.network')}>{network}</Row>
+          <Row k={t('settings.sections.network.label')}>{network}</Row>
           <Row k={t('system.overview.host.virtualization')}>{virt?.virt_type && virt.virt_type !== 'none' ? `${virt.virt_type} (${virt.virt_identifier})` : undefined}</Row>
         </div>
       )}
@@ -168,7 +168,7 @@ function DiskCard() {
       aside={
         <span className="flex items-center gap-1">
           {roots.length > 1 && (
-            <select className="field h-7 w-auto py-0 pl-2.5 text-[12.5px]" value={current} onChange={(e) => setRoot(e.target.value)} aria-label={t('system.overview.disk.folder')}>
+            <select className="field h-7 w-auto py-0 pl-2.5 text-[12.5px]" value={current} onChange={(e) => setRoot(e.target.value)} aria-label={t('files.browser.folder')}>
               {roots.map((r) => (
                 <option key={r} value={r}>
                   {r}

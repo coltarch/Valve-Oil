@@ -1,8 +1,6 @@
 {
-  "title": "Historial",
   "tab_jobs": "Trabajos",
   "tab_queue": "Cola",
-  "tab_timelapse": "Timelapse",
   "sections": "Secciones del historial",
   "no_component": "El componente de historial de Moonraker no está cargado, así que no se registra el historial de impresión.",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}} min {{s}} s"
   },
   "columns": {
-    "name": "Nombre",
     "status": "Estado",
     "start_time": "Inicio",
     "end_time": "Fin",
@@ -61,7 +58,6 @@
   "job": {
     "add_to_queue": "Añadir a la cola",
     "added_to_queue": "{{name}} se añadió a la cola de trabajos",
-    "print_again": "Imprimir de nuevo",
     "printer_busy": "La impresora está ocupada",
     "file_deleted": "Archivo eliminado",
     "file": "Archivo",
@@ -179,7 +175,6 @@
     "delete_body": "Se eliminará {{file}}.",
     "delete_body_paired": "Se eliminarán {{file}} y su miniatura.",
     "play": "Reproducir {{name}}",
-    "open": "Abrir {{name}}",
     "kind_frames": "fotogramas",
     "kind_image": "imagen",
     "actions": "Acciones del timelapse"

@@ -25,9 +25,9 @@ export function SystemScreen() {
     if (sub === 'ssh') openPopOut()
   }, [sub])
   const definition = regionPage({
-    route: 'system', title: t('system.title'),
+    route: 'system', title: t('app.nav.system'),
     regions: {
-      tabs: () => <Segmented value={tab} label={t('system.title')} options={TABS.map((v) => ({ value: v, label: t(`system.tabs.${v}` as MessageKey), href: v === 'overview' ? href('system') : href('system', v) }))} />,
+      tabs: () => <Segmented value={tab} label={t('app.nav.system')} options={TABS.map((v) => ({ value: v, label: t(`system.tabs.${v}` as MessageKey), href: v === 'overview' ? href('system') : href('system', v) }))} />,
       overview: () => <Overview />,
       services: () => <Services />,
       logs: () => <Logs />,

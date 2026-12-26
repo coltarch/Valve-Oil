@@ -1,9 +1,6 @@
 {
   "title": "Motion",
   "tools": "Motion tools",
-  "tool": {
-    "live": "Live"
-  },
   "results": "Results",
   "mode": {
     "live": "Live",
@@ -19,7 +16,6 @@
     "tap": "Tap test"
   },
   "scope": {
-    "now": "now",
     "seconds_ago": "−{{seconds}} s",
     "sum": "Sum",
     "overflows_one": "<b>{{count}}</b> overflow",
@@ -44,7 +40,6 @@
     "hz": "{{value}} Hz",
     "stop": "Stop",
     "hold": "Hold",
-    "tap": "Tap test",
     "tap_armed": "Knock the toolhead",
     "tap_recording": "Recording",
     "tap_none": "No knock heard",
@@ -62,12 +57,10 @@
     "offline": "The live view isn't running"
   },
   "run": {
-    "measuring": "Measuring",
     "shaking": "Shaking {{axis}}",
     "belt": "Belt {{belt}}",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "Moving {{axis}}",
-    "analyzing": "Analyzing",
     "seconds_left": "{{seconds}} s left",
     "step_of": "{{step}} of {{steps}}"
   },
@@ -97,7 +90,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "Connecting",
     "reconnecting": "Reconnecting",
     "paused": "Live view paused",
     "resume": "Resume",
@@ -129,7 +121,6 @@
     "damping": "damping {{zeta}}",
     "recommended": "Recommended",
     "max_accel": "up to {{accel}} mm/s²",
-    "in_use_badge": "In use",
     "use": "Use",
     "now_using": "Now using {{value}}"
   },

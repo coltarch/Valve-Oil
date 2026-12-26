@@ -45,7 +45,7 @@ export function TuneScreen() {
   const phase = useHasCommand('VO_PHASE_CORRECTION_CALIBRATE') && phaseSupported
   // Chopper tuning only where X and Y have TMC drivers with chopper registers: not on the Max 4 or the Smart 5.
   const chopper = chopperShown(useHasCommand('VO_CHOPPER_TUNING_CALIBRATE'), useObject('vo_chopper_tuning'))
-  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('common.bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion'), skew: t('tune.screen.tab_skew') }
+  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('common.bed'), probe: t('tune.screen.tab_probe'), motion: t('motion.title'), skew: t('tune.screen.tab_skew') }
   const hasMesh = usePrinter((s) => 'bed_mesh' in s.status)
   const hasSoak = usePrinter((s) => 'vo_bed_soak' in s.status)
   const leveling = useLeveling().any
@@ -99,8 +99,8 @@ export function TuneScreen() {
   ]
   const definition = regionPage({
     route: 'tune',
-    title: t('tune.screen.title'),
-    actions: <Segmented label={t('tune.screen.title')} value={tab} options={tuneTabs(has).map((value) => ({ value, label: labels[value], href: href('tune', value) }))} />,
+    title: t('app.nav.tune'),
+    actions: <Segmented label={t('app.nav.tune')} value={tab} options={tuneTabs(has).map((value) => ({ value, label: labels[value], href: href('tune', value) }))} />,
     regions: Object.fromEntries(regions.map(({ id, node }) => [id, () => node])),
     grid: layout(regions, wide && camera ? 2 : 1),
     phone: layout(regions, 1),

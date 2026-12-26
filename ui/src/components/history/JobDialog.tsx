@@ -60,7 +60,7 @@ export function JobDialog({ job, onClose }: { job: Job; onClose: () => void }) {
           )}
           {printable && (
             <button className="btn btn-primary max-sm:flex-1" disabled={printing} onClick={() => setPrint(true)} title={printing ? t('history.job.printer_busy') : undefined}>
-              <Play size={15} /> {t('history.job.print_again')}
+              <Play size={15} /> {t('home.job.print_again')}
             </button>
           )}
         </>

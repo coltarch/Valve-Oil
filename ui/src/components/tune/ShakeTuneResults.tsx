@@ -265,7 +265,7 @@ function VibrationsView({ data }: { data: VibrationsData }) {
         {data.symmetry != null && <Stat label={t('tune.shaketune.symmetry')} value={data.symmetry.toFixed(1)} unit="%" hot />}
         {data.motorFr != null && <Stat label={t('tune.shaketune.motor_resonance')} value={data.motorFr.toFixed(1)} unit="Hz" />}
         {data.motorZeta != null && <Stat label={t('tune.shaketune.damping_ratio')} value={data.motorZeta.toFixed(3)} unit="ζ" />}
-        {data.accel != null && <Stat label={t('tune.shaketune.accel')} value={String(Math.round(data.accel))} unit="mm/s²" />}
+        {data.accel != null && <Stat label={t('control.limits.acceleration')} value={String(Math.round(data.accel))} unit="mm/s²" />}
       </div>
       {data.goodSpeeds.length > 0 && (
         <div className="text-[12.5px] text-ink-2">

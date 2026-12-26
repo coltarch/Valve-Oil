@@ -127,7 +127,6 @@
     "aria": "Temperature history"
   },
   "mini_console": {
-    "title": "Console",
     "open": "Open the console"
   },
   "file": {
@@ -147,7 +146,6 @@
     "busy": "A print is running. Start this one after it finishes.",
     "box_off": "The QIDI Box is off. Turn it on from the Box card.",
     "unnamed": "This file doesn’t say which filaments it uses, so every filament in its slicer project is listed. Any left without a slot keep the slot they were last mapped to.",
-    "external_spool": "External spool",
     "none_of_type": "No {{type}} filament is loaded in the Box.",
     "none_matching": "No matching filament is loaded in the Box.",
     "map_all": "Choose a Box slot or the external spool for every filament.",

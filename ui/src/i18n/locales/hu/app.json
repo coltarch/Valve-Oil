@@ -127,7 +127,6 @@
     "aria": "Hőmérsékleti előzmények"
   },
   "mini_console": {
-    "title": "Konzol",
     "open": "Konzol megnyitása"
   },
   "file": {
@@ -147,7 +146,6 @@
     "busy": "Nyomtatás folyik. Ezt a feladatot utána indítsd.",
     "box_off": "A QIDI Box ki van kapcsolva. A Box kártyán kapcsolhatod be.",
     "unnamed": "A fájl nem jelzi, mely szálakat használja, ezért a szeletelőprojekt összes szála látszik. Ahol nem választasz rekeszt, az utolsó hozzárendelés marad érvényben.",
-    "external_spool": "Külső tekercs",
     "none_of_type": "Nincs {{type}} szál a Boxban.",
     "none_matching": "Nincs megfelelő szál a Boxban.",
     "map_all": "Minden anyaghoz válassz Box-helyet vagy külső tekercset.",

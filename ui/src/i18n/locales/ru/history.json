@@ -1,8 +1,6 @@
 {
-  "title": "История",
   "tab_jobs": "Задания",
   "tab_queue": "Очередь",
-  "tab_timelapse": "Таймлапс",
   "sections": "Разделы истории",
   "no_component": "Компонент истории Moonraker не загружен, поэтому история печати не записывается.",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}} мин {{s}} с"
   },
   "columns": {
-    "name": "Имя",
     "status": "Статус",
     "start_time": "Начало",
     "end_time": "Конец",
@@ -61,7 +58,6 @@
   "job": {
     "add_to_queue": "Добавить в очередь",
     "added_to_queue": "Добавлено в очередь заданий: {{name}}",
-    "print_again": "Напечатать снова",
     "printer_busy": "Принтер занят",
     "file_deleted": "Файл удалён",
     "file": "Файл",
@@ -197,7 +193,6 @@
     "delete_body": "Файл {{file}} будет удалён.",
     "delete_body_paired": "Файл {{file}} и его миниатюра будут удалены.",
     "play": "Воспроизвести {{name}}",
-    "open": "Открыть {{name}}",
     "kind_frames": "кадры",
     "kind_image": "изображение",
     "actions": "Действия с таймлапсом"

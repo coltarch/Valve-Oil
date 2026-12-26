@@ -39,7 +39,7 @@ export function FilamentPicker({ database, value, onChange, disabled }: { databa
   return (
     <div className="grid gap-3.5">
       <div className="grid gap-2">
-        <SectionLabel>{t('box.picker.material')}</SectionLabel>
+        <SectionLabel>{t('spoolman.row.material')}</SectionLabel>
         <Choices options={families.map((v) => ({ value: v, label: v }))} value={family} onChange={pickFamily} disabled={disabled} />
         {types.length > 1 && (
           <div className="ml-2 border-l-2 border-accent pl-3">

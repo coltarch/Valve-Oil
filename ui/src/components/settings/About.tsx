@@ -44,7 +44,7 @@ export function AboutSettings() {
   const rows: [string, string, string | undefined, string?][] = [
     ['valve_oil_ui', 'Valve Oil UI', __APP_VERSION__],
     ['valve_oil', 'Valve Oil', view?.release ?? undefined, view && view.devBuild != null ? (view.devBuild ? t('settings.about.dev_build_n', { n: view.devBuild }) : t('settings.about.dev_build')) : undefined],
-    ['firmware', t('settings.about.qidi_firmware'), view?.firmware ?? undefined],
+    ['firmware', t('updates.card.qidi_firmware'), view?.firmware ?? undefined],
     ['fluidd', 'Fluidd', v.fluidd],
     ['klipper', 'Klipper', v.klipper === 'qidi' ? t('settings.about.qidi_klipper') : v.klipper],
     ['moonraker', 'Moonraker', v.moonraker],
@@ -68,7 +68,7 @@ export function AboutSettings() {
           {t('settings.about.github')} <ExternalLink size={13} />
         </a>
         <a className="btn btn-sm" href={fluiddUrl()} target="_blank" rel="noopener noreferrer">
-          {t('settings.about.open_fluidd')} <ExternalLink size={13} />
+          {t('app.nav.open_fluidd')} <ExternalLink size={13} />
         </a>
       </div>
     </Card>

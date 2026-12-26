@@ -53,7 +53,7 @@ export function TangledNotice({ slot, ready }: { slot: number; ready: boolean })
   return (
     <div className="tone-warn mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-ink">
       <div className="min-w-0 flex-[1_1_160px]">
-        <div className="font-semibold">{t('box.slot.tangled')}</div>
+        <div className="font-semibold">{t('box.units.status.tangled')}</div>
         <div className="text-[12.5px] text-ink-2">{t('box.slot.tangled_hint')}</div>
       </div>
       <button className="btn btn-sm" disabled={!ready} onClick={() => send(boxCommands.clearTangled(slot))}>

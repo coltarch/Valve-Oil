@@ -75,7 +75,7 @@ export function ToolheadCard() {
   const missing = 'XYZ'.split('').filter((a) => !homed.includes(a.toLowerCase()))
   return (
     <Card
-      title={t('control.toolhead.title')}
+      title={t('settings.sections.toolhead.label')}
       icon={<MoveIcon size={14} />}
       aside={<span className={`pill ${homing ? 'tone-info' : missing.length ? 'tone-warn' : 'tone-good'}`}>{homing ? t('control.toolhead.homing') : missing.length === 3 ? t('control.toolhead.not_homed') : missing.length ? t('control.toolhead.axes_not_homed', { axes: missing.join('') }) : t('control.toolhead.homed')}</span>}
     >
@@ -454,7 +454,7 @@ export function ZOffsetCard() {
   const [step, setStep] = useState(Z_STEPS[1])
   const saveDisabled = printing || !ready || z === 0
   return (
-    <Card title={t('control.z_offset.title')} icon={<ArrowDown size={14} />} aside={<span className="num text-[15px] font-bold text-ink">{`${z >= 0 ? '+' : ''}${z.toFixed(3)} mm`}</span>}>
+    <Card title={t('home.tune.z_offset')} icon={<ArrowDown size={14} />} aside={<span className="num text-[15px] font-bold text-ink">{`${z >= 0 ? '+' : ''}${z.toFixed(3)} mm`}</span>}>
       <div className="grid gap-3">
         <div className="max-w-[280px] [&_.choice]:px-0 [&>.flex]:grid [&>.flex]:grid-cols-4">
           <div className="section-label mb-1.5">{t('control.z_offset.step')}</div>
@@ -494,10 +494,10 @@ export function ZOffsetCard() {
               className="btn btn-sm btn-primary"
               disabled={printing || !ready}
               onClick={() =>
-                confirmAndSaveConfig({ title: t('control.z_offset.save_config_title'), body: t('control.z_offset.save_config_body'), confirm: t('common.save_and_restart') })
+                confirmAndSaveConfig({ title: t('app.save_config.confirm_title'), body: t('control.z_offset.save_config_body'), confirm: t('common.save_and_restart') })
               }
             >
-              {t('control.z_offset.save_config')}
+              {t('app.save_config.button')}
             </button>
           )}
         </div>
@@ -514,7 +514,7 @@ export function SpeedFlowCard() {
   const ready = useKlippyReady()
   const rows = [
     { label: t('common.speed'), value: speed, command: 'M220', step: 5, max: 500 },
-    { label: t('control.speed_flow.flow'), value: flow, command: 'M221', step: 1, max: 200 },
+    { label: t('home.tune.flow'), value: flow, command: 'M221', step: 1, max: 200 },
   ]
   return (
     <Card className="@container" title={t('control.speed_flow.title')} icon={<Gauge size={14} />}>

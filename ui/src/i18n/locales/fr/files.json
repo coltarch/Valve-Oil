@@ -56,12 +56,6 @@
     "modified": "Modifié",
     "size": "Taille"
   },
-  "outcome": {
-    "completed": "Terminée",
-    "cancelled": "Annulée",
-    "interrupted": "Interrompue",
-    "failed": "Échouée"
-  },
   "read_only": "Lecture seule",
   "move": {
     "title_named": "Déplacer {{name}}",
@@ -76,7 +70,6 @@
     "permissions": "Droits",
     "read_write": "Lecture et écriture",
     "last_print": "Dernière impression",
-    "colors": "Couleurs",
     "all_metadata": "Toutes les métadonnées"
   },
   "browser": {
@@ -104,8 +97,6 @@
     "preparing_zip": "Préparation du zip…",
     "created": "{{name}} créé",
     "queued_named": "{{name}} ajouté à la file d’attente",
-    "queued_files_one": "{{count}} fichier ajouté à la file d’attente",
-    "queued_files_other": "{{count}} fichiers ajoutés à la file d’attente",
     "refreshed_named": "Métadonnées de {{name}} actualisées",
     "refreshed_files_one": "Métadonnées de {{count}} fichier actualisées",
     "refreshed_files_other": "Métadonnées de {{count}} fichiers actualisées",
@@ -113,7 +104,6 @@
     "copied": "{{name}} copié dans la configuration",
     "add_file": "Ajouter un fichier",
     "add_dir": "Ajouter un dossier",
-    "add_to_queue": "Ajouter à la file",
     "move": "Déplacer",
     "folder": "Dossier",
     "sort_by": "Trier par",
@@ -123,13 +113,10 @@
     "clear_selection": "Effacer la sélection",
     "selected_one": "{{count}} sélectionné",
     "selected_other": "{{count}} sélectionnés",
-    "more": "Plus",
     "search": "Rechercher dans tous les dossiers",
-    "clear_search": "Effacer la recherche",
     "list": "Liste",
     "grid": "Grille",
     "filters": "Filtres",
-    "columns": "Colonnes",
     "upload_files": "Envoyer des fichiers",
     "upload_folder": "Envoyer un dossier",
     "upload_and_print": "Envoyer et imprimer",
@@ -147,8 +134,7 @@
     "disk_low": "Espace disque faible : {{free}} libres sur {{total}}",
     "disk": "Disque : {{free}} libres sur {{total}}",
     "drop_title": "Déposez des fichiers et des dossiers pour les envoyer",
-    "drop_to": "vers {{path}}",
-    "printed": "Imprimé"
+    "drop_to": "vers {{path}}"
   },
   "menu": {
     "print": "Imprimer",
@@ -160,8 +146,7 @@
     "refresh_metadata": "Actualiser les métadonnées",
     "download_zip": "Télécharger en zip",
     "create_zip": "Créer une archive zip",
-    "copy_to_config": "Copier dans la configuration",
-    "duplicate": "Dupliquer"
+    "copy_to_config": "Copier dans la configuration"
   },
   "ops": {
     "locked": "fluidd.cfg est en lecture seule. Valve Oil le laisse tel que QIDI le livre.",
@@ -175,7 +160,6 @@
     "upload_locked": "fluidd.cfg est en lecture seule, il n’a donc pas été envoyé."
   },
   "screen": {
-    "title": "Fichiers",
     "roots": "Racines des fichiers"
   },
   "share": {

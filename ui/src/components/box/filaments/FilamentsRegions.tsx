@@ -272,7 +272,7 @@ export function FilamentLibrary() {
             <FilamentReport report={library.report} onDismiss={() => void dismissReport()} />
           </div>
         )}
-        {unavailable && <Notice tone="bad" className={library ? 'mb-3' : ''}>{t('box.filaments.unavailable')}</Notice>}
+        {unavailable && <Notice tone="bad" className={library ? 'mb-3' : ''}>{t('box.slot.database_invalid')}</Notice>}
         {!library ? (
           !unavailable && <Loading size={22} />
         ) : shown.length === 0 ? (
@@ -282,7 +282,7 @@ export function FilamentLibrary() {
             <table className="table [&_th]:whitespace-normal">
               <thead>
                 <tr>
-                  <th>{t('box.filaments.edit.vendor')}</th>
+                  <th>{t('box.picker.brand')}</th>
                   <th>{t('common.filament')}</th>
                   <th>{t('box.filaments.edit.type')}</th>
                   <th>ID</th>

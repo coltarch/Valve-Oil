@@ -1,5 +1,4 @@
 {
-  "title": "系统",
   "tabs": {
     "overview": "概览",
     "services": "服务",
@@ -29,12 +28,10 @@
       "distribution_like": "类似发行版",
       "codename": "代号",
       "kernel": "内核",
-      "network": "网络",
       "virtualization": "虚拟化"
     },
     "disk": {
       "title": "磁盘使用",
-      "folder": "文件夹",
       "used": "{{size}} <m>已用</m>",
       "free": "{{size}} <m>可用</m>",
       "of_total": "占 {{total}} 的 {{pct}}%"
@@ -96,12 +93,10 @@
     "klipper_load_hint_thread": "Klipper 的 CPU 占用，以及必须跟上限位开关和加热器的主线程，占单核的百分比",
     "main_thread": "主线程",
     "timers_title": "Klipper 定时器",
-    "timers": "定时器",
     "timers_hint": "Klipper 在主循环的每一轮都会遍历所有定时器，因此数量持续增长会拖慢它",
     "moonraker_load": "Moonraker 负载"
   },
   "services": {
-    "title": "服务",
     "none": "Moonraker 未列出任何服务。",
     "locked": "Valve Oil 正在更新打印机时，无法重启 Klipper、Moonraker 和触摸屏。",
     "unchecked_title": "Valve Oil 的更新状态未知",
@@ -162,13 +157,10 @@
     }
   },
   "logs": {
-    "title": "日志",
     "no_folder": "Moonraker 没有日志文件夹。",
     "rollover_logs": "轮转日志",
     "rollover_hint": "开始新的 klippy.log 和 moonraker.log 文件",
     "none": "没有日志。",
-    "size": "大小",
-    "modified": "修改时间",
     "view": "查看",
     "view_named": "查看 {{name}}",
     "download_named": "下载 {{name}}",
@@ -243,9 +235,7 @@
       "run": "检查日志",
       "run_again": "再次检查",
       "download_report": "下载报告",
-      "download_bundle": "下载支持包",
       "bundle_hint": "支持包是一个 zip 文件，包含打印机的日志、Valve Oil 的更新输出以及此处的最近报告。请将其附加到问题中。",
-      "bundle_error": "无法下载支持包：{{error}}",
       "running": "正在检查打印机的日志。这可能需要一分钟。",
       "failed": "检查未能完成。",
       "unreadable": "此页面无法读取打印机的响应。",
@@ -296,13 +286,11 @@
     "not_ready": "Klipper 尚未就绪。"
   },
   "screen": {
-    "title": "打印机屏幕",
     "control_title": "控制打印机屏幕",
     "control_body": "在图像上单击、点按和拖动会按下打印机的触摸屏，包括打印期间。要开启控制吗？",
     "control_confirm": "开启控制",
     "control_on": "控制已开启",
     "view_only": "仅查看",
-    "full_screen": "全屏",
     "touch_unavailable": "触摸输入不可用",
     "unavailable": "打印机屏幕不可用：{{message}}",
     "disconnected": "打印机屏幕已断开。正在重新连接…",
@@ -311,14 +299,10 @@
     "view_only_notice": "仅查看：{{message}}"
   },
   "ssh": {
-    "title": "SSH 控制台",
-    "copy": "复制",
     "paste": "粘贴",
-    "clear": "清空",
     "smaller": "减小字号",
     "larger": "增大字号",
     "text_size": "文字大小",
-    "full_screen": "全屏",
     "disconnect": "断开连接",
     "copied": "已复制",
     "copy_failed": "复制失败。",
@@ -329,16 +313,13 @@
     },
     "sign_in": {
       "title": "登录打印机",
-      "locked_title": "已锁定",
       "password": "密码",
       "connect": "连接",
       "wrong": "密码错误。",
       "wait": "请等待 {{seconds}} 秒。",
-      "full": "已打开四个控制台。",
-      "session_ended": "会话已结束。"
+      "full": "已打开四个控制台。"
     },
     "state": {
-      "connecting": "正在连接…",
       "elsewhere": "已在另一个标签页中打开。",
       "use_here": "在此使用",
       "exited": "Shell 已退出。",
@@ -352,15 +333,11 @@
       "minimize": "最小化"
     },
     "menu": {
-      "copy": "复制",
-      "paste": "粘贴",
       "paste_run": "粘贴并运行",
       "select_all": "全选",
-      "find": "查找",
-      "clear": "清空"
+      "find": "查找"
     },
     "find": {
-      "placeholder": "查找",
       "label": "在控制台中查找",
       "next": "下一个",
       "previous": "上一个"
@@ -423,10 +400,8 @@
       "top": "资源占用最高的进程",
       "network": "网络",
       "config": "配置文件夹",
-      "add": "添加",
       "add_title": "添加快捷命令",
       "edit_title": "快捷命令",
-      "edit": "编辑 {{name}}",
       "name": "名称",
       "command": "命令",
       "at_prompt": "当 shell 处于提示符时运行。"
@@ -436,15 +411,11 @@
       "body": "每行一落地就会作为命令运行。",
       "flagged_other": "第 {{lines}} 行会停止打印。",
       "insert": "粘贴但不运行",
-      "run": "粘贴并运行",
       "no_bracketed": "运行中的程序会逐行接收。"
     },
     "paste_input": {
-      "title": "粘贴",
       "placeholder": "在此粘贴",
-      "label": "要粘贴的文本",
-      "paste": "粘贴",
-      "paste_run": "粘贴并运行"
+      "label": "要粘贴的文本"
     },
     "stop": {
       "title": "这会停止打印",

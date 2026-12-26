@@ -107,7 +107,7 @@ export function ReportScreen<R, E extends Entry>({ icon, title, pill, tag, statu
         <span className="flex-1" />
         {shown && (
           <span className="flex items-center gap-1">
-            <a className="iconbtn" href={client.fileUrl(ROOT, shown.path)} download={shown.filename} title={t('common.download')} aria-label={t('tune.phase.download_named', { name: shown.filename })}>
+            <a className="iconbtn" href={client.fileUrl(ROOT, shown.path)} download={shown.filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: shown.filename })}>
               <Download size={16} />
             </a>
             <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: shown.filename })} onClick={() => remove(shown)}>

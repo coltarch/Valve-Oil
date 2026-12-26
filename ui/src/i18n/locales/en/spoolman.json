@@ -43,9 +43,6 @@
     "title": "Spool selection",
     "manage": "Manage spools",
     "search_label": "Search spools",
-    "sort_by": "Sort by",
-    "ascending": "Ascending",
-    "descending": "Descending",
     "sort_ascending": "Sort ascending",
     "sort_descending": "Sort descending",
     "all_materials": "All materials",
@@ -69,12 +66,8 @@
   },
   "sort": {
     "id": "ID",
-    "material": "Material",
     "remaining_weight": "Remaining weight",
-    "used_weight": "Used weight",
-    "location": "Location",
-    "first_used": "First used",
-    "last_used": "Last used"
+    "used_weight": "Used weight"
   },
   "check": {
     "no_spool": "You haven't selected a spool. Are you sure you want to print without filament tracking?",

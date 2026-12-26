@@ -62,13 +62,13 @@ export function QuickCommands() {
             <button type="button" className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] text-inherit" disabled={!atPrompt} title={title ?? c.command} onClick={() => void runChecked(c.command, printing)}>
               <Star size={14} /> {c.name}
             </button>
-            <button type="button" className="edit border-0 bg-transparent p-0" aria-label={t('system.ssh.quick.edit', { name: c.name })} title={t('system.ssh.quick.edit', { name: c.name })} onClick={() => setEditing({ index: i, ...c })}>
+            <button type="button" className="edit border-0 bg-transparent p-0" aria-label={t('common.edit_named', { name: c.name })} title={t('common.edit_named', { name: c.name })} onClick={() => setEditing({ index: i, ...c })}>
               <Pencil size={12} />
             </button>
           </span>
         ))}
         <button type="button" className="choice add" onClick={() => setEditing({ index: -1, name: '', command: '' })}>
-          <Plus size={14} /> {t('system.ssh.quick.add')}
+          <Plus size={14} /> {t('common.add')}
         </button>
       </div>
       {/* Outside the row, whose faded edges would clip it. */}

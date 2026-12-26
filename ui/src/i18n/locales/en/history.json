@@ -1,8 +1,6 @@
 {
-  "title": "History",
   "tab_jobs": "Jobs",
   "tab_queue": "Queue",
-  "tab_timelapse": "Timelapse",
   "sections": "History sections",
   "no_component": "Moonraker’s history component isn’t loaded, so print history isn’t recorded.",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}}m {{s}}s"
   },
   "columns": {
-    "name": "Name",
     "status": "Status",
     "start_time": "Started",
     "end_time": "Ended",
@@ -61,7 +58,6 @@
   "job": {
     "add_to_queue": "Add to queue",
     "added_to_queue": "Added {{name}} to the job queue",
-    "print_again": "Print again",
     "printer_busy": "The printer is busy",
     "file_deleted": "File deleted",
     "file": "File",
@@ -179,7 +175,6 @@
     "delete_body": "{{file}} will be deleted.",
     "delete_body_paired": "{{file}} and its thumbnail will be deleted.",
     "play": "Play {{name}}",
-    "open": "Open {{name}}",
     "kind_frames": "frames",
     "kind_image": "image",
     "actions": "Timelapse actions"

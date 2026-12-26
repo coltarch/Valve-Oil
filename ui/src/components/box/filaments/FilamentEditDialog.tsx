@@ -75,7 +75,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         </Notice>
       )}
       <form className="grid grid-cols-2 gap-x-3 gap-y-3" onSubmit={(e) => (e.preventDefault(), save())}>
-        {field('vendor', t('box.filaments.edit.vendor'), (id) => <ListInput id={id} value={d.vendor} options={vendors} onChange={(v) => set('vendor', v)} />, undefined, 'col-span-2 sm:col-span-1')}
+        {field('vendor', t('box.picker.brand'), (id) => <ListInput id={id} value={d.vendor} options={vendors} onChange={(v) => set('vendor', v)} />, undefined, 'col-span-2 sm:col-span-1')}
         {field('name', t('common.filament'), (id) => <input id={id} className="field" spellCheck={false} value={d.name} onChange={(e) => set('name', e.target.value)} />, undefined, 'col-span-2 sm:col-span-1')}
         {field('type', t('box.filaments.edit.type'), (id) => <ListInput id={id} value={d.type} options={types} onChange={(v) => set('type', v)} />, undefined, filament ? 'col-span-2 sm:col-span-1' : 'col-span-2')}
         {filament && (

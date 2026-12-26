@@ -20,7 +20,7 @@ export function NetworkShareSettings() {
   const [error, setError] = useState('')
   const load = () => void (setError(''), readShare().catch((e) => setError(errorText(e))))
   useEffect(load, [])
-  if (!state) return <RetryCard title={t('settings.share.title')} icon={<FolderSync size={14} />} error={error} onRetry={load} />
+  if (!state) return <RetryCard title={t('settings.sections.share.label')} icon={<FolderSync size={14} />} error={error} onRetry={load} />
   // The form starts over with what's saved.
   return <ShareFormCard key={JSON.stringify(state.share)} saved={state.share} />
 }
@@ -52,14 +52,14 @@ function ShareFormCard({ saved }: { saved: ShareSettings | null }) {
   }
 
   return (
-    <SettingsCard title={t('settings.share.title')} icon={<FolderSync size={14} />}>
+    <SettingsCard title={t('settings.sections.share.label')} icon={<FolderSync size={14} />}>
       <form className="grid grid-cols-1 divide-y divide-line" onSubmit={submit} noValidate>
         <Row title={t('settings.share.kind')}>
           <Segmented value={form.kind} onChange={(kind) => set({ kind })} label={t('settings.share.kind')} options={SHARE_KINDS.map((kind) => ({ value: kind, label: NAMES[kind] }))} />
         </Row>
         {/* i18n-ignore: an example address */}
         <InputRow title={t('settings.share.server')} value={form.server} onChange={(e) => set({ server: e.target.value })} placeholder="192.168.1.20" spellCheck={false} autoCapitalize="off" autoComplete="off" />
-        <InputRow title={t('settings.share.folder')} value={form.folder} onChange={(e) => set({ folder: e.target.value })} placeholder={FOLDERS[form.kind]} spellCheck={false} autoCapitalize="off" autoComplete="off" />
+        <InputRow title={t('files.browser.folder')} value={form.folder} onChange={(e) => set({ folder: e.target.value })} placeholder={FOLDERS[form.kind]} spellCheck={false} autoCapitalize="off" autoComplete="off" />
         {signsIn && <InputRow title={t('settings.share.user')} value={form.user} onChange={(e) => set({ user: e.target.value })} spellCheck={false} autoCapitalize="off" autoComplete="off" />}
         {signsIn && <InputRow title={t('settings.share.password')} type="password" value={form.password} onChange={(e) => set({ password: e.target.value })} placeholder={keepsPassword(form, saved) ? '••••••••' : undefined} autoComplete="new-password" />}
         <div className="grid grid-cols-1 gap-2.5 py-3 last:pb-0">

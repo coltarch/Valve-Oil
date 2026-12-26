@@ -132,7 +132,6 @@
     "title": "工具"
   },
   "picker": {
-    "material": "材料",
     "brand": "品牌",
     "custom_color": "自定义颜色",
     "same_as": "相同",
@@ -201,7 +200,6 @@
     "no_toolhead_sensor": "加载和卸载需要工具头的耗材传感器，而 Klipper 未报告它。",
     "at_toolhead": "已加载到工具头",
     "not_at_toolhead": "未加载",
-    "tangled": "缠绕",
     "tangled_hint": "理出其耗材，然后清除缠绕。",
     "clear_tangled": "清除缠绕",
     "tag_reader": {
@@ -236,7 +234,6 @@
   },
   "filaments": {
     "title": "耗材",
-    "unavailable": "无法读取耗材库。请重启打印机；如果此消息仍然出现，请重新安装 Valve Oil。",
     "import_button": "导入",
     "export": "导出",
     "search_label": "搜索耗材",
@@ -272,7 +269,6 @@
       "at_least": "至少 {{n}}",
       "range": "从 {{min}} 到 {{max}}",
       "whole": "仅限整数",
-      "vendor": "品牌",
       "type": "类型",
       "nozzle_min": "喷嘴最低温度",
       "nozzle_max": "喷嘴最高温度",

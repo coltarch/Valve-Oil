@@ -112,7 +112,7 @@ export function OpenIssueButton({ disabled, className = 'btn btn-sm' }: { disabl
 export function ReportRow() {
   return (
     <CardRow
-      title={t('updates.card.report')}
+      title={t('updates.report.title')}
       action={
         <div className="flex flex-wrap justify-end gap-2">
           <DownloadBundleButton />

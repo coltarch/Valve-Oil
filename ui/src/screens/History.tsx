@@ -23,14 +23,14 @@ export function HistoryScreen() {
   const tabs: { value: Tab; label: ReactNode; href: string }[] = [
     { value: 'jobs', label: t('history.tab_jobs'), href: href('history') },
     ...(hasQueue ? [{ value: 'queue' as const, label: <>{t('history.tab_queue')}{queued > 0 && <span className="pill tone-accent px-1.5 py-0 text-[11px]">{queued}</span>}</>, href: href('history', 'queue') }] : []),
-    ...(hasTimelapse ? [{ value: 'timelapse' as const, label: t('history.tab_timelapse'), href: href('history', 'timelapse') }] : []),
+    ...(hasTimelapse ? [{ value: 'timelapse' as const, label: t('settings.sections.timelapse.label'), href: href('history', 'timelapse') }] : []),
   ]
   const tab: Tab = sub === 'queue' && hasQueue === true ? 'queue' : sub === 'timelapse' && hasTimelapse === true ? 'timelapse' : 'jobs'
   // On a phone the stats fill most of the screen, so they follow the jobs.
   const wide = useWide()
   const ids = tab === 'jobs' ? (hasHistory === false ? ['unavailable'] : wide ? ['stats', 'jobs'] : ['jobs', 'stats']) : [tab]
   const definition = regionPage({
-    route: 'history', title: t('history.title'),
+    route: 'history', title: t('app.nav.history'),
     actions: tabs.length > 1 && <Segmented value={tab} options={tabs} label={t('history.sections')} />,
     regions: {
       stats: () => <StatsCard />,

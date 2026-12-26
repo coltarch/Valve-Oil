@@ -191,12 +191,12 @@ export const DEFAULT_SORT: SortOrder = { key: 'last_used', desc: false }
 export const SORT_KEYS: { key: string; msg: MessageKey }[] = [
   { key: 'filament_name', msg: 'common.filament' },
   { key: 'id', msg: 'spoolman.sort.id' },
-  { key: 'filament.material', msg: 'spoolman.sort.material' },
+  { key: 'filament.material', msg: 'spoolman.row.material' },
   { key: 'remaining_weight', msg: 'spoolman.sort.remaining_weight' },
   { key: 'used_weight', msg: 'spoolman.sort.used_weight' },
-  { key: 'location', msg: 'spoolman.sort.location' },
-  { key: 'first_used', msg: 'spoolman.sort.first_used' },
-  { key: 'last_used', msg: 'spoolman.sort.last_used' },
+  { key: 'location', msg: 'spoolman.row.location' },
+  { key: 'first_used', msg: 'spoolman.row.first_used' },
+  { key: 'last_used', msg: 'spoolman.row.last_used' },
 ]
 
 function valueAt(spool: Spool, path: string): unknown {

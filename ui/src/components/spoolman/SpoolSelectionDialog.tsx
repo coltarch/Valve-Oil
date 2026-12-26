@@ -232,14 +232,14 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
             <SearchField className="min-w-[130px] flex-1" type="search" placeholder={t('common.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={setSearch} onFocus={(e) => e.target.select()} />
             {sorting && (
               <div className="flex items-center gap-1">
-                <select className="field w-auto!" aria-label={t('spoolman.select.sort_by')} value={sortKey} onChange={(e) => attempt(() => setOrder({ key: e.target.value, desc: order.desc ?? false }))}>
+                <select className="field w-auto!" aria-label={t('files.browser.sort_by')} value={sortKey} onChange={(e) => attempt(() => setOrder({ key: e.target.value, desc: order.desc ?? false }))}>
                   {sortOptions.map((o) => (
                     <option key={o.key} value={o.key}>
                       {o.label}
                     </option>
                   ))}
                 </select>
-                <button className="iconbtn" title={order.desc ? t('spoolman.select.descending') : t('spoolman.select.ascending')} aria-label={order.desc ? t('spoolman.select.sort_ascending') : t('spoolman.select.sort_descending')} onClick={() => attempt(() => setOrder({ key: sortKey, desc: !order.desc }))}>
+                <button className="iconbtn" title={order.desc ? t('files.browser.descending') : t('files.browser.ascending')} aria-label={order.desc ? t('spoolman.select.sort_ascending') : t('spoolman.select.sort_descending')} onClick={() => attempt(() => setOrder({ key: sortKey, desc: !order.desc }))}>
                   {order.desc ? <ArrowDownWideNarrow size={17} /> : <ArrowUpNarrowWide size={17} />}
                 </button>
               </div>

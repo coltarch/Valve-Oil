@@ -180,9 +180,9 @@ function WindowRow({ setting, variables, disabled, inactive }: { setting: VoHour
   return (
     <Row title={<SettingTitle name={name} doc={setting.doc} />} wide className={inactive ? 'opacity-55' : ''}>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <HourSelect value={start} label={t('settings.printer.window_start')} disabled={disabled} format={fmtHour} onChange={(hour) => change([hour, end])} />
-        <span className="text-ink-2">{t('settings.printer.window_to')}</span>
-        <HourSelect value={end} label={t('settings.printer.window_end')} disabled={disabled} format={fmtHour} onChange={(hour) => change([start, hour])} />
+        <HourSelect value={start} label={t('updates.window.start_hour')} disabled={disabled} format={fmtHour} onChange={(hour) => change([hour, end])} />
+        <span className="text-ink-2">{t('updates.window.to')}</span>
+        <HourSelect value={end} label={t('updates.window.end_hour')} disabled={disabled} format={fmtHour} onChange={(hour) => change([start, hour])} />
       </div>
       {!voWindowValid([start, end]) && <div className="mt-1 text-right text-[12px] text-bad">{t('settings.printer.window_invalid')}</div>}
     </Row>
@@ -227,4 +227,4 @@ function MeshProfile({ value, disabled, onChange, label }: { value: string; disa
 }
 
 /** Seconds and hours are words in some languages; °C and % stay as they are. */
-const unitLabel = (unit: string) => (unit === 's' ? t('settings.printer.unit_s') : unit === 'h' ? t('settings.printer.unit_h') : unit)
+const unitLabel = (unit: string) => (unit === 's' ? t('settings.printer.unit_s') : unit === 'h' ? t('common.hours_unit') : unit)

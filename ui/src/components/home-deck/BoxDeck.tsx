@@ -86,7 +86,7 @@ export function BoxDeck() {
 
 export function FilamentLibraryLink() {
   return (
-    <a href={href('filaments')} className="iconbtn h-7 w-7" title={t('home.box.filament_library')} aria-label={t('home.box.filament_library')}>
+    <a href={href('filaments')} className="iconbtn h-7 w-7" title={t('box.filaments.library_title')} aria-label={t('box.filaments.library_title')}>
       <Disc3 size={15} />
     </a>
   )

@@ -77,7 +77,7 @@ export default function PhaseTool() {
     <>
       <ReportScreen
         icon={<Waves size={15} />}
-        title={t('tune.phase.title')}
+        title={t('tune.full.phase')}
         pill={status.present && status.available && <span className={`pill ${status.enabled ? 'tone-good' : 'tone-muted'}`}>{status.enabled ? t('tune.phase.on') : t('tune.phase.off')}</span>}
         tag={found.loaded?.results[0]?.source === 'upstream' && <span className="pill tone-muted">{t('tune.phase.from_upstream')}</span>}
         status={status}
@@ -101,7 +101,7 @@ export default function PhaseTool() {
       >
         {(report) => <PhaseReportView report={report} profile={profile} />}
       </ReportScreen>
-      <MotionSide head={<h3 className="motion-head">{t('tune.phase.title')}</h3>} about={<p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.about')}</p>}>
+      <MotionSide head={<h3 className="motion-head">{t('tune.full.phase')}</h3>} about={<p className="m-0 text-[12.5px] text-ink-3">{t('tune.phase.about')}</p>}>
         {status.available && <Controls status={status} busy={busy || status.active} profile={profile} hasPrevious={hasPrevious} onHow={() => setHow(true)} />}
         <PastRuns
           title={t('tune.phase.reports')}
@@ -137,7 +137,7 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
   const { center, where } = areaWords(useCalibrationArea())
   const calibrated = status.motors.some((m) => m.why !== 'not calibrated') && !!profile?.motors.some((m) => hasTables(m.tables))
   const run = useConfirmedRun()
-  const calibrate = () => run(t('tune.phase.calibrate_title'), t('tune.phase.calibrate_moves', { center, where }), t('tune.phase.calibrate_after'), t('tune.phase.calibrate'), PHASE_COMMANDS.calibrate)
+  const calibrate = () => run(t('tune.phase.calibrate_title'), t('tune.phase.calibrate_moves', { center, where }), t('tune.phase.calibrate_after'), t('tune.shared.calibrate'), PHASE_COMMANDS.calibrate)
   const verify = () => run(t('tune.phase.verify_title'), t('tune.phase.verify_moves', { center, where }), t('tune.phase.verify_after'), t('tune.phase.verify'), PHASE_COMMANDS.verify)
   const restore = async () => {
     if (await confirm({ title: t('tune.phase.restore_title'), body: t('tune.phase.restore_body'), confirm: t('tune.phase.restore') })) send(PHASE_COMMANDS.restore)
@@ -176,7 +176,7 @@ function Controls({ status, busy, profile, hasPrevious, onHow }: { status: Phase
         onChange={(on) => send(on ? PHASE_COMMANDS.enable : PHASE_COMMANDS.disable)}
       />
       <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={calibrate}>
-        <Play size={16} /> {t('tune.phase.calibrate')}
+        <Play size={16} /> {t('tune.shared.calibrate')}
       </button>
       <div className="text-[12.5px] text-ink-3">{t('tune.phase.empty_bed')}</div>
       <div className="motion-pair flex flex-wrap gap-2">
@@ -210,7 +210,7 @@ function Running({ status, progress, harmonics }: { status: PhaseStatus; progres
         status={status}
         stopMethod={STOP_METHOD}
       >
-        {p && <span className="num">{t(mode === 'verify' ? 'tune.phase.progress_runs' : 'tune.phase.progress_points', { done: p.done, total: p.total })}</span>}
+        {p && <span className="num">{t(mode === 'verify' ? 'tune.phase.progress_runs' : 'tune.full.points', { done: p.done, total: p.total })}</span>}
         {cur && (
           <span className="num">
             {t('tune.phase.current_run', { motor: cur.motor, speed: fmtSpeed(cur.speed), dir: cur.dir > 0 ? '+' : '−' })}

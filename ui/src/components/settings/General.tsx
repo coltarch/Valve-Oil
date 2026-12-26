@@ -29,7 +29,7 @@ export function GeneralSettings() {
 
   return (
     <>
-      <SettingsCard title={t('settings.general.title')} icon={<SlidersHorizontal size={14} />}>
+      <SettingsCard title={t('settings.sections.general.label')} icon={<SlidersHorizontal size={14} />}>
         <Row title={t('settings.general.printer_name')} sub={t('settings.general.printer_name_sub')} wide>
           <TextField value={name} onSave={setName} placeholder={model} label={t('settings.general.printer_name')} />
         </Row>
@@ -53,7 +53,7 @@ export function GeneralSettings() {
         <UiToggleRow path="general.confirmOnEstop" title={t('settings.general.confirm_estop')} />
       </SettingsCard>
 
-      <SettingsCard title={t('settings.general.warnings')} icon={<TriangleAlert size={14} />}>
+      <SettingsCard title={t('system.overview.warnings.title')} icon={<TriangleAlert size={14} />}>
         <UiToggleRow path="warnings.warnOnCpuThrottled" title={t('settings.general.warn_cpu')} sub={t('settings.general.warn_cpu_sub')} />
         {trinamic && <UiToggleRow path="warnings.warnOnStepperDriverOverheating" title={t('settings.general.warn_drivers')} />}
       </SettingsCard>

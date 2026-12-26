@@ -101,7 +101,7 @@ export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () =>
                   {typeLabel(f.type)}: <span className="font-mono">{f.value}</span>
                 </div>
               </div>
-              <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('console.filters.edit_named', { name: f.name })} title={t('common.edit')}>
+              <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('common.edit_named', { name: f.name })} title={t('common.edit')}>
                 <Pencil size={15} />
               </button>
               <button className="iconbtn" onClick={() => remove(f)} aria-label={t('console.filters.remove_named', { name: f.name })} title={t('common.remove')}>
@@ -129,8 +129,8 @@ function FilterEditor({ filter, others, onCancel, onSave }: { filter: ConsoleFil
     >
       <div className="grid gap-4">
         <label className="flex items-center justify-between gap-3">
-          <span className="font-semibold">{t('console.filters.enable')}</span>
-          <Toggle checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} label={t('console.filters.enable')} />
+          <span className="font-semibold">{t('common.enable')}</span>
+          <Toggle checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} label={t('common.enable')} />
         </label>
         <Field label={t('console.filters.name')}>
           <input className="field" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />

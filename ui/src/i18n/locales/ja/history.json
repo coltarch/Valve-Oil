@@ -1,8 +1,6 @@
 {
-  "title": "履歴",
   "tab_jobs": "ジョブ",
   "tab_queue": "キュー",
-  "tab_timelapse": "タイムラプス",
   "sections": "履歴のセクション",
   "no_component": "Moonraker の history コンポーネントが読み込まれていないため、印刷履歴は記録されません。",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}}分{{s}}秒"
   },
   "columns": {
-    "name": "名前",
     "status": "状態",
     "start_time": "開始",
     "end_time": "終了",
@@ -61,7 +58,6 @@
   "job": {
     "add_to_queue": "キューに追加",
     "added_to_queue": "{{name}}をジョブキューに追加しました",
-    "print_again": "もう一度印刷",
     "printer_busy": "プリンターがビジー状態です",
     "file_deleted": "ファイルは削除されています",
     "file": "ファイル",
@@ -170,7 +166,6 @@
     "delete_body": "{{file}} が削除されます。",
     "delete_body_paired": "{{file}} とそのサムネイルが削除されます。",
     "play": "{{name}}を再生",
-    "open": "{{name}}を開く",
     "kind_frames": "フレーム",
     "kind_image": "画像",
     "actions": "タイムラプスの操作"

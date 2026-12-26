@@ -257,7 +257,7 @@ function Veil({ state, reason, onResume }: { state: string; reason: string | nul
     return (
       <div>
         <Spinner size={18} />
-        <span className="t">{state === 'offline' ? t('motion.veil.reconnecting') : t('motion.veil.connecting')}</span>
+        <span className="t">{state === 'offline' ? t('motion.veil.reconnecting') : t('motion.mode.connecting')}</span>
       </div>
     )
   if (state === 'idle')
@@ -306,7 +306,7 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
         {label ? t('motion.result.title', { tool: title, label }) : title}
         <span className="aside flex items-center gap-1">
           {time != null && <span className="mr-1">{fmtDateTime(time / 1000)}</span>}
-          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('common.download')} aria-label={t('tune.shaketune.download_named', { name: filename })}>
+          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: filename })}>
             <Download size={16} />
           </a>
           <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: filename })} onClick={remove}>

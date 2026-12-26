@@ -131,7 +131,7 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
         ) : (
           <>
             <div className="flex items-center gap-2">
-              <SearchField className="min-w-0 flex-1 wide:max-w-[560px]" placeholder={query ? '' : t('common.search')} value={query} onChange={setQuery} clearLabel={t('files.browser.clear_search')} />
+              <SearchField className="min-w-0 flex-1 wide:max-w-[560px]" placeholder={query ? '' : t('common.search')} value={query} onChange={setQuery} clearLabel={t('console.clear_search')} />
               {!wide && (
                 <Popover label={t('files.browser.sort_by')} button={<SlidersHorizontal size={16} />}>
                   <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.sort_by')}</div>

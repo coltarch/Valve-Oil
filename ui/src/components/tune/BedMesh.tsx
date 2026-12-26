@@ -58,7 +58,7 @@ export function MeshCard() {
 
   return (
     <Card
-      title={t('tune.mesh.title')}
+      title={t('app.print.mesh')}
       icon={<Grid3x3 size={14} />}
       help={<HelpTip topic="mesh" />}
       aside={
@@ -254,7 +254,7 @@ export function ProfilesCard() {
                   <td className="num text-right">{p.range.toFixed(4)}</td>
                   <td className="text-right whitespace-nowrap">
                     {!p.active && (
-                      <button className="iconbtn inline-grid" title={t('tune.mesh.load_profile')} aria-label={t('tune.mesh.load_named', { name: p.name })} onClick={() => load(p.name)}>
+                      <button className="iconbtn inline-grid" title={t('tune.mesh.load_profile')} aria-label={t('app.print.mesh_load', { name: p.name })} onClick={() => load(p.name)}>
                         <FolderOpen size={16} />
                       </button>
                     )}

@@ -1,5 +1,4 @@
 {
-  "title": "Console",
   "search": "Rechercher dans la sortie",
   "clear_search": "Effacer la recherche",
   "flip": "Inverser la disposition",
@@ -40,11 +39,9 @@
     "add": "Ajouter un filtre",
     "edit": "Modifier le filtre",
     "use": "Utiliser {{name}}",
-    "edit_named": "Modifier {{name}}",
     "remove_named": "Retirer {{name}}",
     "remove_title": "Retirer le filtre",
     "remove_body": "Retirer le filtre de console {{name}} ?",
-    "enable": "Activer",
     "name": "Nom",
     "name_taken": "Un filtre de ce nom existe déjà.",
     "type": "Type",

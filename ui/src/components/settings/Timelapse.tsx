@@ -30,7 +30,7 @@ export function TimelapseSettingsSection() {
 
   if (failed || !s)
     return (
-      <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>
+      <SettingsCard title={t('settings.sections.timelapse.label')} icon={<Film size={14} />}>
         {failed ? <div className="text-ink-2">{t('settings.timelapse.read_failed')}</div> : <Loading className="py-4" size={16} />}
       </SettingsCard>
     )
@@ -50,10 +50,10 @@ export function TimelapseSettingsSection() {
 
   return (
     <>
-      <SettingsCard title={t('settings.timelapse.title')} icon={<Film size={14} />}>
+      <SettingsCard title={t('settings.sections.timelapse.label')} icon={<Film size={14} />}>
         {bool('enabled', t('settings.timelapse.enabled'))}
-        <Row title={t('settings.timelapse.camera')} sub={blocked('camera') ? t('settings.common.managed_by_config') : undefined} wide>
-          <select className="field" value={String(s.camera ?? '')} disabled={blocked('camera')} onChange={(e) => save('camera', e.target.value)} aria-label={t('settings.timelapse.camera')}>
+        <Row title={t('home.camera.camera')} sub={blocked('camera') ? t('settings.common.managed_by_config') : undefined} wide>
+          <select className="field" value={String(s.camera ?? '')} disabled={blocked('camera')} onChange={(e) => save('camera', e.target.value)} aria-label={t('home.camera.camera')}>
             {!(cams ?? []).some((c) => c.uid === s.camera) && <option value={String(s.camera ?? '')}>{s.camera ? String(s.camera) : t('settings.timelapse.default_camera')}</option>}
             {(cams ?? []).map((c) => (
               <option key={c.uid ?? c.name} value={c.uid ?? c.name} disabled={!c.enabled}>

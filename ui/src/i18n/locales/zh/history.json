@@ -1,8 +1,6 @@
 {
-  "title": "历史记录",
   "tab_jobs": "任务",
   "tab_queue": "队列",
-  "tab_timelapse": "延时摄影",
   "sections": "历史记录分区",
   "no_component": "Moonraker 的历史记录组件未加载，因此不会记录打印历史。",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}} 分钟 {{s}} 秒"
   },
   "columns": {
-    "name": "名称",
     "status": "状态",
     "start_time": "开始时间",
     "end_time": "结束时间",
@@ -61,7 +58,6 @@
   "job": {
     "add_to_queue": "添加到队列",
     "added_to_queue": "已将 {{name}} 添加到打印队列",
-    "print_again": "再次打印",
     "printer_busy": "打印机正忙",
     "file_deleted": "文件已删除",
     "file": "文件",
@@ -170,7 +166,6 @@
     "delete_body": "{{file}} 将被删除。",
     "delete_body_paired": "{{file}} 及其缩略图将被删除。",
     "play": "播放 {{name}}",
-    "open": "打开 {{name}}",
     "kind_frames": "帧",
     "kind_image": "图片",
     "actions": "延时摄影操作"

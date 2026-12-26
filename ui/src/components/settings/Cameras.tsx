@@ -99,7 +99,7 @@ export function CameraSettings() {
 
   return (
     <SettingsCard
-      title={t('settings.cameras.title')}
+      title={t('settings.sections.cameras.label')}
       icon={<Camera size={14} />}
       aside={
         <button className="btn btn-sm" onClick={() => setEditing({ ...NEW_CAMERA })}>
