@@ -20,39 +20,13 @@ export function heaterObjects(objs: string[]) {
   return [...['extruder', 'heater_bed'].filter((o) => objs.includes(o)), ...generic.filter((o) => !isBoxHeater(o)), ...generic.filter(isBoxHeater)]
 }
 
-// The heaters as one string, which compares equal while they stay the same, so the chart doesn't draw again for every
-// status update.
+// The list stays the same while the heaters do, so the chart doesn't draw again for every status update.
 function useSeries(): Series[] {
-  const names = usePrinter((s) => heaterObjects(s.objects).slice(0, SLOTS).join('\n'))
-  return useMemo(
-    () =>
-      (names ? names.split('\n') : []).map((obj, i) => ({ obj, slot: i + 1, label: heaterLabel(obj) })),
-    [names],
-  )
+  const names = usePrinter((s) => heaterObjects(s.objects).slice(0, SLOTS))
+  return useMemo(() => names.map((obj, i) => ({ obj, slot: i + 1, label: heaterLabel(obj) })), [names])
 }
 
-/** Each heater's whole-degree temperature and target, as the legend shows them. */
-function useLive(series: Series[]): Record<string, { t?: number; target?: number }> {
-  const key = usePrinter((s) =>
-    series
-      .map((x) => {
-        const st = s.status[x.obj]
-        const temp = st?.temperature
-        const target = st?.target
-        return `${typeof temp === 'number' ? Math.round(temp) : ''}:${typeof target === 'number' ? Math.round(target) : ''}`
-      })
-      .join('|'),
-  )
-  return useMemo(() => {
-    const parts = key.split('|')
-    return Object.fromEntries(
-      series.map((x, i) => {
-        const [temp, target] = (parts[i] ?? ':').split(':')
-        return [x.obj, { t: temp === '' ? undefined : Number(temp), target: target === '' ? undefined : Number(target) }]
-      }),
-    )
-  }, [key, series])
-}
+const wholeDegrees = (v: unknown) => (typeof v === 'number' ? Math.round(v) : undefined)
 
 /** A series' line colour, as a short stroke. */
 const swatch = (slot: number, w: number) => <svg width={w} height="4" aria-hidden><line x1="1" x2={w - 1} y1="2" y2="2" stroke={`var(--series-${slot})`} strokeWidth="2" strokeLinecap="round" /></svg>
@@ -64,7 +38,8 @@ const WINDOWS = [300, 600, 1200]
 export function TempChart({ className = '' }: { className?: string }) {
   const series = useSeries()
   const temps = usePrinter((s) => s.temps)
-  const live = useLive(series)
+  // Each heater's whole-degree temperature and target in turn, as the legend shows them.
+  const live = usePrinter((s) => series.flatMap((x) => [wholeDegrees(s.status[x.obj]?.temperature), wholeDegrees(s.status[x.obj]?.target)]))
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [win, setWin] = useState(600)
   const [hover, setHover] = useState<number | null>(null)
@@ -135,9 +110,10 @@ export function TempChart({ className = '' }: { className?: string }) {
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h3 className="card-title m-0!">{t('app.chart.title')}</h3>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {series.map((x) => {
+          {series.map((x, i) => {
             const off = hidden.has(x.obj)
-            const l = live[x.obj]
+            const temp = live[2 * i]
+            const target = live[2 * i + 1]
             return (
               <button
                 key={x.obj}
@@ -149,8 +125,8 @@ export function TempChart({ className = '' }: { className?: string }) {
               >
                 {swatch(x.slot, 14)}
                 <span className="text-ink-2">{x.label}</span>
-                <span className="num font-semibold text-ink">{l?.t != null ? `${Math.round(l.t)}°` : '—'}</span>
-                {l?.target ? <span className="num text-ink-3">/{Math.round(l.target)}</span> : null}
+                <span className="num font-semibold text-ink">{temp != null ? `${temp}°` : '—'}</span>
+                {target ? <span className="num text-ink-3">/{target}</span> : null}
               </button>
             )
           })}

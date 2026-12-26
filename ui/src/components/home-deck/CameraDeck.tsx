@@ -5,26 +5,18 @@ import { Check, ChevronDown, Columns2, X } from 'lucide-react'
 import { MenuButton, Segmented } from '../ui'
 import { LivePreview } from '../gcode-preview/LivePreview'
 import { useJobActive } from '../../state/job'
-import { readLocal, saveLocal, useStored } from '../../lib/browser'
+import { saveLocal, useStored } from '../../lib/browser'
+import { readIdList } from '../../lib/storage'
 import { t } from '../../i18n'
 import { CameraView, camMaxWidth, cameraRatio, savedShape } from '../camera/CameraView'
 import type { Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
 
-function saved(): string[] {
-  try {
-    const v = JSON.parse(readLocal(KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
   const cams = list ?? []
   const printing = useJobActive()
-  const [names, setNames] = useState<string[]>(saved)
+  const [names, setNames] = useState(() => readIdList(KEY))
   const [stored, pickView] = useStored<'camera' | 'layers'>('vo-home-view', 'camera')
   const view = stored === 'layers' ? 'layers' : 'camera'
   const save = (n: string[]) => {

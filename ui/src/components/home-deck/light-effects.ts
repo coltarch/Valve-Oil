@@ -1,6 +1,7 @@
 // The RGB light's effects, run by QIDI's neopixel module on the main board (NEOPIXEL_MODE) through Valve Oil's
 // VO_LIGHT_EFFECT macro (installer/klipper/macros/lights.cfg). The macro's variables are the light's state: QIDI's
 // module doesn't report the effect it's running.
+import { num } from '../../lib/json'
 
 export const LIGHT_MACRO = 'gcode_macro VO_LIGHT_EFFECT'
 
@@ -23,14 +24,12 @@ export const effectDef = (id: string) => EFFECTS.find((e) => e.id === id)
 export const SPEEDS: Speed[] = ['slow', 'normal', 'fast']
 const SPEED_FACTOR: Record<Speed, number> = { slow: 2, normal: 1, fast: 0.5 }
 
-const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
-
 /** The light's state from the macro's status; before it arrives, QIDI's status light, which Klipper starts with. */
 export function lightState(status: Record<string, unknown> | undefined): LightState {
   const s = status ?? {}
   const effect = s.effect === 'off' || effectDef(String(s.effect)) ? (s.effect as LightState['effect']) : 'status'
   const speed = SPEEDS.includes(s.speed as Speed) ? (s.speed as Speed) : 'normal'
-  return { effect, red: num(s.red, 255), green: num(s.green, 255), blue: num(s.blue, 255), brightness: num(s.brightness, 100), speed, direction: num(s.direction, 1) ? 1 : 0 }
+  return { effect, red: num(s.red) ?? 255, green: num(s.green) ?? 255, blue: num(s.blue) ?? 255, brightness: num(s.brightness) ?? 100, speed, direction: num(s.direction) === 0 ? 0 : 1 }
 }
 
 /** VO_LIGHT_EFFECT with what changes; the macro keeps the rest. `on` brings back the last effect. */

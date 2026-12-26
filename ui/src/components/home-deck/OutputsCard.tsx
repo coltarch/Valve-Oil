@@ -162,8 +162,7 @@ function AutoFan({ obj }: { obj: string }) {
 
 // ---- the switches and the lights' power, always shown ----
 const PIN_ICONS: Record<string, ReactNode> = { caselight: <LampCeiling size={13} />, polar_cooler: <Snowflake size={13} />, beeper: <Volume2 size={13} /> }
-const PIN_NAMES: Record<string, MessageKey> = { caselight: 'home.outputs.case_light' }
-const pinLabel = (obj: string) => (PIN_NAMES[nameOf(obj)] ? t(PIN_NAMES[nameOf(obj)]) : prettyName(obj))
+const pinLabel = (obj: string) => (nameOf(obj) === 'caselight' ? t('home.outputs.case_light') : prettyName(obj))
 
 function Pill({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; label: string; onClick: () => void }) {
   const ready = useKlippyReady()
