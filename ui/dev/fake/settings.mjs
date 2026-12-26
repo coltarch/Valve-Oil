@@ -60,44 +60,25 @@ export function install(fake) {
 
   // ---------------- webcams ----------------
   // Two cameras, so Home's camera picker and side-by-side view show; this keeps Moonraker's full entries so they can be added, edited, and removed.
-  const cams = [
-    {
-      name: 'Chamber',
-      location: 'printer',
-      service: 'mjpegstreamer-adaptive',
-      enabled: true,
-      icon: 'mdiWebcam',
-      target_fps: 15,
-      target_fps_idle: 5,
-      stream_url: '/webcam/?action=stream',
-      snapshot_url: '/webcam/?action=snapshot',
-      flip_horizontal: false,
-      flip_vertical: false,
-      rotation: 0,
-      aspect_ratio: '4:3',
-      extra_data: {},
-      source: 'database',
-      uid: '0b6f5a9e-1c2d-4e3f-8a7b-9c0d1e2f3a4b',
-    },
-    {
-      name: 'Nozzle',
-      location: 'printer',
-      service: 'mjpegstreamer-adaptive',
-      enabled: true,
-      icon: 'mdiWebcam',
-      target_fps: 15,
-      target_fps_idle: 5,
-      stream_url: '/webcam2/?action=stream',
-      snapshot_url: '/webcam2/?action=snapshot',
-      flip_horizontal: false,
-      flip_vertical: false,
-      rotation: 0,
-      aspect_ratio: '16:9',
-      extra_data: {},
-      source: 'database',
-      uid: '5d2c8b1a-7e4f-4a6b-9c3d-2e1f0a9b8c7d',
-    },
-  ]
+  const camera = (name, path, aspect_ratio, uid) => ({
+    name,
+    location: 'printer',
+    service: 'mjpegstreamer-adaptive',
+    enabled: true,
+    icon: 'mdiWebcam',
+    target_fps: 15,
+    target_fps_idle: 5,
+    stream_url: `${path}?action=stream`,
+    snapshot_url: `${path}?action=snapshot`,
+    flip_horizontal: false,
+    flip_vertical: false,
+    rotation: 0,
+    aspect_ratio,
+    extra_data: {},
+    source: 'database',
+    uid,
+  })
+  const cams = [camera('Chamber', '/webcam/', '4:3', '0b6f5a9e-1c2d-4e3f-8a7b-9c0d1e2f3a4b'), camera('Nozzle', '/webcam2/', '16:9', '5d2c8b1a-7e4f-4a6b-9c3d-2e1f0a9b8c7d')]
   const camsChanged = () => broadcast('notify_webcams_changed', [{ webcams: cams }])
   const camByUid = (uid) => {
     const c = cams.find((x) => x.uid === uid)
@@ -264,18 +245,15 @@ export function install(fake) {
       busy: addons.job?.state === 'running',
       printer_busy: addons.printerBusy || state.status.print_stats?.state === 'printing',
       addons: Object.values(ADDONS).map((d) => {
+        const { service, group, ...shown } = d
         const a = addons.installed[d.id]
         const st = !a ? 'not_installed' : a.foreign ? 'foreign' : a.version !== d.available_version ? 'update_available' : 'installed'
-        const blockers = !a && d.group ? installedGroups.filter((o) => o.group === d.group && o.id !== d.id).map((o) => o.name) : []
+        const blockers = !a && group ? installedGroups.filter((o) => o.group === group && o.id !== d.id).map((o) => o.name) : []
         return {
-          id: d.id,
-          name: d.name,
-          description: d.description,
-          homepage: d.homepage,
-          available_version: d.available_version,
+          ...shown,
           installed_version: a?.version ?? null,
           state: st,
-          service: a ? { name: d.service, active: a.active } : null,
+          service: a ? { name: service, active: a.active } : null,
           blocked_by: blockers,
           status: a && (st === 'installed' || st === 'update_available') ? status(d.id, a) : null,
         }
