@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { usePrinter, useKlippyReady } from '../../state/printer'
-import { at, num, record, strings, text } from '../../lib/json'
+import { at, num, strings, text } from '../../lib/json'
 import { useTheme } from '../../lib/theme'
 import { isActive, type JobState } from '../../state/job'
 import { useGcodesFile, type FileMeta } from '../../state/files'
@@ -54,7 +54,6 @@ export function usePrintFollow(path: string | null) {
     return {
       filename: text(ps.filename),
       state: (ps.state ?? 'standby') as JobState,
-      currentLayer: num(record(ps.info).current_layer),
       filePosition: num(s.status.virtual_sdcard?.file_position) ?? 0,
       x: num(at(s.status.toolhead?.position, 0)) ?? undefined,
       y: num(at(s.status.toolhead?.position, 1)) ?? undefined,
