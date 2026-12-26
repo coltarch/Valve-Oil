@@ -93,7 +93,6 @@ function ControlTabs({ sub }: { sub: string | undefined }) {
     regions: Object.fromEntries(regions.map(([id, render]) => [id, { render, available: optional[id] ?? true }])),
     grid: controlLayout(tab.value, three ? 3 : two ? 2 : 1, printing),
     phone: controlLayout(tab.value, 1, printing),
-    layout: tab.value,
   })
   return <DashboardPage definition={definition} />
 }

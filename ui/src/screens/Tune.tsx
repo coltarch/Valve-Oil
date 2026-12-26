@@ -107,7 +107,6 @@ export function TuneScreen() {
     regions: Object.fromEntries(regions.map(({ id, node }) => [id, () => node])),
     grid: layout(regions, wide && camera ? 2 : 1),
     phone: layout(regions, 1),
-    layout: tab,
   })
   return <DashboardPage definition={definition} />
 }
