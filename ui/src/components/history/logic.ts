@@ -3,7 +3,7 @@
 // share `uiSettings.tableHeaders.*` in the `fluidd` database namespace.
 import type { FileMeta, HistoryJob } from '../../state/files'
 import { fmtDateTime, fmtDuration, fmtLength, fmtSize, fmtWeight } from '../../lib/format'
-import { inEnglish, locale, t, type MessageKey, type Messages } from '../../i18n'
+import { inEnglish, locale, t, type MessageKey } from '../../i18n'
 
 export type AuxData = { provider: string; name: string; value: unknown; description: string; units: string | null }
 export type Job = Omit<HistoryJob, 'metadata'> & { user?: string; auxiliary_data?: AuxData[]; metadata?: FileMeta | Record<string, never> }
@@ -102,11 +102,9 @@ export function columnColors(job: Job, col: Column): unknown[] | null {
   return Array.isArray(v) && v.length ? v : null
 }
 
-
 /** A duration; with days, totals over a day read as "11 d 10 h 55 m" rather than "274 h 55 m". */
 export function fmtSpan(seconds: number | null | undefined, days = false): string {
-  if (seconds == null || !isFinite(seconds) || seconds < 0) return '—'
-  if (!days || seconds < 86400) return fmtDuration(seconds)
+  if (!days || seconds == null || !isFinite(seconds) || seconds < 86400) return fmtDuration(seconds)
   const s = Math.round(seconds)
   const d = Math.floor(s / 86400)
   const h = Math.floor((s % 86400) / 3600)
@@ -132,22 +130,25 @@ function withUnits(value: unknown, units: string | null | undefined): string {
 // Columns
 
 export type ColumnKind = 'status' | 'time' | 'duration' | 'length' | 'weight' | 'weights' | 'mm' | 'temp' | 'temps' | 'size' | 'colors' | 'list' | 'pretty-list' | 'text' | 'aux'
-type ColumnName = keyof Messages['history']['columns']
-export type Column = { key: string; label: string; kind: ColumnKind; visible?: boolean; name?: ColumnName }
+export type Column = { key: string; label: string; kind: ColumnKind; visible?: boolean; message?: MessageKey }
+
+// Metadata columns whose label isn't the Files table's in every language.
+const OWN_LABEL = new Set(['mmu_print', 'printer_model', 'printer_variant', 'first_layer_bed_temp', 'first_layer_extr_temp'])
 
 /**
- * A built-in column. Its label is looked up each time it's read, so it's in the language shown; `name` finds its English
- * label for the CSV export's header.
+ * A built-in column, with a metadata one labelled as in the Files table. Its label is looked up each time it's read, so
+ * it's in the language shown; `message` finds its English label for the CSV export's header.
  */
 function col(key: string, kind: ColumnKind, visible?: boolean): Column {
-  const name = key.replace(/^metadata\./, '') as ColumnName
+  const name = key.replace(/^metadata\./, '')
+  const message = (name !== key && !OWN_LABEL.has(name) ? `files.columns.${name}` : `history.columns.${name}`) as MessageKey
   return {
     key,
     kind,
-    name,
+    message,
     ...(visible === undefined ? {} : { visible }),
     get label() {
-      return t(`history.columns.${name}` as MessageKey)
+      return t(message)
     },
   }
 }
@@ -194,7 +195,7 @@ const TAIL_COLUMNS: Column[] = [
 ]
 
 /** A column's CSV header: in English whatever the language shown, as the export is read by programs. */
-export const csvHeader = (c: Pick<Column, 'label' | 'name'>) => (c.name ? inEnglish(`history.columns.${c.name}` as MessageKey) : c.label)
+export const csvHeader = (c: Pick<Column, 'label' | 'message'>) => (c.message ? inEnglish(c.message) : c.label)
 
 /** Every history column: Fluidd's, then one per auxiliary data field the loaded jobs carry, then modified and size. */
 export function historyColumns(jobs: Job[]): Column[] {
@@ -341,14 +342,10 @@ export function rollup(t: Totals) {
   }
 }
 
-/** How many of the given jobs ended each way, with their print time. */
-export function statusBreakdown(jobs: Job[]): { group: StatusGroup; label: string; count: number; printTime: number }[] {
-  const out = STATUS_GROUPS.map((g) => ({ group: g, label: groupLabel(g), count: 0, printTime: 0 }))
-  for (const j of jobs) {
-    const e = out.find((x) => x.group === statusGroup(j.status))!
-    e.count++
-    e.printTime += j.print_duration || 0
-  }
+/** How many of the given jobs ended each way. */
+export function statusBreakdown(jobs: Job[]): { group: StatusGroup; label: string; count: number }[] {
+  const out = STATUS_GROUPS.map((g) => ({ group: g, label: groupLabel(g), count: 0 }))
+  for (const j of jobs) out.find((x) => x.group === statusGroup(j.status))!.count++
   return out
 }
 
