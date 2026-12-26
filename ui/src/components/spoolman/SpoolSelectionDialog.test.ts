@@ -36,6 +36,7 @@ async function page({ fail = false, rows }: { fail?: boolean; rows?: ReturnType<
   const store = await import('./store')
   store.startSpoolman()
   const { SpoolSelectionDialog, SpoolWeightDialog } = await import('./SpoolSelectionDialog')
+  const { SpoolmanCard } = await import('./SpoolmanCard')
   const { toSpool } = await import('./spoolman')
   const { t } = await import('../../i18n')
   // The open dialog asks for the whole list.
@@ -45,7 +46,7 @@ async function page({ fail = false, rows }: { fail?: boolean; rows?: ReturnType<
     return container
   }
   const slots = (status: Record<string, unknown>) => act(() => printer.set((s) => ({ ...s, conn: 'open', status: { ...s.status, vo_spoolman: status } })))
-  return { sent, list, store, selection, slots, SpoolWeightDialog, toSpool, t }
+  return { sent, list, store, selection, slots, SpoolmanCard, SpoolWeightDialog, toSpool, t }
 }
 
 const text = (el: Element) => el.textContent ?? ''
@@ -114,6 +115,41 @@ it('clears a slot with a button that says what it clears, only when there is som
   for (const label of ['spoolman.select.unassign', 'spoolman.select.without_tracking'] as const) expect(text(none)).not.toContain(p.t(label))
   p.slots({ loaded_slot: null, spools: {}, needs_spool: ['slot1'] })
   expect(text(none)).toContain(p.t('spoolman.select.without_tracking'))
+})
+
+it('starts afresh each time the card opens it, and gives focus back to the button that opened it', async () => {
+  vi.useFakeTimers()
+  const p = await page({ rows: [spool(3, 612), spool(5, 300, { filament: { ...filament, name: 'PETG Tough', material: 'PETG' } })] })
+  const card = render(createElement(p.SpoolmanCard)).container
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  const change = button(card, p.t('spoolman.change_spool'))!
+  const dialog = () => card.querySelector('[role="dialog"]')
+  const search = () => card.querySelector<HTMLInputElement>('input[type="search"]')!
+  const open = async () => {
+    change.focus()
+    await click(change)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(dialog()!.contains(document.activeElement)).toBe(true)
+  }
+  expect(dialog()).toBeNull()
+
+  await open()
+  expect(search().value).toBe('')
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search(), 'nothing like it')
+    search().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click(button(card, 'PETG')!)
+  expect(text(dialog()!)).toContain(p.t('spoolman.select.none'))
+  await click(card.querySelector<HTMLElement>(`[role="dialog"] [aria-label="${p.t('common.close')}"]`)!)
+  expect(dialog()).toBeNull()
+  expect(document.activeElement).toBe(change)
+
+  await open()
+  expect(search().value).toBe('')
+  expect(button(card, 'PETG')!.getAttribute('aria-pressed')).toBe('false')
+  expect(text(dialog()!)).toContain('612 g')
+  expect(text(dialog()!)).toContain('300 g')
 })
 
 it("says why Spoolman couldn't be read and offers to try again", async () => {
