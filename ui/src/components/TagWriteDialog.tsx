@@ -59,11 +59,10 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
 
   // Start from the slot's own filament and colors.
   const savedId = slot.filamentId ?? String(variables[`filament_slot${slot.index}`] ?? '')
-  const [savedColors] = useState(() => savedTagColors(variables[`color_slot${slot.index}`], slot.color))
   // An ID the library lacks, such as an earlier firmware's numeric one, starts on the first filament instead.
   const initial = libraryFilament(database, savedId)
   const [id, setId] = useState(initial?.id ?? database[0]?.id ?? '')
-  const [colors, setColors] = useState<string[]>(savedColors.length ? savedColors.slice(0, 4) : ['#FFFFFF'])
+  const [colors, setColors] = useState(() => savedTagColors(variables[`color_slot${slot.index}`], slot.color))
   // The format starts on the last one written, from here or the VO screen, until one is picked.
   const [storedFormat, saveFormat] = useTagFormat()
   const [pickedFormat, setFormat] = useState<TagFormat | null>(null)
