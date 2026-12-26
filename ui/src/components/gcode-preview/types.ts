@@ -56,9 +56,8 @@ export interface MoveStore {
 
 export type Tool = `T${number}`
 
-export interface LayerPaths {
-  moves: string
-  extrusions: Record<string, string>
+/** A layer's marks and where the toolhead is at the end of its paths. */
+export interface LayerMarks {
   retractions: Point[]
   unretractions: Point[]
   toolhead: Point
