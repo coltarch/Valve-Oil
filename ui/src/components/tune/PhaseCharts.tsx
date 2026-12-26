@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { SERIES, fmtValue, niceStep, signed } from './chart'
+import { SERIES, XTicks, YTicks, fmtValue, niceStep, signed } from './chart'
 import { AxisText, PlacedTip, pointerX, useChartPointer, useHeldReading } from '../chart'
 import { useTween } from './phase-anim'
 import { nearestIndex } from '../../lib/nearest'
@@ -269,21 +269,10 @@ export function XYChart({
     }
     const body = (
       <>
-        {yTicks.map((v) => (
-          <g key={`y${v}`}>
-            <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <AxisText x={L - 6} y={sy(v) + 4} textAnchor="end">
-              {yFmt(v)}
-            </AxisText>
-          </g>
-        ))}
+        <YTicks ticks={yTicks} at={sy} x={L} to={L + plotW} label={yFmt} />
         {zeroLine && lo < 0 && hi > 0 && <line x1={L} x2={L + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--line-strong)" />}
         <line x1={L} x2={L + plotW} y1={T + plotH} y2={T + plotH} stroke="var(--line-strong)" />
-        {xTicks.map((v) => (
-          <AxisText key={`x${v}`} x={sx(v)} y={T + plotH + 15} textAnchor="middle">
-            {xFmt(v)}
-          </AxisText>
-        ))}
+        <XTicks ticks={xTicks} at={sx} y={T + plotH} label={xFmt} />
         {xTitle && (
           <AxisText x={L + plotW} y={height - 3} textAnchor="end">
             {xTitle}

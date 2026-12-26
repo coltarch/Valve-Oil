@@ -5,7 +5,7 @@ import { RotateCcw } from 'lucide-react'
 import { Segmented } from '../ui'
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { signed } from './chart'
+import { XTicks, signed } from './chart'
 import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
 import { orbitProject, seg, shape, startCanvas, useOrbitPointer, useWheelZoom, type OrbitView, type Projected } from './orbit'
@@ -357,11 +357,7 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
               {fmtSpeed(s)}
             </AxisText>
           ))}
-          {ticks.map((f) => (
-            <AxisText key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle">
-              {f}
-            </AxisText>
-          ))}
+          <XTicks ticks={ticks} at={fx} y={top + plotH} label={(f) => f} />
           <AxisText x={left + plotW} y={height - 3} textAnchor="end">
             {t('tune.phase.axis_hz')}
           </AxisText>

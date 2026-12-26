@@ -71,13 +71,34 @@ export function ConsoleSummary({ lines }: { lines: string[] }) {
   )
 }
 
-/** A result's table, scrolling sideways where it doesn't fit. */
-function DataTable({ children }: { children: ReactNode }) {
+/** A result's table, its first column to the left and the rest to the right, scrolling sideways where it doesn't fit. */
+function DataTable({ head, rows }: { head: ReactNode[]; rows: { key: string | number; className?: string; cells: ReactNode[] }[] }) {
   const scroller = useRef<HTMLDivElement>(null)
   useScrollEdges(scroller)
   return (
     <div ref={scroller} className="-mx-2 overflow-x-auto">
-      <table className="table text-[12.5px] [&_td]:whitespace-nowrap">{children}</table>
+      <table className="table text-[12.5px] [&_td]:whitespace-nowrap">
+        <thead>
+          <tr>
+            {head.map((h, i) => (
+              <th key={i} className={i ? 'text-right' : undefined}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className={r.className}>
+              {r.cells.map((c, i) => (
+                <td key={i} className={i ? 'num text-right' : undefined}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -128,28 +149,20 @@ export function InputShaperDetails({ data }: { data: InputShaperData }) {
         <LineChart x={data.freqs} series={series} marks={marks} hlines={thresholds} xLabel={whole} xMax={maxFreq} height={260} />
       </ChartFrame>
       {data.shapers.length > 0 && (
-        <DataTable>
-          <thead>
-            <tr>
-              <th>{t('tune.shaper.col_shaper')}</th>
-              <th className="text-right">{t('common.frequency')}</th>
-              <th className="text-right">{t('tune.shaper.col_vibrations')}</th>
-              <th className="text-right">{t('tune.shaper.col_smoothing')}</th>
-              <th className="text-right">{t('tune.shaper.col_max_accel')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.shapers.map((s) => (
-              <tr key={s.name} className={highlighted.has(s.name) ? 'font-semibold text-accent-ink' : ''}>
-                <td>{s.name.toUpperCase()}</td>
-                <td className="num text-right">{s.freq.toFixed(1)} Hz</td>
-                <td className="num text-right">{(s.vibrations * 100).toFixed(1)}%</td>
-                <td className="num text-right">{s.smoothing.toFixed(3)}</td>
-                <td className="num text-right">{s.maxAccel != null ? `${Math.round(s.maxAccel)} mm/s²` : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
+        <DataTable
+          head={[t('tune.shaper.col_shaper'), t('common.frequency'), t('tune.shaper.col_vibrations'), t('tune.shaper.col_smoothing'), t('tune.shaper.col_max_accel')]}
+          rows={data.shapers.map((s) => ({
+            key: s.name,
+            className: highlighted.has(s.name) ? 'font-semibold text-accent-ink' : '',
+            cells: [
+              s.name.toUpperCase(),
+              `${s.freq.toFixed(1)} Hz`,
+              `${(s.vibrations * 100).toFixed(1)}%`,
+              s.smoothing.toFixed(3),
+              s.maxAccel != null ? `${Math.round(s.maxAccel)} mm/s²` : '—',
+            ],
+          }))}
+        />
       )}
       {data.peaks.length > 0 && (
         <div className="text-[12.5px] text-ink-2">
@@ -205,32 +218,20 @@ function BeltsView({ data }: { data: BeltsData }) {
         <LineChart x={data.freqs} series={series} marks={marks} xLabel={whole} xMax={data.maxFreq ?? undefined} height={260} />
       </ChartFrame>
       {data.paired.length > 0 && (
-        <DataTable>
-          <thead>
-            <tr>
-              <th>{t('tune.shaketune.col_peak')}</th>
-              <th className="text-right">{t('tune.shaketune.belt', { name: beltPlace(s1.belt) })}</th>
-              <th className="text-right">{t('tune.shaketune.belt', { name: beltPlace(s2.belt) })}</th>
-              <th className="text-right">{t('tune.shaketune.col_freq_delta')}</th>
-              <th className="text-right">{t('tune.shaketune.col_amp_delta')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.paired.map((p, i) => {
-              const freqGap = p.freqOffset ?? Math.abs(p.a.freq - p.b.freq)
-              const amp = p.ampOffset ?? (Math.max(p.a.psd, p.b.psd) > 0 ? (Math.abs(p.a.psd - p.b.psd) / Math.max(p.a.psd, p.b.psd)) * 100 : 0)
-              return (
-                <tr key={i}>
-                  <td>{p.label}</td>
-                  <td className="num text-right">{p.a.freq.toFixed(1)} Hz</td>
-                  <td className="num text-right">{p.b.freq.toFixed(1)} Hz</td>
-                  <td className="num text-right">{freqGap.toFixed(1)} Hz</td>
-                  <td className="num text-right">{amp.toFixed(1)}%</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </DataTable>
+        <DataTable
+          head={[
+            t('tune.shaketune.col_peak'),
+            t('tune.shaketune.belt', { name: beltPlace(s1.belt) }),
+            t('tune.shaketune.belt', { name: beltPlace(s2.belt) }),
+            t('tune.shaketune.col_freq_delta'),
+            t('tune.shaketune.col_amp_delta'),
+          ]}
+          rows={data.paired.map((p, i) => {
+            const freqGap = p.freqOffset ?? Math.abs(p.a.freq - p.b.freq)
+            const amp = p.ampOffset ?? (Math.max(p.a.psd, p.b.psd) > 0 ? (Math.abs(p.a.psd - p.b.psd) / Math.max(p.a.psd, p.b.psd)) * 100 : 0)
+            return { key: i, cells: [p.label, `${p.a.freq.toFixed(1)} Hz`, `${p.b.freq.toFixed(1)} Hz`, `${freqGap.toFixed(1)} Hz`, `${amp.toFixed(1)}%`] }
+          })}
+        />
       )}
     </>
   )
@@ -321,36 +322,28 @@ function MotorsTable({ data }: { data: VibrationsData }) {
   const fields = [...new Set(motors.flatMap((m) => Object.keys(m.config)))]
   return (
     <div className="grid gap-1.5">
-      <DataTable>
-        <thead>
-          <tr>
-            <th />
-            {motors.map((m) => (
-              <th key={m.name} className="text-right">
-                {m.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((f) => (
-            <tr key={f}>
-              <td className="font-mono text-[12px]">{f}</td>
-              {motors.map((m) => (
-                <td key={m.name} className="num text-right">
-                  {m.config[f] == null ? '—' : String(m.config[f])}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </DataTable>
+      <DataTable
+        head={['', ...motors.map((m) => m.name)]}
+        rows={fields.map((f) => ({
+          key: f,
+          cells: [
+            <span className="block font-mono text-[12px]">{f}</span>,
+            ...motors.map((m) => (m.config[f] == null ? '—' : String(m.config[f]))),
+          ],
+        }))}
+      />
       {data.motorsDifferences && <Notice tone="warn" icon={false} className="text-[12.5px]">{t('tune.shaketune.motors_differ', { list: data.motorsDifferences })}</Notice>}
     </div>
   )
 }
 
 // ---------------------------------------------------------------- axes map
+
+const TRACE_LINES: { name: 'x' | 'y' | 'z'; color: string }[] = [
+  { name: 'x', color: 'var(--series-1)' }, // i18n-ignore
+  { name: 'y', color: 'var(--series-3)' }, // i18n-ignore
+  { name: 'z', color: 'var(--series-4)' }, // i18n-ignore
+]
 
 function AxesMapView({ data }: { data: AxesMapData }) {
   const detected = isValidAxesMap(data.axesMap) ? compactAxesMap(data.axesMap) : null
@@ -379,30 +372,22 @@ function AxesMapView({ data }: { data: AxesMapData }) {
           ))}
         </div>
       )}
-      <DataTable>
-        <thead>
-          <tr>
-            <th>{t('tune.shaketune.col_move')}</th>
-            <th className="text-right">{t('tune.shaketune.col_direction')}</th>
-            <th className="text-right">{t('tune.shaketune.col_angle_error')}</th>
-            <th className="text-right">{t('tune.shaketune.col_confidence')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.axes.map((a) => (
-            <tr key={a.name}>
-              <td>
-                {a.name}
-                {a.extrapolated && <span className="ml-1.5 text-ink-3">{t('tune.shaketune.extrapolated')}</span>}
-                {data.zFromGravity && a.name === 'Z' && <span className="ml-1.5 text-ink-3">{t('motion.result.from_gravity')}</span>}
-              </td>
-              <td className="num text-right">{a.direction ? a.direction.map((v) => v.toFixed(2)).join(', ') : '—'}</td>
-              <td className="num text-right">{a.angleError != null ? `${a.angleError.toFixed(1)}°` : '—'}</td>
-              <td className="num text-right">{a.confidence != null ? `${Math.round(a.confidence * 100)}%` : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </DataTable>
+      <DataTable
+        head={[t('tune.shaketune.col_move'), t('tune.shaketune.col_direction'), t('tune.shaketune.col_angle_error'), t('tune.shaketune.col_confidence')]}
+        rows={data.axes.map((a) => ({
+          key: a.name,
+          cells: [
+            <>
+              {a.name}
+              {a.extrapolated && <span className="ml-1.5 text-ink-3">{t('tune.shaketune.extrapolated')}</span>}
+              {data.zFromGravity && a.name === 'Z' && <span className="ml-1.5 text-ink-3">{t('motion.result.from_gravity')}</span>}
+            </>,
+            a.direction ? a.direction.map((v) => v.toFixed(2)).join(', ') : '—',
+            a.angleError != null ? `${a.angleError.toFixed(1)}°` : '—',
+            a.confidence != null ? `${Math.round(a.confidence * 100)}%` : '—',
+          ],
+        }))}
+      />
       {data.traces.length > 0 && (
         <div className="grid gap-3 @2xl:grid-cols-3">
           {data.traces.map((tr, i) => (
@@ -410,20 +395,9 @@ function AxesMapView({ data }: { data: AxesMapData }) {
               key={i}
               title={t('tune.shaketune.chart_move', { axis: ['X', 'Y', 'Z'][i] ?? String(i + 1) })}
               unit="mm/s²"
-              legend={[
-                { name: 'x', color: 'var(--series-1)' }, // i18n-ignore
-                { name: 'y', color: 'var(--series-3)' }, // i18n-ignore
-                { name: 'z', color: 'var(--series-4)' }, // i18n-ignore
-              ]}
+              legend={TRACE_LINES}
             >
-              <TraceChart
-                t={tr.t}
-                lines={[
-                  { name: 'x', color: 'var(--series-1)', y: tr.x }, // i18n-ignore
-                  { name: 'y', color: 'var(--series-3)', y: tr.y }, // i18n-ignore
-                  { name: 'z', color: 'var(--series-4)', y: tr.z }, // i18n-ignore
-                ]}
-              />
+              <TraceChart t={tr.t} lines={TRACE_LINES.map((l) => ({ ...l, y: tr[l.name] }))} />
             </ChartFrame>
           ))}
         </div>
