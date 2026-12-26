@@ -302,13 +302,17 @@ class BoxHumidity:
                           self.threshold(),
                           _join(["%s (%s)" % (alert["slot"], alert["filament"])
                                  for alert in alerts])))
-            if all(moisture_sensitive(kind) for kind in types):
+            # Only these types get the drying advice, also beside others that
+            # vo_box_humidity_all_types adds.
+            types = [kind for kind in types if moisture_sensitive(kind)]
+            if types:
                 title = "Box %d is too humid for its filament." % box
                 message += (" %s %s up moisture, which can cause stringing, "
-                            "bubbles, and weak parts. Dry the filament before "
+                            "bubbles, and weak parts. Dry the %s before "
                             "printing it again."
                             % (_join(types),
-                               "takes" if len(types) == 1 else "take"))
+                               "takes" if len(types) == 1 else "take",
+                               _join(types)))
             warnings.append({
                 "id": "box_humidity_box%d" % box,
                 "level": "warning",

@@ -146,7 +146,7 @@ Box 1 is at 52 % humidity with Generic PETG (PETG) in 1C, at or above the 40 % w
 Fluidd and Valve Oil UI show **Box 1 is too humid for its filament.** until that Box's humidity falls below the warning level or the next print starts. It only warns. The print never waits or stops for it, and Valve Oil never starts drying by itself. To dry the filament, [heat the Box with a time](#drying).
 
 - Filaments that warn by default: nylon (PA, PA6, PA12, PAHT, PPA, UltraPA), PET and PETG, TPU, TPE, TPEE, PEBA, PVA, BVOH, PC, and PPS, with their `-CF`, `-GF`, and other kinds. PLA, ABS, and ASA don't warn by default.
-- Turn on **Warn for all filament types** in Valve Oil UI's QIDI Box settings or run `SAVE_VARIABLE VARIABLE=vo_box_humidity_all_types VALUE=1` to include every slot with a known filament type. For the extra types, the warning reports the slot and Box humidity. The sensor measures the air in the Box and can't tell you whether the spool is wet. Use `VALUE=0` to restore the default.
+- Turn on **Warn for all filament types** in Valve Oil UI under **Settings → Printer** or run `SAVE_VARIABLE VARIABLE=vo_box_humidity_all_types VALUE=1` to include every slot with a known filament type. For the extra types, the warning reports the slot and Box humidity. The sensor measures the air in the Box and can't tell you whether the spool is wet. Use `VALUE=0` to restore the default.
 - The external spool and tool changes outside a print aren't checked.
 - `SAVE_VARIABLE VARIABLE=vo_box_humidity_threshold VALUE=50` warns at 50 % instead. From `10` to `90`.
 - `SAVE_VARIABLE VARIABLE=vo_box_humidity_warning VALUE=0` turns the check off, and `VALUE=1` back on.
