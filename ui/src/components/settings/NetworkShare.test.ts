@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, button, click, render } from '../../test/dom'
+import { act, button, click, render, typeInto } from '../../test/dom'
 import type { ShareState } from '../../state/share-model'
 
 const service = vi.hoisted(() => ({ state: null as unknown as ShareState, refuse: null as string | null, saved: [] as unknown[] }))
@@ -23,12 +23,7 @@ const open = async () => {
   return container
 }
 const field = (el: Element, label: string) => el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
-const type = (el: Element, label: string, value: string) =>
-  act(() => {
-    const input = field(el, label)!
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+const type = (el: Element, label: string, value: string) => typeInto(field(el, label)!, value)
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
 
 beforeEach(() => void Object.assign(service, { state: { share: null, copy: null }, refuse: null, saved: [] }))
