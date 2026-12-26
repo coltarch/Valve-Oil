@@ -46,6 +46,13 @@ it('opens with safety settings without waiting for identification or temperature
   expect(fake.calls.some((c) => c.method === 'server.gcode_store')).toBe(false)
 })
 
+it('subscribes to the state of Pause at layer and the bed screws from the first page on', async () => {
+  await load()
+  await answer('server.info', READY_INFO)
+  await answer('printer.objects.list', { objects: ['bed_screws', 'gcode_macro SET_PRINT_STATS_INFO', 'gcode_macro OTHER'] })
+  expect(Object.keys(take('printer.objects.subscribe').params?.objects as object)).toEqual(['bed_screws', 'gcode_macro SET_PRINT_STATS_INFO'])
+})
+
 it('waits for the status snapshot even when configuration arrives first', async () => {
   const { printer } = await load()
   await answer('server.info', READY_INFO)
