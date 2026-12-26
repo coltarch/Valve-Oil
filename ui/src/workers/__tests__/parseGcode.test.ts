@@ -389,6 +389,23 @@ describe('parseGcode', () => {
     expect(fanRange).toEqual({ min: 0, max: 255, count: 3 })
   })
 
+  // Valve Oil UI: the move arrays start sized for 20 bytes a move, so moves shorter than that outgrow them.
+  it('reads a file with more moves than the arrays start with room for', async () => {
+    const lines = Array.from({ length: 40_000 }, (_, i) => [
+      ...(i % 1000 ? [] : [`T${(i / 1000) % 4}`, `M106 S${i / 200}`, `G1 F${600 + i / 100}`, i % 2000 ? ';TYPE:Outer wall' : ';TYPE:Sparse infill', `G1 Z${i / 1000}`]),
+      i % 999 ? `G1 X${i % 97}` : `G2 X${i % 97} Y${i % 89} I${1 + (i % 7)} J2 E${i}`
+    ]).flat()
+    const parsed = await parse(lines)
+
+    expect(parsed.moves.length).toBeGreaterThan(40_000)
+    expect(parsed.moves.length).toBeGreaterThan(1.5 * Math.max(1 << 14, encode(lines).length / 20))
+
+    // The same moves with a comment after them that makes the file big enough for arrays that never grow.
+    const roomy = await parse([...lines, `;${'-'.repeat(1_000_000)}`])
+
+    expect(parsed.moves).toEqual(roomy.moves)
+  })
+
   // Valve Oil UI: EXCLUDE_OBJECT_DEFINE gives the preview each object's outline (the name isn't kept; excluding an
   // object uses the name Klipper reports). These cover the quoting the parser's word splitter (shlex.ts) handles.
   describe('object outlines', () => {
