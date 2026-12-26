@@ -70,7 +70,7 @@ Motion SHALL let the operator shake the toolhead on X or Y at one frequency betw
 
 #### Scenario: Hold refused
 - **WHEN** the printer prints, is paused, isn't homed, or runs another tool
-- **THEN** Shake is disabled with the reason, and nothing moves
+- **THEN** Motion shows the reason in place of Shake's controls, and nothing moves
 
 ### Requirement: A hold always ends
 A hold SHALL stop when the operator stops it, after 2 minutes, or when Motion's last viewer leaves. Acceleration and input shaping SHALL then be what they were before the hold.

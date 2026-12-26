@@ -3,7 +3,7 @@ import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBou
 import { useWidth } from './common'
 import { signed } from './chart'
 import { PlacedTip, useHeldReading } from '../chart'
-import { dragTurn, isTap, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type Projected } from './orbit'
+import { moveOrbit, orbitProject, pressOrbit, releaseOrbit, seg, shape, sizeCanvas, useThemeChange, useWheelZoom, type OrbitDrag, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
 import { t } from '../../i18n'
 
@@ -51,7 +51,7 @@ function readColors(el: Element): Colors {
 const sameHover = (a: Hover | null, b: Hover | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.z === b.z && a.sx === b.sx && a.sy === b.sy && a.label === b.label)
 
 /**
- * A bed mesh as a shaded surface on canvas: drag to rotate, scroll or pinch to zoom, hover for a point's height.
+ * A bed mesh as a shaded surface on canvas: drag to rotate, Ctrl or ⌘ and scroll or a pinch to zoom, hover for a point's height.
  * Drawn back to front, which is exact for a height field seen from above.
  */
 export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshSurface3D(props, ref) {
@@ -67,7 +67,7 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
   // Bumped when the theme changes, so the colours are read again then and not on every draw.
   const [theme, setTheme] = useState(0)
   const colors = useRef<{ theme: number; c: Colors } | null>(null)
-  const drag = useRef<{ x: number; y: number; downX: number; downY: number; pointers: Map<number, { x: number; y: number }>; pinch: number | null } | null>(null)
+  const drag = useRef<OrbitDrag | null>(null)
 
   // World to screen. x/y are normalised to the bed's longer side, z to the box height.
   const project = useCallback(
@@ -345,43 +345,25 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
         aria-label={t('tune.mesh.surface_label')}
         onPointerDown={(e) => {
           ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-          const d = drag.current ?? { x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, pointers: new Map(), pinch: null }
-          d.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-          d.x = e.clientX
-          d.y = e.clientY
-          d.pinch = null
-          drag.current = d
+          drag.current = pressOrbit(drag.current, e)
           setHover(null)
         }}
         onPointerMove={(e) => {
-          const d = drag.current
-          if (d && d.pointers.has(e.pointerId)) {
-            d.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-            if (d.pointers.size === 2) {
-              const [p, q] = [...d.pointers.values()]
-              const dist = Math.hypot(p.x - q.x, p.y - q.y)
-              if (d.pinch) setView((v) => ({ ...v, zoom: Math.min(3, Math.max(0.5, (v.zoom * dist) / d.pinch!)) }))
-              d.pinch = dist
-              return
-            }
-            dragTurn(d, e, setView)
-            return
-          }
+          if (moveOrbit(drag.current, e, setView)) return
           if (e.pointerType !== 'mouse') return
           const rect = (e.target as HTMLElement).getBoundingClientRect()
           const p = pick(e.clientX - rect.left, e.clientY - rect.top)
           setHover(p ? { x: p.x, y: p.y, z: p.z, sx: p.sx, sy: p.sy, label: p.label } : null)
         }}
         onPointerUp={(e) => {
-          const d = drag.current
+          const { drag: left, tap } = releaseOrbit(drag.current, e)
+          drag.current = left
           // A finger's tap reads the point under it, until a tap elsewhere.
-          if (e.pointerType === 'touch' && d?.pointers.size === 1 && isTap(d, e)) {
+          if (e.pointerType === 'touch' && tap) {
             const rect = e.currentTarget.getBoundingClientRect()
             hold(e.currentTarget)
             setHover(pick(e.clientX - rect.left, e.clientY - rect.top))
           }
-          d?.pointers.delete(e.pointerId)
-          if (!d || d.pointers.size === 0) drag.current = null
         }}
         onPointerCancel={() => (drag.current = null)}
         onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}

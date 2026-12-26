@@ -21,7 +21,7 @@ export function HistoryScreen() {
   const hasTimelapse = useComponent('timelapse')
   const queued = useQueue((s) => s.jobs.length)
   const tabs: { value: Tab; label: ReactNode; href: string }[] = [
-    { value: 'jobs', label: t('history.title'), href: href('history') },
+    { value: 'jobs', label: t('history.tab_jobs'), href: href('history') },
     ...(hasQueue ? [{ value: 'queue' as const, label: <>{t('history.tab_queue')}{queued > 0 && <span className="pill tone-accent px-1.5 py-0 text-[11px]">{queued}</span>}</>, href: href('history', 'queue') }] : []),
     ...(hasTimelapse ? [{ value: 'timelapse' as const, label: t('history.tab_timelapse'), href: href('history', 'timelapse') }] : []),
   ]

@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "Tools",
+    "calibrate": "Calibrate",
     "clean_nozzle": "Clean nozzle",
     "park_toolhead": "Park toolhead"
   },

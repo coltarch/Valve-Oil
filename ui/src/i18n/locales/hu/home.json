@@ -99,8 +99,7 @@
   "spool_choice": {
     "title": "A szál a külső tekercsről érkezik",
     "body": "A fejben van szál, a Box elosztója üres. Használd minden anyaghoz a külső tekercset, vagy szakítsd meg a nyomtatást.",
-    "external": "Nyomtatás külső tekercsről",
-    "cancel": "Megszakítás"
+    "external": "Nyomtatás külső tekercsről"
   },
   "ready": {
     "title": "Nyomtatásra kész",

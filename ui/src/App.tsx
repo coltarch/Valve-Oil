@@ -479,7 +479,9 @@ function SaveConfigButton() {
   const pending = usePrinter((s) => !!s.status.configfile?.save_config_pending && s.klippy === 'ready')
   const items = usePrinter((s) => s.status.configfile?.save_config_pending_items as Record<string, unknown> | undefined)
   const printing = useJobActive()
-  if (!pending) return null
+  // Tune has it in its own notice, which says what changed.
+  const onTune = useRoute() === 'tune'
+  if (!pending || onTune) return null
   const sections = Object.keys(items ?? {})
   return (
     <button

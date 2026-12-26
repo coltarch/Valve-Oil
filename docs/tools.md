@@ -29,7 +29,7 @@ On the Max 4, Plus 5, and Q2, the VO screen's **Settings → Calibration → Bed
 
 Both also show **Deviation**, how far apart in height the two sides of the bed were on each pass of the last Z tilt adjust, beside the **Tolerance** it levels to. If the last pass is still over the tolerance, Z tilt couldn't level the bed.
 
-Klipper's `BED_SCREWS_ADJUST` still runs from the console or Valve Oil UI's **Tools** menu on the Max 4, Plus 5, and Q2. It lowers the nozzle to each screw in turn. Slide a sheet of paper under the nozzle and turn the screw until the paper drags slightly. Choose **Adjusted** if you turned it a lot, or **Accept** to go on to the next screw, and **Abort** to stop. While it runs, the VO screen opens its Bed screws page by itself and wakes up for it.
+Klipper's `BED_SCREWS_ADJUST` still runs from the console or Valve Oil UI's **Calibrate** menu under **Control → Move** on the Max 4, Plus 5, and Q2. It lowers the nozzle to each screw in turn. Slide a sheet of paper under the nozzle and turn the screw until the paper drags slightly. Choose **Adjusted** if you turned it a lot, or **Accept** to go on to the next screw, and **Abort** to stop. While it runs, the VO screen opens its Bed screws page by itself and wakes up for it.
 
 Neither shows during a print. The Smart 5 has no bed screw positions set up, so it has neither.
 

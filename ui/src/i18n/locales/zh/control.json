@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "工具",
+    "calibrate": "校准",
     "clean_nozzle": "清洁喷嘴",
     "park_toolhead": "停靠工具头"
   },

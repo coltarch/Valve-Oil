@@ -43,6 +43,7 @@
   },
   "tools": {
     "title": "Herramientas",
+    "calibrate": "Calibrar",
     "clean_nozzle": "Limpiar boquilla",
     "park_toolhead": "Aparcar cabezal"
   },
