@@ -38,8 +38,8 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
       title={items.length === 1 ? t('files.move.title_named', { name: items[0].name }) : t('files.move.title_items', { count: items.length })}
       footer={
         <>
-          <button className="btn btn-ghost mr-auto" onClick={newFolder}>
-            <FolderPlus size={15} /> {t('files.move.new_folder')}
+          <button className="btn btn-ghost mr-auto" onClick={newFolder} aria-label={t('files.move.new_folder')} title={t('files.move.new_folder')}>
+            <FolderPlus size={15} /> <span className="max-[430px]:hidden">{t('files.move.new_folder')}</span>
           </button>
           <CancelButton onClick={onClose} />
           <button className="btn btn-primary" disabled={at === from} onClick={() => onMove(at)}>
@@ -53,15 +53,15 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
           <House size={13} /> {rootLabel}
         </button>
         {parts.map((p, i) => (
-          <span key={i} className="flex items-center gap-0.5">
-            <ChevronRight size={13} className="text-ink-3" />
-            <button className="btn btn-ghost btn-sm" onClick={() => setAt(parts.slice(0, i + 1).join('/'))}>
-              {p}
+          <span key={i} className="flex min-w-0 items-center gap-0.5">
+            <ChevronRight size={13} className="flex-none text-ink-3" />
+            <button className="btn btn-ghost btn-sm max-w-[220px]" onClick={() => setAt(parts.slice(0, i + 1).join('/'))}>
+              <span className="truncate">{p}</span>
             </button>
           </span>
         ))}
       </nav>
-      <div className="grid max-h-[50dvh] min-h-[160px] content-start gap-0.5 overflow-auto rounded-xl well p-1.5">
+      <div className="grid max-h-[50dvh] min-h-[160px] grid-cols-1 content-start gap-0.5 overflow-auto rounded-xl well p-1.5">
         {loading && !dir ? (
           <Loading className="py-6" size={16} />
         ) : dirs.length === 0 ? (
@@ -71,7 +71,7 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
             <button key={d.path} className="flex items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-ink hover:bg-hover" onClick={() => setAt(d.path)}>
               <Folder size={16} className="flex-none text-accent-ink" />
               <span className="min-w-0 flex-1 truncate">{d.name}</span>
-              <ChevronRight size={14} className="text-ink-3" />
+              <ChevronRight size={14} className="flex-none text-ink-3" />
             </button>
           ))
         )}
@@ -124,9 +124,9 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
   const rest = meta ? Object.keys(meta).filter((k) => !META_KEYS.includes(k) && !['filename', 'size', 'modified', 'thumbnails'].includes(k)).sort() : []
   return (
     <Dialog open onClose={onClose} title={entry.name} size="wide">
-      <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+      <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]">
         {root === 'gcodes' && (
-          <div className="grid aspect-square place-items-center self-start rounded-xl well">
+          <div className="mx-auto grid aspect-square w-full max-w-[180px] place-items-center self-start rounded-xl well sm:max-w-none">
             {thumb ? <img src={thumb} alt="" className="max-h-[88%] max-w-[88%] object-contain" /> : <Folder size={28} className="text-ink-3" />}
           </div>
         )}

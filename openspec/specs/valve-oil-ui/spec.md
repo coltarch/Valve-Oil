@@ -578,18 +578,29 @@ Valve Oil UI SHALL offer layout editing only on Home. Normal SHALL start with th
 Home SHALL let operators move and resize panels, and fit a panel to its contents without overlapping or losing controls. Operators SHALL be able to do this with a pointer, by touch without dragging and with the keyboard. Home SHALL choose the grid automatically in both views and SHALL NOT offer controls for column count or spacing.
 
 #### Scenario: The available width changes
-- **WHEN** the Home container reaches 600px or 1100px, or shrinks below either threshold
-- **THEN** Home uses one track below 600px, six from 600px and twelve from 1100px, with equal track widths, 16px gaps and 64px edit rows
+- **WHEN** the Home container reaches 600px, 1100px or 1476px, or shrinks below one of them
+- **THEN** Normal and Compact have one column below 600px, two from 600px, three from 1100px and four from 1476px
+- **AND** Home uses one track in one column, six in two and twelve in three and four, with equal track widths, 16px gaps and 64px edit rows
 - **AND** resizing alone does not save a layout
 
-#### Scenario: Normal on a wide screen
-- **WHEN** Home shows Normal at twelve tracks
-- **THEN** the last open card in each lane reaches the bottom of the tallest lane
-- **AND** Macros and Console sit at the bottom of the fourth lane and Recent files takes the rows between Print and Macros, scrolling its list when the files don't fit
+#### Scenario: Normal at each width
+- **WHEN** Home shows Normal, before, during or after a print
+- **THEN** Print comes right after the camera in one column, sits at the top of a column under it in two, and is level with it in three and four
+- **AND** no card changes place when a print starts or ends
+
+#### Scenario: Cards are as tall as their contents
+- **WHEN** Home shows Normal or Compact outside Edit
+- **THEN** each card ends where its contents end, and a folded card is as tall as its title
+- **AND** with more than one column, Recent files and an open Console may take the room left in their column down to the longest one, scrolling what doesn't fit
+- **AND** a card the operator sized keeps that height
+
+#### Scenario: A wide arrangement on a narrower window
+- **WHEN** an operator who arranged Home on a wide screen opens it where three columns fit
+- **THEN** Home shows that arrangement, and arranging the three columns leaves the wide one as it was
 
 #### Scenario: Resize only Console
 - **WHEN** an operator enters Edit with Console folded or expanded
-- **THEN** the panel frames retain their current sizes and positions relative to the grid
+- **THEN** the panels keep their columns and order, each on the whole rows its contents need, and a folded one on a single row
 - **WHEN** the operator resizes only Console into free space
 - **THEN** only Console changes size and every other visible panel keeps its rectangle through Preview, Save, reload and the next Edit
 - **AND** undo restores the starting arrangement and redo restores the resize without changing the fold choice

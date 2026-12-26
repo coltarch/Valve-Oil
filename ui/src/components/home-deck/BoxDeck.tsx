@@ -41,7 +41,7 @@ export function BoxDeck() {
         fold={fold}
         icon={<BoxIcon size={14} />}
         title="QIDI Box"
-        asideClassName="flex items-center gap-0.5"
+        asideClassName="flex min-w-0 flex-1 items-center justify-end gap-0.5"
         aside={
           <>
             <UseBoxSwitch box={box} />
@@ -56,7 +56,7 @@ export function BoxDeck() {
         }
       >
         {/* Where the filament is first, then the chosen slot's spool, then every slot to choose from. */}
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {(box.task || box.sent) && <Operation box={box} />}
           {box.pauseError && <PauseError error={box.pauseError} />}
           <FilamentRail box={box} onSelect={setSelected} />
@@ -102,8 +102,12 @@ function UseBoxSwitch({ box }: { box: BoxState }) {
   if (!shown) return null
   const label = t('box.settings.enable_box')
   return (
-    <label className="mr-1.5 flex items-center gap-2 text-[12.5px] font-semibold text-ink-2" title={locked && ready ? t('home.box.use_box_locked') : undefined}>
-      {label}
+    <label className="mr-1.5 flex min-w-0 flex-1 items-center gap-2 text-[12.5px] font-semibold text-ink-2" title={locked && ready ? t('home.box.use_box_locked') : label}>
+      {/* A label that doesn't fit wraps under this one line, out of sight, and leaves the switch beside the title. */}
+      <span className="flex h-5 min-w-0 flex-1 flex-wrap justify-end overflow-hidden leading-5 whitespace-nowrap">
+        <span className="h-5 w-px" />
+        <span>{label}</span>
+      </span>
       <Toggle checked={box.enabled} label={label} disabled={locked} onChange={(v) => send(boxCommands.setting('enable_box', v, box))} />
     </label>
   )

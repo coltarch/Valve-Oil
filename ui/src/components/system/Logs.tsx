@@ -24,7 +24,7 @@ export function Logs() {
   const sorted = useMemo(() => (files ?? []).slice().sort((a, b) => rank(a.filename) - rank(b.filename) || a.filename.localeCompare(b.filename, undefined, { numeric: true })), [files])
   if (!has) return <Empty>{t('system.logs.no_folder')}</Empty>
   return (
-    <div className="grid grid-cols-1 gap-3.5">
+    <div className="grid max-w-[1200px] grid-cols-1 gap-3.5">
       <Card
         title={t('system.logs.title')}
         icon={<ScrollText size={15} />}
@@ -49,18 +49,18 @@ export function Logs() {
               <thead>
                 <tr>
                   <th>{t('common.name')}</th>
-                  <th className="hidden text-right sm:table-cell">{t('system.logs.size')}</th>
-                  <th className="hidden sm:table-cell">{t('system.logs.modified')}</th>
-                  <th />
+                  <th className="hidden w-px text-right sm:table-cell">{t('system.logs.size')}</th>
+                  <th className="hidden w-px sm:table-cell">{t('system.logs.modified')}</th>
+                  <th className="w-px" />
                 </tr>
               </thead>
               <tbody>
                 {sorted.map((f) => (
                   <tr key={f.filename}>
-                    <td className="max-w-0 min-w-40">
+                    <td>
                       <button className="flex w-full min-w-0 items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" onClick={() => setViewing(f)}>
                         <FileText size={14} className="flex-none text-ink-3" />
-                        <span className={`code truncate ${rank(f.filename) === 0 ? 'font-semibold' : ''}`}>{f.filename}</span>
+                        <span className={`code min-w-0 [overflow-wrap:anywhere] ${rank(f.filename) === 0 ? 'font-semibold' : ''}`}>{f.filename}</span>
                       </button>
                       <div className="mt-0.5 pl-[22px] text-[12px] text-ink-3 sm:hidden">
                         {fmtSize(f.size)} · {fmtAgo(f.modified)}
@@ -210,7 +210,7 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
     >
       <div className="flex h-full min-h-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <SearchField className="min-w-0 flex-1 basis-56" placeholder={t('common.search')} value={query} onChange={setQuery} aria-label={t('system.logs.search_log')} />
+          <SearchField className="min-w-0 flex-1 basis-56 [@media(height<30rem)]:basis-28" placeholder={t('common.search')} value={query} onChange={setQuery} aria-label={t('system.logs.search_log')} />
           {q && <span className="num text-[12.5px] text-ink-3">{t('system.logs.matching', { count: matches })}</span>}
           {q && (
             <label className="flex items-center gap-2 text-[13px] text-ink-2">
@@ -226,8 +226,7 @@ export function LogViewer({ file, onClose }: { file: LogFile; onClose: () => voi
         </div>
         <div
           ref={pre}
-          className="code well min-h-0 flex-1 overflow-auto rounded-xl p-3 text-[12px] leading-[1.55]"
-          style={{ minHeight: 240 }}
+          className="code well min-h-[100px] flex-1 overflow-auto rounded-xl p-3 text-[12px] leading-[1.55]"
           onScroll={(e) => {
             const el = e.currentTarget
             atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
@@ -256,7 +255,7 @@ const LogBlock = memo(
     return (
       <div style={{ contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${rows.length * 19}px` }}>
         {rows.map((l) => (
-          <div key={l.n} className={`break-all whitespace-pre-wrap ${ERROR_LINE.test(l.text) ? 'text-bad' : ''}`}>
+          <div key={l.n} className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${ERROR_LINE.test(l.text) ? 'text-bad' : ''}`}>
             {q ? highlight(l.text, q) : l.text || ' '}
           </div>
         ))}

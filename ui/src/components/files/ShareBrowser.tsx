@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronRight, House, RefreshCw } from 'lucide-react'
+import { RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Card, Empty, Notice, SearchField, SortHeader, Spinner } from '../ui'
 import { attempt } from '../toast'
 import { errorText, useWide } from '../../lib/browser'
 import { displayName, fmtSize } from '../../lib/format'
-import { fmtDate } from './cells'
+import { TableScroll, fmtDate } from './cells'
+import { Popover } from './Popover'
+import { Crumbs, SortPicker } from './toolbar'
 import { EntryIcon, MoreRows, PAGE_ROWS } from './FileBrowser'
 import { joinPath, sortEntries, type FsEntry } from './fs'
 import { cancelShareCopy, copyFromShare, listShare, useShare } from '../../state/share'
@@ -71,20 +73,13 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
     if (copy) onCopy(copy)
   }
 
-  const parts = path ? path.split('/') : []
-  const crumb = (label: string, to: string, last: boolean) => (
-    <a href={dirHref(to)} className={`btn btn-ghost btn-sm max-w-[220px] ${last ? 'text-ink!' : ''}`}>
-      {to === '' && <House size={14} />} <span className="truncate">{label}</span>
-    </a>
-  )
-
   const name = (e: FsEntry) => (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
       <span className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-md well">
         <EntryIcon entry={e} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium" title={e.name}>
+        <span className={`font-medium ${wide ? 'block truncate' : 'line-clamp-2 [overflow-wrap:anywhere]'}`} title={e.name}>
           {e.name}
         </span>
         {!wide && <span className="block truncate text-[12px] text-ink-3">{e.kind === 'dir' ? t('files.browser.folder') : [fmtSize(e.size), fmtDate(e.modified)].join(' · ')}</span>}
@@ -92,15 +87,19 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
     </span>
   )
   const page = entries.slice(0, shown)
-  const header = (by: Sort['by'], label: string) => <SortHeader label={label} on={sort.by === by} desc={sort.desc} onSort={() => setSort({ by, desc: sort.by === by ? !sort.desc : by !== 'name' })} />
+  const columns: { value: Sort['by']; label: string }[] = [
+    { value: 'name', label: t('common.name') },
+    { value: 'modified', label: t('files.columns.modified') },
+    { value: 'size', label: t('files.columns.size') },
+  ]
   const rows = wide ? (
-    <div className="overflow-x-auto">
+    <TableScroll>
       <table className="table">
         <thead>
           <tr>
-            {header('name', t('common.name'))}
-            {header('modified', t('files.columns.modified'))}
-            {header('size', t('files.columns.size'))}
+            {columns.map(({ value, label }) => (
+              <SortHeader key={value} label={label} on={sort.by === value} desc={sort.desc} onSort={() => setSort({ by: value, desc: sort.by === value ? !sort.desc : value !== 'name' })} />
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -117,9 +116,9 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   ) : (
-    <div className="grid gap-0.5">
+    <div className="grid grid-cols-1 gap-0.5">
       {page.map((e) => (
         <button key={e.path} className="flex min-w-0 items-center gap-2.5 border-0 bg-transparent px-1 py-2 text-left text-inherit" disabled={starting} onClick={() => open(e)}>
           {name(e)}
@@ -130,20 +129,9 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
 
   return (
     <Card>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5" aria-label={t('files.browser.folder')}>
-            {crumb(t('files.share.tab'), '', !parts.length)}
-            {parts.map((p, i) => {
-              const to = parts.slice(0, i + 1).join('/')
-              return (
-                <span key={to} className="flex min-w-0 items-center gap-0.5">
-                  <ChevronRight size={14} className="flex-none text-ink-3" />
-                  {crumb(p, to, i === parts.length - 1)}
-                </span>
-              )
-            })}
-          </nav>
+          <Crumbs label={t('files.share.tab')} path={path} dirHref={dirHref} />
           <span className="text-[12px] font-semibold text-ink-3">
             {(loading || starting) && !copying && <Spinner size={12} className="mr-1.5 align-[-2px]" />}
             {listed && !copying && t('files.browser.items', { count: entries.length })}
@@ -154,7 +142,13 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
         ) : (
           <>
             <div className="flex items-center gap-2">
-              <SearchField className="min-w-[180px] flex-1" placeholder={query ? '' : t('common.search')} value={query} onChange={setQuery} clearLabel={t('files.browser.clear_search')} />
+              <SearchField className="min-w-0 flex-1 wide:max-w-[560px]" placeholder={query ? '' : t('common.search')} value={query} onChange={setQuery} clearLabel={t('files.browser.clear_search')} />
+              {!wide && (
+                <Popover label={t('files.browser.sort_by')} button={<SlidersHorizontal size={16} />}>
+                  <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.sort_by')}</div>
+                  <SortPicker className="px-2.5 pb-1.5" options={columns} by={sort.by} desc={sort.desc} onBy={(by) => setSort((s) => ({ ...s, by }))} onDesc={(desc) => setSort((s) => ({ ...s, desc }))} />
+                </Popover>
+              )}
               <button className="iconbtn" onClick={refresh} disabled={loading} aria-label={t('common.refresh')} title={t('common.refresh')}>
                 <RefreshCw size={16} />
               </button>

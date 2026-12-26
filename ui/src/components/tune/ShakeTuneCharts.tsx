@@ -5,8 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
 import { useWidth } from './common'
 import { Legend, TipRow, fmtValue, niceStep } from './chart'
-import { AxisText, beside, pointerX } from '../chart'
-import { ChartTip } from '../ui'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { t } from '../../i18n'
 
 const LEFT = 52
@@ -82,6 +81,7 @@ export function LineChart({
 }) {
   const [wrap, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const pointer = useChartPointer((at) => setHover(at && at.x >= LEFT && at.x <= LEFT + plotW ? xLo + ((at.x - LEFT) / plotW) * (xHi - xLo) : null))
   const hasRight = series.some((s) => s.right)
   const plotW = Math.max(100, width - LEFT - (hasRight ? RIGHT_AXIS : RIGHT))
   const plotH = height - TOP - BOTTOM
@@ -212,21 +212,12 @@ export function LineChart({
 
   return (
     <div ref={wrap} className="relative" style={{ height }}>
-      <svg
-        width={width}
-        height={height}
-        className="block"
-        onPointerMove={(e) => {
-          const px = pointerX(e)
-          setHover(px >= LEFT && px <= LEFT + plotW ? xLo + ((px - LEFT) / plotW) * (xHi - xLo) : null)
-        }}
-        onPointerLeave={() => setHover(null)}
-      >
+      <svg width={width} height={height} className="block touch-pan-y" {...pointer}>
         {body}
         {hi_ != null && <line x1={sx(x[hi_])} x2={sx(x[hi_])} y1={TOP} y2={TOP + plotH} stroke="var(--ink-2)" strokeOpacity={0.6} />}
       </svg>
       {hi_ != null && (
-        <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(x[hi_]), width), top: TOP }}>
+        <PlacedTip from={sx(x[hi_])} width={width} top={TOP}>
           <div className="mb-0.5 text-ink-3">{xLabel(x[hi_])}</div>
           {series.map((s) =>
             Number.isFinite(s.y[hi_]) ? (
@@ -235,7 +226,7 @@ export function LineChart({
               </TipRow>
             ) : null,
           )}
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )

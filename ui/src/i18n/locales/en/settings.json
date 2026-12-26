@@ -387,7 +387,7 @@
     "remove_confirm": "Remove {{name}} from the printer?",
     "website": "{{name}} website",
     "blocked": "Remove {{names}} first. Only one remote access add-on can be installed.",
-    "printer_busy": "Available when the printer isn't printing or calibrating",
+    "printer_busy": "Add-ons can be changed when the printer isn't printing or calibrating.",
     "foreign_notice": "{{name}} was installed outside Valve Oil, so it can't be updated or removed here.",
     "show_log": "Show log",
     "hide_log": "Hide log",
@@ -585,7 +585,6 @@
     },
     "join": {
       "action": "Join",
-      "join_named": "Join {{ssid}}",
       "password_for": "Password for {{ssid}}",
       "open": "{{ssid}} is an open network, with no password.",
       "stays": "The printer stays on its network until {{ssid}} connects, and goes back to it if {{ssid}} doesn't work.",

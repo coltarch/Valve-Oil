@@ -24,6 +24,7 @@ export function FileCard({
   onOpen,
   meta: given,
   selected,
+  selecting,
   onSelect,
   onMenu,
 }: {
@@ -33,6 +34,8 @@ export function FileCard({
   onOpen: () => void
   meta?: FileMeta | null
   selected?: boolean
+  /** Something in the list is ticked, so every card shows its box. */
+  selecting?: boolean
   onSelect?: (on: boolean, shift: boolean) => void
   onMenu?: (x: number, y: number) => void
 }) {
@@ -50,7 +53,7 @@ export function FileCard({
           <span className={`chip absolute ${onSelect ? 'bottom-2 left-2' : 'top-2 left-2'} ${outcome.tone === 'bad' ? 'text-bad!' : ''}`}>{outcome.text}</span>
         </div>
         <div className="grid gap-1.5 px-3 py-2.5">
-          <b className="truncate text-[12.5px]" title={path}>
+          <b className="line-clamp-2 text-[12.5px] [overflow-wrap:anywhere]" title={path}>
             {displayName(path)}
           </b>
           <div className="flex flex-wrap gap-1.5">
@@ -63,17 +66,22 @@ export function FileCard({
           </div>
         </div>
       </button>
-      {onSelect && (
-        <label className={`absolute top-1.5 left-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-[0_0_0_1px_var(--line)] ${selected ? '' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'}`}>
-          <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={!!selected} onChange={(e) => onSelect(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} aria-label={t('common.select_named', { name: displayName(path) })} />
-        </label>
-      )}
+      {onSelect && <CardCheck checked={!!selected} shown={selecting} onChange={onSelect} label={t('common.select_named', { name: displayName(path) })} />}
       {onMenu && (
         <button className="iconbtn absolute top-1.5 right-1.5 h-7 w-7 bg-surface/90 shadow-[0_0_0_1px_var(--line)]" aria-label={t('app.file.more_for', { name: displayName(path) })} onClick={(e) => onMenu(e.clientX, e.clientY)}>
           <Ellipsis size={15} />
         </button>
       )}
     </div>
+  )
+}
+
+/** A card's selection box, in its corner. With a mouse it waits for the pointer, unless `shown`. */
+export function CardCheck({ checked, shown, onChange, label }: { checked: boolean; shown?: boolean; onChange: (on: boolean, shift: boolean) => void; label: string }) {
+  return (
+    <label className={`absolute top-1.5 left-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-[0_0_0_1px_var(--line)] ${checked || shown ? '' : 'group-hover:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:opacity-0'}`}>
+      <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={checked} onChange={(e) => onChange(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} aria-label={label} />
+    </label>
   )
 }
 

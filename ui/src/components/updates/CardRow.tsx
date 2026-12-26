@@ -11,9 +11,9 @@ export function CardRow({ title, sub, action, note }: { title: ReactNode; sub?: 
           {sub && <div className="text-[12.5px] text-ink-3">{sub}</div>}
         </div>
         {action && (
-          <div className="ml-auto grid max-w-[320px] justify-items-end gap-1">
+          <div className="ml-auto grid max-w-full grid-cols-1 justify-items-end gap-1">
             {action}
-            {note && <div className="text-right text-[12px] text-ink-3">{note}</div>}
+            {note && <div className="max-w-[320px] text-right text-[12px] text-ink-3">{note}</div>}
           </div>
         )}
       </div>

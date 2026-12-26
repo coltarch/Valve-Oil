@@ -133,7 +133,7 @@ export function BoxMotion() {
   }
 
   return (
-    <div className="grid gap-2.5">
+    <div className="grid grid-cols-1 gap-2.5">
       <SectionLabel>{t('box.motion.title')}</SectionLabel>
       {motion.problems.map((n) => (
         <div key={n} className="text-[12.5px] text-warn">
@@ -143,7 +143,7 @@ export function BoxMotion() {
       {locked && !pending && <div className="text-[12.5px] text-ink-3">{t('box.motion.locked')}</div>}
       {editor('all', t('box.motion.global_hint'), t('common.reset'), t('box.motion.reset_all_confirm'))}
       {slots.length > 0 && (
-        <div className="grid">
+        <div className="grid grid-cols-1">
           {slots.map((slot) => (
             <div key={slot} className="border-t border-line py-2.5">
               <div className="flex items-center gap-2">
@@ -153,7 +153,7 @@ export function BoxMotion() {
                   {open === slot ? t('common.close') : t('common.edit')}
                 </button>
               </div>
-              {open === slot && <div className="mt-2.5 grid gap-2.5">{editor(slot, t('box.motion.slot_hint'), t('box.motion.reset_slot'), t('box.motion.reset_slot_confirm', { slot: qidiBoxSlotLabel(slot) }))}</div>}
+              {open === slot && <div className="mt-2.5 grid grid-cols-1 gap-2.5">{editor(slot, t('box.motion.slot_hint'), t('box.motion.reset_slot'), t('box.motion.reset_slot_confirm', { slot: qidiBoxSlotLabel(slot) }))}</div>}
             </div>
           ))}
         </div>

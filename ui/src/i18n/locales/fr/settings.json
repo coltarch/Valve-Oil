@@ -387,7 +387,7 @@
     "remove_confirm": "Retirer {{name}} de l’imprimante ?",
     "website": "Site de {{name}}",
     "blocked": "Retirez d’abord {{names}}. Un seul module d’accès à distance peut être installé.",
-    "printer_busy": "Disponible quand l’imprimante n’imprime pas et ne calibre pas",
+    "printer_busy": "Les modules complémentaires peuvent être modifiés quand l’imprimante n’imprime pas et ne calibre pas.",
     "foreign_notice": "{{name}} a été installé hors de Valve Oil, donc il ne peut pas être mis à jour ni retiré ici.",
     "show_log": "Afficher le journal",
     "hide_log": "Masquer le journal",
@@ -585,7 +585,6 @@
     },
     "join": {
       "action": "Rejoindre",
-      "join_named": "Rejoindre {{ssid}}",
       "password_for": "Mot de passe de {{ssid}}",
       "open": "{{ssid}} est un réseau ouvert, sans mot de passe.",
       "stays": "L’imprimante reste sur son réseau jusqu’à ce que {{ssid}} soit connecté, et y revient si {{ssid}} ne marche pas.",

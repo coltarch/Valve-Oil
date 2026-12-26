@@ -137,6 +137,16 @@ export function getLayers(parsed: Pick<ParsedGcode, 'layers' | 'moves'>, minLaye
   return output
 }
 
+/**
+ * How thick a layer is, from the nearest lower layer before it. One with nothing lower before it, such as the first layer
+ * of each object printed one after another, is measured from the bed.
+ */
+export function layerHeight(layers: readonly Layer[], index: number): number {
+  const z = layers[index]?.z ?? 0
+  for (let i = index - 1; i >= 0; i--) if (layers[i].z < z) return decimalRound(z - layers[i].z, 4)
+  return z
+}
+
 /** The parser's print bounds, or the extent of the moves between the first and last layer. */
 export function getBounds(parsed: Pick<ParsedGcode, 'bounds' | 'moves'>, layers: readonly Layer[]): BBox {
   if (parsed.bounds != null) return parsed.bounds

@@ -158,7 +158,7 @@ export function TempChart({ className = '' }: { className?: string }) {
         {windows}
       </div>
       <div ref={box} className="relative min-h-[150px] flex-1">
-        <svg width={W} height={H} className="absolute inset-0 block touch-none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={t('app.chart.aria')}>
+        <svg width={W} height={H} className="absolute inset-0 block touch-pan-y" onPointerDown={onMove} onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={t('app.chart.aria')}>
           <YGrid bottom={bottom} top={top} step={step} left={pad.l} right={W - pad.r} yAt={yAt} />
           {ticks.map((tick) => (
             <AxisText key={tick.x} x={tick.x} y={H - 5} textAnchor={tick.now ? 'end' : 'middle'}>

@@ -387,7 +387,7 @@
     "remove_confirm": "¿Quitar {{name}} de la impresora?",
     "website": "Sitio web de {{name}}",
     "blocked": "Quita primero {{names}}. Solo se puede instalar un complemento de acceso remoto.",
-    "printer_busy": "Disponible cuando la impresora no está imprimiendo ni calibrando",
+    "printer_busy": "Los complementos se pueden cambiar cuando la impresora no está imprimiendo ni calibrando.",
     "foreign_notice": "{{name}} se instaló fuera de Valve Oil, así que no se puede actualizar ni quitar aquí.",
     "show_log": "Mostrar registro",
     "hide_log": "Ocultar registro",
@@ -585,7 +585,6 @@
     },
     "join": {
       "action": "Unirse",
-      "join_named": "Unirse a {{ssid}}",
       "password_for": "Contraseña de {{ssid}}",
       "open": "{{ssid}} es una red abierta, sin contraseña.",
       "stays": "La impresora sigue en su red hasta que se conecte a {{ssid}}, y vuelve a ella si {{ssid}} no funciona.",

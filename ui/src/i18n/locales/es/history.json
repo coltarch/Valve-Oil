@@ -139,6 +139,8 @@
     "added": "Añadido {{time}}",
     "in_queue": "en cola {{time}}",
     "jump": "Pasar al principio",
+    "move_up": "Subir",
+    "move_down": "Bajar",
     "unknown_jobs": "Trabajos desconocidos: {{n}}",
     "filament": "Filamento: {{length}} / {{weight}}",
     "print_time": "Tiempo de impresión: {{time}}",

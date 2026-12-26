@@ -11,11 +11,28 @@
 .gp-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--accent);
   box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--accent); }
 
-/* The view: as tall as the window allows on wide screens, square on phones. */
+/* The page: the view, then its controls, beside it from 1024 px and in two columns from 1600 px. */
+.gp-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.gp-layout, .gp-side, .gp-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
+/* The name takes the room beside Reload, on up to two lines. */
+.gp-page > .page-head { flex-wrap: nowrap; }
+.gp-page > .page-head > h1 { flex: 1; }
+.gp-page > .page-head > .page-head-tools { flex: none; }
+.gp-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; }
+@media (max-width: 639px) { .gp-title { font-size: 17px; } }
+
+/* The view: square, leaving room under it on the first screen for the layer slider. Beside the controls it's as tall as
+   the window allows, and stays in view while they scroll. */
 .gp-view { position: relative; background: var(--canvas); border-radius: 14px; box-shadow: var(--shadow-card); overflow: hidden;
-  aspect-ratio: 1; max-height: 72vh; width: 100%; }
+  aspect-ratio: 1; max-height: max(220px, min(72vh, 100dvh - 390px)); width: 100%; }
 @media (min-width: 1024px) {
-  .gp-view { aspect-ratio: auto; max-height: none; height: clamp(420px, calc(100dvh - 150px), 1100px); }
+  .gp-layout { grid-template-columns: minmax(0, 1fr) 340px; }
+  .gp-view { position: sticky; top: 14px; aspect-ratio: auto; max-height: none; height: clamp(360px, calc(100dvh - 150px), 1100px); }
+}
+@media (min-width: 1600px) {
+  .gp-layout { grid-template-columns: minmax(0, 1fr) 694px; }
+  .gp-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .gp-look { grid-column: 2; grid-row: 1 / span 2; }
 }
 .gp-tools { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 12px;
   background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: var(--shadow-card); z-index: 2; }

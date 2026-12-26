@@ -130,7 +130,7 @@ it('opens and exits unchanged Normal without persistence or frozen geometry', ()
 it('moves a phone selection past its neighbor and undoes the entire command', () => {
   const c = setup(); c.begin(); const before = c.view
   c.select('recent'); c.move(0, -1)
-  expect(c.resolved.panels.findIndex((p) => p.id === 'recent')).toBeLessThan(c.resolved.panels.findIndex((p) => p.id === 'print'))
+  expect(c.resolved.panels.findIndex((p) => p.id === 'recent')).toBeLessThan(c.resolved.panels.findIndex((p) => p.id === 'temperatures'))
   c.undo(); expect(c.view).toEqual(before); c.redo(); expect(c.session.dirty).toBe(true)
 })
 it('requires Save, Discard or Keep editing for cancellation and view switching', () => {

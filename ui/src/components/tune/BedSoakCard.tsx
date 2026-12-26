@@ -238,21 +238,22 @@ export function BedSoakCard() {
   ) : null
 
   return (
-    <Card>
+    <Card className="@container">
       <div className="mb-3.5 flex flex-wrap items-center gap-2">
-        <Flame size={15} className="text-accent-ink" />
-        <Segmented
-          label={t('tune.soak.title')}
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'run', label: t('tune.soak.title') },
-            { value: 'past', label: t('tune.soak.past_runs', { n: entries.length }) },
-          ]}
-        />
-        <HelpTip topic="soak" />
-        <span className="flex-1" />
-        {action}
+        <span className="flex max-w-full items-center gap-2">
+          <Flame size={15} className="flex-none text-accent-ink" />
+          <Segmented
+            label={t('tune.soak.title')}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'run', label: t('tune.soak.title') },
+              { value: 'past', label: t('tune.soak.past_runs', { n: entries.length }) },
+            ]}
+          />
+          <HelpTip topic="soak" />
+        </span>
+        <span className="ml-auto">{action}</span>
       </div>
       {tab === 'run' && (
         <>

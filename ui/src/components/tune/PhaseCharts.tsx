@@ -5,8 +5,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type 
 import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
 import { SERIES, fmtValue, niceStep, signed } from './chart'
-import { AxisText, beside, pointerX } from '../chart'
-import { ChartTip } from '../ui'
+import { AxisText, PlacedTip, pointerX, useChartPointer, useHeldReading } from '../chart'
 import { useTween } from './phase-anim'
 import type { CalHeatmap, ChangeBar } from './phase-math'
 import { t, type MessageKey } from '../../i18n'
@@ -326,6 +325,7 @@ export function XYChart({
   }, [x, series, xLog, yLog, yMin, yMax, gap, vlines, zeroLine, xFmt, yFmt, xTitle, yTitle, height, draw, plotW, plotH])
 
   const { sx, xs } = chart
+  const pointer = useChartPointer((at) => setHover(at && at.x >= L - 4 && at.x <= L + plotW + 4 ? at.x : null))
   // The nearest x to the pointer, the first of equals as before.
   let hoverX: number | null = null
   if (hover != null && x.length) {
@@ -343,17 +343,13 @@ export function XYChart({
         className="block touch-pan-y"
         role="img"
         aria-label={label}
-        onPointerMove={(e) => {
-          const px = pointerX(e)
-          setHover(px >= L - 4 && px <= L + plotW + 4 ? px : null)
-        }}
-        onPointerLeave={() => setHover(null)}
+        {...pointer}
       >
         {chart.body}
         {hoverX != null && <line x1={sx(hoverX)} x2={sx(hoverX)} y1={T} y2={T + plotH} stroke="var(--ink-2)" strokeOpacity={0.5} />}
       </svg>
       {hoverX != null && readout.length > 0 && (
-        <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(hoverX), width), top: T }}>
+        <PlacedTip from={sx(hoverX)} width={width} top={T}>
           <div className="mb-0.5 text-ink-3">{xFmt(hoverX)}</div>
           {readout.map(({ s, v }) => (
             <div key={s.name} className="flex items-center gap-1.5">
@@ -364,7 +360,7 @@ export function XYChart({
               <span className="text-ink-3">{s.name}</span>
             </div>
           ))}
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )
@@ -404,9 +400,16 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
     return `M${x},${y0}V${y1 + r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 + r}V${y0}Z`
   }
   const h = hover ? groups[hover.g]?.bars[hover.i] : null
+  // The bar at the pointer, over the chart's whole height, so a short one is as easy to point at as a tall one.
+  const pointer = useChartPointer((at) => {
+    if (!at || at.y < T || at.y > T + plotH) return setHover(null)
+    const i = Math.floor((at.x - L) / slot)
+    const g = groups.findIndex((_, k) => at.x >= bx(i, k) - 3 && at.x <= bx(i, k) + bw + 3)
+    setHover(i >= 0 && i < speeds.length && g >= 0 && groups[g].bars[i]?.change != null ? { g, i } : null)
+  })
   return (
     <div ref={wrap} className="relative" style={{ height }}>
-      <svg width={width} height={height} className="block" role="img" aria-label={label} onPointerLeave={() => setHover(null)}>
+      <svg width={width} height={height} className="block touch-pan-y" role="img" aria-label={label} {...pointer}>
         {ticks.map((v) => (
           <g key={v}>
             <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke={v === 0 ? 'var(--line-strong)' : 'var(--line)'} />
@@ -429,8 +432,7 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
         {groups.map((g, gi) =>
           g.bars.map((b, i) =>
             b.change == null ? null : (
-              <g key={`${gi}-${i}`} opacity={b.faded ? 0.32 : 1} onPointerEnter={() => setHover({ g: gi, i })} tabIndex={0} onFocus={() => setHover({ g: gi, i })} onBlur={() => setHover(null)} className="outline-none">
-                <rect x={bx(i, gi) - 3} y={T} width={bw + 6} height={plotH} fill="transparent" />
+              <g key={`${gi}-${i}`} opacity={b.faded ? 0.32 : 1} tabIndex={0} onFocus={() => setHover({ g: gi, i })} onBlur={() => setHover(null)} className="outline-none">
                 <path d={barPath(bx(i, gi), b.change)} fill={g.color} stroke={hover?.g === gi && hover.i === i ? 'var(--ink)' : 'none'} strokeWidth={1} />
                 {b.ci && (
                   <g stroke="var(--ink-2)" strokeWidth={1.2}>
@@ -445,14 +447,14 @@ export function ChangeBars({ groups, speedFmt, height = 230, label }: { groups: 
         )}
       </svg>
       {h && hover && h.change != null && (
-        <ChartTip className="whitespace-nowrap" style={{ left: bx(hover.i, hover.g) > width / 2 ? undefined : Math.max(0, bx(hover.i, hover.g) - 20), right: bx(hover.i, hover.g) > width / 2 ? Math.max(0, width - bx(hover.i, hover.g) - bw - 20) : undefined, top: 0 }}>
+        <PlacedTip from={bx(hover.i, hover.g)} to={bx(hover.i, hover.g) + bw} width={width} top={0}>
           <div className="text-ink-3">
             {groups[hover.g].name} · {speedFmt(h.speed)} {t('tune.phase.unit_mms')}
           </div>
           <b className="num">{fmtPct(h.change / 100)}</b>
           {h.ci && <span className="ml-1.5 text-ink-3">{t('tune.phase.ci_range', { lo: fmtPct(h.ci[0] / 100), hi: fmtPct(h.ci[1] / 100) })}</span>}
           {h.faded && <div className="text-ink-3">{t('tune.phase.ci_unsure')}</div>}
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )
@@ -488,7 +490,9 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
   const [wipe, setWipe] = useState<number | null>(null)
   const [intro] = useTween(1300, map, 350)
   const [hover, setHover] = useState<{ r: number; c: number } | null>(null)
-  const dragging = useRef(false)
+  // The wipe being dragged. A finger's tap reads the point under it and leaves the wipe where it is.
+  const dragging = useRef<{ x: number; moved: boolean } | null>(null)
+  const hold = useHeldReading(() => setHover(null))
   const plotW = Math.max(80, width - HL - 8)
   const plotH = height - 22 - 30
   const top = 22
@@ -499,6 +503,12 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
   const wx = HL + pos * plotW
   const move = (e: PointerEvent<SVGElement>) => {
     setWipe(Math.min(1, Math.max(0, (pointerX(e) - HL) / plotW)))
+  }
+  const read = (e: PointerEvent<SVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const c = Math.floor((e.clientX - r.left - HL) / cw)
+    const rr = Math.floor((e.clientY - r.top - top) / ch)
+    setHover(c >= 0 && c < map.speeds.length && rr >= 0 && rr < map.rows.length ? { r: rr, c } : null)
   }
   const key = (e: KeyboardEvent) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -530,19 +540,23 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
         role="img"
         aria-label={t('tune.phase.heatmap_title')}
         onPointerDown={(e) => {
-          dragging.current = true
+          dragging.current = { x: e.clientX, moved: false }
           ;(e.target as Element).setPointerCapture?.(e.pointerId)
-          move(e)
+          if (e.pointerType !== 'touch') move(e)
         }}
         onPointerMove={(e) => {
-          if (dragging.current) return move(e)
-          const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-          const c = Math.floor((e.clientX - r.left - HL) / cw)
-          const rr = Math.floor((e.clientY - r.top - top) / ch)
-          setHover(c >= 0 && c < map.speeds.length && rr >= 0 && rr < map.rows.length ? { r: rr, c } : null)
+          const d = dragging.current
+          if (!d) return read(e)
+          d.moved ||= Math.abs(e.clientX - d.x) > 4
+          if (e.pointerType !== 'touch') return move(e)
+          if (d.moved) (setHover(null), move(e))
         }}
-        onPointerUp={() => (dragging.current = false)}
-        onPointerLeave={() => setHover(null)}
+        onPointerUp={(e) => {
+          if (e.pointerType === 'touch' && dragging.current && !dragging.current.moved) (hold(e.currentTarget), read(e))
+          dragging.current = null
+        }}
+        onPointerCancel={() => (dragging.current = null)}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
       >
         <defs>
           <clipPath id={id}>
@@ -590,7 +604,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
         </g>
       </svg>
       {hc && hover && (
-        <ChartTip className="whitespace-nowrap" style={{ left: Math.min(width - 210, HL + hover.c * cw + cw + 6), top: Math.max(0, top + hover.r * ch - 10) }}>
+        <PlacedTip from={HL + hover.c * cw} to={HL + hover.c * cw + cw} width={width} top={Math.max(0, top + hover.r * ch - 10)}>
           <div className="text-ink-3">
             H{map.rows[hover.r].h} {map.rows[hover.r].dir > 0 ? '+' : '−'} · {fmtSpeed(map.speeds[hover.c])} {t('tune.phase.unit_mms')}
           </div>
@@ -598,7 +612,7 @@ export function HeatmapWipe({ map, height = 248 }: { map: CalHeatmap; height?: n
             <b className="num">{fmtUm(hc.before)}</b> <span className="text-ink-3">{t('tune.phase.before')}</span> → <b className="num">{fmtUm(hc.after)}</b> <span className="text-ink-3">{t('tune.phase.after')}</span> <span className="text-ink-3">{'µm' /* i18n-ignore: a unit */}</span>
           </div>
           {!hc.ok && hc.why && <div className="text-ink-3">{t('tune.phase.kept_none', { why: whyText(hc.why) })}</div>}
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )

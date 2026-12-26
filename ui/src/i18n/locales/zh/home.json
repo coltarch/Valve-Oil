@@ -370,11 +370,13 @@
     },
     "sizes": {
       "desktop": "宽屏布局",
+      "laptop": "大布局",
       "tablet": "中等布局",
       "phone": "窄屏布局"
     },
     "sizes_hint": {
-      "desktop": "主页宽度为 1100px 或更大时使用",
+      "desktop": "主页宽度为 1476px 或更大时使用",
+      "laptop": "主页宽度为 1100 到 1475px 时使用",
       "tablet": "主页宽度为 600 到 1099px 时使用",
       "phone": "主页宽度小于 600px 时使用"
     }

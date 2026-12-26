@@ -1,5 +1,5 @@
 // Motion's tools with their last values: a column beside the scope on wide screens, a row of chips above it on narrower ones.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Activity, AudioWaveform, Axis3d, Infinity as BeltIcon, SlidersHorizontal, Vibrate, Waves } from 'lucide-react'
 import { useObject, usePrinter } from '../../../state/printer'
 import type { ShakeTuneResult } from '../shaketune'
@@ -9,6 +9,7 @@ import { MOTION_TOOLS, motorTools, type MotionPick, type MotionTool } from './mo
 import { chopperRailText } from './chopper-text'
 import { needsResult, summary } from './rail-summary'
 import { readResult, useResults } from './results'
+import { useScrollEdges } from '../../../lib/browser'
 import { t, type MessageKey } from '../../../i18n'
 
 export const TOOL_ICONS: Record<MotionTool, ReactNode> = {
@@ -22,8 +23,26 @@ export const TOOL_ICONS: Record<MotionTool, ReactNode> = {
 export const toolName = (tool: MotionTool) => (tool === 'live' ? t('motion.tool.live') : t(`tune.shaketune.tool.${tool}` as MessageKey))
 
 export function ToolRail({ tool, onSelect, live, running, phase, chopper = false }: { tool: MotionPick; onSelect: (t: MotionPick) => void; live: string; running: { tool: MotionTool; text: string } | null; phase: boolean; chopper?: boolean }) {
+  const rail = useRef<HTMLElement>(null)
+  useScrollEdges(rail)
+  // On a phone the rail scrolls sideways. The picked tool stays in its middle as the tools' values load, until the
+  // operator scrolls the rail.
+  useEffect(() => {
+    const el = rail.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const center = () => {
+      const on = el.querySelector<HTMLElement>('.motion-tool.on')
+      if (on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
+    }
+    const observer = new ResizeObserver(center)
+    for (const child of el.children) observer.observe(child)
+    const stop = () => observer.disconnect()
+    el.addEventListener('pointerdown', stop)
+    el.addEventListener('wheel', stop, { passive: true })
+    return () => (stop(), el.removeEventListener('pointerdown', stop), el.removeEventListener('wheel', stop))
+  }, [tool])
   return (
-    <nav className="motion-rail" aria-label={t('motion.tools')}>
+    <nav ref={rail} className="motion-rail" aria-label={t('motion.tools')}>
       <div className="section-label motion-rail-label">{t('motion.title')}</div>
       {MOTION_TOOLS.map((id) => (
         <button key={id} type="button" className={`motion-tool ${tool === id ? 'on' : ''}`} aria-pressed={tool === id} onClick={() => onSelect(id)}>

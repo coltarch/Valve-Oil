@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { Bell, BellOff, ChevronDown, Clock, ExternalLink, Megaphone, TriangleAlert, X } from 'lucide-react'
 import { createStore, useStore } from '../lib/store'
 import { fmtAgo } from '../lib/format'
 import { client, usePrinter } from '../state/printer'
 import { attempt } from './toast'
+import { MenuButton } from './ui'
+import { useAnchored } from '../lib/anchored'
 import { usePopup } from '../lib/browser'
 import { num, record, text } from '../lib/json'
 import { webAddress } from '../lib/links'
@@ -92,24 +94,29 @@ const EMPTY_S: string[] = []
 export function NotificationsButton() {
   const n = useNotifications()
   const { open, setOpen, ref } = usePopup()
+  const button = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  useAnchored(open, button, popup)
   const warn = n.klipper.length + n.moonraker.length > 0
   const high = n.announcements.some((a) => a.priority === 'high')
   const tone = warn || high ? 'bg-accent text-on-accent' : 'bg-[var(--blue)] text-white'
   return (
-    <div className="lg:relative" ref={ref}>
-      <button type="button" className={`iconbtn ${open ? 'bg-hover text-ink' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={n.count ? t('app.notifications.title_count', { n: n.count }) : t('app.notifications.title')} title={t('app.notifications.title')}>
+    <div ref={ref}>
+      <button ref={button} type="button" className={`iconbtn ${open ? 'bg-hover text-ink' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={n.count ? t('app.notifications.title_count', { n: n.count }) : t('app.notifications.title')} title={t('app.notifications.title')}>
         <Bell size={17} />
         {n.count > 0 && <span className={`num absolute -top-0.5 -right-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full px-1 text-[10.5px] leading-none font-bold ${tone}`} style={{ boxShadow: '0 0 0 2px var(--page)' }}>{n.count > 99 ? '99+' : n.count}</span>}
       </button>
-      {open && <Panel n={n} onClose={() => setOpen(false)} />}
+      {open && <Panel ref={popup} n={n} onClose={() => setOpen(false)} />}
     </div>
   )
 }
 
-function Panel({ n, onClose }: { n: ReturnType<typeof useNotifications>; onClose: () => void }) {
+function Panel({ ref, n, onClose }: { ref: RefObject<HTMLDivElement | null>; n: ReturnType<typeof useNotifications>; onClose: () => void }) {
   return (
     <div
-      className="absolute inset-x-2 top-[calc(100%+6px)] z-50 flex max-h-[calc(100dvh-200px)] flex-col overflow-hidden rounded-2xl bg-surface lg:inset-x-auto lg:right-0 lg:w-[420px] lg:max-h-[min(80dvh,640px)]"
+      ref={ref}
+      popover="manual"
+      className="anchored flex w-[420px] flex-col overflow-hidden rounded-2xl bg-surface"
       style={{ boxShadow: 'var(--shadow-overlay)' }}
       role="dialog"
       aria-label={t('app.notifications.title')}
@@ -125,7 +132,7 @@ function Panel({ n, onClose }: { n: ReturnType<typeof useNotifications>; onClose
           <X size={15} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div className="max-h-[min(calc(80dvh-54px),586px)] min-h-0 flex-1 overflow-auto p-2">
         {n.count === 0 && (
           <div className="grid justify-items-center gap-2 px-4 py-8 text-center text-ink-3">
             <BellOff size={22} />
@@ -216,22 +223,18 @@ const SNOOZE: { labelKey: MessageKey; seconds: number }[] = [
 
 /** Fluidd's Snooze: dismiss until a wake time, when Moonraker brings it back. */
 function Snooze({ onPick }: { onPick: (seconds: number) => void }) {
-  const [open, setOpen] = useState(false)
   return (
-    <div className="relative">
-      <button type="button" className="btn btn-sm" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
-        <Clock size={13} /> {t('app.notifications.snooze')} <ChevronDown size={13} className={open ? 'rotate-180' : ''} />
-      </button>
-      {open && (
-        <div className="menu top-[calc(100%+4px)] left-0 min-w-[140px]" role="menu">
-          {SNOOZE.map((s) => (
-            <button key={s.seconds} type="button" role="menuitem" onClick={() => (setOpen(false), onPick(s.seconds))}>
-              <Clock size={14} /> {t(s.labelKey)}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <MenuButton
+      className="btn btn-sm"
+      menuClassName="min-w-[140px]"
+      align="left"
+      button={
+        <>
+          <Clock size={13} /> {t('app.notifications.snooze')} <ChevronDown size={13} />
+        </>
+      }
+      items={SNOOZE.map((s) => ({ label: t(s.labelKey), icon: <Clock size={14} />, onSelect: () => onPick(s.seconds) }))}
+    />
   )
 }
 

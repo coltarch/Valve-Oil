@@ -53,6 +53,8 @@ export function HomeLayoutMenu({ controller: c }: { controller: HomeEditorContro
 
 export function HomeEditorControls({ controller: c }: { controller: HomeEditorController }) {
   const editing = c.editing
+  // From three columns up, the tools fit beside the view and Save.
+  const inline = c.options.size === 'desktop' || c.options.size === 'laptop'
   return <div className={`home-editor-controls ${editing ? 'is-editing' : ''}`} data-home-editor-controls>
     {(editing || c.session.suspended) && <div className="home-editor-primary">
       {editing && <div className="home-editor-heading">
@@ -64,7 +66,7 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
         </label>
         <span className="home-editor-size" title={t(`home.editor.sizes_hint.${c.options.size}` as MessageKey)}>{t(`home.editor.sizes.${c.options.size}` as MessageKey)}</span>
       </div>}
-      {editing && c.options.size === 'desktop' && <HomeEditorTools controller={c} />}
+      {editing && inline && <HomeEditorTools controller={c} />}
       <div className="home-editor-buttons">
         {editing ? <>
           <Button compact onClick={c.cancel} icon={<X size={16} />}>{t('common.cancel')}</Button>
@@ -75,7 +77,7 @@ export function HomeEditorControls({ controller: c }: { controller: HomeEditorCo
         </>}
       </div>
     </div>}
-    {editing && c.options.size !== 'desktop' && <HomeEditorTools controller={c} />}
+    {editing && !inline && <HomeEditorTools controller={c} />}
     {c.fitting && <div className="home-editor-message"><span role="status">{t('home.editor.fitting')}</span><Button onClick={() => { c.cancelFit(); c.notify() }}>{t('home.editor.cancel_fit')}</Button></div>}
     {c.session.suspended && <p className="home-editor-message" role="status">{t('home.editor.suspended')}{c.interruption && <span>{c.interruption}</span>}</p>}
     {!editing && c.storageInvalid && <p className="home-editor-message" role="status">{t('home.editor.invalid_storage')}</p>}
@@ -232,7 +234,7 @@ function WidgetSettingsForm({ controller: c, widget }: { controller: HomeEditorC
   }
   const atDefault = widget === 'recent' ? rows === defaults.recent.rows : timestamps === defaults.console.timestamps && lines === defaults.console.lines
   return <Dialog open title={t('home.editor.widget_settings', { name: widgetLabel(widget) })} onClose={c.close} footer={<>
-    <button type="button" className="btn" disabled={atDefault} onClick={reset}><RotateCcw size={16} />{t('home.editor.reset_settings')}</button>
+    {!atDefault && <button type="button" className="btn mr-auto" onClick={reset}><RotateCcw size={16} />{t('home.editor.reset_settings')}</button>}
     <Button primary onClick={() => widget === 'recent' ? c.applySettings(widget, { rows }) : c.applySettings(widget, { timestamps, lines })}>{t('common.done')}</Button>
   </>}>
     <div className="home-editor-form home-widget-settings">{widget === 'recent'

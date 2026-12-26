@@ -53,11 +53,14 @@ export function StatsCard() {
   )
 }
 
+/** Keeps each number with its unit, so a long time breaks as "1274 h" and "55 m". */
+const withUnits = (value: string) => value.replace(/(\d) (?=\D)/g, '$1\u00a0')
+
 function Stat({ label, value, sub, subValue }: { label: string; value: string; sub: string; subValue: string }) {
   return (
     <div className="tile content-start">
-      <span className="section-label">{label}</span>
-      <span className="v num leading-tight">{value}</span>
+      <span className="section-label hyphens-auto [overflow-wrap:anywhere]">{label}</span>
+      <span className="v num leading-tight max-[359px]:text-[19px]!">{withUnits(value)}</span>
       <span className="mt-1 text-[12px] text-ink-3">
         {sub} <b className="num font-semibold whitespace-nowrap text-ink-2">{subValue}</b>
       </span>

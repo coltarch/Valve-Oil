@@ -40,8 +40,8 @@ export function LimitsCard() {
   const a2d = (cfg.max_accel_to_decel as number | undefined) ?? accel / 2
   const set = (arg: string, v: number) => send(gcode`SET_VELOCITY_LIMIT ${arg}=${v}`)
   return (
-    <Card title={t('control.limits.printer_limits')} icon={<Gauge size={14} />}>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <Card className="@container" title={t('control.limits.printer_limits')} icon={<Gauge size={14} />}>
+      <div className="grid gap-3 @md:grid-cols-2 @md:items-end">
         <Limit label={t('control.limits.velocity')} unit="mm/s" value={(th.max_velocity as number | undefined) ?? velocity} reset={velocity} step={10} min={1} max={velocity} onSet={(v) => set('VELOCITY', v)} />
         <Limit label={t('control.limits.acceleration')} unit="mm/s²" value={(th.max_accel as number | undefined) ?? accel} reset={accel} step={500} min={1} max={accel} onSet={(v) => set('ACCEL', v)} />
         <Limit label={t('control.limits.square_corner_velocity')} unit="mm/s" value={(th.square_corner_velocity as number | undefined) ?? scv} reset={scv} step={0.5} min={0} max={scv} digits={1} onSet={(v) => set('SQUARE_CORNER_VELOCITY', v)} />
@@ -107,8 +107,8 @@ export function RetractCard() {
   const max = (base: number | undefined, fallback: number, digits: number) => (base && base > 0 ? Math.round(base * 2 * 10 ** digits) / 10 ** digits : fallback)
   const set = (arg: string, v: number) => send(gcode`SET_RETRACTION ${arg}=${v}`)
   return (
-    <Card title={t('control.limits.firmware_retraction')} icon={<Undo2 size={14} />}>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <Card className="@container" title={t('control.limits.firmware_retraction')} icon={<Undo2 size={14} />}>
+      <div className="grid gap-3 @md:grid-cols-2 @md:items-end">
         {(['retract_length', 'retract_speed', 'unretract_extra_length', 'unretract_speed'] as const).map((k) => {
           const mm = k.endsWith('length')
           return <Limit key={k} label={t(`control.limits.${k}`)} unit={mm ? 'mm' : 'mm/s'} digits={mm ? 2 : 0} step={mm ? 0.05 : 5} min={0} max={max(cfg[k], mm ? 15 : 100, mm ? 2 : 0)} value={st[k] ?? 0} reset={cfg[k] ?? 0} onSet={(v) => set(k.toUpperCase(), v)} />

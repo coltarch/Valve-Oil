@@ -135,7 +135,7 @@ export function MacrosDeck({ hideTitle = false }: { hideTitle?: boolean }) {
       {expanded && loaded && (
         <>
           {groups.length > 1 && (
-            <div className="mb-2.5 overflow-x-auto">
+            <div className="mb-2.5 flex-none">
               <Segmented
                 label={t('home.deck.macro_category')}
                 value={shown?.id ?? ''}

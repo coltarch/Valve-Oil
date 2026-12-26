@@ -21,7 +21,8 @@ const SHARE = 'share'
 const COPY_READ_MS = 1000
 const rootTab = (root: string) => ({ value: root, label: root === 'gcodes' ? 'G-code' : rootLabel(root) })
 const segs = (path: string) => (path ? path.split('/') : [])
-const workspace = (id: string): GridDefinition => ({ mode: 'flow', columns: 1, gap: 14, placements: [{ id, x: 0, y: 0, width: 1, sizing: id === 'browser' ? 'intrinsic' : 'fill' }] })
+// The editor scrolls inside itself, and the page scrolls for the others.
+const workspace = (id: string): GridDefinition => ({ mode: 'flow', columns: 1, gap: 14, placements: [{ id, x: 0, y: 0, width: 1, sizing: id === 'editor' ? 'fill' : 'intrinsic' }] })
 
 /**
  * Reads the network share's state, and follows a copy while one runs. A copy picked on this page, which the returned

@@ -49,7 +49,6 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
         </>
       }
     >
-      <p className="mt-0 mb-3.5 text-ink-2">{t('box.tool_map.intro')}</p>
       {box.mappingLocked && <Notice tone="warn" icon={false} className="mb-3">{t('box.tool_map.locked')}</Notice>}
       <div className="grid gap-2 sm:grid-cols-2">
         {Array.from({ length: count }, (_, tool) => {
@@ -57,9 +56,10 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
           return (
             <div key={tool} className="flex items-center gap-2.5">
               <span className="w-8 flex-none text-right font-bold">T{tool}</span>
-              <div className="min-w-0 flex-1 [&>div]:w-full">
+              <div className="min-w-0 flex-1 @container [&>div]:w-full">
                 <MenuButton
                   align="left"
+                  menuClassName="min-w-[max(180px,100cqi)]"
                   label={t('box.tool_map.slot_for', { tool: `T${tool}` })}
                   className="field flex items-center gap-2 text-left disabled:opacity-50"
                   button={

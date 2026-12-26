@@ -129,8 +129,7 @@
     "slot_hint": "Les champs vides suivent le réglage général."
   },
   "tools": {
-    "title": "Outils",
-    "unavailable_printing": "Indisponible pendant l’impression"
+    "title": "Outils"
   },
   "picker": {
     "material": "Matière",
@@ -215,7 +214,6 @@
   },
   "tool_map": {
     "default": "Par défaut",
-    "intro": "Choisissez l’emplacement que charge chaque outil, pour les changements d’outil et les impressions qui ne fixent pas leur propre affectation. La fenêtre d’impression refixe l’affectation pour l’impression qu’elle lance.",
     "locked": "L’affectation des outils se change quand l’imprimante est au repos.",
     "slot_for": "Emplacement pour {{tool}}",
     "not_mapped": "Non affecté"
@@ -243,7 +241,6 @@
     "export": "Exporter",
     "search_label": "Rechercher un filament",
     "yours": "Les vôtres",
-    "none": "Aucune bibliothèque de filaments à afficher.",
     "no_match": "Aucun filament ne correspond.",
     "no_heating": "Pas de chauffe",
     "box_temp": "Box {{temp}} °C",

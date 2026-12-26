@@ -121,12 +121,13 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
   }
   if (inline && controllable)
     return (
-      <div className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)] items-center gap-3">
-        <span className="min-w-0">
-          <span className="block truncate font-semibold">{fanLabel(obj)}</span>
-          {hasTach && <span className="num block text-[11px] text-ink-3">{rpm ?? '\u00a0'}</span>}
-        </span>
-        <Slider label={fanLabel(obj)} value={value} disabled={!ready} onCommit={set} format={percentOrOff} presets={FAN_PRESETS} />
+      // The name and rpm over the slider, or beside it in a card with the room.
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 @min-[420px]:grid-cols-[minmax(0,150px)_8ch_minmax(0,1fr)]">
+        <span className="truncate font-semibold">{fanLabel(obj)}</span>
+        <span className="num text-right text-[11px] text-ink-3">{rpm}</span>
+        <div className="col-span-2 min-w-0 @min-[420px]:col-span-1">
+          <Slider label={fanLabel(obj)} value={value} disabled={!ready} onCommit={set} format={percentOrOff} presets={FAN_PRESETS} />
+        </div>
       </div>
     )
   return (
@@ -240,14 +241,17 @@ export function setLedGcode(name: string, channels: string, c: Rgbw) {
 /** A light's color swatches and a custom color. `picked` says which swatch the light shows now. */
 export function LedSwatches({ name, value, picked, onPick, disabled }: { name: string; value: string; picked: (swatch: string) => boolean; onPick: (hex: string) => void; disabled?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {SWATCHES.map((s) => (
-        <button key={s} type="button" className={`led-swatch ${picked(s) ? 'on' : ''}`} style={{ background: s }} disabled={disabled} onClick={() => onPick(s)} aria-label={t('control.outputs.set_color', { name, color: s })} title={s} />
-      ))}
-      <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
-        {t('control.outputs.custom')}
-        <ColorInput value={value} onPick={onPick} label={t('control.outputs.pick_color')} disabled={disabled} />
-      </label>
+    <div className="@container">
+      {/* Two rows of four where they don't fit on one, so Custom isn't left on a row of its own. */}
+      <div className="flex flex-wrap items-center gap-1.5 @max-[360px]:grid @max-[360px]:grid-cols-[repeat(4,max-content)]">
+        {SWATCHES.map((s) => (
+          <button key={s} type="button" className={`led-swatch ${picked(s) ? 'on' : ''}`} style={{ background: s }} disabled={disabled} onClick={() => onPick(s)} aria-label={t('control.outputs.set_color', { name, color: s })} title={s} />
+        ))}
+        <label className="btn btn-sm relative cursor-pointer overflow-hidden">
+          {t('control.outputs.custom')}
+          <ColorInput value={value} onPick={onPick} label={t('control.outputs.pick_color')} disabled={disabled} />
+        </label>
+      </div>
     </div>
   )
 }

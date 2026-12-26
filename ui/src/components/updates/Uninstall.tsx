@@ -134,9 +134,10 @@ export function UninstallScreen() {
 
   return (
     <div className="h-full overflow-auto">
-      <div className="mx-auto mt-[8vh] grid w-full max-w-[620px] justify-items-center gap-3 p-6 text-center">
+      <div className="mx-auto mt-[8vh] grid w-full max-w-[620px] grid-cols-1 justify-items-center gap-3 p-6 text-center">
         <LogoMark height={84} />
-        <div className="mt-2 flex items-center gap-2.5 text-[22px] font-bold">
+        {/* The icon is part of the text, so it stays beside a title that wraps. */}
+        <div className="mt-2 text-[22px] leading-snug font-bold text-balance [&>svg]:mr-2.5 [&>svg]:inline [&>svg]:align-[-3px]">
           {phase === 'running' ? <LoaderCircle size={22} className="spin text-accent-ink" /> : phase === 'done' ? <CircleCheck size={22} className="text-good" /> : <CircleX size={22} className="text-bad" />}
           {phase === 'running' ? t('updates.uninstall.running_title') : phase === 'done' ? t('updates.uninstall.done_title') : t('updates.uninstall.failed_title')}
         </div>

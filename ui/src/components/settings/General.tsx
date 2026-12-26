@@ -160,7 +160,7 @@ function LanguageRow() {
   const auto = LANGUAGES.find((l) => l.code === browserLanguage())!.name
   return (
     <Row title={t('settings.general.language')}>
-      <select className="field w-auto" aria-label={t('settings.general.language')} value={choice} onChange={(e) => void setLanguage(e.target.value as LangChoice)}>
+      <select className="field w-auto max-w-full" aria-label={t('settings.general.language')} value={choice} onChange={(e) => void setLanguage(e.target.value as LangChoice)}>
         <option value="auto">{t('settings.general.language_auto', { name: auto })}</option>
         {LANGUAGES.map((l) => (
           <option key={l.code} value={l.code}>
@@ -191,7 +191,7 @@ function ClockRow() {
   }
   return (
     <Row title={t('settings.general.clock')}>
-      <select className="field w-auto" aria-label={t('settings.general.clock')} value={clockPick(clock)} disabled={saving} onChange={(e) => void pick(e.target.value as ClockPick)}>
+      <select className="field w-auto max-w-full" aria-label={t('settings.general.clock')} value={clockPick(clock)} disabled={saving} onChange={(e) => void pick(e.target.value as ClockPick)}>
         <option value="zone">{t('settings.general.clock_zone', { example: sample(clock.zone_hours) })}</option>
         <option value="12">{t('settings.general.clock_12', { example: sample(12) })}</option>
         <option value="24">{t('settings.general.clock_24', { example: sample(24) })}</option>
@@ -252,7 +252,7 @@ function ColorRow() {
             <button
               key={p.id}
               type="button"
-              className={`h-6 w-6 cursor-pointer rounded-full border border-line ${on ? 'ring-2 ring-ink ring-offset-2 ring-offset-[var(--surface)]' : ''}`}
+              className={`relative h-6 w-6 cursor-pointer rounded-full border border-line pointer-coarse:after:absolute pointer-coarse:after:-inset-x-[3px] pointer-coarse:after:-inset-y-2 ${on ? 'ring-2 ring-ink ring-offset-2 ring-offset-[var(--surface)]' : ''}`}
               style={{ background: p.hex }}
               title={name}
               aria-label={name}

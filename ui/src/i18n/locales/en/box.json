@@ -129,8 +129,7 @@
     "slot_hint": "Blank fields follow the global setting."
   },
   "tools": {
-    "title": "Tools",
-    "unavailable_printing": "Unavailable while printing"
+    "title": "Tools"
   },
   "picker": {
     "material": "Material",
@@ -215,7 +214,6 @@
   },
   "tool_map": {
     "default": "Default",
-    "intro": "Choose the slot each tool loads, for tool changes and prints that do not set their own mapping. The print dialog sets the mapping again for the print it starts.",
     "locked": "Tool mapping can be changed while the printer is idle.",
     "slot_for": "Slot for {{tool}}",
     "not_mapped": "Not mapped"
@@ -243,7 +241,6 @@
     "export": "Export",
     "search_label": "Search filaments",
     "yours": "Yours",
-    "none": "No filament library to show.",
     "no_match": "No filaments match.",
     "no_heating": "No heating",
     "box_temp": "Box {{temp}} °C",

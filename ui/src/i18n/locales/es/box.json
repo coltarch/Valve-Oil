@@ -129,8 +129,7 @@
     "slot_hint": "Los campos vacíos siguen el ajuste general."
   },
   "tools": {
-    "title": "Herramientas",
-    "unavailable_printing": "No disponible durante la impresión"
+    "title": "Herramientas"
   },
   "picker": {
     "material": "Material",
@@ -215,7 +214,6 @@
   },
   "tool_map": {
     "default": "Predeterminada",
-    "intro": "Elige la ranura que carga cada herramienta, para cambios de herramienta e impresiones que no definen su propia asignación. El diálogo de impresión vuelve a definir la asignación para la impresión que inicia.",
     "locked": "La asignación de herramientas se puede cambiar cuando la impresora está inactiva.",
     "slot_for": "Ranura para {{tool}}",
     "not_mapped": "Sin asignar"
@@ -243,7 +241,6 @@
     "export": "Exportar",
     "search_label": "Buscar filamentos",
     "yours": "Tuyos",
-    "none": "No hay biblioteca de filamentos que mostrar.",
     "no_match": "Ningún filamento coincide.",
     "no_heating": "Sin calentar",
     "box_temp": "Box {{temp}} °C",

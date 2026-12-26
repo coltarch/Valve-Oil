@@ -49,7 +49,7 @@ const CASES: [string, string, FunctionComponent, string][] = [
   ['job card: Tune', 'printing', JobCard, ` ${t('home.job.tune')}</button>`],
   ['job card: Cancel', 'printing', JobCard, t('home.job.cancel_hold').split('<')[0]],
   ['job card: Done', 'complete', JobCard, `>${t('common.done')}</button>`],
-  ['macro', 'standby', () => createElement(MacroButton, { macro }), '>CLEAN_NOZZLE</button>'],
+  ['macro', 'standby', () => createElement(MacroButton, { macro }), '>CLEAN_<wbr/>NOZZLE<'],
   ['pause reason: Resume', 'paused', () => createElement(PauseReason, { pause: { reason: 'runout', step: '' } as never, resuming: false, onResume: () => {} }), ` ${t('home.job.resume')}</button>`],
 ]
 

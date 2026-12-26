@@ -38,13 +38,16 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       setSent(null)
     }
   }
+  // The external spool, and a slot with no other beside it, take a whole row.
+  const slots = runout.choices.filter((c) => c !== QIDI_BOX_EXTERNAL_SLOT)
+  const wholeRow = (index: number) => index === QIDI_BOX_EXTERNAL_SLOT || (slots.length % 2 === 1 && index === slots[slots.length - 1])
   const choice = (index: number) => {
     const s = slotByIndex(box, index)
     const suggestion = index === runout.suggested
     return (
       <button
         key={index}
-        className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${index === QIDI_BOX_EXTERNAL_SLOT ? '@min-[400px]:col-span-2' : ''}`}
+        className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${wholeRow(index) ? '@min-[400px]:col-span-2' : ''}`}
         disabled={busy || !ready}
         onClick={() => go(index)}
       >
@@ -124,7 +127,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
           hint
         )
       }
-      note={external && runout.choices.some((c) => c !== QIDI_BOX_EXTERNAL_SLOT) && t('home.runout.hub_note')}
+      note={external && slots.length > 0 && t('home.runout.hub_note')}
       error={loading == null && (runout.error || box.pauseError)}
     >
       {runout.choices.length ? (

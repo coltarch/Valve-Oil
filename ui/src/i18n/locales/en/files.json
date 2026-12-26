@@ -117,6 +117,7 @@
     "move": "Move",
     "folder": "Folder",
     "sort_by": "Sort by",
+    "list_options": "Sort, view, and filters",
     "descending": "Descending",
     "ascending": "Ascending",
     "clear_selection": "Clear selection",

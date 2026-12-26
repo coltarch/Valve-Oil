@@ -60,6 +60,17 @@ describe('the runout card after the Box couldn’t feed a slot', () => {
     expect(render({ ...TANGLED, family: '', choices: [5, 7] }, box({}))).toContain("1C's filament has no material set, so every loaded slot is offered.")
   })
 
+  it('gives the external spool and an odd last slot a whole row', () => {
+    const rows = (choices: number[]) => {
+      data.box = box({})
+      const html = renderToStaticMarkup(createElement(RunoutContinue, { runout: runoutStatus({ ...RUNOUT, choices }, 'paused')!, resuming: false }))
+      return html.match(/<button[^>]*>/g)!.map((b) => b.includes('col-span-2'))
+    }
+    expect(rows([7, 16])).toEqual([true, true])
+    expect(rows([5, 7, 16])).toEqual([false, false, true])
+    expect(rows([2, 5, 7])).toEqual([false, false, true])
+  })
+
   it('says Resume carries on from the slot a Box load during the pause moved the tool to', () => {
     // The operator loaded 2B from the Box card, which saved value_t2 = slot5 with 2B at the toolhead.
     const moved = box({ value_t2: 'slot5', last_load_slot: 'slot5', slot_sync: 'slot5' }, { box_extras: { b_endstop_state: 0 }, 'filament_switch_sensor filament_switch_sensor': { filament_detected: true } })

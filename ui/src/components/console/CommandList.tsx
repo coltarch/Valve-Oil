@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { BreakableName } from '../control/common'
 import { SearchField } from '../ui'
 import { fillCommand, useGcodeHelp } from './store'
 import { t } from '../../i18n'
@@ -33,8 +34,10 @@ export function CommandList({ onPick, className = '' }: { onPick?: () => void; c
             onClick={() => (fillCommand(n + ' '), onPick?.())}
             title={t('console.put_in_line')}
           >
-            <div className="font-mono text-[12.5px] font-semibold break-all text-ink">{n}</div>
-            {help[n] && <div className="mt-0.5 text-[12px] whitespace-pre-line text-ink-3">{help[n]}</div>}
+            <div className="font-mono text-[12.5px] font-semibold wrap-anywhere text-ink">
+              <BreakableName>{n}</BreakableName>
+            </div>
+            {help[n] && <div className="mt-0.5 text-[12px] wrap-anywhere whitespace-pre-line text-ink-3">{help[n]}</div>}
           </button>
         ))}
       </div>
