@@ -1,6 +1,6 @@
 import { Gauge, ScanLine, Undo2 } from 'lucide-react'
-import { Card, Empty, Stepper, Toggle } from '../ui'
-import { ResetButton, Note, send } from './common'
+import { Card, Stepper, Toggle } from '../ui'
+import { ResetButton, RowsCard, Note, send } from './common'
 import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { usePrinter } from '../../state/printer'
@@ -63,19 +63,7 @@ export function RunoutCard() {
   const sensors = usePrinter((s) =>
     s.objects.filter((o) => (o === 'hall_filament_width_sensor' || o.startsWith('filament_switch_sensor ') || o.startsWith('filament_motion_sensor ')) && s.status[o]?.filament_detected != null),
   )
-  return (
-    <Card title={t('control.limits.runout_sensors')} icon={<ScanLine size={14} />}>
-      {sensors.length ? (
-        <div className="grid gap-2">
-          {sensors.map((o) => (
-            <RunoutRow key={o} obj={o} />
-          ))}
-        </div>
-      ) : (
-        <Empty>{t('control.limits.no_runout_sensors')}</Empty>
-      )}
-    </Card>
-  )
+  return <RowsCard title={t('control.limits.runout_sensors')} icon={<ScanLine size={14} />} objs={sensors} row={RunoutRow} rows="gap-2" empty={t('control.limits.no_runout_sensors')} />
 }
 
 function RunoutRow({ obj }: { obj: string }) {

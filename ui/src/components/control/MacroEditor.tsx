@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Play, Save, Trash2 } from 'lucide-react'
 import { Card, Empty, Field, Loading, Notice, Segmented, Spinner, confirm } from '../ui'
 import { attempt, toast } from '../toast'
+import { useBusy } from '../../lib/browser'
 import { href, navigate, setLeaveGuard } from '../../lib/router'
 import { printer as printerStore, runGcode, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
@@ -102,7 +103,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const [draft, setDraft] = useState<Draft>(start)
   const [saved, setSaved] = useState(() => snapshot(start))
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const [gcodeRev, setGcodeRev] = useState(0)
   const [showProblem, setShowProblem] = useState(false)
   // A new macro can be saved from the start, and asks before leaving only once it's been changed.
@@ -116,27 +117,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const { db, save: saveDb } = useMacrosDb()
   const limits = useLimits()
 
-  // Leaving with unsaved changes asks first. Leaving after a save or a delete doesn't.
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const changedRef = useRef(changed)
-  changedRef.current = changed
-  const dirtyRef = useRef(dirty)
-  dirtyRef.current = dirty
   const done = useRef(false)
-  useEffect(() => {
-    setLeaveGuard((proceed, stay) => {
-      if (done.current || !dirtyRef.current) return true
-      confirm({ title: t('editor.unsaved'), body: t('control.macro_editor.unsaved_body'), confirm: t('editor.discard'), danger: true }).then((leave) => (leave ? proceed() : stay()))
-      return false
-    })
-    const unload = (e: BeforeUnloadEvent) => dirtyRef.current && !done.current && e.preventDefault()
-    window.addEventListener('beforeunload', unload)
-    return () => {
-      setLeaveGuard(null)
-      window.removeEventListener('beforeunload', unload)
-    }
-  }, [])
 
   // Klipper's word on this macro: an error from the last load, until the next save. The editor is made anew for
   // another macro, so only a new load changes it.
@@ -170,9 +151,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const save = async (run: boolean) => {
     if (busy || active || !ready) return
     if (nameProblem) return setShowProblem(true)
-    setBusy(true)
-    const result = await attempt(() => saveUserMacro(original, macro))
-    setBusy(false)
+    const result = await whileBusy(() => attempt(() => saveUserMacro(original, macro)))
     if (result === undefined) return
     const next = { ...draft, name }
     if (draft.categoryId !== (db.stored?.find((s) => s.name.toLowerCase() === name.toLowerCase())?.categoryId ?? UNCATEGORIZED)) saveDb(saveMacros(db, [{ name, categoryId: draft.categoryId }]))
@@ -192,23 +171,37 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const remove = async () => {
     if (!original) return
     if (!(await confirm({ title: t('control.macro_editor.delete_title', { name: original }), body: t('control.macro_editor.delete_body'), confirm: t('common.delete'), danger: true }))) return
-    setBusy(true)
-    const removed = await attempt(async () => (await saveUserMacro(original, null), true))
-    setBusy(false)
+    const removed = await whileBusy(() => attempt(async () => (await saveUserMacro(original, null), true)))
     if (!removed) return
     done.current = true
     toast(t('control.macro_editor.deleted', { name: original }))
     navigate('control', 'macros')
   }
 
+  const latest = useRef({ changed, dirty, save })
+  latest.current = { changed, dirty, save }
+
+  // Leaving with unsaved changes asks first. Leaving after a save or a delete doesn't.
+  useEffect(() => {
+    setLeaveGuard((proceed, stay) => {
+      if (done.current || !latest.current.dirty) return true
+      confirm({ title: t('editor.unsaved'), body: t('control.macro_editor.unsaved_body'), confirm: t('editor.discard'), danger: true }).then((leave) => (leave ? proceed() : stay()))
+      return false
+    })
+    const unload = (e: BeforeUnloadEvent) => latest.current.dirty && !done.current && e.preventDefault()
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      setLeaveGuard(null)
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [])
+
   // Cmd or Ctrl+S saves from anywhere on the page; the G-code editor handles its own.
-  const saveRef = useRef(save)
-  saveRef.current = save
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.key !== 's' || !(e.metaKey || e.ctrlKey)) return
       e.preventDefault()
-      if (changedRef.current) saveRef.current(false)
+      if (latest.current.changed) latest.current.save(false)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -232,7 +225,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
       toast(pasted.others ? t('control.macro_editor.pasted_others', { name: m.name, count: pasted.others }) : t('control.macro_editor.pasted', { name: m.name }))
       if (pasted.ignored.length) toast(t('control.macro_editor.pasted_ignored', { options: pasted.ignored.join(', ') }))
     }
-    if (!draftRef.current.gcode.trim()) apply()
+    if (!draft.gcode.trim()) apply()
     else confirm({ title: t('control.macro_editor.paste_title', { name: pasted.macro.name }), body: t('control.macro_editor.paste_body'), confirm: t('control.macro_editor.paste_replace') }).then((ok) => ok && apply())
     return true
   }
@@ -276,7 +269,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
             {draft.mode === 'steps' ? (
               <StepsEditor steps={draft.steps} limits={limits} onChange={(steps) => update({ steps })} onExample={!original && !draft.steps.length ? () => setDraft((d) => ({ ...d, ...asDraft(lubeExample(limits, exampleText()), d.categoryId), name: d.name || 'LUBE_RAILS' })) : undefined} onPaste={() => setMode('gcode')} />
             ) : (
-              <GcodeField key={gcodeRev} value={draft.gcode} params={params.map((p) => p.name)} onChange={(gcode) => update({ gcode })} onSave={() => changedRef.current && save(false)} onPasteMacro={takePaste} />
+              <GcodeField key={gcodeRev} value={draft.gcode} params={params.map((p) => p.name)} onChange={(gcode) => update({ gcode })} onSave={() => changed && save(false)} onPasteMacro={takePaste} />
             )}
           </div>
           <div className="order-first min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
