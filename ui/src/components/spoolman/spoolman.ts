@@ -3,7 +3,7 @@
 // follow Fluidd's uiSettings.spoolman, so both UIs share them in the `fluidd` database namespace.
 import type { MessageKey } from '../../i18n'
 import { collator } from '../files/fs'
-import { isRecord } from '../../lib/json'
+import { isRecord, record, strings } from '../../lib/json'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../../qidi/qidi-box'
 
 // ---- Spoolman's API shapes, as Moonraker's proxy passes them through ----
@@ -309,19 +309,14 @@ const slotNumber = (v: unknown) => {
 export function slotSpools(status: Record<string, unknown> | undefined): SlotSpools | null {
   if (!status) return null
   const spools = new Map<number, number>()
-  const raw = status.spools
-  if (raw && typeof raw === 'object') {
-    for (const [k, v] of Object.entries(raw)) {
-      const slot = slotNumber(k)
-      if (slot != null && isSpoolId(v)) spools.set(slot, v)
-    }
+  for (const [k, v] of Object.entries(record(status.spools))) {
+    const slot = slotNumber(k)
+    if (slot != null && isSpoolId(v)) spools.set(slot, v)
   }
   const needsSpool = new Set<number>()
-  if (Array.isArray(status.needs_spool)) {
-    for (const v of status.needs_spool) {
-      const slot = slotNumber(v)
-      if (slot != null && !spools.has(slot)) needsSpool.add(slot)
-    }
+  for (const v of strings(status.needs_spool)) {
+    const slot = slotNumber(v)
+    if (slot != null && !spools.has(slot)) needsSpool.add(slot)
   }
   return { loadedSlot: slotNumber(status.loaded_slot), spools: new Map([...spools].sort((a, b) => a[0] - b[0])), needsSpool }
 }

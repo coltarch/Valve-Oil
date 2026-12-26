@@ -35,9 +35,6 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const active = connected && activeId != null ? spools.get(activeId) : undefined
   // The selection opens while Spoolman can't be read, to say why and try again, as the VO screen's spool page does.
   const [open, setOpen] = useState(false)
-  // The selection dialog is built once first opened, so a card that never opens it doesn't read its settings.
-  const [opened, setOpened] = useState(false)
-  if (open && !opened) setOpened(true)
   // Set when a slot's row opened the selection, for that slot's spool rather than the active one.
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
@@ -96,7 +93,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
           </div>
         </div>
       )}
-      {opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
+      {open && <SpoolSelectionDialog onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
     </Card>
   )
 }

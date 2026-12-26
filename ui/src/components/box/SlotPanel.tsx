@@ -107,20 +107,13 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
       {a.rfidHint && <div role="status" className="mb-1.5 text-[12.5px] text-ink-2">{a.rfidHint}</div>}
       {row && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {shown.load && (
-            <BoxButton box={box} sent={{ action: 'load', slot: slot.index }} gcode={boxCommands.load(box, slot.index)} on={a.load} primary>
-              {t('box.slot.load')}
-            </BoxButton>
-          )}
-          {shown.unload && (
-            <BoxButton box={box} sent={{ action: 'unload', slot: slot.index }} gcode={boxCommands.unload(box, slot.index)} on={a.unload}>
-              {t('box.slot.unload')}
-            </BoxButton>
-          )}
-          {shown.eject && (
-            <BoxButton box={box} sent={{ action: 'eject', slot: slot.index }} gcode={boxCommands.eject(box, slot.index)} on={a.eject}>
-              {t('box.slot.eject')}
-            </BoxButton>
+          {([['load', t('box.slot.load')], ['unload', t('box.slot.unload')], ['eject', t('box.slot.eject')]] as const).map(
+            ([action, label]) =>
+              shown[action] && (
+                <BoxButton key={action} box={box} sent={{ action, slot: slot.index }} gcode={boxCommands[action](box, slot.index)} on={a[action]} primary={action === 'load'}>
+                  {label}
+                </BoxButton>
+              ),
           )}
           {shown.cut && (
             <BoxButton box={box} sent={{ action: 'cut' }} gcode={boxCommands.cut()} on={a.cut} title={t('box.slot.cut_title')}>

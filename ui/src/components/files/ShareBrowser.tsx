@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Card, Empty, Notice, SearchField, SortHeader, Spinner } from '../ui'
 import { attempt } from '../toast'
-import { errorText, useWide } from '../../lib/browser'
+import { errorText, useBusy, useWide } from '../../lib/browser'
 import { displayName, fmtSize } from '../../lib/format'
 import { TableScroll, fmtDate } from './cells'
 import { Popover } from './Popover'
 import { Crumbs, SortPicker } from './toolbar'
-import { EntryIcon, MoreRows, PAGE_ROWS } from './FileBrowser'
+import { MoreRows, NameCell, PAGE_ROWS } from './FileBrowser'
 import { joinPath, sortEntries, type FsEntry } from './fs'
 import { cancelShareCopy, copyFromShare, listShare, useShare } from '../../state/share'
 import type { ShareCopy } from '../../state/share-model'
@@ -25,7 +25,7 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
   const [listed, setListed] = useState<{ entries: FsEntry[]; more: boolean } | null>(null)
   const [error, setError] = useState('')
   const [turn, setTurn] = useState(0)
-  const [starting, setStarting] = useState(false)
+  const [starting, whileStarting] = useBusy()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>({ by: 'name', desc: false })
   const [shown, setShown] = useState(PAGE_ROWS)
@@ -67,24 +67,13 @@ export function ShareBrowser({ path, dirHref, onCopy }: { path: string; dirHref:
 
   const open = async (e: FsEntry) => {
     if (e.kind === 'dir') return void (location.hash = dirHref(e.path))
-    setStarting(true)
-    const copy = await attempt(() => copyFromShare(e.path))
-    setStarting(false)
+    const copy = await whileStarting(() => attempt(() => copyFromShare(e.path)))
     if (copy) onCopy(copy)
   }
 
+  // The tooltip is the name alone, as every row is in the folder named above.
   const name = (e: FsEntry) => (
-    <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      <span className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-md well">
-        <EntryIcon entry={e} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={`font-medium ${wide ? 'block truncate' : 'line-clamp-2 [overflow-wrap:anywhere]'}`} title={e.name}>
-          {e.name}
-        </span>
-        {!wide && <span className="block truncate text-[12px] text-ink-3">{e.kind === 'dir' ? t('files.browser.folder') : [fmtSize(e.size), fmtDate(e.modified)].join(' · ')}</span>}
-      </span>
-    </span>
+    <NameCell root="share" entry={{ ...e, path: e.name }} sub={!wide && <span className="block truncate text-[12px] text-ink-3">{e.kind === 'dir' ? t('files.browser.folder') : [fmtSize(e.size), fmtDate(e.modified)].join(' · ')}</span>} />
   )
   const page = entries.slice(0, shown)
   const columns: { value: Sort['by']; label: string }[] = [

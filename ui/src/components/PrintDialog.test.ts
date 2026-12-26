@@ -6,11 +6,22 @@ import type { PrinterState } from '../state/printer'
 
 const sent = vi.hoisted(() => [] as string[])
 const toasts = vi.hoisted(() => [] as string[])
+// What the printer refuses to do, and with what message.
+const refuse = vi.hoisted(() => ({ start: '', gcode: '' }))
 const data = vi.hoisted(() => ({ printer: null as unknown as PrinterState }))
 vi.mock('../state/printer', () => ({
   usePrinter: <T,>(select: (s: PrinterState) => T) => select(data.printer),
-  runGcode: async (script: string) => void sent.push(script),
-  client: { call: async () => null, print: async () => 'ok' },
+  runGcode: async (script: string) => {
+    sent.push(script)
+    if (refuse.gcode) throw new Error(refuse.gcode)
+  },
+  client: {
+    call: async () => null,
+    print: async () => {
+      sent.push('start')
+      if (refuse.start) throw new Error(refuse.start)
+    },
+  },
   printerNow: () => Date.now() / 1000,
 }))
 vi.mock('../state/files', () => ({
@@ -24,9 +35,14 @@ vi.mock('../state/box', async () => {
   const slot = { index: 2, label: '1C', present: true, filamentId: null, name: 'QIDI PLA', type: 'PLA', vendor: 'QIDI', color: '#000000', minTemp: null, maxTemp: null, boxMaxTemp: null, reading: false }
   return { QIDI_BOX_EXTERNAL_SLOT, useBox: () => ({ boxCount: 1, enabled: true, slots: [slot], toolheadFilament: true }) }
 })
-vi.mock('./toast', () => ({ toast: (text: string) => void toasts.push(text), attempt: async (run: () => Promise<unknown>) => run() }))
+vi.mock('./toast', async () => {
+  const real = await vi.importActual<typeof import('./toast')>('./toast')
+  return { ...real, toast: (...[text, tone]: Parameters<typeof real.toast>) => (toasts.push(text), real.toast(text, tone)) }
+})
 
+import { PRINT_CHOICE_CLEAR } from '../state/print-choice'
 import { PrintDialog } from './PrintDialog'
+import { Toasts } from './toast'
 
 // 2026-12-20 14:25 in the test's time zone; Later starts on 15:00.
 const NOW = new Date(2026, 11, 20, 14, 25)
@@ -66,6 +82,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW)
   sent.length = 0
   toasts.length = 0
+  refuse.start = refuse.gcode = ''
   onClose.mockReset()
   printer()
 })
@@ -134,5 +151,54 @@ describe('print dialog Later', () => {
     el = await dialog()
     expect(button(el, 'Later')).toBeUndefined()
     expect(button(el, 'Start print')).toBeDefined()
+  })
+})
+
+describe('a print that does not start', () => {
+  /** The errors shown as toasts now. */
+  const errors = () => [...render(createElement(Toasts)).container.querySelectorAll('[role=alert]')].map((e) => e.textContent)
+
+  it('says why, takes the choice for this print back, and leaves the dialog ready to try again', async () => {
+    refuse.start = 'Klipper is busy'
+    printer({ bed_mesh: { profiles: { smooth: {} } } })
+    const el = await dialog()
+    const mesh = el.querySelector('select')!
+    act(() => {
+      mesh.value = 'smooth'
+      mesh.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(button(el, 'Start print')!)
+    expect(sent).toHaveLength(3)
+    expect(sent[0]).toContain('smooth')
+    expect(sent.slice(1)).toEqual(['start', PRINT_CHOICE_CLEAR])
+    expect(errors()).toEqual(['Klipper is busy'])
+    expect(onClose).not.toHaveBeenCalled()
+    expect(button(el, 'Start print')!.disabled).toBe(false)
+
+    refuse.start = ''
+    await click(button(el, 'Start print')!)
+    expect(toasts.at(-1)).toBe('Printing cube')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("doesn't start a print whose slots the printer refuses", async () => {
+    refuse.gcode = 'Slot 1C is empty'
+    const el = await dialog()
+    await click(button(el, 'Start print')!)
+    expect(sent).toHaveLength(1)
+    expect(sent).not.toContain('start')
+    expect(errors()).toContain('Slot 1C is empty')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(button(el, 'Start print')!.disabled).toBe(false)
+  })
+
+  it('says why a print could not be scheduled, and leaves the dialog ready to try again', async () => {
+    refuse.gcode = 'Too many scheduled'
+    const el = await dialog()
+    await click(button(el, 'Later')!)
+    await click(button(el, 'Schedule')!)
+    expect(errors()).toContain('Too many scheduled')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(button(el, 'Schedule')!.disabled).toBe(false)
   })
 })

@@ -5,9 +5,9 @@
 // knows its initial weight.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, X } from 'lucide-react'
-import { CancelButton, Choices, Dialog, Empty, Toggle, confirm, SearchField } from '../ui'
+import { Choices, Dialog, DialogActions, Empty, Toggle, confirm, SearchField } from '../ui'
 import { attempt } from '../toast'
-import { useScrollEdges } from '../../lib/browser'
+import { useBusy, useScrollEdges } from '../../lib/browser'
 import { fmtAgo, fmtWeight } from '../../lib/format'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
@@ -31,13 +31,11 @@ function Registration() {
 
 function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
   const [entry, setEntry] = useState(grams ? String(grams) : '')
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const command = registrationCommand(true, entry)
   const save = async (script: string | null) => {
     if (!script || busy) return
-    setBusy(true)
-    await send(script)
-    setBusy(false)
+    await whileBusy(() => send(script))
   }
   const label = t('spoolman.select.auto_create')
   return (
@@ -94,15 +92,9 @@ function NoRows({ icon, title, detail, action }: { icon?: ReactNode; title: stri
   )
 }
 
-export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { open: boolean; onClose: () => void; target: string | null; slot?: SlotChoice | null }) {
-  const raw = useSpoolman((s) => s.spools)
-  const active = useSpoolman((s) => s.activeSpool)
-  const url = useSpoolman((s) => s.url)
-  const version = useSpoolman((s) => s.version)
-  const ready = useSpoolman((s) => s.catalogReady)
-  const connected = useSpoolman((s) => s.connected)
-  const failed = useSpoolman((s) => s.failed)
-  const error = useSpoolman((s) => s.error)
+/** Mount it only while it's open, so each opening starts afresh. */
+export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose: () => void; target: string | null; slot?: SlotChoice | null }) {
+  const { spools: raw, activeSpool: active, url, version, catalogReady: ready, connected, failed, error } = useSpoolman((s) => s)
   const online = usePrinter((s) => s.conn === 'open')
   const slotStatus = usePrinter((s) => s.status.vo_spoolman)
   const perSlot = useMemo(() => slotSpools(slotStatus), [slotStatus])
@@ -111,16 +103,14 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   // Set once this opening has brought the current spool into view.
   const placed = useRef(false)
   useEffect(() => {
-    if (!open) return
     ensureFilamentLists()
     const stop = watchCatalog()
     picker.current = stop
     return () => {
-      placed.current = false
       picker.current = null
       stop()
     }
-  }, [open])
+  }, [])
   const spools = useMemo(() => raw.map(toSpool), [raw])
   const available = useMemo(() => spools.filter((s) => !s.archived), [spools])
   const [order, setOrder] = useDbItem<SortOrder>(FLUIDD, 'uiSettings.spoolman.selectionDialogSortOrder', DEFAULT_SORT)
@@ -131,18 +121,6 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
   const [material, setMaterial] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
-
-  // Each opening starts afresh.
-  const [wasOpen, setWasOpen] = useState(false)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
-      setSearch('')
-      setMaterial(null)
-      setBusy(false)
-      setEditing(null)
-    }
-  }
 
   // The slot's spool now, or the active spool. A slot chosen without vo_spoolman's status keeps what the card saw.
   const current = slot ? (perSlot ? (perSlot.spools.get(slot.slot) ?? null) : slot.spool) : active
@@ -224,7 +202,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       size="wide"
       title={t('spoolman.select.title')}
@@ -245,7 +223,7 @@ export function SpoolSelectionDialog({ open, onClose, target, slot = null }: { o
         ) : undefined
       }
     >
-      {open && <Registration />}
+      <Registration />
       {target && <p className="mt-0 mb-3 text-ink-2">{target}</p>}
       {/* The search and filters stay above the list as it scrolls, except in a window too short to spare the room. */}
       <div className="z-1 -mx-5 bg-surface px-5 [@media(height>=36rem)]:sticky [@media(height>=36rem)]:-top-4">
@@ -295,14 +273,12 @@ function MaterialChips({ children }: { children: ReactNode }) {
 export function SpoolWeightDialog({ spool, onClose }: { spool: Spool; onClose: () => void }) {
   const max = Math.round(spool.initial_weight ?? 0)
   const [text, setText] = useState(() => (spool.remaining_weight != null ? String(Math.min(max, Math.max(0, Math.round(spool.remaining_weight)))) : ''))
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const grams = wholeGrams(text, max)
   const title = t('spoolman.weight.title', { id: spool.id })
   const save = async () => {
     if (grams == null || busy) return
-    setBusy(true)
-    const ok = await attempt(() => setSpoolWeight(spool.id, grams).then(() => true))
-    setBusy(false)
+    const ok = await whileBusy(() => attempt(() => setSpoolWeight(spool.id, grams).then(() => true)))
     if (ok) onClose()
   }
   return (
@@ -310,14 +286,7 @@ export function SpoolWeightDialog({ spool, onClose }: { spool: Spool; onClose: (
       open
       onClose={onClose}
       title={title}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={grams == null || busy} onClick={save}>
-            {t('spoolman.weight.set')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={grams == null || busy} label={t('spoolman.weight.set')} />}
     >
       <div className="grid gap-1.5">
         <input className="field num" type="number" inputMode="numeric" min={0} max={max} step={1} autoFocus aria-label={title} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />

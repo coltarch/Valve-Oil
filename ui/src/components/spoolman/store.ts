@@ -3,6 +3,7 @@ import { client, printer, runGcode } from '../../state/printer'
 import { RpcError } from '../../moonraker/client'
 import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
+import { record } from '../../lib/json'
 import { onPageShown } from '../visibility'
 import { isSpool, slotSpools, isSpoolId, spoolChange, spoolmanUrl, unwrapProxy, type RawSpool } from './spoolman'
 
@@ -234,14 +235,11 @@ export function startSpoolman() {
     const off = [
       onPageShown(() => session?.visible()),
       client.onState((state) => connect(state === 'open')),
-      client.on('notify_active_spool_set', ([data]) => {
-        if (data && typeof data === 'object' && 'spool_id' in data) session?.setActive(data.spool_id)
-      }),
+      client.on('notify_active_spool_set', ([data]) => session?.setActive(record(data).spool_id)),
       client.on('notify_vo_spoolman_changed', ([event]) => session?.changed(event)),
       client.on('notify_spoolman_status_changed', ([data]) => {
-        if (data && typeof data === 'object' && 'spoolman_connected' in data && typeof data.spoolman_connected === 'boolean') {
-          connect(data.spoolman_connected)
-        }
+        const { spoolman_connected: online } = record(data)
+        if (typeof online === 'boolean') connect(online)
       }),
     ]
     unsubscribe = () => {

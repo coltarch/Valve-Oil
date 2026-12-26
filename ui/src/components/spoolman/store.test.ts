@@ -11,6 +11,10 @@ const requests = (path: string) => sent('server.spoolman.proxy').filter((c) => c
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
 const page = Object.assign(new EventTarget(), { hidden: false })
 const cleanup: (() => void)[] = []
+const start = async () => {
+  cleanup.push(startSpoolman())
+  await tick()
+}
 const replies = new Map<string, unknown>()
 
 beforeEach(() => {
@@ -37,8 +41,7 @@ afterEach(() => {
 
 it('merges the last change per spool into a pending snapshot and ignores incomplete events', async () => {
   replies.delete('/v1/spool')
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   change('added', spool(3))
   change('updated', { ...spool(3), remaining_weight: 100 })
   change('deleted', { id: 1 })
@@ -59,8 +62,7 @@ it('refreshes current assignments without downloading a catalog until the picker
   fake.printer.status.vo_spoolman = { spools: { slot0: 1, slot16: 7 } }
   replies.set('server.spoolman.get_spool_id', { spool_id: 1 })
   replies.set('/v1/spool/7', spool(7, true))
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(7, true)])
   const renamed = { ...spool(1), filament: { ...filament, vendor: { name: 'New' } } }
   replies.set('/v1/spool/1', renamed)
@@ -84,8 +86,7 @@ it('refreshes current assignments without downloading a catalog until the picker
 })
 
 it('does not resurrect a deleted spool when its archived copy arrives late', async () => {
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   fake.printer.status.vo_spoolman = { spools: { slot1: 7 } }
   refreshAssignments()
   await tick()
@@ -98,8 +99,7 @@ it('does not resurrect a deleted spool when its archived copy arrives late', asy
 it('isolates pending active, link, inventory and version replies across a printer reconnect', async () => {
   replies.clear()
   replies.set('server.spoolman.status', { spoolman_connected: true })
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   replies.set('server.config', { config: { spoolman: { server: 'http://shop.example:7912' } } })
   replies.set('/v1/info', { version: '0.27' })
   replies.set('server.spoolman.get_spool_id', { spool_id: 2 })
@@ -116,8 +116,7 @@ it('isolates pending active, link, inventory and version replies across a printe
 
 it('keeps active notifications newer than a pending read or write', async () => {
   replies.delete('server.spoolman.get_spool_id')
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   notify('notify_active_spool_set', { spool_id: 2 })
   sent('server.spoolman.get_spool_id')[0].resolve({ spool_id: 1 })
   await tick()
@@ -154,8 +153,7 @@ const lookAway = async () => {
 it('retries a failed proxy read when the page comes back into view, never on a timer', async () => {
   replies.delete('server.config')
   replies.set('/v1/spool', { response: null, error: { status_code: 503, message: 'Offline' } })
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   expect(getSpoolman()).toMatchObject({ connected: false, error: 'Offline' })
   replies.set('/v1/spool', [])
   await tick(120_000)
@@ -166,8 +164,7 @@ it('retries a failed proxy read when the page comes back into view, never on a t
 
 it('leaves out a spool it cannot show and keeps the rest of the list', async () => {
   replies.set('/v1/spool', [spool(1), { id: 2, archived: false }, spool(3)])
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   expect(getSpoolman()).toMatchObject({ connected: true, spools: [spool(1), spool(3)] })
 })
 
@@ -191,8 +188,7 @@ it('with a Moonraker that forwards spool changes, keeps assigned spools current 
   replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
   fake.printer.status.vo_spoolman = { spools: { slot0: 1, slot16: 7 } }
   replies.set('/v1/spool/7', spool(7, true))
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   expect(getSpoolman().spools).toEqual([spool(1), spool(2), spool(7, true)])
   const reads = sent('server.spoolman.proxy').length
   await tick(120_000)
@@ -210,8 +206,7 @@ it('with a Moonraker that forwards spool changes, keeps assigned spools current 
 
 it('with a Moonraker that forwards spool changes, catches up on a refresh it missed while hidden', async () => {
   replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   page.hidden = true
   page.dispatchEvent(new Event('visibilitychange'))
   replies.set('/v1/spool/5', spool(5, true))
@@ -252,8 +247,7 @@ it('stops work when disconnected, hidden or unmounted and shares one subscriptio
 })
 
 it("sets a spool's filament left through Moonraker's proxy, and puts Spoolman's reply in the list", async () => {
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   replies.set('/v1/spool/2', { response: { ...spool(2), remaining_weight: 420 }, error: null })
   await setSpoolWeight(2, 420)
   expect(requests('/v1/spool/2').map((c) => c.params)).toEqual([{ request_method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 420 }, use_v2_response: true }])
@@ -261,8 +255,7 @@ it("sets a spool's filament left through Moonraker's proxy, and puts Spoolman's 
 })
 
 it("throws Spoolman's message when it refuses the weight, and leaves the list as it was", async () => {
-  cleanup.push(startSpoolman())
-  await tick()
+  await start()
   replies.set('/v1/spool/1', { response: null, error: { status_code: 400, message: 'Spool has no initial weight' } })
   await expect(setSpoolWeight(1, 300)).rejects.toThrow('Spool has no initial weight')
   expect(getSpoolman().spools).toEqual([spool(1), spool(2)])

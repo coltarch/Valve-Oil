@@ -148,9 +148,7 @@ export function FilamentLibrary() {
     let shape = null
     try {
       shape = parseQidiShape(JSON.parse(await picked.text()))
-    } catch {
-      shape = null
-    }
+    } catch {}
     if (!shape) return toast(t('box.filaments.not_a_list'), 'error')
     setImported(importItems(library, shape))
   }

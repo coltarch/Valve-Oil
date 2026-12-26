@@ -3,26 +3,15 @@ import type { HistoryJob } from '../../state/files'
 import { useScrollEdges } from '../../lib/browser'
 import { fmtDuration, fmtSize } from '../../lib/format'
 import { asList, columnValue, type FsEntry } from './fs'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 import { statusLabel, statusTone } from '../history/logic'
 import { Swatches } from '../ui'
-
-/** Sizes up to disk sizes: B, KB, MB, GB. */
-
-// Building a formatter costs ten times formatting with one, and a big folder formats thousands of dates.
-const formatters = new Map<string, Intl.DateTimeFormat>()
-function dateFormat(lang: string, withYear: boolean) {
-  const key = `${withYear ? 'y' : '-'}${lang}`
-  let f = formatters.get(key)
-  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(lang, { year: withYear ? 'numeric' : undefined, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })))
-  return f
-}
 
 export function fmtDate(epochSeconds: number | null | undefined): string {
   if (!epochSeconds) return '—'
   const d = new Date(epochSeconds * 1000)
   const sameYear = d.getFullYear() === new Date().getFullYear()
-  return dateFormat(locale(), !sameYear).format(d)
+  return dateTimeFormat({ year: sameYear ? undefined : 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d)
 }
 
 export function outcomeText(job: HistoryJob): string {
