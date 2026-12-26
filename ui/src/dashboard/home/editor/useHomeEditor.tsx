@@ -8,7 +8,7 @@ const inputTarget = (target: EventTarget | null) => target instanceof HTMLElemen
 
 export function useHomeEditor(options: HomeEditorOptions) {
   const [controller] = useState(() => new HomeEditorController(options))
-  const revision = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot)
+  useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot)
   useLayoutEffect(() => { controller.configure(options); controller.syncFrames() })
   useLayoutEffect(() => () => controller.dispose(), [controller])
   const editing = controller.editing
@@ -75,7 +75,7 @@ export function useHomeEditor(options: HomeEditorOptions) {
     decoratePanel: controller.preview ? undefined : (block) => <HomePanelDecoration controller={controller} id={block.id} />,
   } : undefined
   return {
-    controller, revision, view: controller.view, resolved: controller.resolved,
+    controller, view: controller.view, resolved: controller.resolved,
     activeView: controller.session.active, editing,
     controls: editing || controller.inPage ? controls : null, menu: <HomeLayoutMenu controller={controller} />,
     editor, activeTabs: controller.activeTabs, requestLeave: controller.requestLeave,

@@ -13,12 +13,12 @@ vi.mock('../camera/CameraView', () => ({
 vi.mock('../../state/job', () => ({ useJobActive: () => data.printing }))
 vi.mock('../gcode-preview/LivePreview', () => ({ LivePreview: () => createElement('div', { 'data-layers': true }) }))
 vi.mock('../../lib/browser', () => ({
-  readLocal: () => data.names,
   saveLocal: () => {},
   useStored: () => [data.view, () => {}],
 }))
 vi.mock('../ui', () => ({ Segmented: () => createElement('div'), MenuButton: () => createElement('button') }))
 vi.mock('../../i18n', () => ({ t: (key: string) => key }))
+vi.stubGlobal('localStorage', { getItem: () => data.names })
 
 import { CameraDeck } from './CameraDeck'
 
