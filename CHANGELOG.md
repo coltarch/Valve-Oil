@@ -40,6 +40,7 @@
 - In Valve Oil UI's print queue, a job's menu now has **Move up** and **Move down**, so you can reorder the queue on a phone.
 - Tune's probe accuracy, and the sweep and mesh points of **Full calibration**, now show their results even when neither Home nor Console was opened first.
 - Valve Oil UI's Console now opens at its latest line and keeps following new ones until you scroll up.
+- The QIDI Box humidity warning can now cover every filament type, including PLA, ABS, and ASA. Turn on **Warn for all filament types** in Valve Oil UI under **Settings → Printer**. It's off by default. See [Box humidity](docs/qidi-box.md#box-humidity) and [issue #945](https://github.com/thelegendtubaguy/valve-oil/issues/945).
 
 ## 26.12.23.2
 - Fixed seven settings that never showed in Valve Oil UI's **Settings → Printer**: **Circulation fans start above**, **Fan margin**, and **Heater switching cycle** for USB QIDI Boxes, the finished print light, the beeper in quiet hours, **Sweeping resonance test**, and **Box link monitor**. The finished print light and the beeper in quiet hours now show on the VO screen too. If your Box's fans never stop because the room or the printer keeps it warm, raise **Circulation fans start above**. See [Box fans on a warm printer](docs/qidi-box.md#box-fans-on-a-warm-printer).
