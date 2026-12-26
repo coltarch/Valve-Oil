@@ -1,7 +1,7 @@
 // Shake&Tune's saved results for Motion: each tool's folder in config/vo_shaketune/, its results newest first, and
 // the newest one read for the tool rail. A result file never changes once written, so a read is kept by its path, and
 // the browser may keep the file too.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { client } from '../../../state/printer'
 import { useFolder } from '../tune-dirs'
 import { parseResult, resultEntries, resultTool, SHAKETUNE_ROOT, shakeTuneFolder, type ResultEntry, type ShakeTuneResult, type ShakeTuneTool } from '../shaketune'
@@ -58,8 +58,6 @@ const cache = new PathCache<ShakeTuneResult>(async (path) => {
   return parsed
 })
 
-export const readResult = (path: string): Promise<ShakeTuneResult> => cache.get(path)
-
 /** Deletes a result through Moonraker's server.files.delete_file. */
 export const deleteResult = (path: string) => {
   cache.delete(path)
@@ -79,37 +77,34 @@ export function useResults(tool: ShakeTuneTool) {
   return { entries, loading }
 }
 
-/** A result read from its path; null while it loads or when it can't be read. */
-export function useResult(path: string | null | undefined) {
-  const [state, setState] = useState<{ path: string; result: ShakeTuneResult | null; error: string | null } | null>(null)
-  useEffect(() => {
-    if (!path) return
-    let live = true
-    readResult(path).then(
-      (result) => live && setState({ path, result, error: null }),
-      (e: Error) => live && setState({ path, result: null, error: e.message }),
-    )
-    return () => {
-      live = false
-    }
-  }, [path])
-  return path && state?.path === path ? state : null
-}
-
-/** A run's results read from their paths, in order; null while they load. */
-export function useRunResults(paths: string[]) {
+/** Files read from their paths, in order; null while they load. */
+export function useReads<T>(cache: PathCache<T>, paths: string[]) {
   const key = paths.join('\n')
-  const [state, setState] = useState<{ key: string; results: (ShakeTuneResult | null)[]; error: string | null } | null>(null)
+  const [state, setState] = useState<{ key: string; results: T[]; error: string | null } | null>(null)
   useEffect(() => {
     if (!key) return
     let live = true
-    Promise.all(key.split('\n').map(readResult)).then(
+    Promise.all(key.split('\n').map((path) => cache.get(path))).then(
       (results) => live && setState({ key, results, error: null }),
       (e: Error) => live && setState({ key, results: [], error: e.message }),
     )
     return () => {
       live = false
     }
-  }, [key])
+  }, [cache, key])
   return state?.key === key ? state : null
+}
+
+/** A run's results read from their paths, in order; null while they load. */
+export const useRunResults = (paths: string[]) => useReads(cache, paths)
+
+/** Calls `show` with a session's result once it ends with a new one. */
+export function useFinished(last: string | null, active: boolean, show: (path: string) => void) {
+  const seen = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (seen.current !== undefined && last && last !== seen.current && !active) show(last)
+    seen.current = last
+    // Not again when only `show` changes, which is a new function each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last, active])
 }

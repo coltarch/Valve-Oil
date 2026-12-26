@@ -1,5 +1,4 @@
 {
-  "title": "Rendszer",
   "tabs": {
     "overview": "Áttekintés",
     "services": "Szolgáltatások",
@@ -30,12 +29,10 @@
       "distribution_like": "Alapdisztribúció",
       "codename": "Kódnév",
       "kernel": "Rendszermag",
-      "network": "Hálózat",
       "virtualization": "Virtualizáció"
     },
     "disk": {
       "title": "Lemezhasználat",
-      "folder": "Mappa",
       "used": "{{size}} <m>foglalt</m>",
       "free": "{{size}} <m>szabad</m>",
       "of_total": "{{pct}}% / {{total}}"
@@ -97,12 +94,10 @@
     "klipper_load_hint_thread": "A Klipper és a végállásokat, fűtést időben kezelő főszál terhelése egy mag arányában",
     "main_thread": "Főszál",
     "timers_title": "Klipper időzítői",
-    "timers": "Időzítők",
     "timers_hint": "A Klipper minden ciklusban végigjárja az időzítőket. Ha számuk folyamatosan nő, a működés lassul.",
     "moonraker_load": "Moonraker terhelése"
   },
   "services": {
-    "title": "Szolgáltatások",
     "none": "A Moonraker nem sorolt fel szolgáltatásokat.",
     "locked": "Valve Oil-frissítés közben a Klipper, a Moonraker és az érintőkijelző nem indítható újra.",
     "unchecked_title": "A Valve Oil frissítési állapota ismeretlen",
@@ -163,13 +158,10 @@
     }
   },
   "logs": {
-    "title": "Naplók",
     "no_folder": "Nincs Moonraker-naplómappa.",
     "rollover_logs": "Új naplófájlok nyitása",
     "rollover_hint": "Új klippy.log és moonraker.log fájlok nyitása",
     "none": "Nincsenek naplók.",
-    "size": "Méret",
-    "modified": "Módosítva",
     "view": "Nézet",
     "view_named": "{{name}} megtekintése",
     "download_named": "{{name}} letöltése",
@@ -245,9 +237,7 @@
       "run": "Naplók ellenőrzése",
       "run_again": "Új ellenőrzés",
       "download_report": "Jelentés letöltése",
-      "download_bundle": "Diagnosztikai csomag letöltése",
       "bundle_hint": "A diagnosztikai ZIP a gép naplóit, a Valve Oil frissítési kimenetét és az utolsó jelentést tartalmazza. Csatold a hibajegyhez.",
-      "bundle_error": "A diagnosztikai csomag letöltése sikertelen: {{error}}",
       "running": "A gép naplóinak ellenőrzése akár egy percig is tarthat.",
       "failed": "Az ellenőrzés félbeszakadt.",
       "unreadable": "Az oldal nem tudja értelmezni a nyomtató válaszát.",
@@ -301,13 +291,11 @@
     "not_ready": "A Klipper még nem áll készen."
   },
   "screen": {
-    "title": "Nyomtató kijelzője",
     "control_title": "Nyomtatókijelző vezérlése",
     "control_body": "A képen végzett kattintás, érintés és húzás a gép kijelzőjét is vezérli, nyomtatás közben is. Bekapcsolod a vezérlést?",
     "control_confirm": "Vezérlés engedélyezése",
     "control_on": "Vezérlés aktív",
     "view_only": "Csak megtekintés",
-    "full_screen": "Teljes képernyő",
     "touch_unavailable": "érintés nem érhető el",
     "unavailable": "A kijelző nem érhető el: {{message}}",
     "disconnected": "A kijelző kapcsolata megszakadt. Újracsatlakozás…",
@@ -316,14 +304,10 @@
     "view_only_notice": "Csak megtekintés: {{message}}"
   },
   "ssh": {
-    "title": "SSH-konzol",
-    "copy": "Másolás",
     "paste": "Beillesztés",
-    "clear": "Törlés",
     "smaller": "Kisebb szöveg",
     "larger": "Nagyobb szöveg",
     "text_size": "Szövegméret",
-    "full_screen": "Teljes képernyő",
     "disconnect": "Leválasztás",
     "copied": "Másolva",
     "copy_failed": "Sikertelen másolás.",
@@ -334,16 +318,13 @@
     },
     "sign_in": {
       "title": "Bejelentkezés a nyomtatóra",
-      "locked_title": "Zárolva",
       "password": "Jelszó",
       "connect": "Csatlakozás",
       "wrong": "Hibás jelszó.",
       "wait": "Várj {{seconds}} másodpercet.",
-      "full": "Már négy konzol van nyitva.",
-      "session_ended": "A munkamenet véget ért."
+      "full": "Már négy konzol van nyitva."
     },
     "state": {
-      "connecting": "Kapcsolódás…",
       "elsewhere": "Megnyitás új lapon.",
       "use_here": "Használat itt",
       "exited": "A parancsértelmező kilépett.",
@@ -357,15 +338,11 @@
       "minimize": "Kis méret"
     },
     "menu": {
-      "copy": "Másolás",
-      "paste": "Beillesztés",
       "paste_run": "Beillesztés és futtatás",
       "select_all": "Összes kijelölése",
-      "find": "Keresés",
-      "clear": "Törlés"
+      "find": "Keresés"
     },
     "find": {
-      "placeholder": "Keresés",
       "label": "Keresés a konzolban",
       "next": "Következő",
       "previous": "Előző"
@@ -428,10 +405,8 @@
       "top": "Legterheltebb folyamatok",
       "network": "Hálózat",
       "config": "Beállításmappa",
-      "add": "Hozzáadás",
       "add_title": "Gyorsparancs hozzáadása",
       "edit_title": "Gyorsparancs",
-      "edit": "{{name}} szerkesztése",
       "name": "Név",
       "command": "Parancs",
       "at_prompt": "Akkor fut, ha a parancsértelmező bevitelre vár."
@@ -443,15 +418,11 @@
       "flagged_one": "A(z) {{lines}}. sor leállítja a nyomtatást.",
       "flagged_other": "Ezek a sorok leállítják a nyomtatást: {{lines}}.",
       "insert": "Beillesztés futtatás nélkül",
-      "run": "Beillesztés és futtatás",
       "no_bracketed": "A futó program azonnal megkap minden sort."
     },
     "paste_input": {
-      "title": "Beillesztés",
       "placeholder": "Beillesztés ide",
-      "label": "Beillesztendő szöveg",
-      "paste": "Beillesztés",
-      "paste_run": "Beillesztés és futtatás"
+      "label": "Beillesztendő szöveg"
     },
     "stop": {
       "title": "Ez leállítja a nyomtatást",

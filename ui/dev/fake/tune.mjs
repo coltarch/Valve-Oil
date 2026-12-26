@@ -1,5 +1,5 @@
 // Tune screen: bed mesh profiles and calibration, Valve Oil's probe report and bed soak test, Z tilt, bed screws,
-// endstops, probe accuracy, the load-cell check, the manual probe helper, and input shaper calibration, on a Max 4.
+// endstops, probe accuracy, the load-cell check, and input shaper calibration, on a Max 4.
 //
 // Start a bed soak already running with `--scenario bed-soak`. The test runs 20 times faster than on a printer (a
 // 5 × 5 mesh takes 6 s), and the bed heats at the fake's usual rate, so a run settles in about a minute and a half.
@@ -97,31 +97,24 @@ const tiltPass = (off) => ({
   adjustments: { stepper_z: off * 0.5875, stepper_z1: -off * 0.5875 },
 })
 
+// Beside the ones console.mjs describes.
 const COMMANDS = {
   BED_MESH_CALIBRATE: 'Adaptive mesh calibration with intelligent probe density optimization.',
-  BED_MESH_PROFILE: 'Bed Mesh Persistent Storage management',
-  BED_MESH_CLEAR: 'Clear the Mesh so no z-adjustment is made',
   BED_MESH_OUTPUT: 'Retrieve interpolated grid of probed z-points',
   SAVE_CONFIG: 'Overwrite config file and restart',
   M4029: 'QIDI full bed leveling, including nozzle cleaning, Z tilt and the whole-bed mesh',
   SAVE_CONFIG_QD: 'Overwrite config file without restarting',
-  Z_TILT_ADJUST: 'Adjust the Z tilt',
   SCREWS_TILT_CALCULATE: 'Tool to help adjust bed leveling screws by calculating the number of turns to level it.',
   BED_SCREWS_ADJUST: 'Tool to help adjust bed leveling screws',
   ADJUSTED: 'Notify the bed screws helper that the current screw was adjusted',
   ACCEPT: 'Accept the current Z position',
   ABORT: 'Abort manual Z probing tool',
   TESTZ: 'Move to new Z height',
-  QUERY_ENDSTOPS: 'Report on the status of each endstop',
-  QUERY_PROBE: 'Return the status of the z-probe',
-  PROBE: 'Probe Z-height at current XY position',
   PROBE_ACCURACY: 'Probe Z-height accuracy at current XY position',
-  PROBE_CALIBRATE: 'Calibrate the probe\'s z_offset',
   MANUAL_PROBE: 'Start manual probe helper script',
   Z_OFFSET_APPLY_PROBE: 'Adjust the probe\'s z_offset',
   SHAPER_CALIBRATE: 'Simular to TEST_RESONANCES but suggest input shaper config',
   TEST_RESONANCES: 'Runs the resonance test for a specifed axis',
-  SET_INPUT_SHAPER: 'Set cartesian parameters for input shaper',
   VO_PROBE_ACCURACY_CENTER: 'Homes and runs probe accuracy sampling at the bed center.',
   VO_TEST_PROBE: 'Guided cold, motion-free nozzle load-cell response check; requires CONFIRM=1.',
   VO_CORNER_BED_SCREW_CHECK: 'Homes, runs Z tilt, then reports bed screw turn adjustments.',
@@ -257,34 +250,6 @@ export function install(fake) {
       const median = sorted[Math.floor(sorted.length / 2)]
       pushConsole(`// probe accuracy results: maximum ${sorted[sorted.length - 1].toFixed(6)}, minimum ${sorted[0].toFixed(6)}, range ${(sorted[sorted.length - 1] - sorted[0]).toFixed(6)}, average ${avg.toFixed(6)}, median ${median.toFixed(6)}, standard deviation ${sd.toFixed(6)}`)
     })
-  }
-
-  // The manual probe helper, as PROBE_CALIBRATE starts it.
-  const manual = { history: [], z: 0, finalize: null }
-  function startManual(z, finalize) {
-    if (st().manual_probe?.is_active) throw rpcError('Already in a manual Z probe. Use ABORT to abort it.')
-    manual.history = []
-    manual.z = z
-    manual.finalize = finalize
-    publishManual()
-    pushConsole('// Starting manual Z probe. Use TESTZ to adjust position.\n// Finish with ACCEPT or ABORT command.')
-  }
-  function publishManual(active = true) {
-    const lower = manual.history.filter((h) => h < manual.z).sort((a, b) => b - a)[0] ?? null
-    const upper = manual.history.filter((h) => h > manual.z).sort((a, b) => a - b)[0] ?? null
-    set('manual_probe', active ? { is_active: true, z_position: round(manual.z, 3), z_position_lower: lower, z_position_upper: upper } : { is_active: false, z_position: null, z_position_lower: null, z_position_upper: null })
-    if (active) pushConsole(`// Z position: ${lower?.toFixed(3) ?? '?????'} --> ${manual.z.toFixed(3)} <-- ${upper?.toFixed(3) ?? '?????'}`)
-  }
-  function testz(arg) {
-    const lower = manual.history.filter((h) => h < manual.z).sort((a, b) => b - a)[0]
-    const upper = manual.history.filter((h) => h > manual.z).sort((a, b) => a - b)[0]
-    manual.history.push(manual.z)
-    if (arg === '-' || arg === '--') manual.z = lower != null ? manual.z - (manual.z - lower) * (arg === '--' ? 0.5 : 0.2) : manual.z - (arg === '--' ? 0.5 : 0.1)
-    else if (arg === '+' || arg === '++') manual.z = upper != null ? manual.z + (upper - manual.z) * (arg === '++' ? 0.5 : 0.2) : manual.z + (arg === '++' ? 0.5 : 0.1)
-    else manual.z += Number(arg)
-    manual.z = Math.max(-2, manual.z)
-    set('toolhead', { position: [195, 195, round(manual.z, 3), 0] })
-    publishManual()
   }
 
   // Bed screws adjust: Klipper walks the screws, then again with fine adjustments until all are accepted.
@@ -670,7 +635,6 @@ export function install(fake) {
   fake.commands(COMMANDS)
   fake.settings(SETTINGS)
   fake.gcode(async (C, p, words, line) => {
-    const mp = st().manual_probe?.is_active
     switch (C) {
       case 'BED_MESH_CALIBRATE':
       case '_BED_MESH_CALIBRATE':
@@ -753,10 +717,6 @@ export function install(fake) {
         pushConsole('// probe: open')
         set('probe', { last_query: false })
         return true
-      case 'QUERY_ENDSTOPS':
-        set('query_endstops', { last_query: { x: 0, y: 0, z: 0 } })
-        pushConsole('// x:open y:open z:open')
-        return true
       case 'PROBE_ACCURACY':
         requireHomed()
         await probeAccuracy(Number(p.SAMPLES ?? 10))
@@ -768,39 +728,19 @@ export function install(fake) {
       case 'VO_TEST_PROBE':
         await loadCellCheck(p)
         return true
-      case 'PROBE_CALIBRATE':
-        requireHomed()
-        pushConsole('// probe at 195.000,195.000 is z=0.051250')
-        startManual(5, (z) => {
-          const offset = round(-0.05 + (z - 0.1) * 0.1, 3)
-          pending.items.probe_air = { z_offset: offset.toFixed(3) }
-          publishPending()
-          pushConsole(`// probe: z_offset: ${offset.toFixed(3)}\n// The SAVE_CONFIG command will update the printer config file\n// with the above and restart the printer.`)
-        })
-        return true
-      case 'MANUAL_PROBE':
-        requireHomed()
-        startManual(5, (z) => pushConsole(`// Z position is ${z.toFixed(3)}`))
-        return true
-      case 'TESTZ':
-        if (!mp) throw rpcError('Unknown command:"TESTZ"')
-        testz(p.Z ?? '0')
-        return true
       case 'ACCEPT':
-        if (mp) {
-          publishManual(false)
-          manual.finalize?.(manual.z)
-        } else if (bedScrews.state) nextScrew(true)
-        else throw rpcError('Unknown command:"ACCEPT"')
+        if (!bedScrews.state) throw rpcError('Unknown command:"ACCEPT"')
+        nextScrew(true)
         return true
       case 'ADJUSTED':
         if (!bedScrews.state) throw rpcError('Unknown command:"ADJUSTED"')
         nextScrew(false)
         return true
       case 'ABORT':
-        if (mp) (publishManual(false), pushConsole('// Manual probe aborted'))
-        else if (bedScrews.state) (Object.assign(bedScrews, { state: null }), publishBedScrews(), pushConsole('// Bed screws tool aborted'))
-        else throw rpcError('Unknown command:"ABORT"')
+        if (!bedScrews.state) throw rpcError('Unknown command:"ABORT"')
+        bedScrews.state = null
+        publishBedScrews()
+        pushConsole('// Bed screws tool aborted')
         return true
       case 'BED_SCREWS_ADJUST':
         requireHomed()
@@ -894,11 +834,9 @@ export function install(fake) {
       query_endstops: { last_query: {} },
       probe: { name: 'probe_air', last_query: false, last_z_result: 0 },
       probe_air: { name: 'probe_air', last_query: false, last_z_result: 0 },
-      manual_probe: { is_active: false, z_position: null, z_position_lower: null, z_position_upper: null },
       bed_screws: { is_active: false, state: null, current_screw: 0, accepted_screws: 0 },
       configfile: { ...(status.configfile ?? {}), save_config_pending: pending.removed || Object.keys(pending.items).length > 0, save_config_pending_items: { ...pending.items }, warnings: [] },
     })
-    status.toolhead = { axis_minimum: [-2, -5, -5, 0], axis_maximum: [392, 410, 342, 0], ...status.toolhead }
     status.vo_macro_status = { box_available: true, vendor_flow: true, loaded_slot: 'slot1', max_accel: 30000, ...status.vo_macro_status, input_shaper: { loaded: true, unshaped_axes: '', saved: !status.vo_printer_warnings.warnings.some((w) => w.id === 'input_shaper_uncalibrated') } }
     if (scenario === 'bed-soak' && soak.state !== 'running') setTimeout(() => startSoak({ BED: '100', CHAMBER: '45', PROBE_COUNT: '5' }), 500)
   })

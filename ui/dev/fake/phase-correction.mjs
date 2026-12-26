@@ -46,6 +46,21 @@ const sessionDate = (session) => {
 /** Days from a time to now, for a file's modified time; never negative. */
 const ageOf = (d) => Math.max(0, (Date.now() - d.getTime()) / 86400e3)
 
+/** Writes JSON files to config/`folder`, and reports named by their session. `extra(kind)` adds a kind's own fields. */
+export function reports(fake, folder, extra = () => ({})) {
+  const put = (name, value, ageDays = 0) => fake.putFile('config', `${folder}/${name}`, JSON.stringify(value), ageDays)
+  // A new report, named by now; a fixture keeps its own session's name and time, as the printer wrote it.
+  const saveReport = (kind, report, { fixture = false, session: named = null } = {}) => {
+    const when = fixture ? sessionDate(report.session) : new Date()
+    const session = fixture ? report.session : (named ?? fake.stamp(when))
+    const name = `${kind}-${session}.json`
+    const finished = fixture && report.finished ? report.finished : when.toISOString().slice(0, 19) + 'Z'
+    put(name, { ...report, session, finished, ...extra(kind) }, ageOf(when))
+    return `${folder}/${name}`
+  }
+  return { put, saveReport }
+}
+
 export function install(fake) {
   const { set, pushConsole, rpcError, sleep, stamp, printing, homed } = fake
   const fx = fixtures()
@@ -67,17 +82,7 @@ export function install(fake) {
       }),
     )
   const refresh = () => publish({ motors: motors() })
-  const put = (name, value, ageDays = 0) => fake.putFile('config', `${FOLDER}/${name}`, JSON.stringify(value), ageDays)
-
-  // A new report, named by now; a fixture keeps its own session's name and time, as the printer wrote it.
-  const saveReport = (kind, report, { fixture = false, session: named = null } = {}) => {
-    const when = fixture ? sessionDate(report.session) : new Date()
-    const session = fixture ? report.session : (named ?? stamp(when))
-    const name = `${kind}-${session}.json`
-    const finished = fixture && report.finished ? report.finished : when.toISOString().slice(0, 19) + 'Z'
-    put(name, { ...report, session, finished, profile: kind === 'calibration' ? 'profile.json' : null }, ageOf(when))
-    return `${FOLDER}/${name}`
-  }
+  const { put, saveReport } = reports(fake, FOLDER, (kind) => ({ profile: kind === 'calibration' ? 'profile.json' : null }))
 
   function apply(name) {
     if (!STATES.includes(name)) throw rpcError(`VO_PHASE_CORRECTION_STATE NAME= takes ${STATES.join(', ')}`)
@@ -109,6 +114,17 @@ export function install(fake) {
   const refuse = () => {
     if (!status.available) throw rpcError(status.reason)
     if (printing()) throw rpcError('Phase correction is refused while a print is running or paused.')
+  }
+
+  /** The STOP command, and Klipper's webhook, as Moonraker forwards it: a running session holds the G-code mutex, so the
+   * card stops it there. */
+  const stop = () => {
+    const running = !!status.phase
+    if (running) {
+      stopping = true
+      pushConsole('// Phase correction stops after the current run')
+    }
+    return { stopping: running }
   }
 
   async function session(mode) {
@@ -217,10 +233,7 @@ export function install(fake) {
         if (fx.profile) put('profile.json', fx.profile)
         return true
       case 'VO_PHASE_CORRECTION_STOP':
-        if (status.phase) {
-          stopping = true
-          pushConsole('// Phase correction stops after the current run')
-        }
+        stop()
         return true
       case 'VO_PHASE_CORRECTION_STATUS':
         for (const [m, s] of Object.entries(status.motors ?? {})) pushConsole(`// ${m}: ${s.corrected ? 'corrected' : s.why}`)
@@ -232,17 +245,7 @@ export function install(fake) {
     return false
   })
 
-  // Klipper's webhook, as Moonraker forwards it: a running session holds the G-code mutex, so the card stops it here.
-  fake.handle({
-    'printer.vo_phase_correction.stop': () => {
-      const running = !!status.phase
-      if (running) {
-        stopping = true
-        pushConsole('// Phase correction stops after the current run')
-      }
-      return { stopping: running }
-    },
-  })
+  fake.handle({ 'printer.vo_phase_correction.stop': stop })
 
   fake.status((s) => {
     s.vo_phase_correction = status

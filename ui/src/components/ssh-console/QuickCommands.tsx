@@ -2,7 +2,7 @@
 // every browser. Each runs at the shell's prompt; one that stops a print asks first while one runs.
 import { useRef, useState } from 'react'
 import { Activity, FolderOpen, HardDrive, MemoryStick, Pencil, Plus, ScrollText, Server, Star, Wifi } from 'lucide-react'
-import { Dialog, Field, confirm } from '../ui'
+import { Dialog, DialogActions, Field, confirm } from '../ui'
 import { useDbItem, VALVE_OIL_UI } from '../../state/database'
 import { useScrollEdges } from '../../lib/browser'
 import { useJobActive } from '../../state/job'
@@ -45,30 +45,33 @@ export function QuickCommands() {
   const title = atPrompt ? undefined : t('system.ssh.quick.at_prompt')
   const store = (next: OperatorCommand[]) => void attempt(() => save(next))
   return (
-    <div ref={row} className="ssh-quick">
-      <span className="section-label mr-1">{t('system.ssh.quick.label')}</span>
-      {QUICK_COMMANDS.map((id) => {
-        const Icon = ICONS[id]
-        const entry = commandById(id)!
-        return (
-          <button key={id} type="button" className="choice" disabled={!atPrompt} title={title ?? entry.command} onClick={() => void runChecked(entry.command, printing)}>
-            <Icon size={14} /> {t(`system.ssh.quick.${id}` as MessageKey)}
-          </button>
-        )
-      })}
-      {list.map((c, i) => (
-        <span key={`${i}:${c.name}`} className="choice" title={c.command}>
-          <button type="button" className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] text-inherit" disabled={!atPrompt} title={title ?? c.command} onClick={() => void runChecked(c.command, printing)}>
-            <Star size={14} /> {c.name}
-          </button>
-          <button type="button" className="edit border-0 bg-transparent p-0" aria-label={t('system.ssh.quick.edit', { name: c.name })} title={t('system.ssh.quick.edit', { name: c.name })} onClick={() => setEditing({ index: i, ...c })}>
-            <Pencil size={12} />
-          </button>
-        </span>
-      ))}
-      <button type="button" className="choice add" onClick={() => setEditing({ index: -1, name: '', command: '' })}>
-        <Plus size={14} /> {t('system.ssh.quick.add')}
-      </button>
+    <>
+      <div ref={row} className="ssh-quick">
+        <span className="section-label mr-1">{t('system.ssh.quick.label')}</span>
+        {QUICK_COMMANDS.map((id) => {
+          const Icon = ICONS[id]
+          const entry = commandById(id)!
+          return (
+            <button key={id} type="button" className="choice" disabled={!atPrompt} title={title ?? entry.command} onClick={() => void runChecked(entry.command, printing)}>
+              <Icon size={14} /> {t(`system.ssh.quick.${id}` as MessageKey)}
+            </button>
+          )
+        })}
+        {list.map((c, i) => (
+          <span key={`${i}:${c.name}`} className="choice" title={c.command}>
+            <button type="button" className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] text-inherit" disabled={!atPrompt} title={title ?? c.command} onClick={() => void runChecked(c.command, printing)}>
+              <Star size={14} /> {c.name}
+            </button>
+            <button type="button" className="edit border-0 bg-transparent p-0" aria-label={t('common.edit_named', { name: c.name })} title={t('common.edit_named', { name: c.name })} onClick={() => setEditing({ index: i, ...c })}>
+              <Pencil size={12} />
+            </button>
+          </span>
+        ))}
+        <button type="button" className="choice add" onClick={() => setEditing({ index: -1, name: '', command: '' })}>
+          <Plus size={14} /> {t('common.add')}
+        </button>
+      </div>
+      {/* Outside the row, whose faded edges would clip it. */}
       {editing && (
         <EditDialog
           value={editing}
@@ -87,7 +90,7 @@ export function QuickCommands() {
           }
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -108,12 +111,7 @@ function EditDialog({ value, onClose, onSave, onRemove }: { value: OperatorComma
               {t('common.remove')}
             </button>
           )}
-          <button className="btn btn-ghost" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button className="btn btn-primary" disabled={!ok} onClick={submit}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={submit} disabled={!ok} label={t('common.save')} />
         </>
       }
     >

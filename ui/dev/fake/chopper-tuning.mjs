@@ -12,6 +12,7 @@
 //   changed      stepper_x's registers match no result
 //   unsupported  as on a Max 4 or Smart 5: the tool doesn't show
 import { readFileSync, readdirSync } from 'node:fs'
+import { reports } from './phase-correction.mjs'
 
 const FOLDER = 'vo_chopper_tuning'
 const STATES = ['tuned', 'stock', 'changed', 'unsupported']
@@ -31,12 +32,6 @@ function fixtures() {
   return { tunes: of('vo-chopper-tuning-tune'), verifies: of('vo-chopper-tuning-verify') }
 }
 
-const sessionDate = (session) => {
-  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(session ?? '')
-  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : new Date()
-}
-const ageOf = (d) => Math.max(0, (Date.now() - d.getTime()) / 86400e3)
-
 export function install(fake) {
   const { set, pushConsole, rpcError, sleep, stamp, printing, homed } = fake
   const fx = fixtures()
@@ -51,15 +46,7 @@ export function install(fake) {
     set('vo_chopper_tuning', status)
   }
   const motors = () => Object.fromEntries(MOTORS.map((m) => [m, { state: states[m], registers: { ...live[m] } }]))
-  const put = (name, value, ageDays = 0) => fake.putFile('config', `${FOLDER}/${name}`, JSON.stringify(value), ageDays)
-  const saveReport = (kind, report, { fixture = false, session: named = null } = {}) => {
-    const when = fixture ? sessionDate(report.session) : new Date()
-    const session = fixture ? report.session : (named ?? stamp(when))
-    const name = `${kind}-${session}.json`
-    const finished = fixture && report.finished ? report.finished : when.toISOString().slice(0, 19) + 'Z'
-    put(name, { ...report, session, finished }, ageOf(when))
-    return `${FOLDER}/${name}`
-  }
+  const { put, saveReport } = reports(fake, FOLDER)
 
   function apply(name) {
     if (!STATES.includes(name)) throw rpcError(`VO_CHOPPER_TUNING_STATE NAME= takes ${STATES.join(', ')}`)
@@ -116,6 +103,17 @@ export function install(fake) {
       for (const p of m.verify?.points ?? []) runs.push({ motor, stage: 'verify', speed: p.speed, dir: p.dir, registers: m.after })
     }
     return runs
+  }
+
+  /** The STOP command, and Klipper's webhook, as Moonraker forwards it: a running session holds the G-code mutex, so the
+   * tool stops it there. */
+  const stop = () => {
+    const running = !!status.phase
+    if (running) {
+      stopping = true
+      pushConsole('// Chopper tuning stops after the current stroke')
+    }
+    return { stopping: running }
   }
 
   async function session(mode, stepper) {
@@ -217,10 +215,7 @@ export function install(fake) {
         return true
       }
       case 'VO_CHOPPER_TUNING_STOP':
-        if (status.phase) {
-          stopping = true
-          pushConsole('// Chopper tuning stops after the current stroke')
-        }
+        stop()
         return true
       case 'VO_CHOPPER_TUNING_STATUS':
         for (const [m, s] of Object.entries(status.motors ?? {})) pushConsole(`// ${m}: ${s.state}, TBL ${s.registers.tbl} TOFF ${s.registers.toff} HSTRT ${s.registers.hstrt} HEND ${s.registers.hend} TPFD ${s.registers.tpfd}`)
@@ -232,17 +227,7 @@ export function install(fake) {
     return false
   })
 
-  // Klipper's webhook, as Moonraker forwards it: a running session holds the G-code mutex, so the tool stops it here.
-  fake.handle({
-    'printer.vo_chopper_tuning.stop': () => {
-      const running = !!status.phase
-      if (running) {
-        stopping = true
-        pushConsole('// Chopper tuning stops after the current stroke')
-      }
-      return { stopping: running }
-    },
-  })
+  fake.handle({ 'printer.vo_chopper_tuning.stop': stop })
 
   fake.status((s) => {
     s.vo_chopper_tuning = status

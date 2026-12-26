@@ -61,25 +61,19 @@ export function setLeaveGuard(guard: LeaveGuard | null) {
 function changed() {
   const target = location.hash
   const index = entryIndex()
-  if (target !== accepted && leaveGuard) {
-    const originIndex = acceptedIndex
-    const go = () => {
-      accepted = target
-      acceptedIndex = index
-      listeners.forEach((fn) => fn())
-    }
-    if (!leaveGuard(go, () => history.go(originIndex - index))) return
+  const originIndex = acceptedIndex
+  const go = () => {
+    accepted = target
+    acceptedIndex = index
+    listeners.forEach((fn) => fn())
   }
+  const back = () => history.go(originIndex - index)
+  if (target !== accepted && leaveGuard && !leaveGuard(go, back)) return
   if (target !== accepted && current(target) !== 'home') {
-    const originIndex = acceptedIndex
-    if (!homeLeave(() => { setHomeNavigationCancel(null); accepted = target; acceptedIndex = index; listeners.forEach((fn) => fn()) })) {
-      setHomeNavigationCancel(() => history.go(originIndex - index))
-    }
+    if (!homeLeave(() => { setHomeNavigationCancel(null); go() })) setHomeNavigationCancel(back)
     return
   }
-  accepted = target
-  acceptedIndex = index
-  listeners.forEach((fn) => fn())
+  go()
 }
 function subscribe(fn: () => void) {
   if (!listeners.size) { accepted = location.hash; acceptedIndex = entryIndex(); window.addEventListener('hashchange', changed) }

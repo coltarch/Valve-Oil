@@ -5,7 +5,6 @@
   "saved": "{{name}} enregistré",
   "saved_restarting_firmware": "{{name}} enregistré. Redémarrage du firmware…",
   "saved_restarting": "{{name}} enregistré. Redémarrage de {{service}}…",
-  "read_only": "Lecture seule",
   "search": "Rechercher et remplacer",
   "search_shortcut": "Rechercher et remplacer (Ctrl+F)",
   "reference": "Référence de configuration",

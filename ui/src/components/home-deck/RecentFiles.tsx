@@ -23,7 +23,7 @@ export function RecentFiles({ jobs, limit = 20, hideTitle = false }: { jobs: His
         fold={fold}
         grouped={hideTitle}
         icon={<Folder size={14} />}
-        title={t('home.recent.title')}
+        title={t('home.editor.widgets.recent')}
         aside={
           <a href={href('files')} className="inline-flex items-center gap-1">
             {t('home.recent.all')} <ChevronRight size={13} />

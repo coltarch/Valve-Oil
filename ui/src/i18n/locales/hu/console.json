@@ -1,5 +1,4 @@
 {
-  "title": "Konzol",
   "search": "Keresés a kimenetben",
   "clear_search": "Keresés törlése",
   "flip": "Elrendezés megfordítása",
@@ -40,11 +39,9 @@
     "add": "Szűrő hozzáadása",
     "edit": "Szűrő szerkesztése",
     "use": "{{name}} használata",
-    "edit_named": "{{name}} szerkesztése",
     "remove_named": "{{name}} eltávolítása",
     "remove_title": "Szűrő eltávolítása",
     "remove_body": "Törlöd ezt a konzolszűrőt: {{name}}?",
-    "enable": "Engedélyezés",
     "name": "Név",
     "name_taken": "Már van ilyen nevű szűrő.",
     "type": "Típus",

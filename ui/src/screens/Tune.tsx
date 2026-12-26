@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Loading, Segmented } from '../components/ui'
 import { href, useSubPath } from '../lib/router'
-import { registerObjects, useHasCommand, useObject, usePrinter } from '../state/printer'
+import { useHasCommand, useObject, usePrinter } from '../state/printer'
 import { useHasBed, useLeveling } from '../components/tune/bed-tools'
 import { HomingStatus } from '../components/tune/HomingStatus'
 import { SaveConfigNotice } from '../components/tune/SaveConfigNotice'
@@ -28,9 +28,6 @@ const MotionPanel = lazy(() => import('../components/tune/motion/MotionPanel').t
 const SkewCard = lazy(() => import('../components/tune/SkewCard').then((m) => ({ default: m.SkewCard })))
 const FullCalibration = lazy(() => import('../components/tune/FullCalibration').then((m) => ({ default: m.FullCalibration })))
 
-// Klipper's BED_SCREWS_ADJUST helper isn't in the app's default subscription.
-registerObjects((name) => name === 'bed_screws')
-
 type Region = { id: string; node: ReactNode; x?: number; span?: number }
 const pending = (node: ReactNode) => <Suspense fallback={<Loading className="py-16" size={24} />}>{node}</Suspense>
 /** The camera stays in view beside its tab's cards where it has its column to itself. Over cards it would hide them. */
@@ -48,7 +45,7 @@ export function TuneScreen() {
   const phase = useHasCommand('VO_PHASE_CORRECTION_CALIBRATE') && phaseSupported
   // Chopper tuning only where X and Y have TMC drivers with chopper registers: not on the Max 4 or the Smart 5.
   const chopper = chopperShown(useHasCommand('VO_CHOPPER_TUNING_CALIBRATE'), useObject('vo_chopper_tuning'))
-  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('common.bed'), probe: t('tune.screen.tab_probe'), motion: t('tune.screen.tab_motion'), skew: t('tune.screen.tab_skew') }
+  const labels: Record<TuneTab, string> = { full: t('tune.screen.tab_full'), bed: t('common.bed'), probe: t('tune.screen.tab_probe'), motion: t('motion.title'), skew: t('tune.screen.tab_skew') }
   const hasMesh = usePrinter((s) => 'bed_mesh' in s.status)
   const hasSoak = usePrinter((s) => 'vo_bed_soak' in s.status)
   const leveling = useLeveling().any
@@ -102,12 +99,11 @@ export function TuneScreen() {
   ]
   const definition = regionPage({
     route: 'tune',
-    title: t('tune.screen.title'),
-    actions: <Segmented label={t('tune.screen.title')} value={tab} options={tuneTabs(has).map((value) => ({ value, label: labels[value], href: href('tune', value) }))} />,
+    title: t('app.nav.tune'),
+    actions: <Segmented label={t('app.nav.tune')} value={tab} options={tuneTabs(has).map((value) => ({ value, label: labels[value], href: href('tune', value) }))} />,
     regions: Object.fromEntries(regions.map(({ id, node }) => [id, () => node])),
     grid: layout(regions, wide && camera ? 2 : 1),
     phone: layout(regions, 1),
-    layout: tab,
   })
   return <DashboardPage definition={definition} />
 }

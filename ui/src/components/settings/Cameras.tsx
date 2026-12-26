@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Pencil, Plus, Trash2, VideoOff } from 'lucide-react'
-import { CancelButton, Choices, confirm, Dialog, Empty, Spinner } from '../ui'
+import { Choices, confirm, Dialog, DialogActions, Empty, Loading, Spinner } from '../ui'
 import { attempt } from '../toast'
+import { useBusy } from '../../lib/browser'
 import { client, useConnected } from '../../state/printer'
-import { Row, SettingsCard, TextField, ToggleRow } from './common'
+import { InputRow, Row, SettingsCard, TextField, ToggleRow } from './common'
 import { stillEveryMs, useSnapshots } from '../camera-stills'
 import { stopOnRemove, useOnScreen, usePageVisible, useReconnectKey } from '../visibility'
 import { withCacheBust } from './snapshots'
@@ -98,7 +99,7 @@ export function CameraSettings() {
 
   return (
     <SettingsCard
-      title={t('settings.cameras.title')}
+      title={t('settings.sections.cameras.label')}
       icon={<Camera size={14} />}
       aside={
         <button className="btn btn-sm" onClick={() => setEditing({ ...NEW_CAMERA })}>
@@ -107,9 +108,7 @@ export function CameraSettings() {
       }
     >
       {cams == null ? (
-        <div className="flex justify-center py-4">
-          <Spinner />
-        </div>
+        <Loading className="py-4" size={16} />
       ) : cams.length === 0 ? (
         <Empty>{t('settings.cameras.empty')}</Empty>
       ) : (
@@ -171,7 +170,7 @@ const ASPECT = /^\d+(\.\d+)?:\d+(\.\d+)?$/
 
 function CameraDialog({ camera, names, onClose }: { camera: Webcam; names: string[]; onClose: () => void }) {
   const [c, setC] = useState<Webcam>(camera)
-  const [saving, setSaving] = useState(false)
+  const [saving, whileSaving] = useBusy()
   const set = <K extends keyof Webcam>(k: K, v: Webcam[K]) => setC((x) => ({ ...x, [k]: v }))
   const serviceList = services()
   const name = c.name.trim()
@@ -185,10 +184,8 @@ function CameraDialog({ camera, names, onClose }: { camera: Webcam; names: strin
   ].filter(Boolean) as string[]
 
   const save = async () => {
-    setSaving(true)
     const { source: _source, ...entry } = { ...c, name, stream_url: c.stream_url.trim(), snapshot_url: c.snapshot_url.trim() }
-    const ok = await attempt(() => client.call('server.webcams.post_item', entry as unknown as Record<string, unknown>))
-    setSaving(false)
+    const ok = await whileSaving(() => attempt(() => client.call('server.webcams.post_item', entry as unknown as Record<string, unknown>)))
     if (ok !== undefined) onClose()
   }
 
@@ -201,20 +198,14 @@ function CameraDialog({ camera, names, onClose }: { camera: Webcam; names: strin
       footer={
         <>
           {errors.length > 0 && <span className="mr-auto text-[12.5px] text-ink-3">{errors[0]}</span>}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={errors.length > 0 || saving} onClick={save}>
-            {saving && <Spinner size={13} />}
-            {camera.uid ? t('common.save') : t('common.add')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={errors.length > 0 || saving} label={<>{saving && <Spinner size={13} />}{camera.uid ? t('common.save') : t('common.add')}</>} />
         </>
       }
     >
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div className="@container grid grid-cols-1 content-start divide-y divide-line">
           <ToggleRow title={t('common.enable')} checked={c.enabled} onChange={(v) => set('enabled', v)} />
-          <Row title={t('common.name')} wide>
-            <input className="field" value={c.name} onChange={(e) => set('name', e.target.value)} aria-label={t('common.name')} autoFocus={!camera.uid} />
-          </Row>
+          <InputRow title={t('common.name')} value={c.name} onChange={(e) => set('name', e.target.value)} autoFocus={!camera.uid} />
           <Row title={t('settings.cameras.stream_type')} wide>
             <select className="field" value={c.service} onChange={(e) => set('service', e.target.value)} aria-label={t('settings.cameras.stream_type')}>
               {serviceList.map((s) => (
@@ -225,12 +216,8 @@ function CameraDialog({ camera, names, onClose }: { camera: Webcam; names: strin
               {!serviceList.some((s) => s.value === c.service) && <option value={c.service}>{c.service}</option>}
             </select>
           </Row>
-          <Row title={t('settings.cameras.stream_url')} wide>
-            <input className="field code" type="url" spellCheck={false} value={c.stream_url} onChange={(e) => set('stream_url', e.target.value)} aria-label={t('settings.cameras.stream_url')} />
-          </Row>
-          <Row title={t('settings.cameras.snapshot_url')} wide>
-            <input className="field code" type="url" spellCheck={false} value={c.snapshot_url} onChange={(e) => set('snapshot_url', e.target.value)} aria-label={t('settings.cameras.snapshot_url')} />
-          </Row>
+          <InputRow title={t('settings.cameras.stream_url')} className="code" type="url" spellCheck={false} value={c.stream_url} onChange={(e) => set('stream_url', e.target.value)} />
+          <InputRow title={t('settings.cameras.snapshot_url')} className="code" type="url" spellCheck={false} value={c.snapshot_url} onChange={(e) => set('snapshot_url', e.target.value)} />
           {c.service === 'mjpegstreamer-adaptive' && (
             <>
               <Row title={t('settings.cameras.fps')} wide>

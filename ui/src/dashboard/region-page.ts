@@ -6,11 +6,10 @@ import type { GridDefinition, PageDefinition } from './model'
 
 type Region = (() => ReactNode) | { render: () => ReactNode; available?: boolean }
 
-/** `layout` is the template's id, when it isn't the route. */
-export function regionPage({ regions, grid, phone = grid, layout, ...page }: { route: Exclude<Route, 'home'>; title?: ReactNode; actions?: ReactNode; regions: Record<string, Region>; grid: GridDefinition; phone?: GridDefinition; layout?: string }): PageDefinition {
+export function regionPage({ regions, grid, phone = grid, ...page }: { route: Exclude<Route, 'home'>; title?: ReactNode; actions?: ReactNode; regions: Record<string, Region>; grid: GridDefinition; phone?: GridDefinition }): PageDefinition {
   const ids = Object.keys(regions)
   const registry = Object.fromEntries(ids.map((id) => [id, { kind: 'region' as const, ...(typeof regions[id] === 'function' ? { render: regions[id] } : regions[id]) }]))
-  return { ...page, allowedKinds: ids, blocks: ids.map((id) => ({ id, kind: 'region', widget: id })), registry, template: { id: layout ?? page.route, sizes: { desktop: grid, tablet: grid, phone } } }
+  return { ...page, allowedKinds: ids, blocks: ids.map((id) => ({ id, kind: 'region', widget: id })), registry, template: { sizes: { desktop: grid, phone } } }
 }
 
 /** One column of regions, one under another, each as tall as it needs. */

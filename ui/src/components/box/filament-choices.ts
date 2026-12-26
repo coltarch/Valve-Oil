@@ -99,13 +99,14 @@ export function colorLabel(hex: string | null | undefined) {
 
 /**
  * The colors a spool tag starts on for a slot, as #RRGGBB: its saved color_slot variable (a list on a multicolor spool),
- * or else the slot's color. Empty when neither is a color.
+ * or else the slot's color, and white when neither is a color.
  */
 export function savedTagColors(saved: unknown, color: string | null): string[] {
-  return (Array.isArray(saved) ? saved : [saved, color])
+  const found = (Array.isArray(saved) ? saved : [saved, color])
     .map((c) => String(c ?? '').replace(/^#/, '').toUpperCase())
     .filter((c) => /^[0-9A-F]{6}$/.test(c))
     .map((c) => `#${c}`)
+  return found.length ? found.slice(0, 4) : ['#FFFFFF']
 }
 
 // ---- Same as and In use ----

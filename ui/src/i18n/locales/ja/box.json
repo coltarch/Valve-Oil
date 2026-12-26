@@ -132,7 +132,6 @@
     "title": "ツール"
   },
   "picker": {
-    "material": "材料",
     "brand": "ブランド",
     "custom_color": "カスタムカラー",
     "same_as": "同じ",
@@ -201,7 +200,6 @@
     "no_toolhead_sensor": "ロードとアンロードにはツールヘッドのフィラメントセンサーが必要ですが、Klipper から値が報告されていません。",
     "at_toolhead": "ツールヘッドまでロード済み",
     "not_at_toolhead": "未ロード",
-    "tangled": "絡まり",
     "tangled_hint": "フィラメントの絡まりを解いてから、「絡まりを解除」を押してください。",
     "clear_tangled": "絡まりを解除",
     "tag_reader": {
@@ -236,7 +234,6 @@
   },
   "filaments": {
     "title": "フィラメント",
-    "unavailable": "フィラメントライブラリを読み取れませんでした。プリンターを再起動し、このメッセージが消えない場合は Valve Oil を再インストールしてください。",
     "import_button": "インポート",
     "export": "エクスポート",
     "search_label": "フィラメントを検索",
@@ -272,7 +269,6 @@
       "at_least": "{{n}} 以上",
       "range": "{{min}}〜{{max}}",
       "whole": "整数のみ",
-      "vendor": "ブランド",
       "type": "種類",
       "nozzle_min": "ノズル最低",
       "nozzle_max": "ノズル最高",

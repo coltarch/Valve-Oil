@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Download, FolderOpen, Grid3x3, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, confirm, Notice } from '../ui'
+import { Card, Dialog, DialogActions, Field, Segmented, Choices, Toggle, ToggleLabel, Empty, confirm, Notice } from '../ui'
 import { useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { encodeGcodeParamValue } from '../control/gcode'
@@ -58,7 +58,7 @@ export function MeshCard() {
 
   return (
     <Card
-      title={t('tune.mesh.title')}
+      title={t('app.print.mesh')}
       icon={<Grid3x3 size={14} />}
       help={<HelpTip topic="mesh" />}
       aside={
@@ -254,7 +254,7 @@ export function ProfilesCard() {
                   <td className="num text-right">{p.range.toFixed(4)}</td>
                   <td className="text-right whitespace-nowrap">
                     {!p.active && (
-                      <button className="iconbtn inline-grid" title={t('tune.mesh.load_profile')} aria-label={t('tune.mesh.load_named', { name: p.name })} onClick={() => load(p.name)}>
+                      <button className="iconbtn inline-grid" title={t('tune.mesh.load_profile')} aria-label={t('app.print.mesh_load', { name: p.name })} onClick={() => load(p.name)}>
                         <FolderOpen size={16} />
                       </button>
                     )}
@@ -314,24 +314,20 @@ function SaveMeshDialog({ existing, adaptive, onClose, onSave }: { existing: str
       open
       onClose={onClose}
       title={t('tune.mesh.save_as')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid} onClick={save}>
-            {t('common.save')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={!valid} label={t('common.save')} />}
     >
       <Field label={t('tune.mesh.profile_name')}>
         <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && valid && save()} />
       </Field>
       {!adaptive && (
         <>
-          <label className={`mt-3 flex items-center gap-2.5 ${name.trim() === existing ? 'opacity-50' : ''}`}>
-            <Toggle checked={removeExisting && name.trim() !== existing} disabled={name.trim() === existing} onChange={setRemoveExisting} label={t('tune.mesh.remove_profile_named', { name: existing })} />
-            {t('tune.mesh.remove_profile_named', { name: existing })}
-          </label>
+          <ToggleLabel
+            className={`mt-3 gap-2.5 ${name.trim() === existing ? 'opacity-50' : ''}`}
+            checked={removeExisting && name.trim() !== existing}
+            disabled={name.trim() === existing}
+            onChange={setRemoveExisting}
+            label={t('tune.mesh.remove_profile_named', { name: existing })}
+          />
           <p className="mt-2 mb-0 text-[12.5px] text-ink-3">
             {t('tune.mesh.remove_hint', { name: existing })}
           </p>

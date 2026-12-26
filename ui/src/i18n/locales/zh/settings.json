@@ -1,6 +1,5 @@
 {
   "general": {
-    "title": "常规",
     "printer_name": "打印机名称",
     "printer_name_sub": "显示在顶栏和这台打印机的浏览器标签页上，用来区分不同打印机。",
     "time_zone": "时区",
@@ -39,7 +38,6 @@
     "theme_dark": "深色",
     "theme_light": "浅色",
     "confirm_estop": "急停需要确认",
-    "warnings": "警告",
     "warn_cpu": "检测到 CPU 降频时发出警告",
     "warn_cpu_sub": "CPU 降频可能导致打印失败。",
     "warn_drivers": "步进电机驱动过热时发出警告",
@@ -109,7 +107,6 @@
     }
   },
   "screen": {
-    "title": "设置",
     "back": "返回设置",
     "sections": "设置分区",
     "waiting": "正在等待 Moonraker…",
@@ -139,10 +136,8 @@
     "invert_x": "反转 X 控制",
     "invert_y": "反转 Y 控制",
     "invert_z": "反转 Z 控制",
-    "extruder": "挤出机",
     "extrude_length": "默认挤出长度",
     "extrude_speed": "默认挤出速度",
-    "z_offset": "Z 偏移",
     "z_adjust": "Z 偏移调整值",
     "z_adjust_sub": "调整 Z 偏移的步进，单位 mm，最多六项。",
     "confirmations": "确认与辅助",
@@ -184,7 +179,6 @@
     "hide_bounding_box": "打印单个零件时隐藏零件包围盒"
   },
   "cameras": {
-    "title": "摄像头",
     "add": "添加摄像头",
     "edit": "编辑摄像头",
     "remove": "移除摄像头",
@@ -223,7 +217,6 @@
     }
   },
   "presets": {
-    "title": "温度预设",
     "aux_fan": "辅助风扇",
     "box_heater": "Box {{n}} 加热器",
     "add": "添加预设",
@@ -245,10 +238,8 @@
     "at_most": "请输入不超过 {{max}} °C。"
   },
   "timelapse": {
-    "title": "延时摄影",
     "read_failed": "无法读取延时摄影设置。",
     "enabled": "启用",
-    "camera": "摄像头",
     "default_camera": "默认摄像头",
     "mode": "模式",
     "mode_sub": "逐层宏每层拍摄一帧；超延时每隔几秒拍摄一帧。",
@@ -301,15 +292,12 @@
     "title": "版本信息",
     "dev_build": "开发版",
     "dev_build_n": "开发版 {{n}}",
-    "qidi_firmware": "QIDI 固件",
     "qidi_klipper": "QIDI 的 Klipper",
     "host_name": "主机名",
     "updates": "Valve Oil 更新",
-    "github": "GitHub 上的 Valve Oil",
-    "open_fluidd": "打开 Fluidd"
+    "github": "GitHub 上的 Valve Oil"
   },
   "notifications": {
-    "title": "通知",
     "add": "添加服务",
     "empty": "添加 ntfy、Discord 或 Telegram 等服务，接收打印相关消息。",
     "choose": "选择服务",
@@ -342,12 +330,9 @@
     }
   },
   "addons": {
-    "title": "附加组件",
     "unavailable": "此打印机上附加组件不可用。",
     "loading": "正在加载附加组件…",
     "none": "此打印机没有提供附加组件。",
-    "not_connected": "未连接到此打印机",
-    "invalid_response": "响应无效",
     "state": {
       "installed": "已安装",
       "update_available": "有可用更新",
@@ -389,8 +374,6 @@
     "blocked": "先移除 {{names}}。只能安装一个远程访问附加组件。",
     "printer_busy": "打印机不在打印或校准时才能更改附加组件。",
     "foreign_notice": "{{name}} 是在 Valve Oil 之外安装的，因此不能在这里更新或移除。",
-    "show_log": "显示日志",
-    "hide_log": "隐藏日志",
     "panel": {
       "service": "服务",
       "service_state": {
@@ -486,7 +469,6 @@
     }
   },
   "touchscreen": {
-    "title": "触摸屏",
     "loading": "正在询问打印机触摸屏上的内容…",
     "unavailable": "Valve Oil 的状态服务没有响应，因此不知道触摸屏上的内容。",
     "not_reported": "此打印机的 Valve Oil 没有 VO screen。更新 Valve Oil 即可安装。",
@@ -520,7 +502,6 @@
       "title": "重试 VO screen？",
       "body": "VO screen 将重新启动。如果再次停止，触摸屏会重新显示它已停止。"
     },
-    "brightness": "亮度",
     "sleep": "空闲时休眠",
     "sleep_during_print": "打印时休眠",
     "sleep_minutes": "{{minutes}} 分钟",
@@ -553,12 +534,10 @@
     "display_failed": "VO screen 的设置未保存：{{error}}"
   },
   "network": {
-    "title": "网络",
     "needs_newer": "此打印机的 Valve Oil 不列出网络。更新 Valve Oil 后在此查看。",
     "connection": "连接",
     "wifi": "Wi-Fi",
     "ethernet": "以太网",
-    "no_adapter": "此打印机没有 Wi-Fi 适配器。",
     "not_present": "此打印机上没有",
     "not_connected": "未连接",
     "connected": "已连接",
@@ -566,7 +545,6 @@
     "connected_to": "已连接到 {{ssid}}",
     "connected_to_at": "已连接到 {{ssid}}，地址 {{address}}",
     "off": "关闭",
-    "connecting": "正在连接…",
     "networks": "Wi-Fi 网络",
     "scan": "扫描",
     "scanning": "正在查找网络…",
@@ -656,9 +634,6 @@
     "mesh_load": "加载 {{name}}",
     "mesh_missing": "加载 {{name}}（未保存）",
     "play": "播放",
-    "window_start": "开始小时",
-    "window_to": "至",
-    "window_end": "结束小时",
     "window_invalid": "选择不同的开始和结束小时。",
     "vo_start_bed_mesh_profile": "打印开始时热床网格",
     "vo_start_bed_mesh_profile_sub": "每次打印开始时测量打印区域的热床网格，或改为加载已保存的网格。",
@@ -742,14 +717,11 @@
     "vo_box_link_monitor": "Box 连接监测",
     "vo_box_link_monitor_sub": "将 Box 断开的原因记录到 vo_box_link.log，供错误报告使用。",
     "more_named": "{{name}} 的作用",
-    "unit_s": "秒",
-    "unit_h": "小时"
+    "unit_s": "秒"
   },
   "share": {
-    "title": "网络共享",
     "kind": "类型",
     "server": "服务器",
-    "folder": "文件夹",
     "user": "用户名",
     "password": "密码",
     "saved": "网络共享已设置",

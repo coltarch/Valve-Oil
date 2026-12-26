@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { build, defineConfig } from 'vite'
+import { build, defineConfig, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { appendFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -12,6 +12,14 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 // The installer bundle passes the package version; local builds use package.json's.
 const appVersion: string = process.env.VO_UI_VERSION || pkg.version
 const statusTarget = process.env.VO_PRINTER || 'http://localhost:7125'
+
+// Valve Oil's own services, which the printer's nginx serves on the same origin as Valve Oil UI. VO_PRINTER names the
+// printer or fake Moonraker to send them to; Origin is rewritten to match, as they refuse cross-origin changes.
+const service: ProxyOptions = {
+  target: statusTarget,
+  changeOrigin: true,
+  configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
+}
 
 // The document language script, built once and again only when its sources change, not on every page load.
 const languageSources = ['./src/i18n/document-language.ts', './src/i18n/preference.ts'].map((path) => fileURLToPath(new URL(path, import.meta.url)))
@@ -156,14 +164,7 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      // Valve Oil's status service, which the printer's nginx serves on the same origin as Valve Oil UI. VO_PRINTER
-      // names the printer or fake Moonraker to send it to; Origin is rewritten to match, as the service refuses
-      // cross-origin changes.
-      '/vo-status': {
-        target: statusTarget,
-        changeOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
-      },
+      '/vo-status': service,
       // The touchscreen stream (vo-remote-screen), a websocket on the same origin.
       '/vo-remote-screen': { target: statusTarget, ws: true, changeOrigin: true },
       // The SSH console (vo-ssh-console), a websocket on the same origin. Origin is rewritten to match, as the service
@@ -174,30 +175,13 @@ export default defineConfig({
         changeOrigin: true,
         configure: (proxy) => proxy.on('proxyReqWs', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
       },
-      // Valve Oil's add-ons service, on the same origin and with the same cross-origin rule.
-      '/vo-addons': {
-        target: statusTarget,
-        changeOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
-      },
-      // Notifications (vo-services notify), likewise.
-      '/vo-notify': {
-        target: statusTarget,
-        changeOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
-      },
-      // The network share (vo-services shares), likewise.
-      '/vo-shares': {
-        target: statusTarget,
-        changeOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
-      },
-      // Valve Oil's filament library (vo-services filaments), likewise.
-      '/vo-filaments': {
-        target: statusTarget,
-        changeOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (req) => req.getHeader('origin') && req.setHeader('origin', new URL(statusTarget).origin)),
-      },
+      '/vo-addons': service,
+      // Notifications (vo-services notify).
+      '/vo-notify': service,
+      // The network share (vo-services shares).
+      '/vo-shares': service,
+      // Valve Oil's filament library (vo-services filaments).
+      '/vo-filaments': service,
     },
   },
   build: {

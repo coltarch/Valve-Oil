@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Segmented } from '../ui'
-import { useTheme } from '../../lib/theme'
+import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { signed } from './chart'
-import { AxisText, PlacedTip, useChartPointer, useHeldReading } from '../chart'
+import { XTicks, signed } from './chart'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { moveOrbit, orbitProject, pressOrbit, releaseOrbit, seg, shape, sizeCanvas, useThemeChange, useWheelZoom, type OrbitDrag, type OrbitView, type Projected } from './orbit'
-import { prefersReducedMotion } from './phase-anim'
+import { orbitProject, seg, shape, startCanvas, useOrbitPointer, useWheelZoom, type OrbitView, type Projected } from './orbit'
+import { animate, easeInOut, prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
 import { t } from '../../i18n'
@@ -38,8 +38,6 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
   const [arm, setArm] = useState<'off' | 'on'>(() => (prefersReducedMotion() ? 'on' : 'off'))
   const [blend, setBlend] = useState(arm === 'on' ? 1 : 0)
   const [hover, setHover] = useState<Hover | null>(null)
-  const hold = useHeldReading(() => setHover(null))
-  const drag = useRef<OrbitDrag | null>(null)
   const cur = useRef(blend)
   // Whether any of the surface is on screen: the sink below the fold ends without drawing its frames.
   const seen = useRef(true)
@@ -65,19 +63,11 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       return
     }
     const from = cur.current
-    let start = 0
-    let frame = 0
-    const step = (now: number) => {
-      if (!start) start = now
-      const u = Math.min(1, (now - start) / 1600)
-      const e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
-      cur.current = from + (target - from) * e
+    return animate(1600, 0, (u) => {
+      cur.current = from + (target - from) * easeInOut(u)
       // Off screen nobody sees the frames between, so only the last is drawn; scrolled to midway, it carries on.
       if (seen.current || u >= 1) setBlend(cur.current)
-      if (u < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
+    })
   }, [arm])
 
   const grid = useMemo(() => blendGrid(land.off, land.on, blend), [land, blend])
@@ -91,19 +81,15 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
   const project = useCallback((f: number, s: number, d: number): Projected => orbitProject(xn(f), yn(s), zn(d), view, width, height), [xn, yn, zn, view, width, height])
 
   // The theme's colours, read once per theme rather than on every frame of a drag or the sink.
-  const colors = useRef<{ ink: string; ink2: string; line: string; ghostInk: string } | null>(null)
+  const [theme] = useTheme()
+  const colors = useRef<{ theme: Theme; ink: string; ink2: string; line: string; ghostInk: string } | null>(null)
   const draw = useCallback(() => {
-    const c = canvas.current
-    if (!c) return
-    const dpr = window.devicePixelRatio || 1
-    sizeCanvas(c, width, height, dpr)
-    const ctx = c.getContext('2d')
+    const ctx = startCanvas(canvas.current, width, height)?.ctx
     if (!ctx) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
-    if (!colors.current) {
-      const css = getComputedStyle(c)
+    if (colors.current?.theme !== theme) {
+      const css = getComputedStyle(ctx.canvas)
       colors.current = {
+        theme,
         ink: css.getPropertyValue('--ink-3').trim() || '#888',
         ink2: css.getPropertyValue('--ink-2').trim() || '#aaa',
         line: css.getPropertyValue('--line-strong').trim() || '#444',
@@ -234,19 +220,13 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       ctx.fillText(`H${h}`, end.sx + 5, y)
     })
     ctx.setLineDash([])
-  }, [land, grid, blend, project, width, height, harmonics, periodMm])
+  }, [land, grid, blend, project, width, height, harmonics, periodMm, theme])
 
   // One draw per animation frame however many drags, wheel turns or sink steps come in it.
-  const drawRef = useRef(draw)
-  drawRef.current = draw
   useEffect(() => {
     const id = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(id)
   }, [draw])
-  useThemeChange(() => {
-    colors.current = null
-    drawRef.current()
-  })
   useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number): Hover | null => {
@@ -259,6 +239,8 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       }
     return best
   }
+  const reset = () => setView(viewFor(width))
+  const { pointer } = useOrbitPointer(setView, pick, setHover, reset)
   const hv = hover ? { f: land.freqs[hover.j], s: land.speeds[hover.i], d: grid[hover.i][hover.j] } : null
   // The hovered point's dot sits over the surface on its own, so pointing doesn't redraw the surface.
   const dot = hover && hv ? project(hv.f, hv.s, hv.d) : null
@@ -278,7 +260,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
                 { value: 'on', label: t('tune.phase.on') },
               ]}
             />
-            <button type="button" className="iconbtn" title={t('tune.phase.reset_view')} aria-label={t('tune.phase.reset_view')} onClick={() => setView(viewFor(width))}>
+            <button type="button" className="iconbtn" title={t('tune.phase.reset_view')} aria-label={t('tune.phase.reset_view')} onClick={reset}>
               <RotateCcw size={14} />
             </button>
           </span>
@@ -290,30 +272,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
           style={{ width: '100%', height, touchAction: 'pan-y', cursor: 'grab', display: 'block' }}
           role="img"
           aria-label={t('tune.phase.landscape_label')}
-          onPointerDown={(e) => {
-            ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-            drag.current = pressOrbit(drag.current, e)
-            setHover(null)
-          }}
-          onPointerMove={(e) => {
-            if (moveOrbit(drag.current, e, setView)) return
-            if (e.pointerType !== 'mouse') return
-            const r = (e.target as HTMLElement).getBoundingClientRect()
-            setHover(pick(e.clientX - r.left, e.clientY - r.top))
-          }}
-          onPointerUp={(e) => {
-            const { drag: left, tap } = releaseOrbit(drag.current, e)
-            drag.current = left
-            // A finger's tap reads the point under it, until a tap elsewhere.
-            if (e.pointerType === 'touch' && tap) {
-              const r = e.currentTarget.getBoundingClientRect()
-              hold(e.currentTarget)
-              setHover(pick(e.clientX - r.left, e.clientY - r.top))
-            }
-          }}
-          onPointerCancel={() => (drag.current = null)}
-          onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
-          onDoubleClick={() => setView(viewFor(width))}
+          {...pointer}
         />
         {dot && (
           <span className="pointer-events-none absolute rounded-full" style={{ left: dot.sx - 5.5, top: dot.sy - 5.5, width: 11, height: 11, background: '#fff', border: '2px solid #0b0b0b' }} />
@@ -398,16 +357,12 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
               {fmtSpeed(s)}
             </AxisText>
           ))}
-          {ticks.map((f) => (
-            <AxisText key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle">
-              {f}
-            </AxisText>
-          ))}
+          <XTicks ticks={ticks} at={fx} y={top + plotH} label={(f) => f} />
           <AxisText x={left + plotW} y={height - 3} textAnchor="end">
             {t('tune.phase.axis_hz')}
           </AxisText>
           <AxisText x={2} y={height - 3}>
-            {t('tune.phase.axis_mms')}
+            {t('tune.phase.unit_mms')}
           </AxisText>
           {harmonics.map((h) => {
             const pts = land.speeds.map((s, i) => [harmonicHz(h, s, periodMm), i] as const).filter(([f]) => f >= land.freqs[0] && f <= land.freqs[nf - 1])

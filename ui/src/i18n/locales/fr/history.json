@@ -1,8 +1,6 @@
 {
-  "title": "Historique",
   "tab_jobs": "Impressions",
   "tab_queue": "File d’attente",
-  "tab_timelapse": "Timelapse",
   "sections": "Sections de l’historique",
   "no_component": "Le composant d’historique de Moonraker n’est pas chargé, donc l’historique des impressions n’est pas enregistré.",
   "status": {
@@ -22,7 +20,6 @@
     "render_minutes_seconds": "{{m}} min {{s}} s"
   },
   "columns": {
-    "name": "Nom",
     "status": "État",
     "start_time": "Début",
     "end_time": "Fin",
@@ -30,34 +27,11 @@
     "total_duration": "Durée totale",
     "filament_used": "Filament utilisé",
     "user": "Utilisateur",
-    "object_height": "Hauteur",
-    "first_layer_height": "Hauteur de la première couche",
-    "layer_height": "Hauteur de couche",
-    "filament_name": "Nom du filament",
-    "filament_colors": "Couleurs du filament",
-    "extruder_colors": "Couleurs des extrudeurs",
-    "filament_temps": "Températures du filament",
-    "filament_type": "Type de filament",
-    "filament_total": "Filament",
-    "filament_change_count": "Changements de filament",
-    "filament_weight_total": "Poids du filament",
-    "filament_weights": "Poids des filaments",
     "mmu_print": "Impression multi-matériaux",
-    "referenced_tools": "Outils utilisés",
-    "nozzle_diameter": "Diamètre de la buse",
-    "slicer": "Trancheur",
-    "slicer_version": "Version du trancheur",
-    "printer_vendor": "Fabricant de l’imprimante",
     "printer_model": "Modèle de l’imprimante",
     "printer_variant": "Variante de l’imprimante",
-    "profile_version": "Version du profil",
-    "estimated_time": "Durée estimée",
     "first_layer_bed_temp": "Température du plateau (1re couche)",
-    "first_layer_extr_temp": "Température de la buse (1re couche)",
-    "chamber_temp": "Température du caisson",
-    "file_processors": "Traitements du fichier",
-    "modified": "Modifié",
-    "size": "Taille"
+    "first_layer_extr_temp": "Température de la buse (1re couche)"
   },
   "jobs": {
     "columns": "Colonnes",
@@ -84,7 +58,6 @@
   "job": {
     "add_to_queue": "Ajouter à la file",
     "added_to_queue": "{{name}} ajouté à la file d’attente",
-    "print_again": "Réimprimer",
     "printer_busy": "L’imprimante est occupée",
     "file_deleted": "Fichier supprimé",
     "file": "Fichier",
@@ -202,7 +175,6 @@
     "delete_body": "{{file}} sera supprimé.",
     "delete_body_paired": "{{file}} et sa miniature seront supprimés.",
     "play": "Lire {{name}}",
-    "open": "Ouvrir {{name}}",
     "kind_frames": "images",
     "kind_image": "image",
     "actions": "Actions sur le timelapse"

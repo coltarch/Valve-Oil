@@ -101,7 +101,6 @@ function AxisChart({ axis, buf, height }: { axis: ChartAxis; buf: SeriesBuffer; 
     fill: m.style.fillOpacity / 100,
     hidden: !m.style.displayLegend,
   }))
-  const last = (v: number[]) => (v.length ? v[v.length - 1] : NaN)
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px]">
@@ -109,7 +108,7 @@ function AxisChart({ axis, buf, height }: { axis: ChartAxis; buf: SeriesBuffer; 
         {series
           .filter((s) => !s.hidden)
           .map((s) => {
-            const v = last(s.values)
+            const v = s.values.at(-1) ?? NaN
             return (
               <span key={s.key} className="flex items-center gap-1.5">
                 <span className="swatch" style={{ background: s.color }} />

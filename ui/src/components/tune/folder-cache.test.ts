@@ -1,11 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FolderCache, FOLDER_EVERY_MS, type FolderFile } from './folder-cache'
 
 function setup() {
   const calls: string[] = []
-  let clock = 0
   let connected = true
-  const timers: { at: number; fn: () => void }[] = []
   const pending: (() => void)[] = []
   const cache = new FolderCache({
     list: (root, path) => {
@@ -13,26 +11,20 @@ function setup() {
       return new Promise<FolderFile[]>((resolve) => pending.push(() => resolve([{ name: 'a.json', path: `${path}/a.json`, modified: calls.length, size: 1 }])))
     },
     connected: () => connected,
-    now: () => clock,
-    setTimeout: (fn, ms) => {
-      timers.push({ at: clock + ms, fn })
-      return timers.length as unknown as ReturnType<typeof setTimeout>
-    },
-    clearTimeout: (id) => {
-      timers[(id as unknown as number) - 1] = { at: Infinity, fn: () => {} }
-    },
   })
   const answer = async () => {
     while (pending.length) pending.shift()!()
-    await new Promise((r) => setTimeout(r, 0))
+    await vi.advanceTimersByTimeAsync(0)
   }
   const advance = async (ms: number) => {
-    clock += ms
-    for (const t of timers) if (t.at <= clock) (t.at = Infinity), t.fn()
+    await vi.advanceTimersByTimeAsync(ms)
     await answer()
   }
   return { cache, calls, answer, advance, setConnected: (c: boolean) => (connected = c) }
 }
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
 
 const change = (path: string, root = 'config') => ({ action: 'create_file', item: { root, path } })
 

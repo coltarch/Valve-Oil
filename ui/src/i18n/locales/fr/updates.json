@@ -30,7 +30,6 @@
     "update_now_error": "La mise à jour n’a pas pu être lancée : {{error}}",
     "check_failed": "La dernière recherche de mises à jour a échoué.",
     "check_failed_message": "La dernière recherche de mises à jour a échoué : {{message}}",
-    "report": "Signaler un problème",
     "open_issue": "Ouvrir un ticket",
     "support_error": "Le paquet de diagnostic n’a pas pu être téléchargé : {{error}}",
     "last_checked": "Dernière recherche de mises à jour {{time}}",
@@ -232,8 +231,7 @@
   "status": {
     "run_in_progress": "une autre mise à jour est encore en cours",
     "printing": "une impression est en cours ou en pause",
-    "invalid_response": "Réponse invalide",
-    "not_connected": "Pas connecté à cette imprimante"
+    "invalid_response": "Réponse invalide"
   },
   "uninstall": {
     "title": "Désinstaller Valve Oil",
@@ -246,7 +244,6 @@
     "running_body": "N’éteignez pas l’imprimante. Klipper et Moonraker redémarrent pendant la désinstallation, donc cette page peut perdre le contact un instant.",
     "done_title": "Valve Oil est désinstallé",
     "done_body": "Valve Oil UI a été retiré de l’imprimante, donc cette page s’arrête ici. La désinstallation se termine toute seule, et si l’annulation des optimisations demande un redémarrage, l’imprimante redémarre ensuite. Fluidd est à l’adresse de l’imprimante, et ses journaux contiennent celui de la désinstallation.",
-    "open_fluidd": "Ouvrir Fluidd",
     "failed_title": "La désinstallation ne s’est pas terminée",
     "failed_body": "Son journal, dans Journaux de l’installeur sur l’écran Mises à jour, indique ce qui n’a pas marché et dans quel état l’imprimante a été laissée.",
     "error": "La désinstallation n’a pas pu être lancée : {{error}}",

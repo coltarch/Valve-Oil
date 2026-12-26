@@ -1,6 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { LoaderCircle, Plus, X } from 'lucide-react'
-import { Card, Spinner, Toggle } from '../ui'
+import { Card, Spinner, Stepper, Toggle } from '../ui'
 import { useUiSetting, type UI_DEFAULTS, type UiSettingPath } from './fluidd'
 import { t } from '../../i18n'
 
@@ -45,6 +45,39 @@ export function ToggleRow({ title, sub, checked, onChange, disabled }: { title: 
   )
 }
 
+/** A setting that is a text field, which its title names. */
+export function InputRow({ title, sub, className = '', ...input }: { title: string; sub?: ReactNode } & Omit<ComponentProps<'input'>, 'title'>) {
+  return (
+    <Row title={title} sub={sub} wide>
+      <input className={`field ${className}`} aria-label={title} {...input} />
+    </Row>
+  )
+}
+
+/** A setting that is a number, which its title names. */
+export function StepperRow({ title, sub, ...stepper }: { title: string; sub?: ReactNode } & Omit<ComponentProps<typeof Stepper>, 'label'>) {
+  return (
+    <Row title={title} sub={sub} wide>
+      <Stepper label={title} {...stepper} />
+    </Row>
+  )
+}
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
+
+/** A picker for a whole hour of the day, worded by `format`. */
+export function HourSelect({ value, label, disabled, format, onChange }: { value: number; label: string; disabled: boolean; format: (hour: number) => string; onChange: (hour: number) => void }) {
+  return (
+    <select className="field w-auto" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+      {HOURS.map((hour) => (
+        <option key={hour} value={hour}>
+          {format(hour)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 type UiSwitchPath = { [P in UiSettingPath]: (typeof UI_DEFAULTS)[P] extends boolean ? P : never }[UiSettingPath]
 
 /** A switch for one of Fluidd's settings, read and saved by its path. */
@@ -76,6 +109,20 @@ export function WaitingCard({ title, icon, waiting, children }: { title: string;
   )
 }
 
+/** A card whose contents are on their way, or why they didn't come with a button to try again. */
+export function RetryCard({ title, icon, error, onRetry }: { title: string; icon: ReactNode; error: string; onRetry: () => void }) {
+  return (
+    <WaitingCard title={title} icon={icon} waiting={!error}>
+      {error || t('common.loading')}
+      {error && (
+        <button className="btn btn-sm" onClick={onRetry}>
+          {t('common.try_again')}
+        </button>
+      )}
+    </WaitingCard>
+  )
+}
+
 /** Which program runs, such as Klipper or the touchscreen's app, with a spinner while it changes. */
 export function ProgramState({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
@@ -86,30 +133,8 @@ export function ProgramState({ busy, children }: { busy: boolean; children: Reac
   )
 }
 
-/** One of the programs to choose between, as a radio card. `off` keeps it from being chosen. */
-export function ProgramChoice({ name, chosen, off, busy, running, chosenLabel, runningLabel, onChoose, children }: { name: string; chosen: boolean; off: boolean; busy: boolean; running: boolean; chosenLabel: string; runningLabel: string; onChoose: () => void; children?: ReactNode }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={chosen}
-      disabled={off && !chosen}
-      onClick={() => !off && onChoose()}
-      className={`grid content-start gap-1 rounded-xl px-3.5 py-3 text-left disabled:opacity-60 ${chosen ? 'bg-accent-tint shadow-[inset_0_0_0_1px_var(--accent)]' : 'shadow-[inset_0_0_0_1px_var(--line)] hover:bg-hover'}`}
-    >
-      <span className="flex flex-wrap items-center gap-1.5">
-        <span className={`font-semibold ${chosen ? 'text-accent-ink' : ''}`}>{name}</span>
-        {busy && <Spinner size={12} />}
-        {chosen && <span className="pill tone-accent pill-sm">{chosenLabel}</span>}
-        {running && <span className="pill tone-good pill-sm">{runningLabel}</span>}
-      </span>
-      {children}
-    </button>
-  )
-}
-
 /** A text field that saves when it loses focus or Enter is pressed. Escape puts it back. */
-export function TextField({ value, onSave, placeholder, required, label, mono }: { value: string; onSave: (v: string) => void; placeholder?: string; required?: boolean; label?: string; mono?: boolean }) {
+export function TextField({ value, onSave, placeholder, label }: { value: string; onSave: (v: string) => void; placeholder?: string; label?: string }) {
   const [draft, setDraft] = useState(value)
   // A new saved value replaces what's typed.
   const [saved, setSaved] = useState(value)
@@ -119,12 +144,12 @@ export function TextField({ value, onSave, placeholder, required, label, mono }:
   }
   const commit = () => {
     const v = draft.trim()
-    if (v === value || (required && !v)) return setDraft(value)
+    if (v === value) return setDraft(value)
     onSave(v)
   }
   return (
     <input
-      className={`field ${mono ? 'code' : ''}`}
+      className="field"
       aria-label={label}
       value={draft}
       placeholder={placeholder}
@@ -143,16 +168,16 @@ export function TextField({ value, onSave, placeholder, required, label, mono }:
  * A short list of numbers, such as jog distances: each a chip that can be removed, and a field to add one. Kept sorted
  * and without repeats, between `min` and `max` entries long.
  */
-export function NumberList({ value, onChange, min = 1, max = 6, unit, label }: { value: number[]; onChange: (v: number[]) => void; min?: number; max?: number; unit?: string; label: string }) {
+export function NumberList({ value, onChange, min = 1, max = 6, label }: { value: number[]; onChange: (v: number[]) => void; min?: number; max?: number; label: string }) {
   const parse = (draft: string) => (draft.trim() !== '' && Number.isFinite(Number(draft)) && Number(draft) > 0 ? Number(draft) : null)
-  return <ChipList kind="num" value={value} onChange={onChange} parse={parse} min={min} max={max} unit={unit} placeholder={t('settings.common.add_value')} label={t('settings.common.add_to', { label })} />
+  return <ChipList kind="num" value={value} onChange={onChange} parse={parse} min={min} max={max} placeholder={t('settings.common.add_value')} label={t('settings.common.add_to', { label })} />
 }
 
 /**
  * Chips that can each be removed, and a field to add one: numbers (kept sorted, `min` to `max` of them) or codes such as
  * file extensions. `parse` turns the field's text into the entry it adds, or null.
  */
-export function ChipList<T extends string | number>({ kind, value, onChange, parse, min = 0, max = Infinity, unit, placeholder, label }: { kind: 'num' | 'code'; value: T[]; onChange: (v: T[]) => void; parse: (draft: string) => T | null; min?: number; max?: number; unit?: string; placeholder: string; label: string }) {
+export function ChipList<T extends string | number>({ kind, value, onChange, parse, min = 0, max = Infinity, placeholder, label }: { kind: 'num' | 'code'; value: T[]; onChange: (v: T[]) => void; parse: (draft: string) => T | null; min?: number; max?: number; placeholder: string; label: string }) {
   const [draft, setDraft] = useState('')
   const next = parse(draft)
   const valid = next != null && !value.includes(next)
@@ -167,7 +192,6 @@ export function ChipList<T extends string | number>({ kind, value, onChange, par
         {value.map((v) => (
           <span key={v} className={`chip ${kind} pr-1!`}>
             {v}
-            {unit && <span className="text-ink-3">{unit}</span>}
             <button type="button" className={`iconbtn ${kind === 'num' ? 'h-5! w-5!' : 'h-6! w-6!'}`} disabled={value.length <= min} onClick={() => onChange(value.filter((x) => x !== v))} aria-label={t('common.remove_named', { name: v })}>
               <X size={12} />
             </button>

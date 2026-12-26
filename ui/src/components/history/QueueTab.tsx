@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Field, Loading, MenuButton, confirm, SearchField } from '../ui'
+import { Card, Dialog, DialogActions, Empty, Field, Loading, MenuButton, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { fetchMeta, useFileMeta, useFiles, useGcodesFile, type FileMeta } from '../../state/files'
 import { loadQueue, queueActions, useQueue } from '../../state/history'
@@ -222,14 +222,7 @@ function MultiplyDialog({ jobs, onClose }: { jobs: QueuedJob[]; onClose: () => v
       open
       onClose={onClose}
       title={t('history.queue.multiply_title', { count: jobs.length })}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!ok} onClick={save}>
-            {ok ? t('history.queue.add_n', { n: n * jobs.length }) : t('history.job.add_to_queue')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={!ok} label={ok ? t('history.queue.add_n', { n: n * jobs.length }) : t('history.job.add_to_queue')} />}
     >
       <div className="mb-3 text-ink-2">{jobs.length > 1 ? t('history.queue.multiply_body', { count: jobs.length }) : t('history.queue.multiply_body_file', { name: displayName(jobs[0].filename) })}</div>
       <Field label={t('history.queue.copies')}>
@@ -249,13 +242,12 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
     return (files ?? []).filter((f) => !q || f.path.toLowerCase().includes(q)).sort((a, b) => b.modified - a.modified)
   }, [files, query])
   const toggle = (p: string) => setPicked((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]))
-  const add = async () => {
-    await attempt(async () => {
+  const add = () =>
+    attempt(async () => {
       await queueActions.post(picked)
       toast(t('history.queue.added_files', { count: picked.length }))
       onClose()
     })
-  }
   return (
     <Dialog
       open
@@ -263,12 +255,16 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
       size="wide"
       title={t('history.queue.add_title')}
       footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!picked.length} onClick={add}>
-            <Plus size={15} /> {picked.length ? t('history.queue.add_n', { n: picked.length }) : t('history.job.add_to_queue')}
-          </button>
-        </>
+        <DialogActions
+          onCancel={onClose}
+          onConfirm={add}
+          disabled={!picked.length}
+          label={
+            <>
+              <Plus size={15} /> {picked.length ? t('history.queue.add_n', { n: picked.length }) : t('history.job.add_to_queue')}
+            </>
+          }
+        />
       }
     >
       <SearchField className="mb-3 block" placeholder={t('history.queue.search_files')} aria-label={t('history.queue.search_files')} value={query} onChange={setQuery} autoFocus />

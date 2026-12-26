@@ -25,7 +25,6 @@ const noSubscription = () => () => {}
 export type HomeLayoutProps = {
   size: Size
   jobs: HistoryJob[] | null
-  revision?: number
   view: HomeView
   resolved: ResolvedHome
   activeView: ViewName
@@ -40,7 +39,7 @@ export type HomeLayoutProps = {
 /** Moonraker runs its Spoolman component, so the Spoolman card has something to show. */
 export const hasSpoolman = (s: PrinterState) => !!s.server?.components.includes('spoolman')
 
-export function HomeLayout({ size, jobs, revision, view, resolved: layout, activeView, activeTabs, editor, actions, onWidthChange, onMeasure, renderPrint }: HomeLayoutProps) {
+export function HomeLayout({ size, jobs, view, resolved: layout, activeView, activeTabs, editor, actions, onWidthChange, onMeasure, renderPrint }: HomeLayoutProps) {
   const root = useRef<HTMLDivElement>(null)
   const boxPresent = useBoxPresent()
   const jobActive = useJobActive()
@@ -103,29 +102,24 @@ export function HomeLayout({ size, jobs, revision, view, resolved: layout, activ
     }
     return () => { observer.disconnect(); content.disconnect() }
   }, [automatic, editing, size, activeView, camera, spoolman, boxPresent, jobActive, onMeasure])
-  const definition = homeDefinition(layout, activeView, view.settings, {
+  const definition = homeDefinition(layout, view.settings, {
     boxPresent, spoolman, camera,
     cameras, jobs, activeTabs, editor, actions, renderPrint,
   })
-  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${ROW_HEIGHT}px` } as CSSProperties} data-view={activeView} data-size={size} data-revision={revision}>
+  return <div ref={root} className="home-layout" style={{ '--dashboard-row': `${ROW_HEIGHT}px` } as CSSProperties} data-view={activeView} data-size={size}>
     {/* The dashboard gets one grid, the one for Home's size. */}
     <HomeSize value={size}><DashboardPage definition={definition} size="desktop" /></HomeSize>
   </div>
 }
 
-type HomeCards = {
+type HomeCards = Pick<HomeLayoutProps, 'jobs' | 'activeTabs' | 'editor' | 'actions' | 'renderPrint'> & {
   boxPresent: boolean
   spoolman: boolean
   camera: boolean
   cameras: Webcam[] | null
-  jobs: HistoryJob[] | null
-  activeTabs?: Readonly<Record<string, WidgetId>>
-  editor?: DashboardEditor
-  actions?: ReactNode
-  renderPrint: () => ReactNode
 }
 
-export function homeDefinition(resolved: ResolvedHome, view: ViewName, settings: WidgetSettings, cards: HomeCards): PageDefinition<'home'> {
+export function homeDefinition(resolved: ResolvedHome, settings: WidgetSettings, cards: HomeCards): PageDefinition<'home'> {
   const blocks: PageDefinition<'home'>['blocks'] = [
     ...WIDGET_IDS.map((id) => ({ id, kind: 'widget' as const, widget: id })),
     ...resolved.panels.filter((panel) => panel.tabs.length > 1).map((panel) => ({
@@ -151,12 +145,12 @@ export function homeDefinition(resolved: ResolvedHome, view: ViewName, settings:
       toolhead: { kind: 'widget', render: ({ grouped }) => <ToolheadCard grouped={grouped} />, label: t('home.editor.widgets.toolhead') },
       temperatures: { kind: 'widget', render: ({ grouped }) => <TempsCard grouped={grouped} />, label: t('home.editor.widgets.temperatures') },
       recent: { kind: 'widget', render: ({ grouped }) => <RecentFiles jobs={cards.jobs} limit={settings.recent.rows} hideTitle={grouped} />,
-        label: t('home.recent.title') },
+        label: t('home.editor.widgets.recent') },
       macros: { kind: 'widget', render: ({ grouped }) => <MacrosDeck hideTitle={grouped} />, label: t('control.screen.tab_macros') },
       console: { kind: 'widget', render: ({ grouped }) => <MiniConsole limit={settings.console.lines} timestamps={settings.console.timestamps} hideTitle={grouped} />,
-        label: t('app.mini_console.title') },
+        label: t('app.nav.console') },
     },
-    template: { id: view, sizes: { desktop: grid, tablet: grid, phone: grid } },
+    template: { sizes: { desktop: grid, phone: grid } },
     ...(cards.editor ? { editor: cards.editor } : {}),
     ...(!cards.editor && cards.actions ? { actions: cards.actions } : {}),
   }

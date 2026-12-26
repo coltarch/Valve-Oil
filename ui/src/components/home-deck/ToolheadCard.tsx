@@ -16,7 +16,7 @@ import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { JogWheel, MODES, useMode, type Mode } from './Deck'
-import { usePhoneFold } from './fold'
+import { useFold, usePhoneFold } from './fold'
 import './deck.css'
 
 const UNHOMED_XY_SPEED = 50
@@ -37,7 +37,7 @@ export function ToolheadCard({ grouped = false }: { grouped?: boolean }) {
   // While filament dries on the bed, nothing moves the toolhead or the bed, as spools sit on it.
   const { move } = useBedDryHome()
   return (
-    <Card className="th" fold={fold} grouped={grouped} title={t('control.toolhead.title')} asideClassName="flex items-center gap-1" aside={<>{move && <MoreMenu />}</>}>
+    <Card className="th" fold={fold} grouped={grouped} title={t('settings.sections.toolhead.label')} asideClassName="flex items-center gap-1" aside={<>{move && <MoreMenu />}</>}>
       <Readout homed={homed} readOnly={printing || !ready || !move} />
       {move && <Fold id="move" ctx={ctx} title={t('control.screen.tab_move')} icon={<Move3d size={13} />} def locked={printing && t('home.toolhead.locked_pause')} summary={free ? <span className="text-[var(--red)]">{t('home.toolhead.moving_unhomed')}</span> : <MoveSummary />}>
         <MoveBody homed={homed} free={free} onFree={setFree} />
@@ -88,9 +88,8 @@ function Readout({ homed, readOnly }: { homed: string; readOnly: boolean }) {
 
 /** A section heading that folds the section. Closed, it shows a one-line summary instead. */
 function Fold({ id, ctx, title, icon, def, locked, summary, children }: { id: string; ctx: string; title: string; icon: ReactNode; def: boolean; locked?: string | false; summary: ReactNode; children: ReactNode }) {
-  const [saved, save] = useStored(`vo-th-${id}-${ctx}`, def ? '1' : '0')
-  const open = !locked && saved === '1'
-  const toggle = () => save(open ? '0' : '1')
+  const [unfolded, toggle] = useFold(`vo-th-${id}-${ctx}`, def)
+  const open = !locked && unfolded
   return (
     <div className="th-fold">
       <button type="button" className="th-head" aria-expanded={open} disabled={!!locked} onClick={toggle}>

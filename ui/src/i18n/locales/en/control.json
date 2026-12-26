@@ -1,15 +1,12 @@
 {
   "screen": {
-    "title": "Control",
     "tab_move": "Move",
-    "tab_temps": "Temperatures",
     "tab_outputs": "Fans and lights",
     "tab_macros": "Macros",
     "tab_limits": "Limits"
   },
   "end_of_travel": "{{axis}} is at the end of its travel.",
   "toolhead": {
-    "title": "Toolhead",
     "not_homed": "Not homed",
     "axes_not_homed": "{{axes}} not homed",
     "homed": "Homed",
@@ -67,21 +64,17 @@
     "smooth_time_label": "Pressure advance smooth time"
   },
   "z_offset": {
-    "title": "Z offset",
     "step": "Step",
     "closer": "− Closer to the bed",
     "farther": "+ Farther from the bed",
     "clear": "Clear",
     "save_label": "Save Z offset",
-    "save_config_title": "Save config and restart Klipper?",
     "save_config_body": "SAVE_CONFIG writes the saved changes to printer.cfg and restarts Klipper.",
-    "save_config": "Save config",
     "note_probe": "The offset applies until Klipper restarts. Save moves it into the probe offset, which SAVE_CONFIG then keeps.",
     "note_endstop": "The offset applies until Klipper restarts. Save moves it into the endstop offset, which SAVE_CONFIG then keeps."
   },
   "speed_flow": {
-    "title": "Speed and flow",
-    "flow": "Flow"
+    "title": "Speed and flow"
   },
   "limits": {
     "back_to_configured": "Back to the configured {{value}} {{unit}}",
@@ -106,7 +99,6 @@
     "unretract_speed": "Unretract speed"
   },
   "temps": {
-    "box_heater": "Box {{n}} heater",
     "presets": "Presets",
     "no_presets": "No presets yet. Add them in Settings.",
     "cool_down_title": "Turn off the heaters?",
@@ -116,7 +108,6 @@
     "heaters_note": "Targets stay within each heater’s limits. A Box heater is limited by the filament loaded in that Box.",
     "heater_power": "Heater power",
     "actions": "{{name}} actions",
-    "turn_off": "Turn off",
     "box_locked": "The filament loaded in this Box can’t be heated.",
     "target_positive": "Enter a target above 0 °C.",
     "breakpoints_error": "Enter a whole number from 2 to 11, or leave it empty.",
@@ -170,7 +161,6 @@
     "organize": "Organize",
     "with_parameters": "{{name}} with parameters",
     "parameters": "Parameters",
-    "send": "Send",
     "organize_title": "Organize macros",
     "categories": "Categories",
     "add_category": "Add category",
@@ -178,7 +168,6 @@
     "all": "All",
     "rename_named": "Rename {{name}}",
     "rename_category": "Rename category",
-    "remove_named": "Remove {{name}}",
     "remove_title": "Remove {{name}}?",
     "remove_body": "Its macros move to Uncategorized.",
     "find": "Find a macro",
@@ -194,13 +183,9 @@
     "disable_while_printing": "Disable {{name}} while printing",
     "disabled_while_printing": "Disabled while printing",
     "new": "New macro",
-    "edit": "Edit",
-    "edit_named": "Edit {{name}}",
     "not_loaded": "didn't load. {{message}}"
   },
   "macro_editor": {
-    "title_new": "New macro",
-    "back": "Macros",
     "unavailable": "This printer's Valve Oil can't add macros yet. Update Valve Oil to add them.",
     "not_found": "There's no macro named {{name}}.",
     "unsaved_body": "Your changes to this macro are not saved. Leave without saving them?",
@@ -208,15 +193,12 @@
     "steps": "Steps",
     "gcode": "G-code",
     "about": "Macro",
-    "name": "Name",
     "description": "Description",
     "category": "Category",
     "name_empty": "Name the macro.",
     "name_invalid": "Use only letters, digits, and underscores.",
     "name_taken": "{{name}} is already a printer command.",
     "name_yours": "You already have a macro named {{name}}.",
-    "parameters": "Parameters",
-    "preview": "G-code",
     "preview_empty": "The G-code your steps send shows here.",
     "edit_gcode": "Edit as G-code",
     "to_steps_title": "Go back to steps?",
@@ -225,7 +207,6 @@
     "variables": "Variables",
     "add_variable": "Add variable",
     "no_variables": "None",
-    "variable_name": "Name",
     "gcode_placeholder": "Type G-code, or paste a macro you already use with its [gcode_macro] line.",
     "pasted": "Took {{name}} from the paste.",
     "pasted_others_one": "Took {{name}} from the paste. Paste the other macro into a new macro.",
@@ -243,7 +224,6 @@
     "name_digit_start": "A name can't start with a digit, or with a letter and then a digit.",
     "name_digit_middle": "Put digits only at the end of the name.",
     "pasted_ignored": "Left out {{options}}, which a macro added here can't use.",
-    "delete_named": "Delete {{name}}",
     "printing": "Save and run your macros once the print ends.",
     "variable_name_n": "Name of variable {{n}}",
     "variable_value_n": "Value of variable {{n}}",
@@ -267,16 +247,12 @@
     "from": "From",
     "to": "To",
     "times": "Times",
-    "speed": "Speed",
     "stays": "Stays",
     "seconds": "Time",
-    "nozzle": "Nozzle",
-    "bed": "Bed",
     "target": "Target",
     "wait_heat": "Wait until it gets there",
     "message_placeholder": "Shown in the console when this step runs",
     "command": "Macro or command",
-    "params": "Parameters",
     "kind": {
       "home": "Home",
       "move": "Move to",

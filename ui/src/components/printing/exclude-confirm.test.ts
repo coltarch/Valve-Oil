@@ -1,14 +1,6 @@
 // Excluding an object after its confirm goes to the print that was running when it was asked, and to no other.
+import '../../test/static-page'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-vi.hoisted(() => {
-  const values = new Map<string, string>()
-  const storage = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v), removeItem: (k: string) => void values.delete(k) }
-  const media = { matches: false, addEventListener: () => {}, removeEventListener: () => {} }
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
-  vi.stubGlobal('localStorage', storage)
-  vi.stubGlobal('window', { matchMedia: () => media, addEventListener: () => {}, removeEventListener: () => {}, localStorage: storage })
-})
 
 const sent = vi.hoisted(() => [] as string[])
 vi.mock('../control/common', async (original) => ({ ...(await original<typeof import('../control/common')>()), send: (g: string) => void sent.push(g) }))

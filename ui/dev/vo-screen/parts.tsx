@@ -41,6 +41,13 @@ export const NOZZLE = { c: 'var(--series-1)', name: 'Nozzle', icon: <Flame size=
 export const BED = { c: 'var(--series-2)', name: 'Bed', icon: <Layers size={16} /> }
 export const CHAMBER = { c: 'var(--series-3)', name: 'Chamber', icon: <Thermometer size={16} /> }
 
+/** The printing charts' last 10 minutes. */
+export const CHART_LINES = [
+  { c: NOZZLE.c, vals: hold(250, 0.8), target: 250 },
+  { c: BED.c, vals: hold(60, 0.3), target: 60 },
+  { c: CHAMBER.c, vals: rise(34, 38) },
+]
+
 export function Spark({ vals, w, h, color, target, span = 10 }: { vals: number[]; w: number; h: number; color: string; target?: number; span?: number }) {
   let lo = Math.min(...vals, target ?? Infinity)
   let hi = Math.max(...vals, target ?? -Infinity)
@@ -92,13 +99,14 @@ export function TimeRow() {
   )
 }
 
-export function PrintTitle() {
+export function PrintTitle({ children }: { children?: ReactNode }) {
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
         <div className="truncate text-[20px] font-bold">headphone_stand</div>
         <div className="text-[14px] text-ink-2">PLA from Box 1 · 1B</div>
       </div>
+      {children}
       <Spool color="#f2f2f2" size={40} />
     </div>
   )
@@ -136,30 +144,33 @@ export function ThumbFill({ src, frac, size, top, bottom }: { src: string; frac:
   )
 }
 
-function HeroNumbers() {
+/** The print's picture with the numbers beside it. `last` is the line under the layer, the height unless given. */
+function HeroPicture({ children, last }: { children: ReactNode; last?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
-      <div className="flex items-baseline gap-1.5">
-        <span className="num text-[56px] leading-none font-bold">47</span>
-        <span className="text-[22px] font-bold text-ink-3">%</span>
+    <HeroCard>
+      <PrintTitle />
+      <div className="flex gap-4">
+        {children}
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+          <div className="flex items-baseline gap-1.5">
+            <span className="num text-[56px] leading-none font-bold">47</span>
+            <span className="text-[22px] font-bold text-ink-3">%</span>
+          </div>
+          <Bar pct={47} h={10} />
+          <div className="num text-[16px] font-semibold">Layer 128 <span className="text-ink-3">/ 272</span></div>
+          {last ?? <div className="num text-[16px] font-semibold">Z 25.6 <span className="text-ink-3">/ 54.4 mm</span></div>}
+        </div>
       </div>
-      <Bar pct={47} h={10} />
-      <div className="num text-[16px] font-semibold">Layer 128 <span className="text-ink-3">/ 272</span></div>
-      <div className="num text-[16px] font-semibold">Z 25.6 <span className="text-ink-3">/ 54.4 mm</span></div>
-    </div>
+      <TimeRow />
+    </HeroCard>
   )
 }
 
 function HeroThumb() {
   return (
-    <HeroCard>
-      <PrintTitle />
-      <div className="flex gap-4">
-        <ThumbFill src={STAND} frac={128 / 272} size={176} top={0.19} bottom={0.93} />
-        <HeroNumbers />
-      </div>
-      <TimeRow />
-    </HeroCard>
+    <HeroPicture>
+      <ThumbFill src={STAND} frac={128 / 272} size={176} top={0.19} bottom={0.93} />
+    </HeroPicture>
   )
 }
 
@@ -180,16 +191,7 @@ function Tower() {
 }
 
 function HeroTower() {
-  return (
-    <HeroCard>
-      <PrintTitle />
-      <div className="flex gap-4">
-        <Tower />
-        <HeroNumbers />
-      </div>
-      <TimeRow />
-    </HeroCard>
-  )
+  return <HeroPicture><Tower /></HeroPicture>
 }
 
 /** The build plate from above: each object's outline from Klipper's exclude_object, the toolhead as a dot. */
@@ -231,22 +233,9 @@ function PlateMap({ size }: { size: number }) {
 
 function HeroMap() {
   return (
-    <HeroCard>
-      <PrintTitle />
-      <div className="flex gap-4">
-        <PlateMap size={176} />
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
-          <div className="flex items-baseline gap-1.5">
-            <span className="num text-[56px] leading-none font-bold">47</span>
-            <span className="text-[22px] font-bold text-ink-3">%</span>
-          </div>
-          <Bar pct={47} h={10} />
-          <div className="num text-[16px] font-semibold">Layer 128 <span className="text-ink-3">/ 272</span></div>
-          <div className="truncate text-[15px] font-semibold"><span className="text-accent-ink">stand</span> <span className="text-ink-3">· 1 of 3 left out</span></div>
-        </div>
-      </div>
-      <TimeRow />
-    </HeroCard>
+    <HeroPicture last={<div className="truncate text-[15px] font-semibold"><span className="text-accent-ink">stand</span> <span className="text-ink-3">· 1 of 3 left out</span></div>}>
+      <PlateMap size={176} />
+    </HeroPicture>
   )
 }
 
@@ -259,18 +248,9 @@ export function PrintCard({ objects = 'chip' }: { objects?: ObjectsAt } = {}) {
   const thumb = <ThumbFill src={STAND} frac={128 / 272} size={150} top={0.19} bottom={0.93} />
   return (
     <div className="card flex h-full flex-col gap-3 p-4!">
-      {objects === 'chip' ? (
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[20px] font-bold">headphone_stand</div>
-            <div className="text-[14px] text-ink-2">PLA from Box 1 · 1B</div>
-          </div>
-          <button className="btn h-[44px] gap-2! px-3! text-[15px]!"><Shapes size={18} /> Objects <span className="num text-ink-3">3</span></button>
-          <Spool color="#f2f2f2" size={40} />
-        </div>
-      ) : (
-        <PrintTitle />
-      )}
+      <PrintTitle>
+        {objects === 'chip' && <button className="btn h-[44px] gap-2! px-3! text-[15px]!"><Shapes size={18} /> Objects <span className="num text-ink-3">3</span></button>}
+      </PrintTitle>
       <div className="flex gap-4">
         {objects === 'picture' ? (
           <div className="relative flex-none">
@@ -413,11 +393,6 @@ export function ColSpark({ starting }: { starting?: boolean } = {}) {
 function ColGraph() {
   const w = 206
   const h = 214
-  const lines = [
-    { c: NOZZLE.c, vals: hold(250, 0.8), target: 250 },
-    { c: BED.c, vals: hold(60, 0.3), target: 60 },
-    { c: CHAMBER.c, vals: rise(34, 38) },
-  ]
   const y = (v: number) => 6 + (h - 12) * (1 - v / 270)
   return (
     <Column>
@@ -425,7 +400,7 @@ function ColGraph() {
         <div className="flex justify-between text-[13px] text-ink-3"><span className="section-label">Temperatures</span><span>10 min</span></div>
         <svg width={w} height={h} className="block">
           {[50, 100, 150, 200, 250].map((g) => <line key={g} x1={0} x2={w} y1={y(g)} y2={y(g)} stroke="var(--line)" />)}
-          {lines.map((l, i) => (
+          {CHART_LINES.map((l, i) => (
             <g key={i}>
               {l.target && <line x1={0} x2={w} y1={y(l.target)} y2={y(l.target)} stroke={l.c} strokeOpacity={0.45} strokeDasharray="3 4" />}
               <polyline fill="none" stroke={l.c} strokeWidth={2} points={l.vals.filter((_, j) => j % 3 === 0).map((v, j, a) => `${(j / (a.length - 1)) * w},${y(v)}`).join(' ')} />
@@ -508,19 +483,20 @@ function HomeHeatersToday() {
   )
 }
 
-function IdleTile({ h, now, line, vals }: { h: typeof NOZZLE; now: number; line: string; vals: number[] }) {
+/** A heater on Home with its last 10 minutes; `w` is the line's width. */
+export function SparkTile({ h, now, target, line, vals, w = 166 }: { h: typeof NOZZLE; now: number; target?: number; line: string; vals: number[]; w?: number }) {
   return (
-    <div className="card flex flex-col gap-1.5 p-3!">
+    <div className={`card flex flex-col gap-1.5 p-3! ${target ? 'shadow-[inset_0_0_0_1.5px_var(--accent)]!' : ''}`}>
       <div className="flex items-center gap-2 text-[14px] font-semibold text-ink-2">
         <Swatch c={h.c} />
         {h.name}
-        <span className="ml-auto text-[13px] text-ink-3">Off</span>
+        <span className={`ml-auto text-[13px] ${target ? 'font-semibold text-accent-ink' : 'text-ink-3'}`}>{target ? `→ ${target}°` : 'Off'}</span>
       </div>
       <div className="flex items-baseline gap-2">
         <span className="num text-[30px] leading-none font-bold">{now}°</span>
-        <span className="text-[13px] text-ink-2">{line}</span>
+        <span className="truncate text-[13px] text-ink-2">{line}</span>
       </div>
-      <Spark vals={vals} w={196} h={28} color={h.c} />
+      <Spark vals={vals} w={w} h={28} color={h.c} />
     </div>
   )
 }
@@ -528,9 +504,9 @@ function IdleTile({ h, now, line, vals }: { h: typeof NOZZLE; now: number; line:
 export function HomeHeatersSpark() {
   return (
     <div className="grid w-[692px] grid-cols-3 gap-3">
-      <IdleTile h={NOZZLE} now={41} line="Cooling −4°/min" vals={cool(130, 30, 160)} />
-      <IdleTile h={BED} now={33} line="Cooling −1°/min" vals={cool(58, 27, 300)} />
-      <IdleTile h={CHAMBER} now={26} line="Steady" vals={hold(26, 0.15)} />
+      <SparkTile w={196} h={NOZZLE} now={41} line="Cooling −4°/min" vals={cool(130, 30, 160)} />
+      <SparkTile w={196} h={BED} now={33} line="Cooling −1°/min" vals={cool(58, 27, 300)} />
+      <SparkTile w={196} h={CHAMBER} now={26} line="Steady" vals={hold(26, 0.15)} />
     </div>
   )
 }
@@ -548,10 +524,10 @@ function ReadyToday() {
   )
 }
 
-export function ReadyThumb() {
+export function LastPrint() {
   return (
-    <div className="card flex h-[214px] w-[457px] gap-4 p-4!">
-      <div className="h-[182px] w-[150px] flex-none overflow-hidden rounded-xl bg-inset">
+    <div className="card flex h-full gap-4 p-4!">
+      <div className="h-full w-[150px] flex-none overflow-hidden rounded-xl bg-inset">
         <img src={PLANTER} alt="" className="mt-4 h-[150px] w-[150px]" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -570,17 +546,28 @@ export function ReadyThumb() {
   )
 }
 
+export function ReadyThumb() {
+  return <div className="h-[214px] w-[457px]"><LastPrint /></div>
+}
+
+/** The loaded filament's spool, name, and slot. */
+export function LoadedSpool() {
+  return (
+    <div className="flex items-center gap-3">
+      <Spool color="#f2f2f2" size={48} />
+      <div className="min-w-0">
+        <div className="line-clamp-2 text-[16px] leading-tight font-bold">QIDI PLA Matte</div>
+        <div className="text-[13px] text-ink-2">Box 1 · 1B · T1</div>
+      </div>
+    </div>
+  )
+}
+
 function LoadedToday() {
   return (
     <div className="card flex h-[214px] w-[223px] flex-col gap-2 p-4!">
       <div className="section-label">Loaded</div>
-      <div className="flex items-center gap-3">
-        <Spool color="#f2f2f2" size={48} />
-        <div className="min-w-0">
-          <div className="line-clamp-2 text-[16px] leading-tight font-bold">QIDI PLA Matte</div>
-          <div className="text-[13px] text-ink-2">Box 1 · 1B · T1</div>
-        </div>
-      </div>
+      <LoadedSpool />
       <button className="btn mt-auto h-[44px] text-[15px]!">Unload</button>
     </div>
   )
@@ -590,13 +577,7 @@ export function LoadedGauge() {
   return (
     <div className="card flex h-[214px] w-[223px] flex-col gap-2 p-4!">
       <div className="section-label">Loaded</div>
-      <div className="flex items-center gap-3">
-        <Spool color="#f2f2f2" size={48} />
-        <div className="min-w-0">
-          <div className="line-clamp-2 text-[16px] leading-tight font-bold">QIDI PLA Matte</div>
-          <div className="text-[13px] text-ink-2">Box 1 · 1B · T1</div>
-        </div>
-      </div>
+      <LoadedSpool />
       <div className="mt-1 flex flex-col gap-1">
         <div className="flex justify-between text-[13px]"><span className="num font-bold">412 g left</span><span className="text-ink-3">of 1 kg</span></div>
         <Bar pct={41} h={8} />
@@ -607,10 +588,10 @@ export function LoadedGauge() {
 }
 
 export const SLOTS = [
-  { label: '1A', type: 'PLA', color: '#2b2f36' },
-  { label: '1B', type: 'PLA', color: '#f2f2f2', loaded: true },
-  { label: '1C', type: 'PETG', color: '#f2803a' },
-  { label: '1D', type: '', color: '' },
+  { label: '1A', type: 'PLA', brand: 'QIDI', name: 'QIDI PLA Matte', color: '#2b2f36', tool: 'T0', rfid: true },
+  { label: '1B', type: 'PLA', brand: 'QIDI', name: 'QIDI PLA Matte', color: '#f2f2f2', tool: 'T1', loaded: true, rfid: true },
+  { label: '1C', type: 'PETG', brand: 'Polymaker', name: 'Polymaker PolyLite PETG', color: '#f2803a', tool: 'T2' },
+  { label: '1D', type: '', brand: '', name: '', color: '', tool: 'T3' },
 ]
 
 function BoxStrip({ right }: { right: ReactNode }) {
@@ -646,7 +627,7 @@ function Area({ children }: { children: ReactNode }) {
   return <div className="h-[412px] w-[716px] p-3">{children}</div>
 }
 
-function J({ children, primary, className = '', on }: { children: ReactNode; primary?: boolean; className?: string; on?: boolean }) {
+export function J({ children, primary, className = '', on }: { children: ReactNode; primary?: boolean; className?: string; on?: boolean }) {
   return <button className={`btn ${primary ? 'btn-primary' : ''} ${on ? 'tool-on' : ''} flex-col gap-0.5! p-0! text-[14px]! ${className}`}>{children}</button>
 }
 
@@ -662,17 +643,16 @@ function Pos({ a, v, className = '' }: { a: string; v: string; className?: strin
 const STEPS = ['0.1', '1', '10', '25']
 
 function Pad({ cell }: { cell: number }) {
-  const c = ''
   return (
     <div className="grid grid-cols-3 gap-2" style={{ gridTemplateColumns: `repeat(3, ${cell}px)`, gridAutoRows: `${cell}px` }}>
       <span />
-      <J className={c}><ArrowUp size={26} />Y+</J>
+      <J><ArrowUp size={26} />Y+</J>
       <span />
-      <J className={c}><ArrowLeft size={26} />X−</J>
-      <J primary className={c}><House size={24} />XY</J>
-      <J className={c}><ArrowRight size={26} />X+</J>
+      <J><ArrowLeft size={26} />X−</J>
+      <J primary><House size={24} />XY</J>
+      <J><ArrowRight size={26} />X+</J>
       <span />
-      <J className={c}><ArrowDown size={26} />Y−</J>
+      <J><ArrowDown size={26} />Y−</J>
       <span />
     </div>
   )
@@ -848,21 +828,20 @@ export function TargetStepper() {
   )
 }
 
-export function Keypad() {
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Off', '0', '⌫']
+/** Types a number. `corner` is the key left of 0, left out when empty, and `keyH` the number keys' height. */
+export function Keypad({ title = 'Chamber target', range = '30 to 68 °C', value = '6', unit = '', corner = 'Off', keyH = 'h-[52px]' }: { title?: string; range?: string; value?: string; unit?: string; corner?: string; keyH?: string } = {}) {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', corner, '0', '⌫']
   return (
     <div className="card flex w-[400px] flex-col gap-3 p-4!">
       <div className="flex items-baseline justify-between">
-        <span className="text-[18px] font-bold">Chamber target</span>
-        <span className="text-[14px] text-ink-3">30 to 68 °C</span>
+        <span className="text-[18px] font-bold">{title}</span>
+        <span className="text-[14px] text-ink-3">{range}</span>
       </div>
       <div className="num rounded-xl bg-inset px-4 py-2 text-right text-[34px] font-bold">
-        6<span className="text-accent-ink">▏</span>
+        {value}<span className="text-accent-ink">▏</span>{unit && <span className="text-[20px] text-ink-3">{unit}</span>}
       </div>
       <div className="grid grid-cols-3 gap-2">
-        {keys.map((k) => (
-          <button key={k} className="btn h-[52px] text-[20px]!">{k === '⌫' ? <Delete size={22} /> : k}</button>
-        ))}
+        {keys.map((k) => (k ? <button key={k} className={`btn ${keyH} text-[20px]!`}>{k === '⌫' ? <Delete size={22} /> : k}</button> : <span key={k} />))}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button className="btn h-[52px] text-[16px]!">Cancel</button>
@@ -1095,5 +1074,3 @@ export function ChoiceSheet({ id }: { id: string }) {
     </div>
   )
 }
-
-export const PARTS: Record<string, () => ReactNode> = {}

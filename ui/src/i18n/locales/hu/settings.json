@@ -1,6 +1,5 @@
 {
   "general": {
-    "title": "Általános",
     "printer_name": "Nyomtató neve",
     "printer_name_sub": "A felső sávban és a böngészőlapokon segít megkülönböztetni a nyomtatókat.",
     "time_zone": "Időzóna",
@@ -39,7 +38,6 @@
     "theme_dark": "Sötét",
     "theme_light": "Világos",
     "confirm_estop": "Megerősítés kérése vészleállítás előtt",
-    "warnings": "Figyelmeztetések",
     "warn_cpu": "Figyelmeztetés a CPU teljesítményének korlátozásakor",
     "warn_cpu_sub": "A CPU lassulása nyomtatási hibát okozhat.",
     "warn_drivers": "Figyelmeztetés motorvezérlő túlmelegedésekor",
@@ -109,7 +107,6 @@
     }
   },
   "screen": {
-    "title": "Beállítások",
     "back": "Vissza a beállításokhoz",
     "sections": "Beállítási csoportok",
     "waiting": "Várakozás a Moonrakerre…",
@@ -139,10 +136,8 @@
     "invert_x": "X vezérlés megfordítása",
     "invert_y": "Y vezérlés megfordítása",
     "invert_z": "Z vezérlés megfordítása",
-    "extruder": "Extruder",
     "extrude_length": "Alap adagolási hossz",
     "extrude_speed": "Alap adagolási sebesség",
-    "z_offset": "Z-eltolás",
     "z_adjust": "Z-állítás lépései",
     "z_adjust_sub": "Z-eltolás lépésközei mm-ben. Legfeljebb hat.",
     "confirmations": "Megerősítések és súgók",
@@ -184,7 +179,6 @@
     "hide_bounding_box": "Határolókeret elrejtése egyetlen tárgy nyomtatásakor"
   },
   "cameras": {
-    "title": "Kamerák",
     "add": "Kamera hozzáadása",
     "edit": "Kamera szerkesztése",
     "remove": "Kamera eltávolítása",
@@ -223,7 +217,6 @@
     }
   },
   "presets": {
-    "title": "Hőmérsékletprofilok",
     "aux_fan": "Segédventilátor",
     "box_heater": "Box {{n}} fűtése",
     "add": "Profil hozzáadása",
@@ -245,10 +238,8 @@
     "at_most": "Legfeljebb {{max}} °C-ot adj meg."
   },
   "timelapse": {
-    "title": "Timelapse",
     "read_failed": "A timelapse beállításai nem olvashatók.",
     "enabled": "Engedélyezve",
-    "camera": "Kamera",
     "default_camera": "Alapértelmezett kamera",
     "mode": "Mód",
     "mode_sub": "A rétegmakró rétegenként, a Hyperlapse néhány másodpercenként készít képet.",
@@ -301,15 +292,12 @@
     "title": "Verzióadatok",
     "dev_build": "Fejlesztői verzió",
     "dev_build_n": "Fejlesztői kiadás {{n}}",
-    "qidi_firmware": "QIDI firmware",
     "qidi_klipper": "QIDI Klipper",
     "host_name": "Gépnév",
     "updates": "Valve Oil-frissítések",
-    "github": "Valve Oil a GitHubon",
-    "open_fluidd": "Fluidd megnyitása"
+    "github": "Valve Oil a GitHubon"
   },
   "notifications": {
-    "title": "Értesítések",
     "add": "Szolgáltatás hozzáadása",
     "empty": "Adj hozzá egy szolgáltatást, például ntfy-t, Discordot vagy Telegramot, hogy üzenetet kapj a nyomtatásaidról.",
     "choose": "Válassz szolgáltatást",
@@ -342,12 +330,9 @@
     }
   },
   "addons": {
-    "title": "Bővítmények",
     "unavailable": "Ezen a gépen nem érhetők el bővítmények.",
     "loading": "Bővítmények betöltése…",
     "none": "Ehhez a nyomtatóhoz nincs felajánlott bővítmény.",
-    "not_connected": "Nincs kapcsolat a nyomtatóval",
-    "invalid_response": "Érvénytelen válasz",
     "state": {
       "installed": "Telepítve",
       "update_available": "Frissítés érhető el",
@@ -389,8 +374,6 @@
     "blocked": "Előbb távolítsd el ezt: {{names}}. Csak egy távoli elérési bővítmény telepíthető.",
     "printer_busy": "A bővítmények akkor módosíthatók, amikor a nyomtató nem nyomtat és nem kalibrál.",
     "foreign_notice": "A(z) {{name}} telepítése a Valve Oilon kívül történt, így itt nem frissíthető és nem távolítható el.",
-    "show_log": "Napló megjelenítése",
-    "hide_log": "Napló elrejtése",
     "panel": {
       "service": "Szolgáltatás",
       "service_state": {
@@ -486,7 +469,6 @@
     }
   },
   "touchscreen": {
-    "title": "Érintőkijelző",
     "loading": "Az érintőkijelző állapotának lekérdezése…",
     "unavailable": "A Valve Oil állapotszolgáltatása nem válaszol, így az érintőkijelző állapota ismeretlen.",
     "not_reported": "Ez a változat nem tartalmazza a VO screent. A Valve Oil frissítése telepíti.",
@@ -520,7 +502,6 @@
       "title": "Újrapróbálod a VO screent?",
       "body": "A VO screen újraindul. Ha ismét leáll, az érintőkijelző újra jelzi, hogy leállt."
     },
-    "brightness": "Fényerő",
     "sleep": "Alvás tétlenségkor",
     "sleep_during_print": "Alvás nyomtatáskor",
     "sleep_minutes": "{{minutes}} perc",
@@ -553,12 +534,10 @@
     "display_failed": "A VO-kijelző beállításának mentése sikertelen: {{error}}"
   },
   "network": {
-    "title": "Hálózat",
     "needs_newer": "A hálózatok megjelenítéséhez frissítsd a Valve Oilt.",
     "connection": "Kapcsolat",
     "wifi": "Wi-Fi",
     "ethernet": "Ethernet",
-    "no_adapter": "Nincs Wi-Fi-adapter a gépben.",
     "not_present": "Ezen a gépen nincs",
     "not_connected": "Nincs kapcsolat",
     "connected": "Csatlakozva",
@@ -566,7 +545,6 @@
     "connected_to": "Csatlakozva ehhez: {{ssid}}",
     "connected_to_at": "Hálózat: {{ssid}}, cím: {{address}}",
     "off": "Ki",
-    "connecting": "Kapcsolódás…",
     "networks": "Wi-Fi-hálózatok",
     "scan": "Keresés",
     "scanning": "Hálózatok keresése…",
@@ -656,9 +634,6 @@
     "mesh_load": "{{name}} betöltése",
     "mesh_missing": "{{name}} betöltése (nincs mentve)",
     "play": "Lejátszás",
-    "window_start": "Kezdőóra",
-    "window_to": "–",
-    "window_end": "Záróóra",
     "window_invalid": "Válassz eltérő kezdő- és záróórát.",
     "vo_start_bed_mesh_profile": "Asztaltérkép indításkor",
     "vo_start_bed_mesh_profile_sub": "Indításkor mérje meg a nyomtatási területet, vagy töltsön be mentett asztaltérképet.",
@@ -742,14 +717,11 @@
     "vo_box_link_monitor": "Box-kapcsolat figyelése",
     "vo_box_link_monitor_sub": "A Box leválásának okát a vo_box_link.log fájlba írja hibabejelentéshez.",
     "more_named": "Mire való a(z) {{name}}?",
-    "unit_s": "mp",
-    "unit_h": "ó"
+    "unit_s": "mp"
   },
   "share": {
-    "title": "Hálózati megosztás",
     "kind": "Típus",
     "server": "Szerver",
-    "folder": "Mappa",
     "user": "Felhasználónév",
     "password": "Jelszó",
     "saved": "A hálózati megosztás beállítva",

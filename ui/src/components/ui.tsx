@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
@@ -227,6 +227,16 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
   )
 }
 
+/** A switch with its label after it. */
+export function ToggleLabel({ className = 'gap-2.5', title, ...toggle }: { className?: string; title?: string; label: string } & ComponentProps<typeof Toggle>) {
+  return (
+    <label className={`flex items-center ${className}`} title={title}>
+      <Toggle {...toggle} />
+      {toggle.label}
+    </label>
+  )
+}
+
 /**
  * A tinted message with its tone's icon (none with `icon={false}`), an `action` such as a link after the text, and a
  * dismiss button when it can be closed. `tip` is the blue of a side note, `info` the accent.
@@ -246,6 +256,11 @@ export function Notice({ tone, icon, action, onClose, role, children, className 
       )}
     </div>
   )
+}
+
+/** An error with a button that closes it, or nothing while there's none. */
+export function ErrorNotice({ error, onClose }: { error: string; onClose: () => void }) {
+  return error ? <Notice tone="bad" onClose={onClose}>{error}</Notice> : null
 }
 
 /** A key and its value on one line, as Fluidd's status labels, with any notes under them in `after`. */
@@ -287,6 +302,18 @@ export function CancelButton({ onClick }: { onClick: () => void }) {
     <button className="btn btn-ghost" onClick={onClick}>
       {t('common.cancel')}
     </button>
+  )
+}
+
+/** A dialog's usual footer: Cancel, then the button that does what the dialog is for. */
+export function DialogActions({ onCancel, onConfirm, disabled, label }: { onCancel: () => void; onConfirm: () => void; disabled?: boolean; label: ReactNode }) {
+  return (
+    <>
+      <CancelButton onClick={onCancel} />
+      <button className="btn btn-primary" disabled={disabled} onClick={onConfirm}>
+        {label}
+      </button>
+    </>
   )
 }
 
@@ -385,6 +412,26 @@ export function draftField(target: string, setDraft: (draft: null) => void, comm
 }
 
 /**
+ * What an input needs to be a number field: it shows `resting` until it's focused, and then `editing` to type over. Leaving
+ * it or Enter gives `apply` the number typed, NaN for what isn't one, unless the field is empty. `draft` is what's typed.
+ */
+export function useDraftField(resting: string, editing: string, apply: (typed: number) => void) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft == null) return
+    setDraft(null)
+    if (draft.trim() !== '') apply(Number(draft))
+  }
+  const field = {
+    value: draft ?? resting,
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => (setDraft(editing), e.target.select()),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
+    ...draftField(resting, setDraft, commit),
+  }
+  return { draft, field }
+}
+
+/**
  * − value + with the value editable in place. onChange gets the new value, clamped; the screen sends it to the
  * printer. Format and parse handle units and decimals.
  */
@@ -413,19 +460,14 @@ export function Stepper({
   /** For a value the printer changes by a difference, such as the Z offset (see stepBurst). */
   relative?: boolean
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Number(v.toFixed(Math.max(digits, 4)))))
   // Quick clicks each count, and go to the printer as one change once they stop.
   const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits), relative)
-  const commit = () => {
-    if (draft == null) return
-    const v = Number(draft)
-    setDraft(null)
-    if (draft.trim() !== '' && Number.isFinite(v)) {
-      burst.cancel()
-      onChange(clamp(v))
-    }
-  }
+  const { field } = useDraftField(shown.toFixed(digits), shown.toFixed(digits), (v) => {
+    if (!Number.isFinite(v)) return
+    burst.cancel()
+    onChange(clamp(v))
+  })
   const stepBy = (d: number) => burst.click(clamp(burst.base(value) + d))
   return (
     <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
@@ -440,10 +482,7 @@ export function Stepper({
           disabled={disabled}
           // The unit sits at the right end, so the number is centered in what's left of the field.
           style={unit ? { paddingLeft: 6, paddingRight: `calc(${unit.length}ch * 0.75 + 14px)` } : undefined}
-          value={draft ?? shown.toFixed(digits)}
-          onFocus={(e) => (setDraft(shown.toFixed(digits)), e.target.select())}
-          onChange={(e) => setDraft(e.target.value)}
-          {...draftField(shown.toFixed(digits), setDraft, commit)}
+          {...field}
         />
         {unit && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{unit}</span>}
       </div>

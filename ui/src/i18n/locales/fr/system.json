@@ -1,5 +1,4 @@
 {
-  "title": "Système",
   "tabs": {
     "overview": "Vue d’ensemble",
     "services": "Services",
@@ -30,12 +29,10 @@
       "distribution_like": "Distribution apparentée",
       "codename": "Nom de code",
       "kernel": "Noyau",
-      "network": "Réseau",
       "virtualization": "Virtualisation"
     },
     "disk": {
       "title": "Utilisation du disque",
-      "folder": "Dossier",
       "used": "{{size}} <m>utilisés</m>",
       "free": "{{size}} <m>libres</m>",
       "of_total": "{{pct}} % de {{total}}"
@@ -97,12 +94,10 @@
     "klipper_load_hint_thread": "Utilisation du processeur par Klipper, et par son fil principal, celui qui doit suivre les butées et les chauffages, en part d’un cœur",
     "main_thread": "Fil principal",
     "timers_title": "Minuteries de Klipper",
-    "timers": "Minuteries",
     "timers_hint": "Klipper parcourt chaque minuterie à chaque tour de sa boucle principale, donc un nombre qui ne cesse de grimper le ralentit",
     "moonraker_load": "Charge de Moonraker"
   },
   "services": {
-    "title": "Services",
     "none": "Moonraker n’a listé aucun service.",
     "locked": "Klipper, Moonraker et l’écran tactile ne peuvent pas être redémarrés pendant que Valve Oil met à jour l’imprimante.",
     "unchecked_title": "État de mise à jour de Valve Oil inconnu",
@@ -163,13 +158,10 @@
     }
   },
   "logs": {
-    "title": "Journaux",
     "no_folder": "Moonraker n’a pas de dossier de journaux.",
     "rollover_logs": "Nouveaux journaux",
     "rollover_hint": "Démarrer de nouveaux fichiers klippy.log et moonraker.log",
     "none": "Aucun journal.",
-    "size": "Taille",
-    "modified": "Modifié",
     "view": "Voir",
     "view_named": "Voir {{name}}",
     "download_named": "Télécharger {{name}}",
@@ -245,9 +237,7 @@
       "run": "Vérifier les journaux",
       "run_again": "Vérifier à nouveau",
       "download_report": "Télécharger le rapport",
-      "download_bundle": "Télécharger le paquet de diagnostic",
       "bundle_hint": "Le paquet de diagnostic est un zip des journaux de l’imprimante, de la sortie des mises à jour de Valve Oil et du dernier rapport d’ici. Joignez-le à un ticket.",
-      "bundle_error": "Le paquet de diagnostic n’a pas pu être téléchargé : {{error}}",
       "running": "Vérification des journaux de l’imprimante. Cela peut prendre une minute.",
       "failed": "La vérification n’a pas pu aboutir.",
       "unreadable": "La réponse de l’imprimante n’est pas lisible par cette page.",
@@ -301,13 +291,11 @@
     "not_ready": "Klipper n’est pas prêt."
   },
   "screen": {
-    "title": "Écran de l’imprimante",
     "control_title": "Piloter l’écran de l’imprimante",
     "control_body": "Les clics, appuis et glissements sur l’image appuieront sur l’écran tactile de l’imprimante, même pendant une impression. Activer le pilotage ?",
     "control_confirm": "Activer le pilotage",
     "control_on": "Pilotage activé",
     "view_only": "Lecture seule",
-    "full_screen": "Plein écran",
     "touch_unavailable": "saisie tactile indisponible",
     "unavailable": "Écran de l’imprimante indisponible : {{message}}",
     "disconnected": "Écran de l’imprimante déconnecté. Reconnexion…",
@@ -316,14 +304,10 @@
     "view_only_notice": "Lecture seule : {{message}}"
   },
   "ssh": {
-    "title": "Console SSH",
-    "copy": "Copier",
     "paste": "Coller",
-    "clear": "Effacer",
     "smaller": "Texte plus petit",
     "larger": "Texte plus grand",
     "text_size": "Taille du texte",
-    "full_screen": "Plein écran",
     "disconnect": "Se déconnecter",
     "copied": "Copié",
     "copy_failed": "Copie impossible.",
@@ -334,16 +318,13 @@
     },
     "sign_in": {
       "title": "Se connecter à l’imprimante",
-      "locked_title": "Verrouillée",
       "password": "Mot de passe",
       "connect": "Se connecter",
       "wrong": "Mot de passe incorrect.",
       "wait": "Attendez {{seconds}} s.",
-      "full": "Quatre consoles sont déjà ouvertes.",
-      "session_ended": "La session est terminée."
+      "full": "Quatre consoles sont déjà ouvertes."
     },
     "state": {
-      "connecting": "Connexion…",
       "elsewhere": "Ouverte dans un autre onglet.",
       "use_here": "Utiliser ici",
       "exited": "Le shell s’est fermé.",
@@ -357,15 +338,11 @@
       "minimize": "Réduire"
     },
     "menu": {
-      "copy": "Copier",
-      "paste": "Coller",
       "paste_run": "Coller et exécuter",
       "select_all": "Tout sélectionner",
-      "find": "Rechercher",
-      "clear": "Effacer"
+      "find": "Rechercher"
     },
     "find": {
-      "placeholder": "Rechercher",
       "label": "Rechercher dans la console",
       "next": "Suivant",
       "previous": "Précédent"
@@ -428,10 +405,8 @@
       "top": "Processus actifs",
       "network": "Réseau",
       "config": "Dossier de config",
-      "add": "Ajouter",
       "add_title": "Ajouter une commande rapide",
       "edit_title": "Commande rapide",
-      "edit": "Modifier {{name}}",
       "name": "Nom",
       "command": "Commande",
       "at_prompt": "S’exécute quand le shell attend une commande."
@@ -443,15 +418,11 @@
       "flagged_one": "La ligne {{lines}} arrête une impression.",
       "flagged_other": "Les lignes {{lines}} arrêtent une impression.",
       "insert": "Coller sans exécuter",
-      "run": "Coller et exécuter",
       "no_bracketed": "Le programme en cours prend chaque ligne dès qu’elle arrive."
     },
     "paste_input": {
-      "title": "Coller",
       "placeholder": "Collez ici",
-      "label": "Texte à coller",
-      "paste": "Coller",
-      "paste_run": "Coller et exécuter"
+      "label": "Texte à coller"
     },
     "stop": {
       "title": "Cela arrête l’impression",

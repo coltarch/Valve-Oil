@@ -102,7 +102,7 @@ export function Services() {
   const canHost = system?.virtualization?.virt_type !== 'container'
   return (
     <div className="grid max-w-[1480px] grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <Card title={t('system.services.title')} icon={<Cog size={15} />} aside={loading ? <Spinner size={14} /> : undefined}>
+      <Card title={t('system.tabs.services')} icon={<Cog size={15} />} aside={loading ? <Spinner size={14} /> : undefined}>
         {services.length === 0 ? (
           <Empty>{loading ? t('common.loading') : t('system.services.none')}</Empty>
         ) : (

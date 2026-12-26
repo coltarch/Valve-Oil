@@ -7,10 +7,10 @@
 // again. The password stays in the form until it's sent, and is cleared after.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { EthernetPort, Lock, RefreshCw, Wifi, WifiHigh, WifiLow, WifiOff, WifiZero } from 'lucide-react'
-import { Card, Empty, Loading, Notice, Spinner, Toggle } from '../ui'
+import { Card, Empty, ErrorNotice, Loading, Notice, Spinner, Toggle } from '../ui'
 import { usePageVisible } from '../visibility'
 import { statusRequest } from '../../state/valve-oil'
-import { errorText } from '../../lib/browser'
+import { errorText, useBusy } from '../../lib/browser'
 import { VoStatusRequestError } from '../../qidi/vo-status'
 import { joinable, parseWifi, showWifiSwitch, WIFI_BLOCKERS, WIFI_CONNECT_MS, WIFI_POLL_MS, wifiBand, wifiBars, wifiPasswordProblem, type NetworkLink, type WifiBlocker, type WifiJoin, type WifiNetwork, type WifiStatus } from './wifi'
 import { CardFooter, Row, SettingsCard, WaitingCard } from './common'
@@ -64,45 +64,39 @@ export function NetworkSettings() {
   }, [load, setError, setWifi])
 
   /** Starts joining; the printer's reason when it refuses, or '' once it's joining. */
-  const join = useCallback(
-    async (ssid: string, password: string | null) => {
-      setError('')
-      try {
-        const parsed = parseWifi(await statusRequest('/wifi-join', 'POST', undefined, { ssid, password }))
-        if (parsed) setWifi(parsed)
-        setChoosing(null)
-        return ''
-      } catch (e) {
-        if (e instanceof VoStatusRequestError && e.status === 409) load()
-        return errorText(e)
-      }
-    },
-    [load, setError, setWifi],
-  )
+  const join = async (ssid: string, password: string | null) => {
+    setError('')
+    try {
+      const parsed = parseWifi(await statusRequest('/wifi-join', 'POST', undefined, { ssid, password }))
+      if (parsed) setWifi(parsed)
+      setChoosing(null)
+      return ''
+    } catch (e) {
+      if (e instanceof VoStatusRequestError && e.status === 409) load()
+      return errorText(e)
+    }
+  }
 
   /** Turns Wi-Fi on or off; after turning it on, waits for it to connect before scanning. */
-  const power = useCallback(
-    async (enabled: boolean) => {
-      if (!wifi) return
-      setError('')
-      setSwitching(true)
-      // A page that reaches the printer over Wi-Fi loses it when Wi-Fi goes off, maybe before the answer comes.
-      const viaWifi = !enabled && wifi.wifi.address != null && window.location.hostname === wifi.wifi.address ? wifi.ethernet.address : null
-      try {
-        const parsed = parseWifi(await statusRequest('/wifi-power', 'POST', undefined, { enabled }))
-        if (parsed) setWifi(parsed)
-        if (viaWifi) setMovedTo(viaWifi)
-        if (enabled) setConnectingSince(Date.now())
-      } catch (e) {
-        if (viaWifi && e instanceof VoStatusRequestError && e.status === 0) setMovedTo(viaWifi)
-        else setError(errorText(e))
-        if (e instanceof VoStatusRequestError && e.status === 409) load()
-      } finally {
-        setSwitching(false)
-      }
-    },
-    [wifi, load, setError, setWifi],
-  )
+  const power = async (enabled: boolean) => {
+    if (!wifi) return
+    setError('')
+    setSwitching(true)
+    // A page that reaches the printer over Wi-Fi loses it when Wi-Fi goes off, maybe before the answer comes.
+    const viaWifi = !enabled && wifi.wifi.address != null && window.location.hostname === wifi.wifi.address ? wifi.ethernet.address : null
+    try {
+      const parsed = parseWifi(await statusRequest('/wifi-power', 'POST', undefined, { enabled }))
+      if (parsed) setWifi(parsed)
+      if (viaWifi) setMovedTo(viaWifi)
+      if (enabled) setConnectingSince(Date.now())
+    } catch (e) {
+      if (viaWifi && e instanceof VoStatusRequestError && e.status === 0) setMovedTo(viaWifi)
+      else setError(errorText(e))
+      if (e instanceof VoStatusRequestError && e.status === 409) load()
+    } finally {
+      setSwitching(false)
+    }
+  }
 
   // The first time the section opens with Wi-Fi on and no list yet, it scans.
   useEffect(() => {
@@ -141,13 +135,13 @@ export function NetworkSettings() {
 
   if (absent)
     return (
-      <WaitingCard title={t('settings.network.title')} icon={<Wifi size={14} />} waiting={false}>
+      <WaitingCard title={t('settings.sections.network.label')} icon={<Wifi size={14} />} waiting={false}>
         {t('settings.network.needs_newer')}
       </WaitingCard>
     )
   if (!loaded)
     return (
-      <Card title={t('settings.network.title')} icon={<Wifi size={14} />}>
+      <Card title={t('settings.sections.network.label')} icon={<Wifi size={14} />}>
         <Loading />
       </Card>
     )
@@ -158,7 +152,7 @@ export function NetworkSettings() {
   return (
     <>
       <SettingsCard title={t('settings.network.connection')} icon={<EthernetPort size={14} />}>
-        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('settings.network.connecting') : wifiLinkText(wifi)) : undefined} beside>
+        <Row title={t('settings.network.wifi')} sub={wifi ? (connecting && !off ? t('system.ssh.status.connecting') : wifiLinkText(wifi)) : undefined} beside>
           {wifi?.scan.current && !off && <SignalIcon signal={wifi.scan.current.signal} />}
           {switching && <Spinner size={14} />}
           {wifi && showWifiSwitch(wifi) && <Toggle checked={wifi.enabled === true} disabled={switching || !wifi.scanAllowed} label={t('settings.network.wifi')} onChange={power} />}
@@ -187,11 +181,7 @@ export function NetworkSettings() {
           {wifi && joining && <JoiningNotice join={wifi.join} lost={lost} />}
           {finished && <JoinOutcome join={finished} onClose={() => setDismissed(finished.finished_at)} />}
           {wifi && !wifi.scanAllowed && !busy && !joining && wifi.blockedBy.length > 0 && <div className="text-[12.5px] text-ink-3">{blockedText(wifi.blockedBy)}</div>}
-          {error && !lost && (
-            <Notice tone="bad" onClose={() => setError('')}>
-              {error}
-            </Notice>
-          )}
+          <ErrorNotice error={lost ? '' : error} onClose={() => setError('')} />
           {wifi?.scan.state === 'failed' && !off && <Notice tone="warn">{t('settings.network.scan_failed', { error: wifi.scan.error ?? '' })}</Notice>}
           {off ? (
             <Empty>{t('settings.network.wifi_off')}</Empty>
@@ -250,7 +240,7 @@ function JoinOutcome({ join, onClose }: { join: WifiJoin; onClose: () => void })
 }
 
 function wifiLinkText(wifi: WifiStatus) {
-  if (!wifi.adapter) return t('settings.network.no_adapter')
+  if (!wifi.adapter) return t('settings.network.blocked.no_wifi_adapter')
   if (wifi.enabled === false) return t('settings.network.off')
   const current = wifi.scan.current
   if (current && wifi.wifi.address) return t('settings.network.connected_to_at', { ssid: current.ssid, address: wifi.wifi.address })
@@ -310,7 +300,7 @@ function JoinForm({ network, canJoin, onJoin }: { network: WifiNetwork; canJoin:
   const open = network.security === 'open'
   const [password, setPassword] = useState('')
   const [tried, setTried] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [sending, whileSending] = useBusy()
   const [error, setError] = useState('')
   const problem = open ? null : wifiPasswordProblem(password)
 
@@ -319,9 +309,7 @@ function JoinForm({ network, canJoin, onJoin }: { network: WifiNetwork; canJoin:
     setTried(true)
     setError('')
     if (problem || !canJoin) return
-    setSending(true)
-    const refused = await onJoin(network.ssid, open ? null : password)
-    setSending(false)
+    const refused = await whileSending(() => onJoin(network.ssid, open ? null : password))
     if (refused) setError(refused)
     else setPassword('')
   }
@@ -338,11 +326,7 @@ function JoinForm({ network, canJoin, onJoin }: { network: WifiNetwork; canJoin:
       )}
       <p className="m-0 text-[12.5px] text-ink-3">{t('settings.network.join.stays', { ssid: network.ssid })}</p>
       {tried && problem && <Notice tone="warn">{t(`settings.network.join.problem.${problem}` as MessageKey)}</Notice>}
-      {error && (
-        <Notice tone="bad" onClose={() => setError('')}>
-          {error}
-        </Notice>
-      )}
+      <ErrorNotice error={error} onClose={() => setError('')} />
       <div className="flex justify-end">
         <button type="submit" className="btn btn-primary btn-sm" disabled={sending || !canJoin}>
           {sending && <Spinner size={13} />} {t('settings.network.join.action')}

@@ -7,14 +7,11 @@ import { createStore, patcher, useStore } from '../lib/store'
 import { readIdList, withId } from '../lib/storage'
 import { errorText } from '../lib/browser'
 import { printer, serviceOrigin } from './printer'
-import { t } from '../i18n'
 import {
   parseVoAddonsJob,
   parseVoAddonsList,
-  voAddonsApiBase,
   voAddonsPollInterval,
   voAddonsRequest,
-  VoAddonsRequestError,
   type VoAddon,
   type VoAddonAction,
   type VoAddonJob,
@@ -49,13 +46,9 @@ export function useAddons() {
   return useStore(addons, (s) => s)
 }
 
-const apiBase = () => voAddonsApiBase(serviceOrigin(), location)
-
 /** Calls the add-ons API; panels use it for their own actions, such as a link code or joining a network. */
 export function addonsRequest(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>): Promise<unknown> {
-  const base = apiBase()
-  if (!base) return Promise.reject(new VoAddonsRequestError(0, t('settings.addons.not_connected')))
-  return voAddonsRequest(base, path, { method, token: null, signal, body })
+  return voAddonsRequest(`${serviceOrigin()}/vo-addons/api`, path, { method, signal, body })
 }
 
 // ---- polling ----
@@ -102,10 +95,6 @@ function onPollFailed() {
 export async function poll() {
   stop()
   if (watchers === 0 || document.hidden) return
-  if (!apiBase()) {
-    patch({ list: null, unavailable: true })
-    return
-  }
   const controller = new AbortController()
   abortController = controller
   // A request over a kept-alive connection to a printer that went away may never settle, so it fails after a while.

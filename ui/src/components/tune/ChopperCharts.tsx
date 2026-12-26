@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { useTheme } from '../../lib/theme'
 import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { useWidth } from './common'
-import { niceStep } from './chart'
+import { YTicks, niceStep } from './chart'
 import { AFTER, BEFORE, Caption, ChartHead, DASH, DOT, XYChart, divColor, fmtPct, fmtSpeed, type XYSeries } from './PhaseCharts'
 import { useTween } from './phase-anim'
 import { registersText, type Candidate, type Final, type ScanCurve, type VerifyPoint } from './chopper-tuning'
@@ -101,14 +101,7 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
         aria-label={t('tune.chopper.candidates_title')}
         {...pointer}
       >
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={L} x2={L + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <AxisText x={L - 6} y={sy(v) + 4} textAnchor="end">
-              {fmtAccel(v)}
-            </AxisText>
-          </g>
-        ))}
+        <YTicks ticks={ticks} at={sy} x={L} to={L + plotW} label={fmtAccel} />
         <line x1={L} x2={L + plotW} y1={T + plotH} y2={T + plotH} stroke="var(--line-strong)" />
         {candidates.map((_, i) =>
           i % xStep === 0 ? (
@@ -121,7 +114,7 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
           {t('tune.chopper.axis_order')}
         </AxisText>
         <AxisText x={4} y={11}>
-          {t('tune.chopper.axis_score')}
+          {t('tune.chopper.score')}
         </AxisText>
         {paths.map((d, i) => (
           <path key={i} d={d} fill="none" stroke="var(--line-strong)" strokeWidth={1} />
@@ -268,7 +261,7 @@ export function VerifyTable({ points }: { points: VerifyPoint[] }) {
           <thead>
             <tr>
               <th>
-                {t('tune.chopper.col_speed')} <span className="normal-case">{t('tune.phase.unit_mms')}</span>
+                {t('common.speed')} <span className="normal-case">{t('tune.phase.unit_mms')}</span>
               </th>
               <th className="@max-md:hidden">{t('tune.chopper.col_dir')}</th>
               <th className="text-right! @max-md:hidden">{t('tune.chopper.col_previous')}</th>

@@ -40,7 +40,6 @@ import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
 import { Cell, TableScroll, fmtDate } from './cells'
 import { Crumbs, SortPicker } from './toolbar'
-import { fmtSize } from '../../lib/format'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,
@@ -94,7 +93,7 @@ import {
 import { client, usePrinter, useKlippyReady } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
-import { displayName, fmtDuration } from '../../lib/format'
+import { displayName, fmtDuration, fmtSize } from '../../lib/format'
 import { useSeen } from './seen'
 import { useMedia, useWide } from '../../lib/browser'
 import { gcode } from '../control/gcode'
@@ -267,7 +266,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const printables = (list: FsEntry[]) => list.filter((e) => e.kind === 'file' && isPrintable(e.name))
   const enqueue = (list: FsEntry[]) => {
     const files = printables(list).map((e) => e.path)
-    if (files.length) attempt(async () => (await enqueueJobs(files), toast(files.length === 1 ? t('files.browser.queued_named', { name: displayName(files[0]) }) : t('files.browser.queued_files', { count: files.length }))))
+    if (files.length) attempt(async () => (await enqueueJobs(files), toast(files.length === 1 ? t('files.browser.queued_named', { name: displayName(files[0]) }) : t('history.queue.added_files', { count: files.length }))))
   }
   const rescan = (list: FsEntry[]) => {
     const files = printables(list)
@@ -306,7 +305,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     return [
       one?.kind === 'dir' && { label: t('files.browser.open'), icon: <Folder size={I} />, onSelect: () => go(one.path) },
       gcodes && file && isPrintable(file.name) && { label: t('files.menu.print'), icon: <Play size={I} />, onSelect: () => onPrint(file.path), disabled: cantStart },
-      gcodes && printable && hasQueue && { label: t('files.browser.add_to_queue'), icon: <ListPlus size={I} />, onSelect: () => enqueue(list) },
+      gcodes && printable && hasQueue && { label: t('history.job.add_to_queue'), icon: <ListPlus size={I} />, onSelect: () => enqueue(list) },
       gcodes && file && file.meta?.first_layer_extr_temp != null && file.meta?.first_layer_bed_temp != null && { label: t('files.menu.preheat'), icon: <Flame size={I} />, onSelect: () => preheat(file), disabled: cantStart },
       gcodes && file && canPreview(file.name) && { label: t('files.menu.preview'), icon: <Box size={I} />, onSelect: () => void (location.hash = previewHref(file.path)) },
       file && (isImage(file.name) || isVideo(file.name)) && { label: t('files.menu.view'), icon: <Image size={I} />, onSelect: () => setViewing(file) },
@@ -318,7 +317,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
       !props.readonly && !(file && file.name.endsWith('.zip')) && { label: t('files.menu.create_zip'), icon: <FileArchive size={I} />, onSelect: () => zip(list) },
       root === 'config_examples' && file && { label: t('files.menu.copy_to_config'), icon: <Copy size={I} />, onSelect: () => copyToConfig(file) },
       !ro && one && { label: t('common.rename'), icon: <Pencil size={I} />, onSelect: () => rename(one) },
-      !props.readonly && one && { label: t('files.menu.duplicate'), icon: <Copy size={I} />, onSelect: () => duplicate(one) },
+      !props.readonly && one && { label: t('box.filaments.duplicate'), icon: <Copy size={I} />, onSelect: () => duplicate(one) },
       !ro && { label: t('files.browser.move'), icon: <FolderInput size={I} />, onSelect: () => setMoving(list) },
       !ro && 'sep',
       !ro && { label: t('common.delete'), icon: <Trash2 size={I} />, danger: true, onSelect: () => remove(list) },
@@ -406,7 +405,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
       </button>
       <b className="mr-auto min-w-0 max-sm:flex-1 max-sm:text-[13px] max-sm:leading-tight">{t('files.browser.selected', { count: picked.length })}</b>
       {gcodes && hasQueue && picked.some((e) => isPrintable(e.name)) && (
-        <PickedAction className="max-sm:hidden" icon={<ListPlus size={14} />} label={t('files.browser.add_to_queue')} onClick={() => enqueue(picked)} />
+        <PickedAction className="max-sm:hidden" icon={<ListPlus size={14} />} label={t('history.job.add_to_queue')} onClick={() => enqueue(picked)} />
       )}
       <PickedAction className="max-[359px]:hidden" icon={<Download size={14} />} label={t('common.download')} onClick={() => download(picked)} />
       {!props.readonly && (
@@ -415,13 +414,13 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
           <PickedAction icon={<Trash2 size={14} />} label={t('common.delete')} danger onClick={() => remove(picked)} />
         </>
       )}
-      <button className="iconbtn" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, items: picked })} aria-label={t('files.browser.more')}>
+      <button className="iconbtn" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, items: picked })} aria-label={t('history.jobs.more')}>
         <Ellipsis size={16} />
       </button>
     </div>
   ) : (
     <div className="flex items-center gap-2 sm:flex-wrap">
-      <SearchField className="min-w-0 flex-1 sm:min-w-[160px] wide:max-w-[560px]" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={setQuery} clearLabel={t('files.browser.clear_search')} />
+      <SearchField className="min-w-0 flex-1 sm:min-w-[160px] wide:max-w-[560px]" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={setQuery} clearLabel={t('console.clear_search')} />
       <div className="ml-auto flex items-center gap-1.5 sm:flex-wrap">
         {oneRow ? (
           <Popover label={t('files.browser.list_options')} button={<SlidersHorizontal size={16} className={filterTone} />}>
@@ -441,8 +440,8 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
         )}
         {view === 'list' && (
           <span className="hidden md:inline-flex">
-            <Popover label={t('files.browser.columns')} button={<Columns3 size={16} />}>
-              <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.columns')}</div>
+            <Popover label={t('history.jobs.columns')} button={<Columns3 size={16} />}>
+              <div className="section-label px-2.5 pt-1 pb-1">{t('history.jobs.columns')}</div>
               {columns.map((c) => (
                 <Check key={c.value} checked={c.visible} onChange={(on) => setSavedHeaders(columns.map((x) => ({ value: x.value, visible: x.value === c.value ? on : x.visible })))}>
                   {c.label}
@@ -743,7 +742,7 @@ function PhoneRow({ root, entry: e, searching, selected, job, rowProps, onOpen, 
   )
 }
 
-export function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number }) {
+function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number }) {
   if (entry.kind === 'dir') return <Folder size={size} className="text-accent-ink" />
   if (isImage(entry.name)) return <Image size={size} className="text-ink-3" />
   if (/\.(zip|gz|tar|tgz)$/i.test(entry.name)) return <FileArchive size={size} className="text-ink-3" />
@@ -751,7 +750,8 @@ export function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number 
   return <File size={size} className="text-ink-3" />
 }
 
-function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: FsEntry; meta: FileMeta | undefined; searching: boolean; sub?: ReactNode }) {
+/** A file or folder's icon or thumbnail and its name, with its folder while searching and `sub` under them. */
+export function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: FsEntry; meta?: FileMeta; searching?: boolean; sub?: ReactNode }) {
   const thumb = root === 'gcodes' && entry.kind === 'file' ? thumbnailUrl(entry.path, meta, 32) : null
   const locked = isLocked(root, entry.path) || entry.permissions === 'r'
   return (
@@ -781,7 +781,7 @@ function SubLine({ entry, meta, job }: { entry: FsEntry; meta: FileMeta | undefi
   return (
     <span className="block text-[12px] text-ink-3">
       {parts.join(' · ')}
-      {job && <span className={job.status === 'completed' ? 'text-good' : job.status === 'in_progress' ? 'text-info' : job.status === 'cancelled' ? '' : 'text-bad'}> · {job.status === 'completed' ? t('files.browser.printed') : job.status === 'cancelled' ? t('files.outcome.cancelled') : job.status === 'in_progress' ? t('common.printing') : t('files.outcome.failed')}</span>}
+      {job && <span className={job.status === 'completed' ? 'text-good' : job.status === 'in_progress' ? 'text-info' : job.status === 'cancelled' ? '' : 'text-bad'}> · {job.status === 'completed' ? t('app.file.printed') : job.status === 'cancelled' ? t('history.status.cancelled') : job.status === 'in_progress' ? t('common.printing') : t('history.status.failed')}</span>}
     </span>
   )
 }

@@ -32,26 +32,20 @@ export function LoadState({ file, size, modified, compact }: { file: PreviewFile
       </div>
     )
   }
-  if (file.phase === 'large')
-    return (
-      <div className="grid max-w-[340px] justify-items-center gap-3 text-center">
-        <div className="text-ink-2">{t('preview.load.gcode_size', { size: fmtSize(file.gcodeSize ?? 0) })}</div>
-        <button className="btn btn-sm btn-primary" onClick={load}>
-          {t('preview.load.load')}
-        </button>
-      </div>
-    )
-  if (file.phase === 'error' || file.phase === 'cancelled') {
+  let message: string
+  if (file.phase === 'large') message = t('preview.load.gcode_size', { size: fmtSize(file.gcodeSize ?? 0) })
+  else if (file.phase === 'cancelled') message = t('preview.load.cancelled')
+  else if (file.phase === 'error') {
     // The worker can't show text in the UI's language, so it reports what went wrong by code where it knows it.
     const reason = file.errorCode ? t(`preview.errors.${file.errorCode}` as MessageKey, file.errorVars) : (file.error ?? '')
-    return (
-      <div className="grid max-w-[340px] justify-items-center gap-3 text-center">
-        <div className="text-ink-2">{file.phase === 'error' ? t('preview.load.failed', { reason }) : t('preview.load.cancelled')}</div>
-        <button className="btn btn-sm btn-primary" onClick={load}>
-          {file.phase === 'error' ? t('common.try_again') : t('preview.load.load')}
-        </button>
-      </div>
-    )
-  }
-  return null
+    message = t('preview.load.failed', { reason })
+  } else return null
+  return (
+    <div className="grid max-w-[340px] justify-items-center gap-3 text-center">
+      <div className="text-ink-2">{message}</div>
+      <button className="btn btn-sm btn-primary" onClick={load}>
+        {file.phase === 'error' ? t('common.try_again') : t('preview.load.load')}
+      </button>
+    </div>
+  )
 }

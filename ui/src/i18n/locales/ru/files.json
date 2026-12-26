@@ -56,12 +56,6 @@
     "modified": "Изменён",
     "size": "Размер"
   },
-  "outcome": {
-    "completed": "Завершена",
-    "cancelled": "Отменена",
-    "interrupted": "Прервана",
-    "failed": "Сбой"
-  },
   "read_only": "Только чтение",
   "move": {
     "title_named": "Переместить {{name}}",
@@ -78,7 +72,6 @@
     "permissions": "Права",
     "read_write": "Чтение и запись",
     "last_print": "Последняя печать",
-    "colors": "Цвета",
     "all_metadata": "Все метаданные"
   },
   "browser": {
@@ -112,10 +105,6 @@
     "preparing_zip": "Подготовка zip-архива…",
     "created": "Создано: {{name}}",
     "queued_named": "Добавлено в очередь заданий: {{name}}",
-    "queued_files_one": "В очередь заданий добавлен {{count}} файл",
-    "queued_files_few": "В очередь заданий добавлено {{count}} файла",
-    "queued_files_many": "В очередь заданий добавлено {{count}} файлов",
-    "queued_files_other": "В очередь заданий добавлено {{count}} файла",
     "refreshed_named": "Метаданные {{name}} обновлены",
     "refreshed_files_one": "Обновлены метаданные {{count}} файла",
     "refreshed_files_few": "Обновлены метаданные {{count}} файлов",
@@ -125,7 +114,6 @@
     "copied": "Скопировано в конфигурацию: {{name}}",
     "add_file": "Добавить файл",
     "add_dir": "Добавить папку",
-    "add_to_queue": "Добавить в очередь",
     "move": "Переместить",
     "folder": "Папка",
     "sort_by": "Сортировка",
@@ -137,13 +125,10 @@
     "selected_few": "Выбрано: {{count}}",
     "selected_many": "Выбрано: {{count}}",
     "selected_other": "Выбрано: {{count}}",
-    "more": "Ещё",
     "search": "Поиск во всех папках",
-    "clear_search": "Очистить поиск",
     "list": "Список",
     "grid": "Сетка",
     "filters": "Фильтры",
-    "columns": "Столбцы",
     "upload_files": "Загрузить файлы",
     "upload_folder": "Загрузить папку",
     "upload_and_print": "Загрузить и печатать",
@@ -165,8 +150,7 @@
     "disk_low": "Мало места на диске: свободно {{free}} из {{total}}",
     "disk": "Диск: свободно {{free}} из {{total}}",
     "drop_title": "Отпустите файлы и папки, чтобы загрузить их",
-    "drop_to": "в {{path}}",
-    "printed": "Напечатан"
+    "drop_to": "в {{path}}"
   },
   "menu": {
     "print": "Печатать",
@@ -178,8 +162,7 @@
     "refresh_metadata": "Обновить метаданные",
     "download_zip": "Скачать как zip",
     "create_zip": "Создать zip-архив",
-    "copy_to_config": "Копировать в конфигурацию",
-    "duplicate": "Дублировать"
+    "copy_to_config": "Копировать в конфигурацию"
   },
   "ops": {
     "locked": "fluidd.cfg доступен только для чтения. Valve Oil оставляет его таким, каким его поставляет QIDI.",
@@ -195,7 +178,6 @@
     "upload_locked": "fluidd.cfg доступен только для чтения, поэтому он не загружен."
   },
   "screen": {
-    "title": "Файлы",
     "roots": "Корневые папки"
   },
   "share": {

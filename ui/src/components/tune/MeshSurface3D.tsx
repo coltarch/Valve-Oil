@@ -2,9 +2,10 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
 import { signed } from './chart'
-import { PlacedTip, useHeldReading } from '../chart'
-import { moveOrbit, orbitProject, pressOrbit, releaseOrbit, seg, shape, sizeCanvas, useThemeChange, useWheelZoom, type OrbitDrag, type Projected } from './orbit'
+import { PlacedTip } from '../chart'
+import { orbitProject, seg, shape, startCanvas, useOrbitPointer, useWheelZoom, type Projected } from './orbit'
 import { saveUrl } from '../../lib/browser'
+import { useTheme, type Theme } from '../../lib/theme'
 import { t } from '../../i18n'
 
 type Props = {
@@ -63,11 +64,9 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
   const [hover, setHoverState] = useState<Hover | null>(null)
   // A pointer move that lands on the same point keeps the state, so nothing renders again.
   const setHover = useCallback((h: Hover | null) => setHoverState((old) => (sameHover(old, h) ? old : h)), [])
-  const hold = useHeldReading(() => setHover(null))
-  // Bumped when the theme changes, so the colours are read again then and not on every draw.
-  const [theme, setTheme] = useState(0)
-  const colors = useRef<{ theme: number; c: Colors } | null>(null)
-  const drag = useRef<OrbitDrag | null>(null)
+  // The colours are read once per theme, not on every draw.
+  const [theme] = useTheme()
+  const colors = useRef<{ theme: Theme; c: Colors } | null>(null)
 
   // World to screen. x/y are normalised to the bed's longer side, z to the box height.
   const project = useCallback(
@@ -82,18 +81,13 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
   )
 
   const draw = useCallback(() => {
-    const c = canvas.current
-    if (!c) return
-    const dpr = window.devicePixelRatio || 1
-    sizeCanvas(c, width, height, dpr)
-    const ctx = c.getContext('2d')
-    if (!ctx) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
+    const start = startCanvas(canvas.current, width, height)
+    if (!start) return
+    const { ctx, dpr } = start
     // A canvas kept from the last draw keeps its state: start from a fresh canvas's.
     ctx.globalAlpha = 1
     ctx.lineJoin = 'miter'
-    if (colors.current?.theme !== theme) colors.current = { theme, c: readColors(c) }
+    if (colors.current?.theme !== theme) colors.current = { theme, c: readColors(ctx.canvas) }
     const { ink, line, warn, surface, ink2, accentInk } = colors.current.c
     const font = '11px Montserrat Variable, Montserrat, sans-serif'
 
@@ -274,19 +268,11 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
   }, [grid, bed, zMin, zMax, zBoxMin, zBoxMax, wireframe, flatAt, markers, width, height, project, unit, theme, view])
 
   useEffect(draw, [draw])
-  // Redraw when the theme changes the colours.
-  useThemeChange(() => setTheme((n) => n + 1))
 
   // The hovered point's dot, on a canvas over the surface, so hovering doesn't paint the whole mesh again.
   useEffect(() => {
-    const c = overlay.current
-    if (!c) return
-    const dpr = window.devicePixelRatio || 1
-    sizeCanvas(c, width, height, dpr)
-    const ctx = c.getContext('2d')
+    const ctx = startCanvas(overlay.current, width, height)?.ctx
     if (!ctx) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
     if (!hover) return
     ctx.fillStyle = '#fff'
     ctx.strokeStyle = '#0b0b0b'
@@ -335,39 +321,16 @@ export const MeshSurface3D = forwardRef<MeshSurfaceHandle, Props>(function MeshS
       }
     return best
   }
+  const { dragging, pointer } = useOrbitPointer(setView, pick, setHover, () => setView(DEFAULT_VIEW))
 
   return (
     <div ref={wrap} className="relative w-full select-none" style={{ height }}>
       <canvas
         ref={canvas}
-        style={{ width: '100%', height, touchAction: 'pan-y', cursor: drag.current ? 'grabbing' : 'grab', display: 'block' }}
+        style={{ width: '100%', height, touchAction: 'pan-y', cursor: dragging.current ? 'grabbing' : 'grab', display: 'block' }}
         role="img"
         aria-label={t('tune.mesh.surface_label')}
-        onPointerDown={(e) => {
-          ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-          drag.current = pressOrbit(drag.current, e)
-          setHover(null)
-        }}
-        onPointerMove={(e) => {
-          if (moveOrbit(drag.current, e, setView)) return
-          if (e.pointerType !== 'mouse') return
-          const rect = (e.target as HTMLElement).getBoundingClientRect()
-          const p = pick(e.clientX - rect.left, e.clientY - rect.top)
-          setHover(p ? { x: p.x, y: p.y, z: p.z, sx: p.sx, sy: p.sy, label: p.label } : null)
-        }}
-        onPointerUp={(e) => {
-          const { drag: left, tap } = releaseOrbit(drag.current, e)
-          drag.current = left
-          // A finger's tap reads the point under it, until a tap elsewhere.
-          if (e.pointerType === 'touch' && tap) {
-            const rect = e.currentTarget.getBoundingClientRect()
-            hold(e.currentTarget)
-            setHover(pick(e.clientX - rect.left, e.clientY - rect.top))
-          }
-        }}
-        onPointerCancel={() => (drag.current = null)}
-        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
-        onDoubleClick={() => setView(DEFAULT_VIEW)}
+        {...pointer}
       />
       <canvas ref={overlay} aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: '100%', height, pointerEvents: 'none', display: 'block' }} />
       {hover && (

@@ -7,7 +7,8 @@ import { client } from '../../state/printer'
 import { BED_SOAK_FOLDER, BED_SOAK_ROOT, BedSoakColors, BedSoakRunColors, bedSoakMilestones, bedSoakProblemPoints, type BedSoakRun } from '../../qidi/vo-bed-soak'
 import { BedSoakChart, type BedSoakChartSeries } from './BedSoakChart'
 import { useWidth } from './common'
-import { bedSoakClock, bedSoakDuration, bedSoakStateLabel, bedSoakTargetsShort, fmtDateTime } from './bed-soak-format'
+import { fmtClock } from '../../lib/format'
+import { bedSoakDuration, bedSoakStateLabel, bedSoakTargetsShort, fmtDateTime } from './bed-soak-format'
 import { t } from '../../i18n'
 
 export type BedSoakRunEntry = {
@@ -71,9 +72,9 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     else if (state === 'finished') settled = { text: t('tune.soak.still_moving_at', { limit: run?.settings.time_limit ?? '—' }), icon: 'warning' }
     else if (run) settled = { text: '—' }
     let note = ''
-    if (entry.path === liveFile) note = bedSoakStateLabel('running') ?? ''
-    else if (run && !run.result) note = bedSoakStateLabel('incomplete') ?? ''
-    else if (state === 'stopped' || state === 'failed') note = bedSoakStateLabel(state) ?? ''
+    if (entry.path === liveFile) note = bedSoakStateLabel('running')
+    else if (run && !run.result) note = bedSoakStateLabel('incomplete')
+    else if (state === 'stopped' || state === 'failed') note = bedSoakStateLabel(state)
     const probeCount = run?.meshes[0]?.matrix.length ?? run?.settings.probe_count
     return {
       ...entry,
@@ -97,7 +98,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     .map((e) => ({ entry: e, run: e.run, color: colorFor(e.path) ?? BedSoakRunColors[0], name: bedSoakTargetsShort(e.run.settings.bed, e.run.settings.chamber) }))
   const times = compareRuns.flatMap(({ run }) => [...run.meshes.map((m) => m.time), run.temps.length ? run.temps[run.temps.length - 1][0] : 0])
   const xMax = Math.max(10, Math.ceil(Math.max(0, ...times) / 60 / 5) * 5)
-  const timeLabel = (minutes: number) => t('tune.soak.time_after', { time: bedSoakClock(minutes * 60) })
+  const timeLabel = (minutes: number) => t('tune.soak.time_after', { time: fmtClock(minutes * 60) })
   const heightSeries: BedSoakChartSeries[] = compareRuns.map(({ run, color, name }) => ({
     name,
     color,
@@ -162,7 +163,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
   )
   const fileButtons = (r: Row) => (
     <>
-      <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('tune.soak.download_named', { name: r.filename })}>
+      <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: r.filename })}>
         <Download size={15} />
       </a>
       <button className="iconbtn inline-grid" disabled={r.path === liveFile} title={t('common.delete')} aria-label={t('common.delete_named', { name: r.filename })} onClick={() => remove(r.filename)}>
@@ -178,7 +179,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
           {rows.map((r) => (
             <li key={r.path} className={`-mx-2 flex items-center gap-1.5 border-b border-line px-2 py-1.5 last:border-0 ${r.color ? 'rounded-lg bg-[color-mix(in_srgb,var(--blue)_7%,transparent)]' : ''}`}>
               {pick(r)}
-              <button type="button" className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-[12.5px] text-ink enabled:hover:bg-hover" disabled={!r.run} aria-label={t('tune.soak.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
+              <button type="button" className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-[12.5px] text-ink enabled:hover:bg-hover" disabled={!r.run} aria-label={t('tune.phase.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
                 <span className="font-semibold">{when(r)}</span>
                 <span className="num text-ink-2">
                   {bedSoakTargetsShort(r.bed, r.chamber)} · <span className="whitespace-nowrap">{r.mesh}</span>
@@ -209,7 +210,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
             <thead>
               <tr>
                 <th className="w-8 pl-4!" />
-                <th>{t('tune.soak.col_date')}</th>
+                <th>{t('app.print.date')}</th>
                 <th className="text-right!">{t('common.bed')}</th>
                 <th className="text-right!">{t('common.chamber')}</th>
                 <th>{t('tune.soak.mesh')}</th>
@@ -237,7 +238,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
                   <td className="num text-right whitespace-nowrap">{r.ready}</td>
                   <td className="whitespace-nowrap">{r.problems ? problems(r) : r.run ? <span className="text-ink-3">{t('tune.soak.none')}</span> : null}</td>
                   <td className="stick-end text-right whitespace-nowrap">
-                    <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.soak.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
+                    <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.phase.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
                       <FolderOpen size={15} />
                     </button>
                     {fileButtons(r)}

@@ -10,7 +10,6 @@ import {
   libraryQidiShape,
   parseQidiShape,
   parseVoLibrary,
-  voFilamentsApiBase,
   voFilamentsRequest,
   VoFilamentsError,
   withinNozzle,
@@ -20,12 +19,8 @@ import {
 } from './filament-library-model'
 import { record } from '../lib/json'
 
-const apiBase = () => voFilamentsApiBase(serviceOrigin(), location)
-
 function request(path: string, body?: Record<string, unknown>) {
-  const base = apiBase()
-  if (!base) return Promise.reject(new VoFilamentsError(0, 'unreachable', 'no filament service'))
-  return voFilamentsRequest(base, path, body ? { method: 'POST', body } : {})
+  return voFilamentsRequest(`${serviceOrigin()}/vo-filaments/api`, path, body ? { method: 'POST', body } : {})
 }
 
 // ---- the Box pickers' filaments ----

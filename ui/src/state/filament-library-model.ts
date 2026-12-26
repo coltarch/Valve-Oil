@@ -363,17 +363,6 @@ export const importItems = (library: VoLibrary, file: VoQidiShape): FilamentImpo
 
 // ---- the service ----
 
-export const VO_FILAMENTS_API = '/vo-filaments/api'
-
-/** The library API on the web server that served the page, when that's the printer whose Moonraker is in use. */
-export const voFilamentsApiBase = (apiUrl: string, location: Pick<Location, 'origin' | 'hostname'>): string | null => {
-  try {
-    return new URL(apiUrl).hostname === location.hostname ? `${location.origin}${VO_FILAMENTS_API}` : null
-  } catch {
-    return null
-  }
-}
-
 export class VoFilamentsError extends Error {
   readonly status: number
   /** The service's error, such as name_taken or in_use. */

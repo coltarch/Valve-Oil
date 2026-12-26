@@ -43,9 +43,6 @@
     "title": "Tekercsválasztás",
     "manage": "Tekercsek kezelése",
     "search_label": "Tekercs keresése",
-    "sort_by": "Rendezés",
-    "ascending": "Növekvő",
-    "descending": "Csökkenő",
     "sort_ascending": "Növekvő sorrend",
     "sort_descending": "Csökkenő sorrend",
     "all_materials": "Minden anyag",
@@ -69,12 +66,8 @@
   },
   "sort": {
     "id": "Azonosító",
-    "material": "Anyag",
     "remaining_weight": "Maradék tömege",
-    "used_weight": "Felhasznált tömeg",
-    "location": "Hely",
-    "first_used": "Első használat",
-    "last_used": "Utolsó használat"
+    "used_weight": "Felhasznált tömeg"
   },
   "check": {
     "no_spool": "Nem választottál tekercset. Folytatod a szálfogyás követése nélkül?",

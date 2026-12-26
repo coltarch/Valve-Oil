@@ -1,50 +1,15 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-
 // Each RPC waits for an explicit answer so tests can interleave reconnects, notifications and slow history.
-type Call = { method: string; params?: Record<string, unknown>; resolve: (v: unknown) => void; reject: (e: Error) => void }
-const fake = vi.hoisted(() => ({
-  calls: [] as Call[],
-  handlers: new Map<string, (params: unknown[]) => void>(),
-  onState: null as ((s: string) => void) | null,
-}))
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { answer, fake, loadPrinter, take, tick } from './test-client'
 
-vi.mock('../moonraker/client', () => ({
-  resolveMoonrakerOrigin: () => 'http://printer.test',
-  MoonrakerClient: class {
-    call(method: string, params?: Record<string, unknown>) {
-      return new Promise((resolve, reject) => fake.calls.push({ method, params, resolve, reject }))
-    }
-    on(method: string, fn: (params: unknown[]) => void) {
-      fake.handlers.set(method, fn)
-    }
-    onState(fn: (s: string) => void) {
-      fake.onState = fn
-    }
-    connect() {}
-  },
-}))
+vi.mock('../moonraker/client', async () => (await import('./test-client')).clientMock)
 
-const tick = () => vi.advanceTimersByTimeAsync(0)
 const frame = () => vi.advanceTimersByTimeAsync(20)
-function take(method: string) {
-  const i = fake.calls.findIndex((c) => c.method === method)
-  if (i < 0) throw new Error(`no pending ${method}; pending: ${fake.calls.map((c) => c.method).join(', ')}`)
-  return fake.calls.splice(i, 1)[0]
-}
-async function answer(method: string, value: unknown) {
-  take(method).resolve(value)
-  await tick()
-}
 const READY_INFO = { klippy_state: 'ready', components: [], registered_directories: [], warnings: [] }
 const SETTINGS = { status: { gcode: { commands: { M104: {} } }, configfile: { settings: { extruder: { max_temp: 280 } } } } }
 
 async function load() {
-  vi.resetModules()
-  fake.calls.length = 0
-  fake.handlers.clear()
-  vi.stubGlobal('__APP_VERSION__', 'test')
-  vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn, 0))
-  const mod = await import('./printer')
+  const mod = await loadPrinter()
   mod.startPrinterConnection()
   fake.onState?.('open')
   return mod
@@ -79,6 +44,13 @@ it('opens with safety settings without waiting for identification or temperature
   expect(ready).toHaveBeenCalledOnce()
   expect(fake.calls.map((c) => c.method)).toEqual(expect.arrayContaining(['server.connection.identify', 'server.temperature_store']))
   expect(fake.calls.some((c) => c.method === 'server.gcode_store')).toBe(false)
+})
+
+it('subscribes to the state of Pause at layer and the bed screws from the first page on', async () => {
+  await load()
+  await answer('server.info', READY_INFO)
+  await answer('printer.objects.list', { objects: ['bed_screws', 'gcode_macro SET_PRINT_STATS_INFO', 'gcode_macro OTHER'] })
+  expect(Object.keys(take('printer.objects.subscribe').params?.objects as object)).toEqual(['bed_screws', 'gcode_macro SET_PRINT_STATS_INFO'])
 })
 
 it('waits for the status snapshot even when configuration arrives first', async () => {

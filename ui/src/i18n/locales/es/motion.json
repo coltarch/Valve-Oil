@@ -1,9 +1,6 @@
 {
   "title": "Movimiento",
   "tools": "Herramientas de movimiento",
-  "tool": {
-    "live": "En vivo"
-  },
   "results": "Resultados",
   "mode": {
     "live": "En vivo",
@@ -19,7 +16,6 @@
     "tap": "Prueba de golpe"
   },
   "scope": {
-    "now": "ahora",
     "seconds_ago": "−{{seconds}} s",
     "sum": "Suma",
     "overflows_one": "<b>{{count}}</b> desbordamiento",
@@ -44,7 +40,6 @@
     "hz": "{{value}} Hz",
     "stop": "Detener",
     "hold": "Mantener",
-    "tap": "Prueba de golpe",
     "tap_armed": "Golpea el cabezal",
     "tap_recording": "Grabando",
     "tap_none": "No se detectó ningún golpe",
@@ -62,12 +57,10 @@
     "offline": "La vista en vivo no está activa"
   },
   "run": {
-    "measuring": "Midiendo",
     "shaking": "Agitando {{axis}}",
     "belt": "Correa {{belt}}",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "Moviendo {{axis}}",
-    "analyzing": "Analizando",
     "seconds_left": "Quedan {{seconds}} s",
     "step_of": "{{step}} de {{steps}}"
   },
@@ -97,7 +90,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "Conectando",
     "reconnecting": "Reconectando",
     "paused": "Vista en vivo en pausa",
     "resume": "Reanudar",
@@ -129,7 +121,6 @@
     "damping": "amortiguación {{zeta}}",
     "recommended": "Recomendado",
     "max_accel": "hasta {{accel}} mm/s²",
-    "in_use_badge": "En uso",
     "use": "Usar",
     "now_using": "Ahora usa {{value}}"
   },

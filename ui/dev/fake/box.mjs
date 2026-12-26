@@ -3,6 +3,7 @@
 // slot (vo_box_motion, VO_BOX_MOTION), the slots a print uses and ejecting another slot's filament while it prints
 // (vo_box_spare_slots, VO_BOX_SLOT_EJECT), and more filaments for the core's list, which filaments.mjs serves as Valve
 // Oil's filament library.
+import { params } from './print-choice.mjs'
 
 // More of QIDI's 01.01.07.01 filament list, beside the core fake's seven. Fields as the real file has them.
 const entry = (id, vendor, type, nozzle, boxMax, extra = {}) => ({
@@ -141,11 +142,9 @@ export function install(fake) {
 
   // VO_BOX_MOTION [SLOT=<n>] <KEY>=<value>: a number within the setting's limits, `default` for all slots, or
   // `global` for one slot. Nothing is saved unless every value is good.
-  function handle(line) {
-    const [cmd, ...rest] = line.trim().split(/\s+/)
-    const C = (cmd ?? '').toUpperCase()
+  fake.gcode((C, _p, _words, line) => {
     if (C !== 'VO_BOX_MOTION') return false
-    const p = Object.fromEntries(rest.filter((r) => r.includes('=')).map((r) => r.split('=')).map(([k, ...v]) => [k.toUpperCase(), v.join('=').replace(/^"|"$/g, '')]))
+    const p = params(line)
     const m = st().vo_box_motion
     if (['printing', 'paused'].includes(st().print_stats.state)) throw rpcError('Box motion settings can be changed while the printer is not printing')
     const slot = p.SLOT != null ? `slot${p.SLOT}` : null
@@ -176,7 +175,7 @@ export function install(fake) {
     set('vo_box_motion', { settings: next.settings, effective: next.effective, slots: next.slots, problems: next.problems })
     pushConsole(slot ? `// Box motion for slot ${p.SLOT} saved.` : '// Box motion saved for all slots.')
     return true
-  }
+  })
   // VO_BOX_SLOT_EJECT SLOT=<n>: backs a slot the print doesn't use out of its inlet in 3 seconds, while printing.
   fake.gcode((C, p) => {
     if (C !== 'VO_BOX_SLOT_EJECT') return false
@@ -194,11 +193,6 @@ export function install(fake) {
       pushConsole(`// Ejected slot ${slot}.`)
     }, 3000)
     return true
-  })
-
-  fake.wrap('printer.gcode.script', async (params, ws, core) => {
-    for (const line of String(params.script).split('\n')) if (!(await handle(line))) await core({ ...params, script: line }, ws)
-    return 'ok'
   })
 
   // Keep derived status in step with what the core changes: while a Box heater has a target, each of its empty slots

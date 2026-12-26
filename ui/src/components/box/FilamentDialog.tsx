@@ -5,7 +5,7 @@
 // filament choices go on the left, and colors on the right.
 import { useMemo, useState } from 'react'
 import { Nfc } from 'lucide-react'
-import { CancelButton, Dialog, SectionLabel } from '../ui'
+import { Dialog, DialogActions, SectionLabel } from '../ui'
 import { Spool } from '../Spool'
 import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
@@ -57,10 +57,7 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
               <Nfc size={15} /> {t('box.filament_dialog.read_tag')}
             </button>
           )}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={busy || filament == null} onClick={save}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={busy || filament == null} label={t('common.save')} />
         </>
       }
     >

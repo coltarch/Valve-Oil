@@ -1,32 +1,26 @@
 import { useState, type ReactNode } from 'react'
 import { Layers } from 'lucide-react'
-import { CancelButton, Dialog, Field, Toggle } from '../ui'
-import { send } from '../control/common'
+import { Dialog, DialogActions, Field, Toggle } from '../ui'
+import { pickObjects, send } from '../control/common'
 import { encodeGcodeParamValue, gcode } from '../control/gcode'
-import { registerObjects, useKlippyReady, usePrinter } from '../../state/printer'
+import { useKlippyReady, usePrinter } from '../../state/printer'
 import { num, record } from '../../lib/json'
 import { t } from '../../i18n'
 
 // Pause at layer, as Fluidd's PauseAtLayerDialog: it needs the SET_PAUSE_NEXT_LAYER or SET_PAUSE_AT_LAYER macros, and
 // reads their state from the SET_PRINT_STATS_INFO macro's variables. QIDI's stock macros don't have them, so this shows
 // only on printers that add them.
-registerObjects((n) => n === 'gcode_macro SET_PRINT_STATS_INFO')
 
 type PauseNextLayer = { enable: boolean; call: string }
 type PauseAtLayerState = { enable: boolean; call: string; layer: number }
 
-// Klipper's object names in lower case, worked out once per object list rather than on every update.
-const lowerCache = new WeakMap<string[], Set<string>>()
-function lowerNames(objects: string[]) {
-  let names = lowerCache.get(objects)
-  if (!names) lowerCache.set(objects, (names = new Set(objects.map((o) => o.toLowerCase()))))
-  return names
-}
+// The pause macros in lower case, worked out once per object list rather than on every update.
+const pauseMacros = (objects: string[]) => pickObjects(objects, 'pause at layer', (all) => all.map((o) => o.toLowerCase()).filter((o) => o.startsWith('gcode_macro set_pause_')))
 
 function usePauseAtLayer() {
   return usePrinter((s) => {
-    const names = lowerNames(s.objects)
-    const has = (n: string) => names.has(`gcode_macro ${n.toLowerCase()}`)
+    const macros = pauseMacros(s.objects)
+    const has = (n: string) => macros.includes(`gcode_macro ${n.toLowerCase()}`)
     const vars = s.status['gcode_macro SET_PRINT_STATS_INFO'] ?? {}
     const info = record(s.status.print_stats?.info)
     return {
@@ -52,7 +46,7 @@ export function PauseAtLayerButton({ className = 'btn btn-sm' }: { className?: s
   return (
     <>
       <button className={`${className} ${armed ? 'text-accent-ink!' : ''}`} disabled={!ready} onClick={() => setOpen(true)}>
-        <Layers size={13} /> {armed ?? t('home.pause_layer.button')}
+        <Layers size={13} /> {armed ?? t('home.pause_layer.title')}
       </button>
       {open && <PauseAtLayerDialog onClose={() => setOpen(false)} />}
     </>
@@ -81,14 +75,7 @@ function PauseAtLayerDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={t('home.pause_layer.title')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!!layerError} onClick={accept}>
-            {t('home.pause_layer.accept')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={accept} disabled={!!layerError} label={t('home.pause_layer.accept')} />}
     >
       <div className="grid gap-4">
         <div className="text-ink-2">{t('home.pause_layer.now', { current: p.current, total: p.total })}</div>

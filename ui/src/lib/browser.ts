@@ -1,5 +1,5 @@
 // Small browser helpers shared across screens: downloads, ids, errors, saved values, media queries, and popups.
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 /** An error's message, or the thrown value as text. */
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -64,6 +64,20 @@ export function useStored<T extends string>(key: string, initial: T) {
     saveLocal(key, v)
   }
   return [value, set] as const
+}
+
+/** Whether an action is running, and a wrapper that says so from the call until the action ends, however it ends. */
+export function useBusy() {
+  const [busy, setBusy] = useState(false)
+  const whileBusy = useCallback(async <T,>(run: () => Promise<T>) => {
+    setBusy(true)
+    try {
+      return await run()
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+  return [busy, whileBusy] as const
 }
 
 /** Renders again every `ms` while `on`, for what's worked out from the clock at each render, such as a countdown. */
