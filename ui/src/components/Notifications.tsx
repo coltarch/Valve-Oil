@@ -1,12 +1,11 @@
-import { useRef, type ReactNode, type RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Bell, BellOff, ChevronDown, Clock, ExternalLink, Megaphone, TriangleAlert, X } from 'lucide-react'
 import { createStore, useStore } from '../lib/store'
 import { fmtAgo } from '../lib/format'
 import { client, usePrinter } from '../state/printer'
 import { attempt } from './toast'
 import { MenuButton } from './ui'
-import { useAnchored } from '../lib/anchored'
-import { usePopup } from '../lib/browser'
+import { useAnchoredPopup } from '../lib/anchored'
 import { num, record, text } from '../lib/json'
 import { webAddress } from '../lib/links'
 import { t, type MessageKey } from '../i18n'
@@ -93,10 +92,7 @@ const EMPTY_S: string[] = []
 /** The bell in the top bar, with a count, opening the list. */
 export function NotificationsButton() {
   const n = useNotifications()
-  const { open, setOpen, ref } = usePopup()
-  const button = useRef<HTMLButtonElement>(null)
-  const popup = useRef<HTMLDivElement>(null)
-  useAnchored(open, button, popup)
+  const { open, setOpen, ref, button, popup } = useAnchoredPopup()
   const warn = n.klipper.length + n.moonraker.length > 0
   const high = n.announcements.some((a) => a.priority === 'high')
   const tone = warn || high ? 'bg-accent text-on-accent' : 'bg-[var(--blue)] text-white'
