@@ -4,8 +4,9 @@
 import type { ReactNode } from 'react'
 import { Anchor, Check, ChevronRight, CircleAlert, Hand, Scale, X } from 'lucide-react'
 import { Frame } from './main'
-import { SettingsFrame } from './system'
-import { Back } from './flow'
+import { Back, SettingsFrame } from './system'
+import { Dim } from './flow'
+import { Dial, Ringed } from '../../src/components/tune/ScrewMap'
 
 type Corner = 'fl' | 'fr' | 'rr' | 'rl'
 
@@ -18,43 +19,6 @@ function Page({ children, side, overlay }: { children: ReactNode; side: ReactNod
       </div>
       {overlay}
     </Frame>
-  )
-}
-
-// ---- the dial: how far and which way to turn, as a clock face --------------------------------------------------------
-
-type Tone = 'good' | 'warn' | 'muted' | 'accent'
-const STROKE: Record<Tone, string> = { good: 'var(--green)', warn: 'var(--orange)', muted: 'var(--ink-3)', accent: 'var(--accent)' }
-
-/** A screw head from above: the arc runs from 12 o'clock as far as the screw turns, its arrow the way it turns. */
-function Dial({ minutes, sign, tone, size = 64, children }: { minutes?: number; sign?: 'CW' | 'CCW'; tone: Tone; size?: number; children?: ReactNode }) {
-  const r = size / 2 - 6
-  const c = size / 2
-  const turns = minutes != null ? Math.floor(minutes / 60) : 0
-  const f = minutes != null ? (minutes % 60) / 60 : 0
-  const dir = sign === 'CCW' ? -1 : 1
-  const end = -Math.PI / 2 + dir * f * 2 * Math.PI
-  const ex = c + r * Math.cos(end)
-  const ey = c + r * Math.sin(end)
-  const arc = f > 0 ? `M ${c} ${c - r} A ${r} ${r} 0 ${f > 0.5 ? 1 : 0} ${dir > 0 ? 1 : 0} ${ex} ${ey}` : ''
-  // The arrowhead points along the arc's tangent at its end.
-  const tx = -Math.sin(end) * dir
-  const ty = Math.cos(end) * dir
-  const nx = Math.cos(end)
-  const ny = Math.sin(end)
-  const head = `${ex + tx * 7},${ey + ty * 7} ${ex - tx * 3 + nx * 6},${ey - ty * 3 + ny * 6} ${ex - tx * 3 - nx * 6},${ey - ty * 3 - ny * 6}`
-  return (
-    <div className="relative grid flex-none place-items-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="absolute inset-0">
-        <circle cx={c} cy={c} r={r} fill="var(--surface)" stroke={turns ? STROKE[tone] : 'var(--line-strong)'} strokeWidth={6} opacity={turns ? 0.45 : 1} />
-        {[0, 1, 2, 3].map((q) => (
-          <line key={q} x1={c} y1={c - r - 3} x2={c} y2={c - r + 3} stroke="var(--ink-3)" strokeWidth={1.5} transform={`rotate(${q * 90} ${c} ${c})`} />
-        ))}
-        {arc && <path d={arc} fill="none" stroke={STROKE[tone]} strokeWidth={6} strokeLinecap="round" />}
-        {arc && <polygon points={head} fill={STROKE[tone]} />}
-      </svg>
-      <div className="relative grid place-items-center">{children}</div>
-    </div>
   )
 }
 
@@ -78,34 +42,30 @@ function ScrewCell({ name, state, corner }: { name: string; state: ScrewState; c
   let line2: ReactNode = null
   switch (state.kind) {
     case 'idle':
-      dial = <Dial tone="muted"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /></Dial>
+      dial = <Dial size={64} tone="muted"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /></Dial>
       break
     case 'waiting':
-      dial = <Dial tone="muted"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /></Dial>
+      dial = <Dial size={64} tone="muted"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" /></Dial>
       line1 = <span className="text-[13px] text-ink-3">Waiting</span>
       break
     case 'probing':
-      dial = (
-        <div className="rounded-full shadow-[0_0_0_3px_var(--accent),0_0_0_9px_var(--accent-tint)]">
-          <Dial tone="accent"><span className="h-3 w-3 rounded-full bg-accent" /></Dial>
-        </div>
-      )
+      dial = <Ringed><Dial size={64} tone="accent"><span className="h-3 w-3 rounded-full bg-accent" /></Dial></Ringed>
       line1 = <span className="text-[13px] font-semibold text-accent-ink">Probing…</span>
       break
     case 'probed':
-      dial = <Dial tone="muted"><Check size={22} className="text-ink-2" /></Dial>
+      dial = <Dial size={64} tone="muted"><Check size={22} className="text-ink-2" /></Dial>
       line1 = <span className="text-[13px] text-ink-3">Probed</span>
       break
     case 'base':
-      dial = <Dial tone="muted"><Anchor size={22} className="text-ink-2" /></Dial>
+      dial = <Dial size={64} tone="muted"><Anchor size={22} className="text-ink-2" /></Dial>
       line1 = <span className="text-[20px] leading-tight font-bold text-ink-2">Base</span>
       line2 = <span className="text-[13px] text-ink-3">Don't turn</span>
       break
     case 'turn':
       dial = level ? (
-        <Dial tone="good"><Check size={26} className="text-good" /></Dial>
+        <Dial size={64} tone="good"><Check size={26} className="text-good" /></Dial>
       ) : (
-        <Dial tone="warn" minutes={state.minutes} sign={state.sign} />
+        <Dial size={64} tone="warn" minutes={state.minutes} sign={state.sign} />
       )
       line1 = (
         <span className={`num text-[26px] leading-tight font-bold ${level ? 'text-good' : ''}`}>
@@ -120,15 +80,11 @@ function ScrewCell({ name, state, corner }: { name: string; state: ScrewState; c
       )
       break
     case 'here':
-      dial = (
-        <div className="rounded-full shadow-[0_0_0_3px_var(--accent),0_0_0_9px_var(--accent-tint)]">
-          <Dial tone="accent"><Hand size={22} className="text-accent-ink" /></Dial>
-        </div>
-      )
+      dial = <Ringed><Dial size={64} tone="accent"><Hand size={22} className="text-accent-ink" /></Dial></Ringed>
       line1 = <span className="text-[13px] font-semibold text-accent-ink">Nozzle here</span>
       break
     case 'accepted':
-      dial = <Dial tone="good"><Check size={26} className="text-good" /></Dial>
+      dial = <Dial size={64} tone="good"><Check size={26} className="text-good" /></Dial>
       line1 = <span className="text-[13px] font-semibold text-good">Accepted</span>
       break
   }
@@ -219,7 +175,7 @@ function Ready({ ask }: { ask?: boolean }) {
 
 function Ask() {
   return (
-    <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
+    <Dim>
       <div className="card flex w-[460px] flex-col gap-2 p-5!">
         <div className="text-[20px] font-bold">Check bed screws?</div>
         <div className="text-[15px] text-ink-2">The printer homes, levels the bed with Z tilt, then probes beside each screw. Clear the bed first.</div>
@@ -228,7 +184,7 @@ function Ask() {
           <button className="btn btn-primary h-[56px] text-[16px]!">Start</button>
         </div>
       </div>
-    </div>
+    </Dim>
   )
 }
 

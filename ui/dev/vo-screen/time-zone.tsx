@@ -6,6 +6,7 @@ import { Back, chosen } from './system'
 import { Row, SettingsCard } from '../../src/components/settings/common'
 
 const ZONE = 'America/Chicago'
+const BROWSER_ZONE = 'America/New York'
 const NOW = '14:32'
 
 // ---- the VO screen ----------------------------------------------------------------------------------------------------
@@ -122,7 +123,7 @@ const ZONES: Record<string, string[]> = {
 
 /** Settings → General with the Time zone row: the printer's zone, its time now, a select of every zone grouped by
  * region, and a button for this browser's zone when it differs. */
-export function UiGeneralTimeZone({ browser = 'America/New_York' }: { browser?: string }) {
+export function UiGeneralTimeZone() {
   return (
     <div className="w-[760px] bg-page p-5 text-ink">
       <SettingsCard title="General" icon={<SlidersHorizontal size={14} />}>
@@ -139,9 +140,7 @@ export function UiGeneralTimeZone({ browser = 'America/New_York' }: { browser?: 
               </optgroup>
             ))}
           </select>
-          {browser !== ZONE && (
-            <button className="btn btn-sm"><Globe size={13} /> Use {browser.replace(/_/g, ' ')}</button>
-          )}
+          <button className="btn btn-sm"><Globe size={13} /> Use {BROWSER_ZONE}</button>
         </Row>
         <Row title="Language" sub="For this browser">
           <select className="field w-auto"><option>Browser (English)</option></select>
@@ -181,6 +180,6 @@ export const TIME_ZONE = {
   'settings-about-time-zone': SettingsAboutTimeZone,
   'time-zone': () => <TimeZonePage />,
   'time-zone-nested': TimeZonePageNested,
-  'ui-general-time-zone': () => <UiGeneralTimeZone />,
+  'ui-general-time-zone': UiGeneralTimeZone,
   'ui-updates-window': UiUpdatesWindow,
 }

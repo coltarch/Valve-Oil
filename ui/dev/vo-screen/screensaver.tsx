@@ -3,12 +3,10 @@
 // Box's spools, the printer's lifetime numbers, and G-code from the last print falling. Custom image is the operator's
 // own picture, saved from Valve Oil UI, filling the screen and standing still.
 import type { ReactNode } from 'react'
-import { Check, ChevronRight, Droplets, Pencil, Power } from 'lucide-react'
+import { Check, ChevronRight, Droplets, Power } from 'lucide-react'
 import { STAND } from './parts'
-import { Back, Chip, Row, SettingsFrame, Standby } from './system'
+import { ACCENTS, Back, NameButton, PrinterIcon, Row, ScreenPane, Standby } from './system'
 import { Frame } from './main'
-
-const PALETTE = ['#f0b158', '#c94558', '#30a6a6', '#3f82cf', '#8b5ec9', '#3ea35f', '#d161a2', '#6f819b']
 
 /** Every screensaver draws on black, as standby does, edge to edge. */
 function Black({ children }: { children: ReactNode }) {
@@ -29,7 +27,7 @@ function Off() {
 
 function Logo() {
   // Mid-drift, a little right of centre and low, just after a bounce into the teal.
-  const color = PALETTE[2]
+  const color = ACCENTS[2]
   return (
     <Black>
       <div className="absolute flex items-center gap-4" style={{ left: 318, top: 262 }}>
@@ -302,18 +300,8 @@ function Preview({ id, w }: { id: Saver; w: number }) {
 
 function SettingsScreenSaver() {
   return (
-    <SettingsFrame pane="screen">
-      <div className="card p-0!">
-        <Row tight first name="Brightness">
-          <div className="relative h-[44px] w-[250px]">
-            <div className="absolute top-1/2 h-[10px] w-full -translate-y-1/2 rounded-full bg-inset" />
-            <div className="absolute top-1/2 h-[10px] w-[70%] -translate-y-1/2 rounded-full bg-accent" />
-            <div className="absolute top-1/2 left-[70%] h-[34px] w-[34px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-accent bg-page" />
-          </div>
-        </Row>
-        <Row tight name="Sleep when idle">
-          <div className="flex gap-1.5">{['Never', '5 m', '10 m', '30 m'].map((v) => <Chip key={v} on={v === '10 m'} className="h-[44px]! px-3!">{v}</Chip>)}</div>
-        </Row>
+    <ScreenPane
+      saver={
         <Row tight name="Screensaver">
           <button className="btn h-[48px] gap-3! py-0! pr-3! pl-1.5! text-[16px]!">
             <Preview id="rain" w={60} />
@@ -321,25 +309,9 @@ function SettingsScreenSaver() {
             <ChevronRight size={18} className="text-ink-3" />
           </button>
         </Row>
-      </div>
-      <div className="card p-0!">
-        <Row tight first name="Printer name">
-          <div className="flex items-center gap-2">
-            <span className="grid h-[48px] w-[48px] place-items-center rounded-xl bg-inset"><img src="/favicon.svg" alt="" width={18} height={32} /></span>
-            <button className="btn h-[48px] min-w-[200px] justify-between! px-4! text-[16px]!">QIDI Max 4 <Pencil size={17} className="text-ink-3" /></button>
-          </div>
-        </Row>
-        <Row tight name="Accent color">
-          <div className="flex gap-1.5">
-            {PALETTE.map((c, i) => (
-              <button key={c} className={`grid h-[44px] w-[44px] place-items-center rounded-xl ${i === 0 ? 'shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--ink)]' : ''}`} style={{ background: c }}>
-                {i === 0 && <Check size={20} className="text-[#1b1407]" />}
-              </button>
-            ))}
-          </div>
-        </Row>
-      </div>
-    </SettingsFrame>
+      }
+      name={<div className="flex items-center gap-2"><PrinterIcon /><NameButton /></div>}
+    />
   )
 }
 

@@ -1,23 +1,10 @@
 // Control → Move with VO UI's Extrude section as a fourth column, beside Bed: the nozzle's temperature, Retract, VO UI's
 // lengths, Extrude, and the speed. It runs the extruder whatever feeds it, so it offers no tool.
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Fan, Flame, House, Lock, Move, Power, Snowflake } from 'lucide-react'
-import { Frame, Segments } from './main'
+import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Flame, House, Lock, Power, Snowflake } from 'lucide-react'
+import { ControlFrame } from './main'
+import { J } from './parts'
 import { chosen } from './system'
-
-
-function J({ children, primary, className = '', on }: { children: ReactNode; primary?: boolean; className?: string; on?: boolean }) {
-  return <button className={`btn ${primary ? 'btn-primary' : ''} ${on ? 'tool-on' : ''} flex-col gap-0.5! p-0! text-[14px]! ${className}`}>{children}</button>
-}
-
-function ControlFrame({ children }: { children: ReactNode }) {
-  const options = [
-    { value: 'move', label: <><Move size={17} /> Move</> },
-    { value: 'heat', label: <><Flame size={17} /> Temperatures</> },
-    { value: 'fans', label: <><Fan size={17} /> Fans</> },
-  ]
-  return <Frame tab="control" title={<Segments value="move" options={options} />}>{children}</Frame>
-}
 
 function Pos({ a, v }: { a: string; v: string }) {
   return (
@@ -35,7 +22,7 @@ function MoveExtrude({ cold, unhomed }: { cold?: boolean; unhomed?: boolean } = 
   const side = 'flex-row! justify-start! gap-2! pl-[12px]!'
   const off = cold ? 'opacity-40' : ''
   return (
-    <ControlFrame>
+    <ControlFrame tab="move">
       {/* Move's area is 412 tall, as MoveSides' was, so its content ends 12 px above the other tabs'. */}
       <div className="-m-3 flex h-[412px] flex-col gap-3 p-3">
         <div className="grid grid-cols-3 gap-3">
