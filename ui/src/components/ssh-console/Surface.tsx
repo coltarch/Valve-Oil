@@ -19,13 +19,14 @@ import {
   Unplug,
   X,
 } from 'lucide-react'
-import { Spinner } from '../ui'
+import { Field, Spinner } from '../ui'
 import { useAnchored } from '../../lib/anchored'
 import { useMedia, useScrollEdges, useTicking } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { useTheme } from '../../lib/theme'
 import { client } from '../../state/printer'
 import { t, type MessageKey } from '../../i18n'
+import { WindowButton } from '../system/floating-window'
 import { toast } from '../toast'
 import { ghostText, waitLeft, type Suggestion } from './model'
 import {
@@ -173,10 +174,9 @@ function SignIn() {
         <div className="big-ic">{locked ? <Lock size={24} /> : <KeyRound size={24} />}</div>
         <h4>{locked ? t('system.ssh.sign_in.locked_title') : t('system.ssh.sign_in.title')}</h4>
         {notice && <div className={state.notice === 'session_ended' ? 'text-ink-2' : 'text-bad'}>{t(notice)}</div>}
-        <label className="grid gap-1.5">
-          <span className="lbl">{t('system.ssh.sign_in.password')}</span>
+        <Field label={t('system.ssh.sign_in.password')}>
           <input ref={field} className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={state.pending} />
-        </label>
+        </Field>
         <button className="btn btn-primary btn-lg w-full" type="submit" disabled={!password || wait > 0 || state.pending}>
           {state.pending ? <Spinner size={16} /> : <KeyRound size={17} />}
           {wait > 0 ? t('system.ssh.sign_in.wait', { seconds: wait }) : t('system.ssh.sign_in.connect')}
@@ -287,15 +287,9 @@ function FindBar({ onClose }: { onClose: () => void }) {
           if (e.key === 'Escape') onClose()
         }}
       />
-      <button className="btn btn-sm btn-ghost" title={t('system.ssh.find.previous')} aria-label={t('system.ssh.find.previous')} onClick={() => search(text, true)}>
-        <ChevronUp size={14} />
-      </button>
-      <button className="btn btn-sm btn-ghost" title={t('system.ssh.find.next')} aria-label={t('system.ssh.find.next')} onClick={() => search(text)}>
-        <ChevronDown size={14} />
-      </button>
-      <button className="btn btn-sm btn-ghost" title={t('common.close')} aria-label={t('common.close')} onClick={onClose}>
-        <X size={14} />
-      </button>
+      <WindowButton label={t('system.ssh.find.previous')} icon={<ChevronUp size={14} />} onClick={() => search(text, true)} />
+      <WindowButton label={t('system.ssh.find.next')} icon={<ChevronDown size={14} />} onClick={() => search(text)} />
+      <WindowButton label={t('common.close')} icon={<X size={14} />} onClick={onClose} />
     </div>
   )
 }

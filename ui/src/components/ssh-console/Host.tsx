@@ -3,7 +3,7 @@
 // command that stops the print).
 import { useEffect, useRef, useState } from 'react'
 import { Minimize2, PanelBottom, PanelRight, ShieldCheck, SquareTerminal, TriangleAlert, X } from 'lucide-react'
-import { Dialog } from '../ui'
+import { Dialog, DialogActions } from '../ui'
 import { useWide } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { useFront, usePageEdges, useWindowDrag, WindowButton } from '../system/floating-window'
@@ -171,16 +171,7 @@ function PasteInputDialog() {
       open
       onClose={close}
       title={t('system.ssh.paste_input.title')}
-      footer={
-        <>
-          <button className="btn btn-ghost" onClick={close}>
-            {t('common.cancel')}
-          </button>
-          <button className="btn btn-primary" disabled={!text} onClick={submit}>
-            {request.run ? t('system.ssh.paste_input.paste_run') : t('system.ssh.paste_input.paste')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={close} onConfirm={submit} disabled={!text} label={request.run ? t('system.ssh.paste_input.paste_run') : t('system.ssh.paste_input.paste')} />}
     >
       <textarea className="field code min-h-[140px]" autoFocus placeholder={t('system.ssh.paste_input.placeholder')} aria-label={t('system.ssh.paste_input.label')} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
     </Dialog>
