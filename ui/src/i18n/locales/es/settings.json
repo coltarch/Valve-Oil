@@ -346,7 +346,6 @@
     "unavailable": "Los complementos no están disponibles en esta impresora.",
     "loading": "Cargando complementos…",
     "none": "No se ofrecen complementos para esta impresora.",
-    "not_connected": "No hay conexión con esta impresora",
     "invalid_response": "Respuesta no válida",
     "state": {
       "installed": "Instalado",

@@ -7,7 +7,6 @@ import {
   parseVoStatusJob,
   voIssueUrlValid,
   voSentence,
-  voStatusApiBase,
   voStatusPollFailure,
   voStatusPollInterval,
   voShownUpdate,
@@ -101,25 +100,6 @@ const view = (changes: Record<string, unknown>) => {
 
   return voStatusView(status, now)
 }
-
-describe('voStatusApiBase', () => {
-  const location = { origin: 'http://192.168.1.166', hostname: '192.168.1.166' }
-
-  it.each([
-    ['the page', 'http://192.168.1.166'],
-    ["Moonraker's own port", 'http://192.168.1.166:7125']
-  ])('uses the nginx that served Fluidd when Fluidd talks to %s', (_, apiUrl) => {
-    expect(voStatusApiBase(apiUrl, location)).toBe('http://192.168.1.166/vo-status/api')
-  })
-
-  it.each([
-    ['another printer', 'http://192.168.1.200'],
-    ['no printer', ''],
-    ['an invalid address', 'not a url']
-  ])('is unavailable when Fluidd talks to %s', (_, apiUrl) => {
-    expect(voStatusApiBase(apiUrl, location)).toBeNull()
-  })
-})
 
 describe('parseVoStatus', () => {
   const install = {
@@ -758,11 +738,10 @@ describe('voSupportBundle', () => {
 
     vi.stubGlobal('fetch', fetch)
 
-    const bundle = await voSupportBundle('/vo-status/api', { token: 'abc' })
+    const bundle = await voSupportBundle('/vo-status/api')
 
     expect(bundle.name).toBe('valve-oil-support-max4-20261116T150300Z.zip')
     expect(fetch.mock.calls[0][0]).toBe('/vo-status/api/support-bundle')
-    expect(fetch.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer abc' })
     await expect(voSupportBundle('/vo-status/api')).rejects.toMatchObject({ status: 409, message: 'A support bundle is already being made.' })
   })
 })
@@ -808,7 +787,7 @@ describe('voStatusRequest', () => {
   it('sends the headers and body the service requires of a POST', async () => {
     respond(200, JSON.stringify(base))
 
-    await voStatusRequest('http://printer/vo-status/api', '/auto-update', { method: 'POST', token: 'abc', body: { enabled: false } })
+    await voStatusRequest('http://printer/vo-status/api', '/auto-update', { method: 'POST', body: { enabled: false } })
 
     const [url, init] = fetchMock.mock.calls[0]
 
@@ -820,7 +799,6 @@ describe('voStatusRequest', () => {
       credentials: 'same-origin',
       headers: {
         Accept: 'application/json',
-        Authorization: 'Bearer abc',
         'X-Valve-Oil': 'status',
         'Content-Type': 'application/json'
       }
@@ -832,7 +810,7 @@ describe('voStatusRequest', () => {
     respond(200, JSON.stringify(base))
 
     await voStatusRequest('http://printer/vo-status/api', '/update-now', { method: 'POST' })
-    await voStatusRequest('http://printer/vo-status/api', '/status', { token: null })
+    await voStatusRequest('http://printer/vo-status/api', '/status')
 
     expect(fetchMock.mock.calls[0][1].body).toBe('{}')
     expect(fetchMock.mock.calls[1][1].body).toBeUndefined()

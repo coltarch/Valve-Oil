@@ -346,7 +346,6 @@
     "unavailable": "Add-ons aren't available on this printer.",
     "loading": "Loading add-ons…",
     "none": "No add-ons are offered for this printer.",
-    "not_connected": "Not connected to this printer",
     "invalid_response": "Invalid response",
     "state": {
       "installed": "Installed",

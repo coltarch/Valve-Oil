@@ -346,7 +346,6 @@
     "unavailable": "Ezen a gépen nem érhetők el bővítmények.",
     "loading": "Bővítmények betöltése…",
     "none": "Ehhez a nyomtatóhoz nincs felajánlott bővítmény.",
-    "not_connected": "Nincs kapcsolat a nyomtatóval",
     "invalid_response": "Érvénytelen válasz",
     "state": {
       "installed": "Telepítve",

@@ -346,7 +346,6 @@
     "unavailable": "Les modules complémentaires ne sont pas disponibles sur cette imprimante.",
     "loading": "Chargement des modules complémentaires…",
     "none": "Aucun module complémentaire n’est proposé pour cette imprimante.",
-    "not_connected": "Pas connecté à cette imprimante",
     "invalid_response": "Réponse invalide",
     "state": {
       "installed": "Installé",

@@ -29,10 +29,10 @@ it('throws an abort as it is', async () => {
   await expect(serviceRequest('/api', '/x', 'status', errors)).rejects.toBe(abort)
 })
 
-it('sends a POST its service’s header and a JSON body, and a token when there is one', async () => {
+it('sends a POST its service’s header and a JSON body', async () => {
   answer('{}')
-  await serviceRequest('/api', '/x', 'filaments', errors, { method: 'POST', token: 'abc' })
+  await serviceRequest('/api', '/x', 'filaments', errors, { method: 'POST' })
   const init = vi.mocked(fetch).mock.calls[0][1] as RequestInit
-  expect(init.headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer abc', 'X-Valve-Oil': 'filaments', 'Content-Type': 'application/json' })
+  expect(init.headers).toEqual({ Accept: 'application/json', 'X-Valve-Oil': 'filaments', 'Content-Type': 'application/json' })
   expect(init.body).toBe('{}')
 })

@@ -1,10 +1,8 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-addons.ts at
-// github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source. Valve Oil UI passes its Moonraker's
-// origin as apiUrl, and no token, as it has no Moonraker login.
+// github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source.
 //
-// Client for Valve Oil's add-ons service (vo-addons), which the nginx serving Fluidd on the printer
-// exposes at /vo-addons/api. nginx authorizes each request through Moonraker, so requests carry
-// Fluidd's Moonraker access token when there is one.
+// Client for Valve Oil's add-ons service (vo-addons), which the nginx serving this page on the printer
+// exposes at /vo-addons/api. nginx authorizes each request through Moonraker.
 
 import { t } from '../i18n'
 import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
@@ -116,26 +114,6 @@ const ADDON_ACTIONS: readonly string[] = ['install', 'update', 'remove', 'relink
 const JOB_STATES: readonly string[] = ['running', 'succeeded', 'failed']
 
 const optionalText = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null
-
-/**
- * The add-ons API base, on the nginx that served this Fluidd. Only used while Fluidd talks to that same
- * printer's Moonraker, so the access token and the add-ons shown both belong to the printer in use.
- */
-export const voAddonsApiBase = (apiUrl: string, location: Pick<Location, 'origin' | 'hostname'>): string | null => {
-  if (!apiUrl) {
-    return null
-  }
-
-  try {
-    if (new URL(apiUrl).hostname !== location.hostname) {
-      return null
-    }
-  } catch {
-    return null
-  }
-
-  return `${location.origin}/vo-addons/api`
-}
 
 const parseService = (value: unknown): VoAddonService | null => {
   if (!isRecord(value)) {
@@ -407,14 +385,12 @@ export class VoAddonsRequestError extends Error {
   }
 }
 
-export type VoAddonsRequestOptions = ServiceRequestOptions
-
 /**
  * Calls the add-ons API and returns its JSON body. Throws VoAddonsRequestError with the server's
  * error text on an error status, and with status 0 when the printer can't be reached or doesn't answer
  * with JSON. POSTs carry the header and body the service requires of them.
  */
-export const voAddonsRequest = (base: string, path: string, options: VoAddonsRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'addons', {
+export const voAddonsRequest = (base: string, path: string, options: ServiceRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'addons', {
   unreachable: (message) => new VoAddonsRequestError(0, message),
   refused: (response, body) => new VoAddonsRequestError(response.status, text(body?.error) || statusLine(response)),
   invalid: () => new VoAddonsRequestError(0, t('settings.addons.invalid_response'))

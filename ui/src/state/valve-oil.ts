@@ -18,7 +18,6 @@ import {
   parseVoCheckNowAnswer,
   parseVoStatus,
   parseVoStatusJob,
-  voStatusApiBase,
   voStatusPollFailure,
   voStatusPollInterval,
   voStatusRequest,
@@ -34,7 +33,6 @@ import {
   type VoUpdateView,
   type VoUpdateWindowHours,
 } from '../qidi/vo-status'
-import { t } from '../i18n'
 
 export type ValveOilState = {
   status: VoStatus | null
@@ -142,16 +140,12 @@ export const valveOil = createStore<ValveOilState>({
 
 const patch = patcher(valveOil)
 
-const apiBase = () => voStatusApiBase(serviceOrigin(), location)
+const apiBase = () => `${serviceOrigin()}/vo-status/api`
 
-async function request(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>) {
-  const base = apiBase()
-  if (!base) throw new VoStatusRequestError(0, t('updates.status.not_connected'))
-  return voStatusRequest(base, path, { method, token: null, signal, body })
+/** Calls the status service of the page's own printer: for this file, and for what else asks it, such as the System screen's Diagnostics check. */
+export async function statusRequest(path: string, method: 'GET' | 'POST' = 'GET', signal?: AbortSignal, body?: Record<string, unknown>) {
+  return voStatusRequest(apiBase(), path, { method, signal, body })
 }
-
-/** Calls the status service of the page's own printer, as the Updates screen does: for the System screen's Diagnostics check. */
-export const statusRequest = request
 
 /** Why the printer refused a request (409), when it said. */
 export const blockedBy = (e: unknown) => (e instanceof VoStatusRequestError && e.status === 409 ? e.blockedBy : [])
@@ -282,7 +276,7 @@ export async function poll() {
     controller.abort()
   }, POLL_TIMEOUT_MS)
   try {
-    const body = await request('/status', 'GET', controller.signal)
+    const body = await statusRequest('/status', 'GET', controller.signal)
     if (abortController !== controller) return
     const status = timedOut ? undefined : readBody(body)
     // A body this page doesn't understand, such as a newer schema, means the status isn't available.
@@ -375,7 +369,7 @@ async function postAutoUpdate(body: Record<string, unknown>, busy: Partial<Valve
   let answered = false
   try {
     // The answer is the whole status, so it isn't asked for again.
-    const status = readBody(await request('/auto-update', 'POST', undefined, body))
+    const status = readBody(await statusRequest('/auto-update', 'POST', undefined, body))
     if (status) (applyStatus(status), (answered = true))
   } catch (e) {
     patch({ [error]: errorText(e) })
@@ -420,7 +414,7 @@ export async function updateNow() {
   stop()
   patch({ updateNowPending: true, updateNowError: '', updateNowBlockedBy: [] })
   try {
-    const job = parseVoStatusJob(await request('/update-now', 'POST'))
+    const job = parseVoStatusJob(await statusRequest('/update-now', 'POST'))
     patch({ expectUpdate: true })
     saveUpdating(true)
     const status = valveOil.get().status
@@ -442,7 +436,7 @@ export async function checkNow() {
   stop()
   patch({ checkNowPending: true, checkNowError: '', checkNowBlockedBy: [] })
   try {
-    const checkNow = parseVoCheckNowAnswer(await request('/check-now', 'POST'))
+    const checkNow = parseVoCheckNowAnswer(await statusRequest('/check-now', 'POST'))
     const status = valveOil.get().status
     if (checkNow && status) patch({ status: { ...status, check: { ...status.check, running: checkNow.last?.state === 'running' }, check_now: checkNow } })
   } catch (e) {
@@ -465,19 +459,6 @@ export function dismissUpdate(id: string) {
   if (dismissed) patch({ dismissed })
 }
 
-async function saveSupportBundle(base: string) {
-  patch({ supportPending: true, supportError: '', supportBundleName: '' })
-  try {
-    const { blob, name } = await voSupportBundle(base)
-    saveBlob(blob, name)
-    patch({ supportBundleName: name })
-  } catch (e) {
-    patch({ supportError: errorText(e) })
-  } finally {
-    patch({ supportPending: false })
-  }
-}
-
 /**
  * Opens the prefilled issue in a new tab. Called from a click, which is what lets this page open one; Report a problem
  * downloads the bundle first, so it's in the downloads folder before the form is.
@@ -490,9 +471,17 @@ export function openSupportIssue() {
 
 /** Downloads the support bundle: for Report a problem, before its issue opens, and the System screen's Diagnostics check. */
 export async function downloadSupportBundle() {
-  const base = apiBase()
-  if (!base || valveOil.get().supportPending) return
-  await saveSupportBundle(base)
+  if (valveOil.get().supportPending) return
+  patch({ supportPending: true, supportError: '', supportBundleName: '' })
+  try {
+    const { blob, name } = await voSupportBundle(apiBase())
+    saveBlob(blob, name)
+    patch({ supportBundleName: name })
+  } catch (e) {
+    patch({ supportError: errorText(e) })
+  } finally {
+    patch({ supportPending: false })
+  }
 }
 
 /**
@@ -505,7 +494,7 @@ export async function retryScreen() {
   stop()
   patch({ screenRequest: true, screenError: '', screenBlockedBy: [] })
   try {
-    const job = parseVoStatusJob(await request('/screen', 'POST', undefined, { source: 'ui' }))
+    const job = parseVoStatusJob(await statusRequest('/screen', 'POST', undefined, { source: 'ui' }))
     const status = valveOil.get().status
     if (job && status) patch({ status: { ...status, job } })
   } catch (e) {
@@ -582,7 +571,7 @@ const LIVE_UPDATE_STATE_TIMEOUT_MS = 5_000
 export async function readLiveUpdateState(): Promise<LiveUpdateState> {
   if (updateRunningNow()) return 'running'
   try {
-    const status = readBody(await request('/status', 'GET', AbortSignal.timeout(LIVE_UPDATE_STATE_TIMEOUT_MS)))
+    const status = readBody(await statusRequest('/status', 'GET', AbortSignal.timeout(LIVE_UPDATE_STATE_TIMEOUT_MS)))
     // A poll or live Klipper warning may have observed the update while this request was in flight. Never let an
     // older idle response overwrite that newer safety state or authorize the action that requested this check.
     if (updateRunningNow()) return 'running'

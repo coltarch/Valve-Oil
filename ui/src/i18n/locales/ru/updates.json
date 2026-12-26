@@ -234,8 +234,7 @@
   "status": {
     "run_in_progress": "ещё выполняется другое обновление",
     "printing": "идёт печать или она на паузе",
-    "invalid_response": "Неверный ответ",
-    "not_connected": "Нет подключения к этому принтеру"
+    "invalid_response": "Неверный ответ"
   },
   "uninstall": {
     "title": "Удалить Valve Oil",

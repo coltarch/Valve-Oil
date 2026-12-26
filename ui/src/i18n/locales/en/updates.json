@@ -232,8 +232,7 @@
   "status": {
     "run_in_progress": "another update is still running",
     "printing": "a print is running or paused",
-    "invalid_response": "Invalid response",
-    "not_connected": "Not connected to this printer"
+    "invalid_response": "Invalid response"
   },
   "uninstall": {
     "title": "Uninstall Valve Oil",

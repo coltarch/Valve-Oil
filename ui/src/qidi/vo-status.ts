@@ -1,12 +1,10 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-status.ts at
-// github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source. Valve Oil UI passes its
-// Moonraker's origin as apiUrl, and no token, as it has no Moonraker login.
+// github.com/thelegendtubaguy/fluidd qidi@6405679. Valve Oil UI is now its source.
 //
-// Client for Valve Oil's status service (vo-status), which the nginx serving Fluidd on the printer exposes at
+// Client for Valve Oil's status service (vo-status), which the nginx serving this page on the printer exposes at
 // /vo-status/api. It reports the installed Valve Oil release, the printer's QIDI firmware, each board's firmware,
 // and the work waiting for the printer, switches automatic updates on or off, sets the hours they run in, and starts
-// "update now". nginx authorizes each request through Moonraker, so requests carry Fluidd's Moonraker access token when
-// there is one.
+// "update now". nginx authorizes each request through Moonraker.
 //
 // Kept free of Vue and the store: Valve Oil UI ports this file and its spec.
 //
@@ -575,26 +573,6 @@ const time = (value: string | null): number | null => {
   const parsed = value ? Date.parse(value) : NaN
 
   return Number.isFinite(parsed) ? parsed : null
-}
-
-/**
- * The status API base, on the nginx that served this Fluidd. Only used while Fluidd talks to that same printer's
- * Moonraker, so the access token and the status shown both belong to the printer in use.
- */
-export const voStatusApiBase = (apiUrl: string, location: Pick<Location, 'origin' | 'hostname'>): string | null => {
-  if (!apiUrl) {
-    return null
-  }
-
-  try {
-    if (new URL(apiUrl).hostname !== location.hostname) {
-      return null
-    }
-  } catch {
-    return null
-  }
-
-  return `${location.origin}/vo-status/api`
 }
 
 /** Whether a link is a prefilled Valve Oil issue form, the only kind a board's issue link may open. */
@@ -1224,14 +1202,12 @@ export class VoStatusRequestError extends Error {
   }
 }
 
-export type VoStatusRequestOptions = ServiceRequestOptions
-
 /**
  * Calls the status API and returns its JSON body. Throws VoStatusRequestError with the server's error text, and the
  * reasons it lists, on an error status, and with status 0 when the printer can't be reached or doesn't answer with JSON.
  * POSTs carry the header and body the service requires of them.
  */
-export const voStatusRequest = (base: string, path: string, options: VoStatusRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'status', {
+export const voStatusRequest = (base: string, path: string, options: ServiceRequestOptions = {}): Promise<unknown> => serviceRequest(base, path, 'status', {
   unreachable: (message) => new VoStatusRequestError(0, message),
   refused: (response, body) => new VoStatusRequestError(response.status, text(body?.error) || statusLine(response), body ? parseBlockers(body.blocked_by) : []),
   invalid: () => new VoStatusRequestError(0, t('updates.status.invalid_response'))
@@ -1248,31 +1224,19 @@ const supportBundleName = (disposition: string | null): string => {
  * Fetches the support bundle (GET api/support-bundle): the printer's logs and Valve Oil's status, zipped. Throws
  * VoStatusRequestError as voStatusRequest does.
  */
-export const voSupportBundle = async (base: string, options: { token?: string | null } = {}): Promise<{ blob: Blob, name: string }> => {
+export const voSupportBundle = async (base: string): Promise<{ blob: Blob, name: string }> => {
   let response: Response
 
   try {
-    response = await fetch(`${base}/support-bundle`, {
-      headers: options.token ? { Authorization: `Bearer ${options.token}` } : {},
-      cache: 'no-store',
-      credentials: 'same-origin'
-    })
+    response = await fetch(`${base}/support-bundle`, { cache: 'no-store', credentials: 'same-origin' })
   } catch (e) {
     throw new VoStatusRequestError(0, e instanceof Error ? e.message : String(e))
   }
 
   if (!response.ok) {
-    let error = ''
+    const body: unknown = await response.json().catch(() => null)
 
-    try {
-      const body: unknown = await response.json()
-
-      error = isRecord(body) ? text(body.error) : ''
-    } catch {
-      error = ''
-    }
-
-    throw new VoStatusRequestError(response.status, error || `${response.status} ${response.statusText}`.trim())
+    throw new VoStatusRequestError(response.status, text(record(body).error) || statusLine(response))
   }
 
   return { blob: await response.blob(), name: supportBundleName(response.headers.get('Content-Disposition')) }

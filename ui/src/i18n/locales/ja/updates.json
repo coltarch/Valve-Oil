@@ -231,8 +231,7 @@
   "status": {
     "run_in_progress": "別のアップデートがまだ実行中です",
     "printing": "印刷を実行中または一時停止中です",
-    "invalid_response": "無効な応答",
-    "not_connected": "このプリンターに接続されていません"
+    "invalid_response": "無効な応答"
   },
   "uninstall": {
     "title": "Valve Oil をアンインストール",

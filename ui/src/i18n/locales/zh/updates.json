@@ -231,8 +231,7 @@
   "status": {
     "run_in_progress": "另一个更新仍在运行",
     "printing": "打印正在进行或已暂停",
-    "invalid_response": "响应无效",
-    "not_connected": "未连接到此打印机"
+    "invalid_response": "响应无效"
   },
   "uninstall": {
     "title": "卸载 Valve Oil",
