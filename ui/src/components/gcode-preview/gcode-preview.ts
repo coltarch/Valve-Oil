@@ -1,6 +1,6 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/gcode-preview.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679. Keep behavior in step with the fork.
-import type { BuildLayerPathsOptions, LayerPaths, MinMax, MoveStore, Point } from './types'
+import type { MinMax, MoveStore } from './types'
 import { MoveFlags } from './types'
 import decimalRound from './decimal-round'
 
@@ -29,8 +29,6 @@ export const groupPrefixes = {
   speed: 'S',
   fan: 'F'
 } as const
-
-const TRAVELING = -1
 
 export const binarySearch = (length: number, comp: (index: number) => number): number => {
   let topBound = length - 1
@@ -109,125 +107,4 @@ export const moveToSVGPath = (moves: MoveStore, index: number, fromX: number, fr
   }
 
   return `L${formatCoordinate(toX)},${formatCoordinate(toY)}`
-}
-
-export const buildLayerPaths = (
-  moves: MoveStore,
-  startMove: number,
-  endMove: number,
-  options?: BuildLayerPathsOptions
-): Readonly<LayerPaths> => {
-  const {
-    includeExtrusions = true,
-    includeMoves = false,
-    includeRetractions = false,
-    includeTools = false,
-    colorBy = 'tool',
-    speedRange,
-    fanRange
-  } = options ?? {}
-
-  const { x, y, tool, role, speed, fan, flags: moveFlags, length } = moves
-
-  const groupPrefix = groupPrefixes[colorBy]
-
-  const startIndex = Math.min(startMove, length - 1)
-
-  let toolheadX = startIndex >= 0 ? x[startIndex] : 0
-  let toolheadY = startIndex >= 0 ? y[startIndex] : 0
-
-  const movesPath: string[] = includeMoves
-    ? [`M${formatCoordinate(toolheadX)},${formatCoordinate(toolheadY)}`]
-    : []
-  const extrusionPaths = new Map<number, string[]>()
-  const retractions: Point[] = []
-  const unretractions: Point[] = []
-
-  let activeGroup = TRAVELING
-  let currentTool = 0
-  let activePath: string[] = []
-
-  for (let index = Math.max(0, startMove); index <= endMove && index < length; index++) {
-    if (includeTools) {
-      currentTool = tool[index]
-    }
-
-    const flags = moveFlags[index]
-
-    if ((flags & MoveFlags.Extruding) !== 0) {
-      if (includeRetractions && activeGroup === TRAVELING) {
-        unretractions.push({
-          x: formatCoordinate(toolheadX),
-          y: formatCoordinate(toolheadY)
-        })
-      }
-
-      let group: number
-
-      switch (colorBy) {
-        case 'role':
-          group = role[index]
-          break
-        case 'speed':
-          group = rangeBucket(speed[index], speedRange)
-          break
-        case 'fan':
-          group = rangeBucket(fan[index], fanRange)
-          break
-        default:
-          group = currentTool
-      }
-
-      if (includeExtrusions) {
-        if (activeGroup !== group) {
-          activePath = extrusionPaths.get(group) ?? []
-
-          extrusionPaths.set(group, activePath)
-          activePath.push(`M${formatCoordinate(toolheadX)},${formatCoordinate(toolheadY)}`)
-        }
-
-        activePath.push(moveToSVGPath(moves, index, toolheadX, toolheadY))
-      }
-
-      activeGroup = group
-    } else {
-      if (includeMoves) {
-        if (activeGroup !== TRAVELING) {
-          movesPath.push(`M${formatCoordinate(toolheadX)},${formatCoordinate(toolheadY)}`)
-        }
-
-        movesPath.push(moveToSVGPath(moves, index, toolheadX, toolheadY))
-      }
-
-      activeGroup = TRAVELING
-
-      if (includeRetractions && (flags & MoveFlags.Retracting) !== 0) {
-        retractions.push({
-          x: formatCoordinate(toolheadX),
-          y: formatCoordinate(toolheadY)
-        })
-      }
-    }
-
-    toolheadX = x[index]
-    toolheadY = y[index]
-  }
-
-  const extrusions: Record<string, string> = {}
-
-  for (const [group, path] of extrusionPaths) {
-    extrusions[`${groupPrefix}${group}`] = path.join('')
-  }
-
-  return Object.freeze({
-    extrusions,
-    moves: movesPath.join(''),
-    retractions,
-    unretractions,
-    toolhead: {
-      x: formatCoordinate(toolheadX),
-      y: formatCoordinate(toolheadY)
-    },
-    tool: `T${currentTool}`
-  })
 }
