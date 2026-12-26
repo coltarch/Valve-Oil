@@ -16,10 +16,10 @@ function Step({ n, icon, children }: { n: number; icon?: ReactNode; children: Re
 }
 
 /** Downloads the support bundle on its own. */
-export function DownloadBundleButton({ disabled }: { disabled?: boolean }) {
+export function DownloadBundleButton() {
   const pending = useValveOil().supportPending
   return (
-    <button className="btn btn-sm max-w-full whitespace-normal" disabled={disabled || pending} onClick={() => void downloadSupportBundle()}>
+    <button className="btn btn-sm max-w-full whitespace-normal" disabled={pending} onClick={() => void downloadSupportBundle()}>
       {pending ? <LoaderCircle size={13} className="spin flex-none" /> : <Package size={13} className="flex-none" />}
       {t('updates.report.download')}
     </button>

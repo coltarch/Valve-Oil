@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Cpu, Download, ExternalLink, Info, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
-import { Card, Dialog, KV, Notice } from '../components/ui'
+import { Card, Dialog, ErrorNotice, KV, Notice } from '../components/ui'
 import { DashboardPage, regionPage, type Placement } from '../dashboard'
 import { JobView, RunningBox } from '../components/settings/job-view'
-import { PendingToggleRow } from '../components/settings/common'
+import { HourSelect, PendingToggleRow } from '../components/settings/common'
 import { fmtDateTime, fmtTime } from '../lib/format'
 import { InstallStepsCard, InstallerLogsCard, dismissedInstall, visibleInstall } from '../components/updates/Install'
 import { ReportRow } from '../components/updates/Report'
@@ -195,7 +195,6 @@ export function UpdatesScreen() {
 
 // The hours offered when a window is first set, before it's saved.
 const SUGGESTED_HOURS: VoUpdateWindowHours = { start: 2, end: 6 }
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 const isUtc = (zone: string | null) => zone == null || zone === 'UTC' || zone === UTC_ZONE
 const sameHours = (a: VoUpdateWindowHours | null, b: VoUpdateWindowHours | null) => (a == null || b == null ? a === b : a.start === b.start && a.end === b.end)
 
@@ -227,15 +226,6 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
     if (!changed || !valid) return
     void setUpdateWindow({ window: hours, ...(hours && savesBrowserTimezone && browser ? { timezone: browser } : {}) })
   }
-  const hourSelect = (value: number, label: string, onChange: (hour: number) => void) => (
-    <select className="field w-auto" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
-      {HOURS.map((hour) => (
-        <option key={hour} value={hour}>
-          {voHourLabel(hour)}
-        </option>
-      ))}
-    </select>
-  )
 
   return (
     <div className="grid grid-cols-1 gap-2 py-1">
@@ -266,9 +256,9 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
         <div className="flex flex-wrap items-center justify-end gap-2">
           {hours && (
             <>
-              {hourSelect(hours.start, t('updates.window.start_hour'), (start) => setHours({ start }))}
+              <HourSelect value={hours.start} label={t('updates.window.start_hour')} disabled={disabled} format={voHourLabel} onChange={(start) => setHours({ start })} />
               <span className="text-ink-2">{t('updates.window.to')}</span>
-              {hourSelect(hours.end, t('updates.window.end_hour'), (end) => setHours({ end }))}
+              <HourSelect value={hours.end} label={t('updates.window.end_hour')} disabled={disabled} format={voHourLabel} onChange={(end) => setHours({ end })} />
             </>
           )}
           {changed && (
@@ -285,11 +275,7 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
         </div>
       )}
       {!valid && <div className="text-right text-[12px] text-bad">{t('updates.window.invalid')}</div>}
-      {error && (
-        <Notice tone="bad" onClose={clearWindowError}>
-          {t('updates.window.error', { error })}
-        </Notice>
-      )}
+      <ErrorNotice error={error && t('updates.window.error', { error })} onClose={clearWindowError} />
     </div>
   )
 }
@@ -306,21 +292,17 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
 
   return (
     <Card>
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <div className="section-label">Valve Oil{view.printerName ? ` · ${view.printerName}` : ''}</div>
-          <div className="mt-1 flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.01em]">
-            {view.updating || !s.fresh ? (
-              <LoaderCircle size={22} className="spin flex-none text-accent-ink" />
-            ) : view.waiting.length > 0 || view.sourceChanged ? (
-              <Download size={22} className="flex-none text-accent-ink" />
-            ) : (
-              <CircleCheck size={22} className="flex-none text-good" />
-            )}
-            {/* Until this screen's own answer arrives, what the page has may be from when it loaded, so it says nothing either way. */}
-            {view.updating ? t('updates.card.updating') : !s.fresh ? t('updates.card.checking') : view.waiting.length > 0 || view.sourceChanged ? t('updates.card.waiting') : t('updates.card.up_to_date')}
-          </div>
-        </div>
+      <div className="section-label">Valve Oil{view.printerName ? ` · ${view.printerName}` : ''}</div>
+      <div className="mt-1 flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.01em]">
+        {view.updating || !s.fresh ? (
+          <LoaderCircle size={22} className="spin flex-none text-accent-ink" />
+        ) : view.waiting.length > 0 || view.sourceChanged ? (
+          <Download size={22} className="flex-none text-accent-ink" />
+        ) : (
+          <CircleCheck size={22} className="flex-none text-good" />
+        )}
+        {/* Until this screen's own answer arrives, what the page has may be from when it loaded, so it says nothing either way. */}
+        {view.updating ? t('updates.card.updating') : !s.fresh ? t('updates.card.checking') : view.waiting.length > 0 || view.sourceChanged ? t('updates.card.waiting') : t('updates.card.up_to_date')}
       </div>
 
       <div className="mt-3 rounded-xl well px-3.5 py-1">
@@ -380,21 +362,12 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
             {reconnectText(s)}
           </Notice>
         )}
-        {s.autoUpdateError && (
-          <Notice tone="bad" onClose={clearAutoUpdateError}>
-            {t('updates.card.auto_error', { error: s.autoUpdateError })}
-          </Notice>
-        )}
-        {s.experimentalError && (
-          <Notice tone="bad" onClose={clearExperimentalError}>
-            {t('updates.card.experimental_error', { error: s.experimentalError })}
-          </Notice>
-        )}
-        {s.updateNowError && (
-          <Notice tone="bad" onClose={clearUpdateNowError}>
-            {s.updateNowBlockedBy.length > 0 ? t('updates.card.update_now_blocked', { reasons: blockedText(s.updateNowBlockedBy) }) : t('updates.card.update_now_error', { error: s.updateNowError })}
-          </Notice>
-        )}
+        <ErrorNotice error={s.autoUpdateError && t('updates.card.auto_error', { error: s.autoUpdateError })} onClose={clearAutoUpdateError} />
+        <ErrorNotice error={s.experimentalError && t('updates.card.experimental_error', { error: s.experimentalError })} onClose={clearExperimentalError} />
+        <ErrorNotice
+          error={s.updateNowError && (s.updateNowBlockedBy.length > 0 ? t('updates.card.update_now_blocked', { reasons: blockedText(s.updateNowBlockedBy) }) : t('updates.card.update_now_error', { error: s.updateNowError }))}
+          onClose={clearUpdateNowError}
+        />
         {view.checkFailed != null && <Notice tone="warn">{view.checkFailed ? t('updates.card.check_failed_message', { message: view.checkFailed }) : t('updates.card.check_failed')}</Notice>}
         {update && <UpdateProgress update={update} recoveryRequired={recoveryRequired} />}
       </div>
@@ -472,11 +445,7 @@ function CheckHoursRow({ s }: { s: ValveOilState }) {
           ))}
         </select>
       </div>
-      {s.checkHoursError && (
-        <Notice tone="bad" onClose={clearCheckHoursError}>
-          {t('updates.check_hours.error', { error: s.checkHoursError })}
-        </Notice>
-      )}
+      <ErrorNotice error={s.checkHoursError && t('updates.check_hours.error', { error: s.checkHoursError })} onClose={clearCheckHoursError} />
     </div>
   )
 }
@@ -535,11 +504,10 @@ function CheckNowRow({ s, view }: { s: ValveOilState; view: VoStatusView }) {
       </div>
       {check && !checking && !check.allowed && !view.updating && <div className="text-right text-[12px] text-ink-3">{blockedText(check.blockedBy)}</div>}
       {check?.failed != null && !checking && <Notice tone="warn">{check.failed ? t('updates.card.check_now_failed_message', { message: check.failed }) : t('updates.card.check_now_failed')}</Notice>}
-      {s.checkNowError && (
-        <Notice tone="bad" onClose={clearCheckNowError}>
-          {s.checkNowBlockedBy.length > 0 ? t('updates.card.check_now_blocked', { reasons: blockedText(s.checkNowBlockedBy) }) : t('updates.card.check_now_error', { error: s.checkNowError })}
-        </Notice>
-      )}
+      <ErrorNotice
+        error={s.checkNowError && (s.checkNowBlockedBy.length > 0 ? t('updates.card.check_now_blocked', { reasons: blockedText(s.checkNowBlockedBy) }) : t('updates.card.check_now_error', { error: s.checkNowError }))}
+        onClose={clearCheckNowError}
+      />
     </div>
   )
 }
