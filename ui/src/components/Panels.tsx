@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import { Activity, ChevronRight } from 'lucide-react'
 import { href } from '../lib/router'
 import { usePrinter } from '../state/printer'
@@ -6,15 +5,11 @@ import { num, record } from '../lib/json'
 import { useGcodesDisk } from '../state/files'
 import { fmtDuration, mcuLabel, prettyName } from '../lib/format'
 import { pickObjects } from './control/common'
-import { useAnchored } from '../lib/anchored'
-import { usePopup } from '../lib/browser'
+import { useAnchoredPopup } from '../lib/anchored'
 import { KV } from './ui'
 import { t } from '../i18n'
 
-
 // ---- printer health ----
-type Disk = { total: number; used: number; free: number }
-
 // Where each reading turns orange (warn) and red (bad), shared by the card and the top bar's health button.
 const LIMITS = { klipper: [0.7, 0.9], cpu: [0.75, 0.92], mem: [0.8, 0.92], mcu: [0.6, 0.85], timers: 120, freeShare: 0.1 } as const
 
@@ -27,7 +22,7 @@ const sensorObjects = (objects: string[]) => pickObjects(objects, 'health sensor
 
 /** The worst of the health readings, for the top bar's health button. */
 function useHealthLevel(): Level {
-  const disk = useDisk()
+  const disk = useGcodesDisk()
   const key = usePrinter((s) => {
     const h = s.status.vo_klipper_health as { main_thread_load?: number | null; timers?: number } | undefined
     const levels: Level[] = []
@@ -48,10 +43,7 @@ function useHealthLevel(): Level {
 /** Health in the top bar: an icon that turns orange or red when a reading crosses its limit, and the readings on click. */
 export function HealthButton() {
   const lvl = useHealthLevel()
-  const { open, setOpen, ref } = usePopup()
-  const button = useRef<HTMLButtonElement>(null)
-  const popup = useRef<HTMLDivElement>(null)
-  useAnchored(open, button, popup)
+  const { open, setOpen, ref, button, popup } = useAnchoredPopup()
   const tone = lvl === 'bad' ? 'text-bad' : lvl === 'warn' ? 'text-warn' : ''
   const label = lvl === 'bad' ? t('app.health.bad') : lvl === 'warn' ? t('app.health.warn') : t('app.health.title')
   return (
@@ -85,7 +77,7 @@ function Health() {
   for (let i = 0; i < mcuLoads.length; i += 2) mcus.push({ name: mcuLabel(mcuLoads[i] as string), awake: mcuLoads[i + 1] as number })
   const sensors: { name: string; t: number | undefined }[] = []
   for (let i = 0; i < sensorTemps.length; i += 2) sensors.push({ name: prettyName(sensorTemps[i] as string), t: (sensorTemps[i + 1] as number | null) ?? undefined })
-  const disk = useDisk()
+  const disk = useGcodesDisk()
   const mem = host?.memory ? 1 - host.memory.available / host.memory.total : null
   return (
     <section className="@container px-4 pt-3 pb-3">
@@ -130,6 +122,3 @@ function LevelBar({ v, limits: [warn, bad] }: { v: number; limits: readonly [num
     </span>
   )
 }
-
-// One read shared by the top bar and its popup, kept current after changes in gcodes at most every 30 s.
-const useDisk = (): Disk | null => useGcodesDisk()

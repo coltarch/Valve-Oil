@@ -3,7 +3,6 @@ import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'l
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { fmtLength } from '../lib/format'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'
@@ -11,14 +10,15 @@ import { RunoutContinue } from '../components/printing/RunoutContinue'
 import { PauseReason } from '../components/printing/PauseReason'
 import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
-import { DryRunning } from '../components/home-deck/BedDry'
+import { DryRunning, Stat } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
 import { client, useKlippyReady, usePrinter } from '../state/printer'
 import { jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, usePrintSchedule, useResuming, useRunout, useScheduleNotice, useStartSpoolChoice, useStartStages } from '../state/job'
 import { PRINT_SCHEDULE_CANCEL, PRINT_SCHEDULE_DISMISS, type PrintSchedule, type ScheduleNotice } from '../state/print-schedule'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
-import { displayName, fmtAgo, fmtDayTime, fmtDuration, fmtEta } from '../lib/format'
+import { useBusy } from '../lib/browser'
+import { displayName, fmtAgo, fmtDayTime, fmtDuration, fmtEta, fmtLength } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout, hasSpoolman } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
@@ -309,18 +309,15 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
 
 // A print a power cut or a Klipper stop interrupted, offered for resuming as QIDI's touchscreen offers it.
 function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const needsFilament = useNeedsFilament()
   const ready = useKlippyReady()
   // Busy from the first click until the call ends, so a double click can't send two resumes.
   const run = async (ask: () => Promise<boolean>, action: () => Promise<unknown>) => {
     if (busy) return
-    setBusy(true)
-    try {
+    await whileBusy(async () => {
       if (await ask()) await attempt(action)
-    } finally {
-      setBusy(false)
-    }
+    })
   }
   const resume = () =>
     run(
@@ -362,17 +359,12 @@ function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
 
 // The print scheduled to start later, with Cancel schedule, or why the printer dropped one, until dismissed.
 function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; notice: ScheduleNotice | null }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const ready = useKlippyReady()
   // Busy from the click until Klipper answers, so a double click sends one command.
   const run = async (command: string) => {
     if (busy) return
-    setBusy(true)
-    try {
-      await send(command)
-    } finally {
-      setBusy(false)
-    }
+    await whileBusy(() => send(command))
   }
   if (schedule) {
     return (
@@ -408,15 +400,6 @@ function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; 
           {t('common.ok')}
         </button>
       </div>
-    </div>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="lbl">{label}</div>
-      <div className="num text-[15px] font-semibold">{value}</div>
     </div>
   )
 }
