@@ -119,7 +119,7 @@ Install and update lower a `max_velocity` in `printer.cfg` above the printer's t
 
 ## Homing into the rear window from the waste chute
 
-Behind the bed only the waste chute fits, so an X move there can hit the rear window or the frame. Every printer homes Y first, which brings the toolhead straight forward out of the chute, then X, then Y and X again. Homing X on its own, as `G28 X` or before a cut, first brings the toolhead straight forward to the bed's rear edge, or homes Y first if Y isn't homed. On the Max 4, homing X always homes Y too.
+Behind the bed only the waste chute fits, so an X move there can hit the rear window or the frame. Every printer homes Y first, which brings the toolhead straight forward out of the chute, then X. Homing X on its own, as `G28 X` or before a cut, first brings the toolhead straight forward to the bed's rear edge, or homes Y first if Y isn't homed. On the Max 4, homing X always homes Y too.
 
 ## X/Y homing grinding into the frame
 
