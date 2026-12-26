@@ -404,6 +404,7 @@ At print start (`BOX_PRINT_START`) and tool changes (`T_MANAGER`), Valve Oil SHA
 #### Scenario: All filament types selected
 - **WHEN** a print takes an ABS slot at the warning level with `vo_box_humidity_all_types` set to `1`
 - **THEN** the console and printer warning report the slot and Box humidity without recommending drying
+- **AND** a printer warning that also covers a PETG slot recommends drying the PETG only
 
 #### Scenario: No warning
 - **WHEN** the slot's type is unknown, the type is PLA, ABS, or ASA with the default settings, the Box reads below the warning level, the tool prints from the external spool, the tool change comes outside a print, or `vo_box_humidity_warning` is `0`

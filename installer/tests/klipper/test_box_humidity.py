@@ -193,7 +193,8 @@ class BoxHumidityTests(QuietTestCase):
             self.assertNotIn("takes up moisture", line)
         warning, = box.warnings()
         self.assertIn("1A (Generic ABS)", warning["message"])
-        self.assertNotIn("Dry the filament", warning["message"])
+        self.assertNotIn("Dry the", warning["message"])
+        self.assertNotIn("too humid for its filament", warning["title"])
         self.assertEqual(box.gcode.scripts, [])
         box.run("VO_BOX_HUMIDITY")
         self.assertIn("Warn for all filament types: on", box.gcode.responses[-1])
@@ -208,8 +209,10 @@ class BoxHumidityTests(QuietTestCase):
         box.tool_change(1)
         warning, = box.warnings()
         self.assertIn("1B (Generic PLA)", warning["message"])
-        self.assertNotIn("too humid for its filament", warning["title"])
-        self.assertNotIn("Dry the filament", warning["message"])
+        # The PETG's advice stays, and the PLA gets none.
+        self.assertIn("too humid for its filament", warning["title"])
+        self.assertIn("PETG takes up moisture", warning["message"])
+        self.assertIn("Dry the PETG before", warning["message"])
 
     def test_which_filament_types_count_as_taking_up_moisture(self):
         sensitive = ("PA", "PA-CF", "PA6-GF", "PA12-CF", "PAHT-CF", "PPA-CF", "UltraPA", "PET-CF", "PETG",
