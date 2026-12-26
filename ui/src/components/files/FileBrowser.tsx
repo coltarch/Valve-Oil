@@ -40,7 +40,6 @@ import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
 import { Cell, TableScroll, fmtDate } from './cells'
 import { Crumbs, SortPicker } from './toolbar'
-import { fmtSize } from '../../lib/format'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,
@@ -94,7 +93,7 @@ import {
 import { client, usePrinter, useKlippyReady } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
-import { displayName, fmtDuration } from '../../lib/format'
+import { displayName, fmtDuration, fmtSize } from '../../lib/format'
 import { useSeen } from './seen'
 import { useMedia, useWide } from '../../lib/browser'
 import { gcode } from '../control/gcode'
@@ -743,7 +742,7 @@ function PhoneRow({ root, entry: e, searching, selected, job, rowProps, onOpen, 
   )
 }
 
-export function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number }) {
+function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number }) {
   if (entry.kind === 'dir') return <Folder size={size} className="text-accent-ink" />
   if (isImage(entry.name)) return <Image size={size} className="text-ink-3" />
   if (/\.(zip|gz|tar|tgz)$/i.test(entry.name)) return <FileArchive size={size} className="text-ink-3" />
@@ -751,7 +750,8 @@ export function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number 
   return <File size={size} className="text-ink-3" />
 }
 
-function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: FsEntry; meta: FileMeta | undefined; searching: boolean; sub?: ReactNode }) {
+/** A file or folder's icon or thumbnail and its name, with its folder while searching and `sub` under them. */
+export function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: FsEntry; meta?: FileMeta; searching?: boolean; sub?: ReactNode }) {
   const thumb = root === 'gcodes' && entry.kind === 'file' ? thumbnailUrl(entry.path, meta, 32) : null
   const locked = isLocked(root, entry.path) || entry.permissions === 'r'
   return (

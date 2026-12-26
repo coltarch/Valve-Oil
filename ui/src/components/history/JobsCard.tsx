@@ -21,7 +21,6 @@ export function JobsCard() {
   const loaded = useHistoryState((s) => s.loaded)
   const loading = useHistoryState((s) => s.loading)
   const allLoaded = useHistoryState((s) => s.allLoaded)
-  const instance = location.hostname
   const [configured, saveConfigured] = useDbItem<ConfiguredColumn[] | null>(FLUIDD, 'uiSettings.tableHeaders.history', null)
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<StatusGroup | 'all'>('all')
@@ -61,10 +60,10 @@ export function JobsCard() {
         all = history.get().jobs
       }
       // The headers stay in English: the file is read by spreadsheets and scripts.
-      const cols = [{ key: 'filename', label: '', name: 'name' as const }, ...mergeColumns(historyColumns(all), configured).filter(isVisible)]
+      const cols = [{ key: 'filename', label: '', message: 'history.columns.name' as const }, ...mergeColumns(historyColumns(all), configured).filter(isVisible)]
       const csv = toCsv([cols.map(csvHeader), ...all.map((j) => cols.map((c) => exportValue(j, c.key)))])
       // The BOM makes Excel read the file as UTF-8.
-      saveBlob(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }), `print-history-${instance}.csv`)
+      saveBlob(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }), `print-history-${location.hostname}.csv`)
     } catch {
       toast(t('history.jobs.export_failed'), 'error')
     }
