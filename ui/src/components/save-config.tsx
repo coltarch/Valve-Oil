@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { errorText } from '../lib/browser'
 import { isRecord } from '../lib/json'
 import { t } from '../i18n'
 import { isActive } from '../state/job'
@@ -15,28 +14,10 @@ type SaveConfigPrompt = {
 
 type SaveConfigResult = 'cancelled' | 'blocked' | 'sent' | 'failed'
 type LivePrintState = 'idle' | 'running'
-enum SaveConfigStateFailure {
-  RequestFailed = 'request-failed',
-  MalformedResponse = 'malformed-response',
-}
-
-class SaveConfigStateError extends Error {
-  constructor(readonly reason: SaveConfigStateFailure, cause?: unknown) {
-    super(reason === SaveConfigStateFailure.RequestFailed ? errorText(cause) : t('system.diagnostics.check.unreadable'), { cause })
-    this.name = 'SaveConfigStateError'
-  }
-}
-
 
 async function readLivePrintState(): Promise<LivePrintState> {
-  let answer: unknown
-  try {
-    answer = await client.call('printer.objects.query', { objects: { print_stats: ['state'] } })
-  } catch (error) {
-    throw new SaveConfigStateError(SaveConfigStateFailure.RequestFailed, error)
-  }
-
-  if (!isRecord(answer) || !isRecord(answer.status) || !isRecord(answer.status.print_stats)) throw new SaveConfigStateError(SaveConfigStateFailure.MalformedResponse)
+  const answer: unknown = await client.call('printer.objects.query', { objects: { print_stats: ['state'] } })
+  if (!isRecord(answer) || !isRecord(answer.status) || !isRecord(answer.status.print_stats)) throw new Error(t('system.diagnostics.check.unreadable'))
   switch (answer.status.print_stats.state) {
     case 'printing':
     case 'paused':
@@ -47,7 +28,7 @@ async function readLivePrintState(): Promise<LivePrintState> {
     case 'error':
       return 'idle'
     default:
-      throw new SaveConfigStateError(SaveConfigStateFailure.MalformedResponse)
+      throw new Error(t('system.diagnostics.check.unreadable'))
   }
 }
 
