@@ -318,15 +318,15 @@ type McuStatus = {
   non_critical_disconnected?: boolean
 }
 
+const rawRows = (entries: [string, unknown][]) =>
+  entries.map(([k, v]) => (
+    <Row key={k} k={<span className="code">{k}</span>} mono>
+      {String(v)}
+    </Row>
+  ))
+
 function McuDialog({ name, mcu, open, onClose }: { name: string; mcu: McuStatus; open: boolean; onClose: () => void }) {
-  const table = (rows: Record<string, unknown>) =>
-    Object.entries(rows)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => (
-        <Row key={k} k={<span className="code">{k}</span>} mono>
-          {String(v)}
-        </Row>
-      ))
+  const table = (rows: Record<string, unknown>) => rawRows(Object.entries(rows).sort(([a], [b]) => a.localeCompare(b)))
   const section = (title: string, body: ReactNode) => (
     <div>
       <SectionLabel className="mb-1">{title}</SectionLabel>
@@ -401,13 +401,7 @@ function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }
                 <Cable size={14} className="text-accent-ink" />
                 {String(d.product ?? d.camera_name ?? d.device_name ?? d.device_path ?? t('system.overview.devices.device'))}
               </div>
-              {Object.entries(d)
-                .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
-                .map(([k, v]) => (
-                  <Row key={k} k={<span className="code">{k}</span>} mono>
-                    {String(v)}
-                  </Row>
-                ))}
+              {rawRows(Object.entries(d).filter(([, v]) => v != null && v !== '' && typeof v !== 'object'))}
             </div>
           ))}
         </div>
