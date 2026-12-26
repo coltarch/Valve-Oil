@@ -11,7 +11,7 @@
   ],
   "branches": [
     {
-      "name": "full_home_y_x_y_x_then_z",
+      "name": "full_home_y_x_then_z",
       "source_section": "homing_override",
       "condition": "X, Y, and Z are homed, or Z alone before X and Y are; Y first, straight forward from the chute",
       "slice": {
@@ -20,8 +20,6 @@
       },
       "must_include_order": [
         "_VO_PREP_XY_HOME SET_Z=1 MOVE_Z=5",
-        "_VO_HOME_Y_AND_BACKOFF",
-        "_VO_HOME_X_AND_BACKOFF",
         "_VO_HOME_Y_AND_BACKOFF",
         "_VO_HOME_X_AND_BACKOFF",
         "_VO_RESTORE_XY_HOMING_STATE",
@@ -35,7 +33,7 @@
       ]
     },
     {
-      "name": "xy_home_y_x_y_x",
+      "name": "xy_home_y_x",
       "source_section": "homing_override",
       "condition": "X and Y, or X alone, are homed without Z; Y first, straight forward from the chute",
       "slice": {
@@ -44,8 +42,6 @@
       },
       "must_include_order": [
         "_VO_PREP_XY_HOME",
-        "_VO_HOME_Y_AND_BACKOFF",
-        "_VO_HOME_X_AND_BACKOFF",
         "_VO_HOME_Y_AND_BACKOFF",
         "_VO_HOME_X_AND_BACKOFF",
         "_VO_RESTORE_XY_HOMING_STATE"
