@@ -16,7 +16,7 @@ import { readLocal, saveLocal, useStored } from '../../lib/browser'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 import { JogWheel, MODES, useMode, type Mode } from './Deck'
-import { usePhoneFold } from './fold'
+import { useFold, usePhoneFold } from './fold'
 import './deck.css'
 
 const UNHOMED_XY_SPEED = 50
@@ -88,9 +88,8 @@ function Readout({ homed, readOnly }: { homed: string; readOnly: boolean }) {
 
 /** A section heading that folds the section. Closed, it shows a one-line summary instead. */
 function Fold({ id, ctx, title, icon, def, locked, summary, children }: { id: string; ctx: string; title: string; icon: ReactNode; def: boolean; locked?: string | false; summary: ReactNode; children: ReactNode }) {
-  const [saved, save] = useStored(`vo-th-${id}-${ctx}`, def ? '1' : '0')
-  const open = !locked && saved === '1'
-  const toggle = () => save(open ? '0' : '1')
+  const [unfolded, toggle] = useFold(`vo-th-${id}-${ctx}`, def)
+  const open = !locked && unfolded
   return (
     <div className="th-fold">
       <button type="button" className="th-head" aria-expanded={open} disabled={!!locked} onClick={toggle}>

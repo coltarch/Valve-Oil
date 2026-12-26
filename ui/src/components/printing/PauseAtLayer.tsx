@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Layers } from 'lucide-react'
-import { CancelButton, Dialog, Field, Toggle } from '../ui'
-import { send } from '../control/common'
+import { Dialog, DialogActions, Field, Toggle } from '../ui'
+import { pickObjects, send } from '../control/common'
 import { encodeGcodeParamValue, gcode } from '../control/gcode'
 import { registerObjects, useKlippyReady, usePrinter } from '../../state/printer'
 import { num, record } from '../../lib/json'
@@ -15,18 +15,13 @@ registerObjects((n) => n === 'gcode_macro SET_PRINT_STATS_INFO')
 type PauseNextLayer = { enable: boolean; call: string }
 type PauseAtLayerState = { enable: boolean; call: string; layer: number }
 
-// Klipper's object names in lower case, worked out once per object list rather than on every update.
-const lowerCache = new WeakMap<string[], Set<string>>()
-function lowerNames(objects: string[]) {
-  let names = lowerCache.get(objects)
-  if (!names) lowerCache.set(objects, (names = new Set(objects.map((o) => o.toLowerCase()))))
-  return names
-}
+// The pause macros in lower case, worked out once per object list rather than on every update.
+const pauseMacros = (objects: string[]) => pickObjects(objects, 'pause at layer', (all) => all.map((o) => o.toLowerCase()).filter((o) => o.startsWith('gcode_macro set_pause_')))
 
 function usePauseAtLayer() {
   return usePrinter((s) => {
-    const names = lowerNames(s.objects)
-    const has = (n: string) => names.has(`gcode_macro ${n.toLowerCase()}`)
+    const macros = pauseMacros(s.objects)
+    const has = (n: string) => macros.includes(`gcode_macro ${n.toLowerCase()}`)
     const vars = s.status['gcode_macro SET_PRINT_STATS_INFO'] ?? {}
     const info = record(s.status.print_stats?.info)
     return {
@@ -81,14 +76,7 @@ function PauseAtLayerDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={t('home.pause_layer.title')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!!layerError} onClick={accept}>
-            {t('home.pause_layer.accept')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={accept} disabled={!!layerError} label={t('home.pause_layer.accept')} />}
     >
       <div className="grid gap-4">
         <div className="text-ink-2">{t('home.pause_layer.now', { current: p.current, total: p.total })}</div>

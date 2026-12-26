@@ -214,6 +214,15 @@ function PageScroller({ children }: { children: ReactNode }) {
   )
 }
 
+/** A part of the page loaded on its own, which shows nothing while it loads or when it can't. */
+function Quiet({ children }: { children: ReactNode }) {
+  return (
+    <LoadBoundary quiet>
+      <Suspense fallback={null}>{children}</Suspense>
+    </LoadBoundary>
+  )
+}
+
 /** The SSH console's window and questions, loaded the first time the console opens; Ctrl+` opens or closes the window. */
 function SshConsoleHost() {
   const loaded = useStore(launcher, (l) => l.loaded)
@@ -230,11 +239,9 @@ function SshConsoleHost() {
   }, [])
   if (!loaded) return null
   return (
-    <LoadBoundary quiet>
-      <Suspense fallback={null}>
-        <ConsoleHost />
-      </Suspense>
-    </LoadBoundary>
+    <Quiet>
+      <ConsoleHost />
+    </Quiet>
   )
 }
 
@@ -243,11 +250,9 @@ function BlankTagHost() {
   const question = useBlankTagQuestion()
   if (!question) return null
   return (
-    <LoadBoundary quiet>
-      <Suspense fallback={null}>
-        <BlankTagDialog key={blankTagKey(question)} question={question} />
-      </Suspense>
-    </LoadBoundary>
+    <Quiet>
+      <BlankTagDialog key={blankTagKey(question)} question={question} />
+    </Quiet>
   )
 }
 
@@ -258,30 +263,17 @@ function ScreenHost() {
   if (popped && !loaded) setLoaded(true)
   if (!loaded) return null
   return (
-    <LoadBoundary quiet>
-      <Suspense fallback={null}>
-        <ScreenWindowHost />
-      </Suspense>
-    </LoadBoundary>
+    <Quiet>
+      <ScreenWindowHost />
+    </Quiet>
   )
 }
 
-/** The top bar's button for the Printer screen's window, which a phone has under More. */
-function ScreenButton() {
-  const popped = useStore(screenWindow, (s) => s.popped)
+/** The top bar's button for a pop-out window, which a phone has under More. */
+function WindowButton({ popped, label, icon, onClick }: { popped: boolean; label: string; icon: ReactNode; onClick: () => void }) {
   return (
-    <button className={`iconbtn max-md:hidden ${popped ? 'window-on' : ''}`} onClick={toggleScreenWindow} aria-label={t('app.topbar.printer_screen')} title={t('app.topbar.printer_screen')} aria-pressed={popped}>
-      <MonitorSmartphone size={17} />
-    </button>
-  )
-}
-
-/** The top bar's button for the SSH console's pop-out window, which a phone has under More. */
-function ConsoleButton() {
-  const popped = useStore(launcher, (l) => l.popped)
-  return (
-    <button className={`iconbtn max-md:hidden ${popped ? 'window-on' : ''}`} onClick={togglePopOut} aria-label={t('app.topbar.ssh_console')} title={t('app.topbar.ssh_console')} aria-pressed={popped}>
-      <SquareTerminal size={17} />
+    <button className={`iconbtn max-md:hidden ${popped ? 'window-on' : ''}`} onClick={onClick} aria-label={label} title={label} aria-pressed={popped}>
+      {icon}
     </button>
   )
 }
@@ -514,6 +506,8 @@ function TopBar() {
   // Plus 5, or Smart 5) from Valve Oil's status service.
   const [own] = useUiSetting('general.instanceName')
   const model = useStore(valveOil, (s) => s.status?.printer.name ?? null)
+  const screenPopped = useStore(screenWindow, (s) => s.popped)
+  const consolePopped = useStore(launcher, (l) => l.popped)
   const name = own.trim()
   // The buttons end the first row with the emergency stop, whatever the printer is doing. What doesn't fit beside them
   // goes on lines under the printer's name, and a phone has the name and state in a row of their own.
@@ -546,8 +540,8 @@ function TopBar() {
       <MiniTemps />
       <div className="ml-auto flex flex-none items-center gap-2 lg:gap-3">
         <CaseLightButton />
-        <ScreenButton />
-        <ConsoleButton />
+        <WindowButton popped={screenPopped} label={t('app.topbar.printer_screen')} icon={<MonitorSmartphone size={17} />} onClick={toggleScreenWindow} />
+        <WindowButton popped={consolePopped} label={t('app.topbar.ssh_console')} icon={<SquareTerminal size={17} />} onClick={togglePopOut} />
         <HealthButton />
         <NotificationsButton />
         {/* Home puts its view menu here while it is open (HomeLayoutMenu). */}

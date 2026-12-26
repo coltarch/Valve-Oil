@@ -82,7 +82,6 @@ export function FilesScreen() {
       </>,
     },
     grid: workspace(id),
-    layout: id,
   })
   return <DashboardPage definition={definition} />
 }
