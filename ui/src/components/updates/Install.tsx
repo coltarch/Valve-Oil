@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Circle, CircleCheck, CircleX, Eye, LoaderCircle, RefreshCw, ScrollText } from 'lucide-react'
+import { Circle, CircleCheck, CircleX, Eye, LoaderCircle, ScrollText } from 'lucide-react'
 import { Card, Empty, Notice } from '../ui'
-import { LogButtons, useLogFiles, type LogFile } from '../system/bits'
+import { LogButtons, RefreshButton, useLogFiles, type LogFile } from '../system/bits'
 import { fmtClock, fmtDateTime, fmtSize } from '../../lib/format'
 import { useConnected } from '../../state/printer'
 import { readLocal, saveLocal } from '../../lib/browser'
@@ -175,11 +175,7 @@ export function InstallerLogsCard({ progress }: { progress: VoStatusProgress | n
     <Card
       title={t('updates.logs.title')}
       icon={<ScrollText size={15} />}
-      aside={
-        <button className="iconbtn h-7 w-7" onClick={load} disabled={loading || !open} aria-label={t('common.refresh')} title={t('common.refresh')}>
-          <RefreshCw size={14} className={loading ? 'spin' : ''} />
-        </button>
-      }
+      aside={<RefreshButton onClick={load} loading={loading} disabled={!open} />}
     >
       <LastInstall progress={progress} />
       {error || logs.length === 0 ? (
