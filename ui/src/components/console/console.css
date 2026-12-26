@@ -3,3 +3,11 @@
 .console-out .console-cmd:hover { text-decoration-style: solid; }
 /* Lines off screen aren't laid out until scrolled to, so a new line doesn't lay out the whole scrollback. */
 .console-out .console-line { content-visibility: auto; contain-intrinsic-block-size: auto 24px; }
+
+/* On a phone the buttons sit beside the title, with search on a row of its own under them. */
+@media (width < 30rem) {
+  .dashboard-page[data-route='console'] .page-head { gap: 8px 6px; }
+  .dashboard-page[data-route='console'] .page-head > h1 { flex: 1 0 auto; }
+  .dashboard-page[data-route='console'] .page-head-tools { display: contents; }
+  .dashboard-page[data-route='console'] .console-search { order: 1; flex: 1 0 100%; }
+}

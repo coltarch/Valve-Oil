@@ -53,12 +53,19 @@ export const ConsoleLineView = memo(function ConsoleLineView({ entry, known, sea
 })
 const EMPTY = new Set<string>()
 
+/** How close to the latest line, in px, counts as being at it. */
+const NEAR = 24
+
 /**
  * Scrollback that follows new lines until you scroll away from them, then offers a way back. Flipped puts the
  * newest line at the top, as Fluidd's Flip layout does.
  */
 export function ConsoleOutput({ entries, known, search, flip = false, showTime = true, empty, className = '' }: { entries: ConsoleEntry[]; known: Set<string>; search?: string; flip?: boolean; showTime?: boolean; empty?: string; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
+  const lines = useRef<HTMLDivElement>(null)
+  // Where the output last stood and its size then, which tell an operator's scroll from one the browser makes as the
+  // output changes size, and a scroll away from the latest line from one toward it.
+  const last = useRef({ top: 0, height: 0, client: 0 })
   const [paused, setPaused] = useState(false)
   const pausedRef = useRef(false)
   const ordered = flip ? [...entries].reverse() : entries
@@ -67,6 +74,7 @@ export function ConsoleOutput({ entries, known, search, flip = false, showTime =
     const el = box.current
     if (!el) return
     el.scrollTop = flip ? 0 : el.scrollHeight
+    last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight }
     pausedRef.current = false
     setPaused(false)
   }, [flip])
@@ -77,23 +85,45 @@ export function ConsoleOutput({ entries, known, search, flip = false, showTime =
   // A new layout starts at the latest line.
   useEffect(() => toLatest(), [flip, toLatest])
 
+  // Lines change height as they come into view, as the window narrows, and as fonts load, and the box does as the
+  // command line grows. Each moves the latest line, so the output follows it again, unless it's paused with lines to
+  // go back to.
+  useEffect(() => {
+    const el = box.current
+    if (!el || !lines.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!pausedRef.current || el.scrollHeight - el.clientHeight <= NEAR) toLatest()
+    })
+    observer.observe(el)
+    observer.observe(lines.current)
+    return () => observer.disconnect()
+  }, [toLatest])
+
+  // Scrolling away from the latest line pauses, and coming back to it follows again.
   const onScroll = () => {
     const el = box.current
     if (!el) return
-    const away = flip ? el.scrollTop > 24 : el.scrollHeight - el.scrollTop - el.clientHeight > 24
-    if (away !== pausedRef.current) {
-      pausedRef.current = away
-      setPaused(away)
+    const { top, height, client } = last.current
+    if (!pausedRef.current && (el.scrollHeight !== height || el.clientHeight !== client)) return toLatest()
+    const moved = (el.scrollTop - top) * (flip ? 1 : -1)
+    const gap = flip ? el.scrollTop : el.scrollHeight - el.scrollTop - el.clientHeight
+    last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight }
+    const next = moved > 0 ? pausedRef.current || gap > 4 : pausedRef.current && gap > NEAR
+    if (next !== pausedRef.current) {
+      pausedRef.current = next
+      setPaused(next)
     }
   }
 
   return (
     <div className={`relative min-h-0 ${className}`}>
       <div ref={box} onScroll={onScroll} className="console-out h-full overflow-auto rounded-lg well px-2 py-2 font-mono text-[12px] leading-[1.55]" role="log" aria-live="off">
-        {ordered.length === 0 && <div className="px-1 text-ink-3">{empty ?? t('console.empty')}</div>}
-        {ordered.map((e) => (
-          <ConsoleLineView key={e.id} entry={e} known={known} search={search} showTime={showTime} />
-        ))}
+        <div ref={lines}>
+          {ordered.length === 0 && <div className="px-1 text-ink-3">{empty ?? t('console.empty')}</div>}
+          {ordered.map((e) => (
+            <ConsoleLineView key={e.id} entry={e} known={known} search={search} showTime={showTime} />
+          ))}
+        </div>
       </div>
       {paused && (
         <button type="button" className="btn btn-sm absolute right-3 shadow-lg" style={flip ? { top: 10 } : { bottom: 10 }} onClick={toLatest}>

@@ -475,7 +475,7 @@ Tune SHALL show Full calibration first where its commands exist, then Bed, Probe
 - **THEN** Tune shows no Motion tab
 
 ### Requirement: Motion stays dark
-Motion's panel SHALL use the dark theme whichever theme the operator chose, and SHALL fit narrow screens by stacking its tool list, scope and controls.
+Motion's panel SHALL use the dark theme whichever theme the operator chose, and SHALL fit narrow screens by stacking its tool list, controls and scope.
 
 #### Scenario: Light theme
 - **WHEN** the operator uses the light theme and opens Motion

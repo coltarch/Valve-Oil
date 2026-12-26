@@ -139,6 +139,8 @@
     "added": "Hozzáadva {{time}}",
     "in_queue": "sorban {{time}} óta",
     "jump": "Ugrás az elejére",
+    "move_up": "Mozgatás feljebb",
+    "move_down": "Mozgatás lejjebb",
     "unknown_jobs": "Ismeretlen feladatok · {{n}}",
     "filament": "Szál: {{length}} / {{weight}}",
     "print_time": "Nyomtatási idő · {{time}}",

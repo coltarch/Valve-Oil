@@ -8,6 +8,7 @@ vi.mock('../camera/CameraView', () => ({
   CameraView: ({ cam }: { cam: Webcam }) => createElement('div', { 'data-camera': cam.name }),
   cameraRatio: () => 16 / 9,
   camMaxWidth: () => '100px',
+  savedShape: () => null,
 }))
 vi.mock('../../state/job', () => ({ useJobActive: () => data.printing }))
 vi.mock('../gcode-preview/LivePreview', () => ({ LivePreview: () => createElement('div', { 'data-layers': true }) }))

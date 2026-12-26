@@ -31,17 +31,17 @@ export function Toasts() {
   // The region stays mounted with no toasts in it, so a screen reader is already watching it when one arrives. A toast
   // added to it is read politely, and an error, as an alert, at once.
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-70 flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
+    <div className="pointer-events-none z-70 flex w-full flex-col items-center gap-2 px-1" aria-live="polite">
       {list.map((item) => (
         <div
           key={item.id}
-          className="pointer-events-auto flex max-w-[520px] items-start gap-2.5 rounded-xl bg-surface px-3.5 py-2.5"
+          className="pointer-events-auto flex max-w-[min(520px,100%)] items-start gap-2.5 rounded-xl bg-surface px-3.5 py-2.5"
           style={{ boxShadow: 'var(--shadow-overlay)' }}
           role={item.tone === 'error' ? 'alert' : undefined}
           aria-atomic="true"
         >
           {item.tone === 'error' ? <CircleAlert size={17} className="mt-px flex-none text-bad" /> : <CircleCheck size={17} className="mt-px flex-none text-good" />}
-          <span className="min-w-0 flex-1 break-words">{item.text}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.text}</span>
           <button className="iconbtn -my-1 -mr-2 h-7 w-7" onClick={() => dismiss(item.id)} aria-label={t('common.dismiss')}>
             <X size={15} />
           </button>

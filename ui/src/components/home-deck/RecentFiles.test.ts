@@ -34,6 +34,6 @@ describe('Recent files card limits', () => {
     expect(render(5, true)).toContain('min-height:260px')
     expect(render(5, true)).not.toContain('home.recent.title')
     expect(render(5, true)).toContain('home.recent.all')
-    expect(render(20)).toContain('min-height:340px')
+    expect(render(20)).toContain('min-height:1040px')
   })
 })

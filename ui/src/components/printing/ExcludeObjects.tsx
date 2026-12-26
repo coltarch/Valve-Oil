@@ -63,7 +63,7 @@ export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
   const [hover, setHover] = useState<string | null>(null)
   return (
     <Dialog open onClose={onClose} title={t('home.exclude.title')} size="wide">
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_min(50%,380px)]">
         <ObjectMap eo={eo} hover={hover} onHover={setHover} onPick={exclude} />
         <div className="grid content-start">
           {eo.objects.map((o) => {
@@ -71,8 +71,7 @@ export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
             const now = eo.current_object === o.name
             return (
               <div key={o.name} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${hover === o.name ? 'bg-hover' : ''}`} onPointerEnter={() => setHover(o.name)} onPointerLeave={() => setHover(null)}>
-                <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: partColor(out, now) }} />
-                <span className={`min-w-0 flex-1 text-[12.5px] break-all ${out ? 'text-ink-3 line-through' : ''}`}>{partLabel(o.name)}</span>
+                <span className={`min-w-0 flex-1 text-[12.5px] [overflow-wrap:anywhere] ${out ? 'text-ink-3 line-through' : ''}`}>{partLabel(o.name)}</span>
                 {now && <span className="pill tone-accent pill-xs">{t('home.exclude.printing')}</span>}
                 {!out && (
                   <button className="btn btn-sm btn-danger px-2!" onClick={() => exclude(o.name)} aria-label={t('home.exclude.exclude_named', { name: partLabel(o.name) })} title={t('home.exclude.exclude')}>
@@ -109,7 +108,7 @@ function ObjectMap({ eo, hover, onHover, onPick }: { eo: ExcludeObjectState; hov
   // Y grows up on the bed and down in SVG.
   const pt = ([x, y]: [number, number]) => `${x - bed.x0},${bed.y1 - y}`
   return (
-    <svg viewBox={`-4 -4 ${w + 8} ${h + 8}`} className="aspect-square w-full rounded-xl bg-inset" role="img" aria-label={t('home.exclude.map')}>
+    <svg viewBox={`-4 -4 ${w + 8} ${h + 8}`} className="aspect-square max-h-[50dvh] w-full rounded-xl bg-inset" role="img" aria-label={t('home.exclude.map')}>
       <rect x={0} y={0} width={w} height={h} rx={6} fill="none" stroke="var(--line-strong)" strokeWidth={1.5} />
       {Array.from({ length: Math.floor(w / 50) }, (_, i) => (
         <line key={`x${i}`} x1={(i + 1) * 50} x2={(i + 1) * 50} y1={0} y2={h} stroke="var(--line)" strokeWidth={0.75} />

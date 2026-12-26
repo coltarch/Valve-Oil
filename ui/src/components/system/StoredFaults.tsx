@@ -40,7 +40,7 @@ export function StoredFaultsCard() {
   if (!drivers.length) return null
   return (
     <Card title={t('system.diagnostics.stored.title')} icon={<Cpu size={15} />}>
-      <p className="m-0 mb-2 text-ink-2">{t('system.diagnostics.stored.about')}</p>
+      <p className="m-0 mb-2 max-w-[80ch] text-ink-2">{t('system.diagnostics.stored.about')}</p>
       {drivers.map(({ axis, faults }) => (
         // The faults wrap rather than the driver's name.
         <div key={axis} className="row-k grid-cols-[auto_minmax(0,1fr)]">
@@ -62,7 +62,7 @@ export function StoredFaultsCard() {
           </span>
         </div>
       ))}
-      {drivers.some(({ faults }) => faults?.includes('undervoltage')) && <p className="mb-0 mt-2 text-[13px] text-ink-3">{t('system.diagnostics.stored.undervoltage_normal')}</p>}
+      {drivers.some(({ faults }) => faults?.includes('undervoltage')) && <p className="mb-0 mt-2 max-w-[80ch] text-[13px] text-ink-3">{t('system.diagnostics.stored.undervoltage_normal')}</p>}
     </Card>
   )
 }

@@ -13,7 +13,6 @@
   "not_while_printing": "印刷中は使用できません",
   "save_then_firmware_restart": "保存して FIRMWARE_RESTART",
   "save_then_restart": "保存して{{service}}を再起動",
-  "restart": "再起動",
   "locked": "fluidd.cfg はプリンター上で読み取り専用です。Valve Oil は QIDI の出荷時のまま残します。",
   "phrases": {
     "find": "検索",

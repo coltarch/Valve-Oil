@@ -20,7 +20,8 @@ import {
   X,
 } from 'lucide-react'
 import { Spinner } from '../ui'
-import { useMedia, useTicking } from '../../lib/browser'
+import { useAnchored } from '../../lib/anchored'
+import { useMedia, useScrollEdges, useTicking } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { useTheme } from '../../lib/theme'
 import { client } from '../../state/printer'
@@ -95,7 +96,7 @@ export function ConsoleSurface() {
           if (!mine || !attached) return
           e.preventDefault()
           const r = e.currentTarget.getBoundingClientRect()
-          setMenu({ x: Math.min(e.clientX - r.left, r.width - 240), y: Math.min(e.clientY - r.top, r.height - 270) })
+          setMenu({ x: e.clientX - r.left, y: e.clientY - r.top })
         }}
       >
         {mine && <StatePanel />}
@@ -301,6 +302,8 @@ function FindBar({ onClose }: { onClose: () => void }) {
 
 function ContextMenu({ at, onClose, onFind }: { at: { x: number; y: number }; onClose: () => void; onFind: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const pointer = useRef<HTMLSpanElement>(null)
+  useAnchored(true, pointer, ref, 'left')
   const hasSelection = useSession((s) => s.hasSelection)
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   useEffect(() => {
@@ -332,19 +335,22 @@ function ContextMenu({ at, onClose, onFind }: { at: { x: number; y: number }; on
     </button>
   )
   return (
-    <div ref={ref} className="menu ssh-menu" role="menu" style={{ left: Math.max(4, at.x), top: Math.max(4, at.y) }}>
-      {/* i18n-ignore: shortcut keys */}
-      {item(<Copy size={15} />, t('system.ssh.menu.copy'), mac ? '⌘C' : 'Ctrl+Shift+C', () => void copyWithToast(), !hasSelection)}
-      {/* i18n-ignore: shortcut keys */}
-      {item(<ClipboardPaste size={15} />, t('system.ssh.menu.paste'), mac ? '⌘V' : 'Ctrl+Shift+V', () => void pasteFromClipboard())}
-      {item(<CornerDownLeft size={15} />, t('system.ssh.menu.paste_run'), null, () => void pasteFromClipboard(true))}
-      <hr />
-      {item(<TextCursorInput size={15} />, t('system.ssh.menu.select_all'), null, selectAll)}
-      {/* i18n-ignore: shortcut keys */}
-      {item(<Search size={15} />, t('system.ssh.menu.find'), mac ? '⌘⇧F' : 'Ctrl+Shift+F', onFind)}
-      <hr />
-      {item(<Eraser size={15} />, t('system.ssh.menu.clear'), null, clearTerminal)}
-    </div>
+    <>
+      <span ref={pointer} className="absolute" style={{ left: at.x, top: at.y }} />
+      <div ref={ref} popover="manual" className="menu anchored ssh-menu" role="menu">
+        {/* i18n-ignore: shortcut keys */}
+        {item(<Copy size={15} />, t('system.ssh.menu.copy'), mac ? '⌘C' : 'Ctrl+Shift+C', () => void copyWithToast(), !hasSelection)}
+        {/* i18n-ignore: shortcut keys */}
+        {item(<ClipboardPaste size={15} />, t('system.ssh.menu.paste'), mac ? '⌘V' : 'Ctrl+Shift+V', () => void pasteFromClipboard())}
+        {item(<CornerDownLeft size={15} />, t('system.ssh.menu.paste_run'), null, () => void pasteFromClipboard(true))}
+        <hr />
+        {item(<TextCursorInput size={15} />, t('system.ssh.menu.select_all'), null, selectAll)}
+        {/* i18n-ignore: shortcut keys */}
+        {item(<Search size={15} />, t('system.ssh.menu.find'), mac ? '⌘⇧F' : 'Ctrl+Shift+F', onFind)}
+        <hr />
+        {item(<Eraser size={15} />, t('system.ssh.menu.clear'), null, clearTerminal)}
+      </div>
+    </>
   )
 }
 
@@ -369,6 +375,8 @@ function PhoneRows() {
   const line = useSession((s) => s.line)
   const list = useSession((s) => s.suggestions)
   const latch = useSession((s) => s.latch)
+  const keyRow = useRef<HTMLDivElement>(null)
+  useScrollEdges(keyRow)
   const keys: { label: string; on?: boolean; press: () => void }[] = [
     // i18n-ignore: a key's name
     { label: 'Esc', press: () => sendKey('\x1b') },
@@ -395,7 +403,7 @@ function PhoneRows() {
           ))}
         </div>
       )}
-      <div className="ssh-keys">
+      <div ref={keyRow} className="ssh-keys">
         {keys.map((k) => (
           <button key={k.label} type="button" className={`ssh-key ${k.on ? 'on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={k.press}>
             {k.label}

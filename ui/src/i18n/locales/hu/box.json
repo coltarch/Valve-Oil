@@ -129,8 +129,7 @@
     "slot_hint": "Az üres mezők az általános beállítást követik."
   },
   "tools": {
-    "title": "Eszközök",
-    "unavailable_printing": "Nyomtatás közben nem érhető el"
+    "title": "Eszközök"
   },
   "picker": {
     "material": "Anyag",
@@ -215,7 +214,6 @@
   },
   "tool_map": {
     "default": "Alapértelmezett",
-    "intro": "Rendelj rekeszt minden szerszámhoz. Ez a szerszámváltásra és a saját kiosztás nélküli nyomtatásokra érvényes. A nyomtatási ablakban az adott munkához újra megadhatod a kiosztást.",
     "locked": "A szerszámkiosztás üresjáratban módosítható.",
     "slot_for": "Hely · {{tool}}",
     "not_mapped": "Nincs hozzárendelve"
@@ -243,7 +241,6 @@
     "export": "Exportálás",
     "search_label": "Filament keresése",
     "yours": "Saját",
-    "none": "Nincs megjeleníthető anyagtár.",
     "no_match": "Nincs megfelelő filament.",
     "no_heating": "Nincs fűtés",
     "box_temp": "Box {{temp}} °C",

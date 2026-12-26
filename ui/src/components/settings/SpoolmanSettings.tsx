@@ -131,7 +131,7 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
             autoComplete="off" spellCheck={false} placeholder={EXAMPLE_ADDRESS}
             value={address} disabled={!status || saving}
             onChange={(event) => { setDraft({ value: event.target.value, previous: status?.server ?? null }); setError('') }} />
-          <button type="submit" className="btn btn-primary" disabled={disabled || stale || !address.trim() || address.trim() === status?.server}>
+          <button type="submit" className="btn btn-primary ml-auto" disabled={disabled || stale || !address.trim() || address.trim() === status?.server}>
             {t('spoolman.setup.save')}
           </button>
         </div>

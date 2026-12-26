@@ -1,7 +1,7 @@
 // A running Box flow, its failed step with Retry and Stop, or a command waiting for the printer, at the top of the Box
 // card or the external spool's card, and the button that sends a Box command.
 import type { ReactNode } from 'react'
-import { Box as BoxIcon, CircleAlert, Flame, LoaderCircle, RefreshCw, Square } from 'lucide-react'
+import { CircleAlert, Flame, LoaderCircle, RefreshCw, Square } from 'lucide-react'
 import { boxCommands, boxWaiting, sendBox, type BoxSent, type BoxState } from '../../state/box'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
@@ -77,12 +77,14 @@ export function Operation({ box }: { box: BoxState }) {
       ) : (
         <div className="flex items-center gap-2.5">
           <LoaderCircle size={17} className="spin flex-none text-accent-ink" />
-          <span className="min-w-0 flex-1">
-            {box.boxCount > 0 && <span className="section-label mr-2">{t('box.operation.working')}</span>}
-            <span className="shimmer font-semibold">{box.taskText}</span>
-          </span>
-          {box.heatingNozzle && <NozzleReading />}
-          {box.boxCount > 0 && <BoxIcon size={16} className="flex-none text-ink-3" />}
+          {/* The nozzle's reading goes under the step's text where they don't fit side by side. */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="min-w-0 flex-[1_1_170px]">
+              {box.boxCount > 0 && <span className="section-label mr-2">{t('box.operation.working')}</span>}
+              <span className="shimmer font-semibold">{box.taskText}</span>
+            </span>
+            {box.heatingNozzle && <NozzleReading />}
+          </div>
         </div>
       )}
     </div>

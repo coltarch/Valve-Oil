@@ -12,11 +12,11 @@ export function StartSpoolChoice({ resuming, onResume, onCancel }: { resuming: b
   const ready = useKlippyReady()
   return (
     <PrintAlert title={t('home.spool_choice.title')} body={t('home.spool_choice.body')}>
-      <div className="grid gap-1.5 @min-[400px]:grid-cols-2">
-        <button className="btn btn-primary h-auto min-h-9 py-1.5" disabled={resuming || !ready} onClick={onResume}>
+      <div className="grid gap-1.5 @min-[520px]:grid-cols-2">
+        <button className="btn btn-primary h-auto min-h-9 min-w-0 py-1.5 whitespace-normal" disabled={resuming || !ready} onClick={onResume}>
           <PlayIcon busy={resuming} /> {t('home.spool_choice.external')}
         </button>
-        <button className="btn h-auto min-h-9 py-1.5" disabled={resuming || !ready} onClick={onCancel}>
+        <button className="btn h-auto min-h-9 min-w-0 py-1.5 whitespace-normal" disabled={resuming || !ready} onClick={onCancel}>
           <X size={14} className="flex-none" /> {t('home.spool_choice.cancel')}
         </button>
       </div>

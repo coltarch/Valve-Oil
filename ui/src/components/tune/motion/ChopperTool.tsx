@@ -10,13 +10,12 @@ import { useFolder } from '../tune-dirs'
 import { PathCache } from './results'
 import { confirmedMove, usePrinterFlags } from '../common'
 import { fmtDateTime } from '../bed-soak-format'
-import { ResultRow } from './ResultScreen'
 import { MovesBody } from './Inspector'
 import { areaWords, useCalibrationArea } from './area'
 import { ChopperReportView } from '../ChopperReport'
 import { CandidatesPanelBody, ScanChart } from '../ChopperCharts'
 import { Panel, fmtSpeed } from '../PhaseCharts'
-import { TuneCamera } from '../TuneCamera'
+import { MotionSide, PastRuns } from './MotionSide'
 import {
   CHOPPER_COMMANDS,
   CHOPPER_FOLDER,
@@ -164,15 +163,24 @@ export default function ChopperTool() {
           </div>
         )}
       </div>
-      <div className="motion-insp">
-        <TuneCamera />
-        <h3 className="motion-head">{t('tune.chopper.title')}</h3>
-        <p className="m-0 text-[12.5px] text-ink-3">{t('tune.chopper.about')}</p>
-        <p className="m-0 text-[12.5px] text-ink-3">{t('tune.chopper.use')}</p>
+      <MotionSide
+        head={<h3 className="motion-head">{t('tune.chopper.title')}</h3>}
+        about={
+          <>
+            <p className="m-0 text-[12.5px] text-ink-3">{t('tune.chopper.about')}</p>
+            <p className="m-0 text-[12.5px] text-ink-3">{t('tune.chopper.use')}</p>
+          </>
+        }
+      >
         {status.available && <ChopperControls status={status} block={block} />}
-        <div className="sep" />
-        <ReportList entries={entries} shown={shown?.path ?? null} onOpen={setPicked} />
-      </div>
+        <PastRuns
+          title={t('tune.phase.reports')}
+          empty={<div className="text-[12.5px] text-ink-3">{t('tune.phase.no_reports')}</div>}
+          runs={entries.map((e) => ({ key: e.path, time: e.time, note: kind(e), label: t('tune.phase.open_named', { name: e.filename }) }))}
+          shown={shown?.path ?? null}
+          onOpen={setPicked}
+        />
+      </MotionSide>
     </>
   )
 }
@@ -272,7 +280,7 @@ function Running({ status, progress }: { status: ChopperStatus; progress: Choppe
     return [...list].sort((a, b) => (a.name === cur?.motor ? -1 : b.name === cur?.motor ? 1 : a.name.localeCompare(b.name)))
   }, [progress, cur?.motor])
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="grid gap-2 rounded-xl bg-accent-tint px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <Spinner size={18} />
@@ -299,7 +307,7 @@ function Running({ status, progress }: { status: ChopperStatus; progress: Choppe
         </div>
       </div>
       {motors.map((m) => (
-        <div key={m.name} className="grid gap-3.5 xl:grid-cols-2">
+        <div key={m.name} className="grid gap-3.5 @2xl:grid-cols-2">
           {m.scan && (
             <Panel>
               <div className="mb-1 text-[12px] font-semibold text-ink-3">{m.name}</div>
@@ -315,23 +323,6 @@ function Running({ status, progress }: { status: ChopperStatus; progress: Choppe
         </div>
       ))}
     </div>
-  )
-}
-
-function ReportList({ entries, shown, onOpen }: { entries: ChopperReportEntry[]; shown: string | null; onOpen: (path: string) => void }) {
-  return (
-    <>
-      <div className="section-label">{t('tune.phase.reports')}</div>
-      {entries.length ? (
-        <div className="grid gap-1">
-          {entries.map((e) => (
-            <ResultRow key={e.path} on={shown === e.path} time={e.time} note={kind(e)} label={t('tune.phase.open_named', { name: e.filename })} onClick={() => onOpen(e.path)} />
-          ))}
-        </div>
-      ) : (
-        <div className="text-[12.5px] text-ink-3">{t('tune.phase.no_reports')}</div>
-      )}
-    </>
   )
 }
 

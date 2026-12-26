@@ -4,8 +4,7 @@
 // and filled, so they differ without colour. Animations run once and are skipped under reduced motion.
 import { useMemo, useState } from 'react'
 import { useTheme } from '../../lib/theme'
-import { AxisText, beside, pointerX } from '../chart'
-import { ChartTip } from '../ui'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { useWidth } from './common'
 import { niceStep } from './chart'
 import { AFTER, BEFORE, Caption, ChartHead, DASH, DOT, XYChart, divColor, fmtPct, fmtSpeed, type XYSeries } from './PhaseCharts'
@@ -88,6 +87,10 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
   })
   const paths = [...byStart.values()]
   const h = hover != null ? candidates[hover] : null
+  const pointer = useChartPointer((at) => {
+    const i = at && n > 1 ? Math.round(((at.x - L) / plotW) * (n - 1)) : 0
+    setHover(at && at.x >= L - 6 && at.x <= L + plotW + 6 && i >= 0 && i < n ? i : null)
+  })
   return (
     <div ref={wrap} className="relative" style={{ height }}>
       <svg
@@ -96,12 +99,7 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
         className="block touch-pan-y"
         role="img"
         aria-label={t('tune.chopper.candidates_title')}
-        onPointerMove={(e) => {
-          const px = pointerX(e)
-          const i = n > 1 ? Math.round(((px - L) / plotW) * (n - 1)) : 0
-          setHover(px >= L - 6 && px <= L + plotW + 6 && i >= 0 && i < n ? i : null)
-        }}
-        onPointerLeave={() => setHover(null)}
+        {...pointer}
       >
         {ticks.map((v) => (
           <g key={v}>
@@ -145,14 +143,15 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
         {best >= 0 && best < visible && (
           <g>
             <circle cx={sx(best)} cy={sy(candidates[best].score)} r={10} fill="none" stroke="var(--ink)" strokeWidth={1.5} />
-            <text x={sx(best)} y={sy(candidates[best].score) + 24} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="var(--ink-2)">
+            {/* Above the ring where there's no room for it over the axis, and clear of the chart's ends. */}
+            <text x={Math.max(L + 24, Math.min(sx(best), L + plotW - 24))} y={sy(candidates[best].score) + (sy(candidates[best].score) + 28 > T + plotH ? -16 : 24)} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="var(--ink-2)">
               {t('tune.chopper.lowest')}
             </text>
           </g>
         )}
       </svg>
       {h && hover != null && (
-        <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(hover), width), top: T }}>
+        <PlacedTip from={sx(hover)} width={width} top={T}>
           <div className="mb-0.5 text-ink-3">{t('tune.chopper.candidate_n', { n: hover + 1 })}</div>
           <div className="num">{registersText(h.registers)}</div>
           <div>
@@ -161,7 +160,7 @@ export function CandidateChart({ candidates, best, height = 220 }: { candidates:
           {h.chopKhz != null && <div className="text-ink-3">{t('tune.chopper.chop_khz', { khz: h.chopKhz.toFixed(1) })}</div>}
           {h.audible && <div className="text-ink-3">{t('tune.chopper.audible_note')}</div>}
           {h.clicks > 0 && <div className="text-ink-3">{t('tune.chopper.clicks', { count: h.clicks })}</div>}
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )
@@ -206,7 +205,7 @@ export function RoundsCharts({ final }: { final: Final }) {
         ]}
         aside={final.ratio != null ? <span className="pill tone-muted num">{t('tune.chopper.ratio', { ratio: final.ratio.toFixed(2) })}</span> : undefined}
       />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @lg:grid-cols-2">
         {dirs.map((d) => (
           <div key={d.key} className="min-w-0">
             <div className="flex items-baseline gap-2 text-[12.5px]">
@@ -243,47 +242,54 @@ const span = (points: VerifyPoint[]) => Math.max(20, ...points.flatMap((p) => [M
 
 /**
  * Verification per speed and direction: the previous and saved registers' vibration, the change as a bar from zero
- * (quieter to the left, blue) with a tick for each round, and the trend in words. It doubles as the table view.
+ * (quieter to the left, blue) with a tick for each round, and the trend in words. It doubles as the table view. Where
+ * it's narrow the bar goes, then the direction moves under the speed and the vibrations under the change,
+ * and last the trend goes beside the change.
  */
 export function VerifyTable({ points }: { points: VerifyPoint[] }) {
   const [theme] = useTheme()
   const [grow] = useTween(700)
+  const [body, width] = useWidth<HTMLDivElement>()
+  const bar = width >= 672
   const max = span(points)
   const pos = (v: number) => 50 + (Math.max(-max, Math.min(max, v)) / max) * 50
   return (
     <>
       <ChartHead
         title={t('tune.chopper.verify_chart_title')}
-        legend={[
+        legend={!bar ? [] : [
           { name: t('tune.chopper.quieter'), color: divColor(theme, -max, max), swatch: 'box' },
           { name: t('tune.chopper.louder'), color: divColor(theme, max, max), swatch: 'box' },
           { name: t('tune.chopper.round_tick'), color: 'var(--ink-2)' },
         ]}
       />
-      <div className="-mx-1 overflow-x-auto px-1">
-        <table className="table w-full text-[12.5px]">
+      <div ref={body} className="@container">
+        <table className="table w-full text-[12.5px] [&_th]:whitespace-normal [&_:is(th,td)]:px-1.5 @2xl:[&_:is(th,td)]:px-2.5">
           <thead>
             <tr>
-              <th>{t('tune.chopper.col_speed')}</th>
-              <th>{t('tune.chopper.col_dir')}</th>
-              <th className="text-right">{t('tune.chopper.col_previous')}</th>
-              <th className="text-right">{t('tune.chopper.col_saved')}</th>
-              <th className="w-[38%] min-w-[140px]">{t('tune.chopper.col_change')}</th>
-              <th>{t('tune.chopper.col_trend')}</th>
+              <th>
+                {t('tune.chopper.col_speed')} <span className="normal-case">{t('tune.phase.unit_mms')}</span>
+              </th>
+              <th className="@max-md:hidden">{t('tune.chopper.col_dir')}</th>
+              <th className="text-right! @max-md:hidden">{t('tune.chopper.col_previous')}</th>
+              <th className="text-right! @max-md:hidden">{t('tune.chopper.col_saved')}</th>
+              <th className={bar ? 'w-[38%]' : 'text-right!'}>{t('tune.chopper.col_change')}</th>
+              <th className="@max-xs:hidden">{t('tune.chopper.col_trend')}</th>
             </tr>
           </thead>
           <tbody>
             {points.map((p, i) => (
               <tr key={i}>
-                <td className="num">
-                  {fmtSpeed(p.speed)} {t('tune.phase.unit_mms')}
+                <td>
+                  <span className="num">{fmtSpeed(p.speed)}</span>
+                  <span className="block text-ink-3 @md:hidden">{p.dir > 0 ? t('tune.chopper.dir_fwd') : t('tune.chopper.dir_rev')}</span>
                 </td>
-                <td>{p.dir > 0 ? t('tune.chopper.dir_fwd') : t('tune.chopper.dir_rev')}</td>
-                <td className="num text-right">{fmtAccel(p.previous)}</td>
-                <td className="num text-right">{fmtAccel(p.registers)}</td>
+                <td className="@max-md:hidden">{p.dir > 0 ? t('tune.chopper.dir_fwd') : t('tune.chopper.dir_rev')}</td>
+                <td className="num text-right @max-md:hidden">{fmtAccel(p.previous)}</td>
+                <td className="num text-right @max-md:hidden">{fmtAccel(p.registers)}</td>
                 <td>
                   <div className="flex items-center gap-2">
-                    <svg className="min-w-0 flex-1" height={16} viewBox="0 0 100 16" preserveAspectRatio="none" role="img" aria-label={fmtPct(p.changePct / 100, 1)}>
+                    <svg className={bar ? 'min-w-0 flex-1' : 'hidden'} height={16} viewBox="0 0 100 16" preserveAspectRatio="none" role="img" aria-label={fmtPct(p.changePct / 100, 1)}>
                       <line x1={50} x2={50} y1={0} y2={16} stroke="var(--line-strong)" vectorEffect="non-scaling-stroke" />
                       <rect
                         x={Math.min(50, 50 + (pos(p.changePct) - 50) * grow)}
@@ -298,16 +304,22 @@ export function VerifyTable({ points }: { points: VerifyPoint[] }) {
                         <line key={j} x1={pos(r)} x2={pos(r)} y1={1} y2={15} stroke="var(--ink-2)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
                       ))}
                     </svg>
-                    <span className="num w-14 text-right">{fmtPct(p.changePct / 100, 1)}</span>
+                    <span className="num ml-auto min-w-14 text-right whitespace-nowrap">
+                      <span className="mr-2 @xs:hidden">{t(`tune.chopper.trend.${p.trend}` as MessageKey)}</span>
+                      {fmtPct(p.changePct / 100, 1)}
+                      <span className="block text-ink-3 @md:hidden">
+                        {fmtAccel(p.previous)} → {fmtAccel(p.registers)} {accelUnit}
+                      </span>
+                    </span>
                   </div>
                 </td>
-                <td>{t(`tune.chopper.trend.${p.trend}` as MessageKey)}</td>
+                <td className="@max-xs:hidden">{t(`tune.chopper.trend.${p.trend}` as MessageKey)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <Caption>{t('tune.chopper.verify_caption')}</Caption>
+      {bar && <Caption>{t('tune.chopper.verify_caption')}</Caption>}
     </>
   )
 }

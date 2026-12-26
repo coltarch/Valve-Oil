@@ -2,16 +2,15 @@ import { memo, useState } from 'react'
 import { bedCorners, gridX, gridY, meshColor, nearestCell, niceStep, type BedBounds, type MeshGrid, type MeshMarker } from './mesh'
 import { useWidth } from './common'
 import { signed } from './chart'
-import { AxisText } from '../chart'
-import { ChartTip } from '../ui'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { t } from '../../i18n'
 
 /**
- * The mesh from above, back of the bed at the top, on the bed's outline. Each point's height shows on hover, and in
- * the cell when there's room. Marked points get an amber ring. The corners are named above and below the bed.
+ * The mesh from above, back of the bed at the top, on the bed's outline. Each point's height shows under the
+ * pointer or a tap, and in the cell when there's room. It's no taller than the bed's shape needs at its width. Marked points get an amber ring. The corners are named above and below the bed.
  */
-export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm' }: { grid: MeshGrid; bed: BedBounds; zMin: number; zMax: number; markers: MeshMarker[]; height: number; unit?: 'mm' | 'µm' }) {
-  const [wrap, width] = useWidth<HTMLDivElement>(false)
+export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height: maxHeight, unit = 'mm' }: { grid: MeshGrid; bed: BedBounds; zMin: number; zMax: number; markers: MeshMarker[]; height: number; unit?: 'mm' | 'µm' }) {
+  const [wrap, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<{ row: number; col: number } | null>(null)
 
   const padL = 34
@@ -21,6 +20,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
   const padR = 6
   const bedW = bed.maxX - bed.minX || 1
   const bedH = bed.maxY - bed.minY || 1
+  const height = Math.min(maxHeight, Math.ceil(((width - padL - padR) / bedW) * bedH + padT + padB))
   const scale = Math.min((width - padL - padR) / bedW, (height - padT - padB) / bedH)
   const plotW = bedW * scale
   const plotH = bedH * scale
@@ -35,6 +35,12 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
   const cw = dx * scale
   const ch = dy * scale
   const gap = cw > 22 && ch > 22 ? 1.5 : 0
+  const pointer = useChartPointer((at) => {
+    if (!at) return setHover(null)
+    const col = Math.floor((at.x - sx(grid.min[0]) + cw / 2) / cw)
+    const row = Math.floor((sy(grid.min[1]) + ch / 2 - at.y) / ch)
+    setHover((h) => (row < 0 || row >= grid.rows || col < 0 || col >= grid.cols ? null : h?.row === row && h.col === col ? h : { row, col }))
+  })
   const showValues = cw >= 38 && ch >= 22
   const marked = new Map<string, string[]>()
   for (const m of markers) {
@@ -55,7 +61,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
 
   return (
     <div ref={wrap} className="relative w-full" style={{ height }}>
-      <svg width={width} height={height} role="img" aria-label={t('tune.mesh.heatmap_label')} onPointerLeave={() => setHover(null)}>
+      <svg width={width} height={height} role="img" aria-label={t('tune.mesh.heatmap_label')} className="touch-pan-y" {...pointer}>
         <rect x={sx(bed.minX)} y={sy(bed.maxY)} width={plotW} height={plotH} rx={6} fill="var(--inset)" stroke="var(--line-strong)" />
         {bedCorners(bed).map((k) => {
           const front = k.y === bed.minY
@@ -81,7 +87,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
             const x = sx(gridX(grid, c)) - cw / 2
             const y = sy(gridY(grid, r)) - ch / 2
             const on = hover?.row === r && hover.col === c
-            return <Cell key={k} r={r} c={c} x={x} y={y} cw={cw} ch={ch} gap={gap} color={meshColor(z, zMin, zMax)} text={showValues ? fmt(z) : null} on={on} onHover={setHover} />
+            return <Cell key={k} x={x} y={y} cw={cw} ch={ch} gap={gap} color={meshColor(z, zMin, zMax)} text={showValues ? fmt(z) : null} on={on} />
           }),
         )}
         <line x1={sx(bed.minX) + 6} y1={sy(bed.minY)} x2={sx(bed.maxX) - 6} y2={sy(bed.minY)} stroke="var(--accent)" strokeWidth={2} pointerEvents="none" />
@@ -102,7 +108,7 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
         })}
       </svg>
       {hover && hz != null && (
-        <ChartTip style={{ left: Math.min(sx(hx) + cw / 2 + 6, width - 200), top: Math.max(0, sy(hy) - 30) }}>
+        <PlacedTip from={sx(hx) - cw / 2} to={sx(hx) + cw / 2} width={width} top={Math.max(0, sy(hy) - 30)}>
           {marked.get(`${hover.row}:${hover.col}`)?.map((l) => (
             <div key={l} className="mb-0.5 font-semibold text-warn">
               {l}
@@ -114,16 +120,16 @@ export function MeshHeatmap({ grid, bed, zMin, zMax, markers, height, unit = 'mm
           <div className="num font-bold">
             Z {fmt(hz)} {unit}
           </div>
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )
 }
 
 /** One point's cell. Memoised, so a hover redraws only the cells it leaves and enters. */
-const Cell = memo(function Cell({ r, c, x, y, cw, ch, gap, color, text, on, onHover }: { r: number; c: number; x: number; y: number; cw: number; ch: number; gap: number; color: string; text: string | null; on: boolean; onHover: (h: { row: number; col: number }) => void }) {
+const Cell = memo(function Cell({ x, y, cw, ch, gap, color, text, on }: { x: number; y: number; cw: number; ch: number; gap: number; color: string; text: string | null; on: boolean }) {
   return (
-    <g onPointerEnter={() => onHover({ row: r, col: c })}>
+    <g>
       <rect x={x + gap / 2} y={y + gap / 2} width={cw - gap} height={ch - gap} rx={gap ? 3 : 0} fill={color} stroke={on ? 'var(--ink)' : 'none'} strokeWidth={1.5} />
       {text != null && (
         <text x={x + cw / 2} y={y + ch / 2 + 4} textAnchor="middle" fontSize={Math.min(12, cw / 4.6)} fontWeight={600} fill={contrast(color)} pointerEvents="none">

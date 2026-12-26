@@ -38,7 +38,7 @@ export class HomeSession {
       const candidate = observed && {
         ...observed,
         width: Math.max(observed.width, minSpan(panel, bounds.grid, bounds.width)),
-        height: Math.min(MAX_PANEL_HEIGHT, Math.max(observed.height, minHeight(panel))),
+        height: Math.min(MAX_PANEL_HEIGHT, panel.heightMode === 'cells' ? Math.max(observed.height, minHeight(panel)) : observed.height),
       }
       const rect = candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : panel.rect
       if (panel.heightMode === 'cells') rect.autoHeight = false

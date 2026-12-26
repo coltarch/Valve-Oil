@@ -129,8 +129,7 @@
     "slot_hint": "留空的字段跟随全局设置。"
   },
   "tools": {
-    "title": "工具",
-    "unavailable_printing": "打印期间不可用"
+    "title": "工具"
   },
   "picker": {
     "material": "材料",
@@ -215,7 +214,6 @@
   },
   "tool_map": {
     "default": "默认",
-    "intro": "为每个工具选择加载时使用的槽位，用于换刀以及未自行设置映射的打印任务。打印对话框会为它启动的打印任务重新设置映射。",
     "locked": "打印机空闲时才能更改工具映射。",
     "slot_for": "{{tool}} 的槽位",
     "not_mapped": "未映射"
@@ -243,7 +241,6 @@
     "export": "导出",
     "search_label": "搜索耗材",
     "yours": "你的",
-    "none": "没有可显示的耗材库。",
     "no_match": "没有匹配的耗材。",
     "no_heating": "不加热",
     "box_temp": "Box {{temp}} °C",

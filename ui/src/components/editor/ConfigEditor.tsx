@@ -200,7 +200,7 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
 
   return (
     <div ref={box} style={{ ['--editor-h' as string]: height ? `${height}px` : undefined }} className="fixed inset-0 z-[45] flex flex-col bg-canvas md:static md:z-auto md:h-[var(--editor-h,calc(100dvh-120px))] md:overflow-hidden md:rounded-[14px] md:bg-surface md:shadow-[var(--shadow-card)]">
-      <div className="flex flex-none items-center gap-1.5 border-b border-line bg-surface px-2 py-2 md:px-3">
+      <div className="flex flex-none flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2 py-2 sm:flex-nowrap md:px-3">
         <button className="iconbtn" onClick={close} aria-label={t('common.close')} title={t('common.close')}>
           <ArrowLeft size={18} />
         </button>
@@ -219,31 +219,31 @@ export function ConfigEditor({ root, path, onClose }: { root: string; path: stri
         <button className="iconbtn" onClick={() => editor.current?.toggleSearch()} aria-label={t('editor.search')} title={t('editor.search_shortcut')} disabled={state !== 'ready'}>
           <Search size={17} />
         </button>
-        <button className="iconbtn hidden sm:grid" onClick={() => downloadFile(root, path)} aria-label={t('common.download')} title={t('common.download')}>
+        <button className="iconbtn" onClick={() => downloadFile(root, path)} aria-label={t('common.download')} title={t('common.download')}>
           <Download size={17} />
         </button>
         {service?.link && (
-          <a className="iconbtn hidden sm:grid" href={service.link} target="_blank" rel="noreferrer" aria-label={t('editor.reference')} title={t('editor.reference')}>
+          <a className="iconbtn" href={service.link} target="_blank" rel="noreferrer" aria-label={t('editor.reference')} title={t('editor.reference')}>
             <BookOpen size={17} />
           </a>
         )}
+        {/* On a phone the two buttons get a row of their own, so both say what they do. */}
         {!readOnly && (
-          <>
-            <button className={`btn ${restartable ? '' : 'btn-primary'} btn-sm h-8`} onClick={() => save(false)} disabled={state !== 'ready' || saving} title={t('editor.save_shortcut')}>
-              {saving ? <Spinner size={13} /> : <Save size={14} />} <span className="hidden sm:inline">{t('common.save')}</span>
+          <div className={`flex gap-1.5 ${restartable ? 'max-sm:w-full max-sm:flex-wrap' : ''}`}>
+            <button className={`btn ${restartable ? 'max-sm:flex-1' : 'btn-primary'} btn-sm h-8`} onClick={() => save(false)} disabled={state !== 'ready' || saving} aria-label={t('common.save')} title={t('editor.save_shortcut')}>
+              {saving ? <Spinner size={13} /> : <Save size={14} />} <span className={restartable ? '' : 'hidden sm:inline'}>{t('common.save')}</span>
             </button>
             {restartable && (
               <button
-                className="btn btn-primary btn-sm h-8"
+                className="btn btn-primary btn-sm h-8 max-sm:flex-1"
                 onClick={() => save(true)}
                 disabled={state !== 'ready' || saving || printing}
                 title={printing ? t('editor.not_while_printing') : service.service === 'klipper' ? t('editor.save_then_firmware_restart') : t('editor.save_then_restart', { service: service.service })}
               >
-                <RotateCw size={14} /> <span className="hidden sm:inline">{t('common.save_and_restart')}</span>
-                <span className="sm:hidden">{t('editor.restart')}</span>
+                <RotateCw size={14} /> {t('common.save_and_restart')}
               </button>
             )}
-          </>
+          </div>
         )}
       </div>
       {locked && <div className="flex-none border-b border-line bg-inset px-4 py-2 text-[12.5px] text-ink-2">{t('editor.locked')}</div>}

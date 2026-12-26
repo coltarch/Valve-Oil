@@ -136,6 +136,8 @@
     "added": "添加于 {{time}}",
     "in_queue": "排队中 {{time}}",
     "jump": "移到最前",
+    "move_up": "上移",
+    "move_down": "下移",
     "unknown_jobs": "未知任务：{{n}}",
     "filament": "耗材：{{length}} / {{weight}}",
     "print_time": "打印时间：{{time}}",

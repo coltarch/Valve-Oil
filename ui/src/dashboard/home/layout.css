@@ -3,9 +3,18 @@
 .home-layout .dashboard-block > .dashboard-live,
 .home-layout .dashboard-block > .dashboard-live > .card { height: 100%; }
 .home-layout .dashboard-block > .dashboard-live > .card:not(.grow) { height: auto; min-height: 100%; }
+/* A card without a height of its own is as tall as its content, so Home sees it shrink as well as grow. Recent files
+   and Console scroll in the room they get. */
+.home-layout [data-mode='placed'] > [data-sizing='intrinsic']:not([data-dashboard-id='recent'], [data-dashboard-id='console']) > .dashboard-live,
+.home-layout [data-mode='placed'] > [data-sizing='intrinsic']:not([data-dashboard-id='recent'], [data-dashboard-id='console']) > .dashboard-live > .card { height: auto; min-height: 0; }
 .home-layout .dashboard-block .grow { display: flex; flex-direction: column; }
 .home-layout .dashboard-block .grow > .grow-body { overflow: auto; }
-.home-layout:not([data-tracks='12']) .dashboard-block .grow > .grow-body { max-height: 340px; }
-/* Recent files takes the cell it was given and scrolls its list, so the cards under it stay put. */
+/* Six and a half files, so a list with more shows it goes on. */
+.home-layout:not([data-size='desktop']) .dashboard-block .grow > .grow-body { max-height: 338px; }
+/* In more than one column, Recent files and Console take the room Home gives them. */
 .home-layout .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { flex: 1 1 auto; min-height: 0; }
-.home-layout[data-tracks='12'] .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { max-height: none; }
+.home-layout:not([data-size='phone']) .dashboard-block[data-dashboard-id='recent'] .grow > .grow-body { max-height: none; }
+/* Console asks for the same room whatever it has printed. Its output scrolls, so it stays at the latest line. */
+.home-layout .dashboard-block .grow > .grow-body:has(> .console-out) { display: flex; flex-direction: column; overflow: hidden; }
+.home-layout .dashboard-block .grow-body > .console-out { flex: 1 1 auto; height: auto; min-height: 0; }
+.home-layout:not([data-size='phone']) .dashboard-block .grow > .grow-body:has(> .console-out) { flex: 1 1 338px; max-height: none; }

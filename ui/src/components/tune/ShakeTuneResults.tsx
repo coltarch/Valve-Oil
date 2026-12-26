@@ -1,5 +1,5 @@
 // One Shake&Tune result drawn as charts and tables, per tool.
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import { Stat } from './common'
 import { Notice } from '../ui'
@@ -19,6 +19,7 @@ import {
   type VibrationsData,
 } from './shaketune'
 import { beltPlace } from './motion/motion-tools'
+import { useScrollEdges } from '../../lib/browser'
 import { t } from '../../i18n'
 
 const whole = (v: number) => `${Math.round(v)}`
@@ -32,7 +33,7 @@ const GOOD_BAND = 'rgb(27 175 122 / 0.13)'
  */
 export const ShakeTuneResultView = memo(function ShakeTuneResultView({ result }: { result: ShakeTuneResult }) {
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <ResultWarnings warnings={result.warnings} />
       {result.tool === 'input_shaper' && <InputShaperDetails data={result.data} />}
       {result.tool === 'belts' && <BeltsView data={result.data} />}
@@ -72,9 +73,11 @@ export function ConsoleSummary({ lines }: { lines: string[] }) {
 
 /** A result's table, scrolling sideways where it doesn't fit. */
 function DataTable({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  useScrollEdges(scroller)
   return (
-    <div className="-mx-2 overflow-x-auto">
-      <table className="table text-[12.5px]">{children}</table>
+    <div ref={scroller} className="-mx-2 overflow-x-auto">
+      <table className="table text-[12.5px] [&_td]:whitespace-nowrap">{children}</table>
     </div>
   )
 }
@@ -181,7 +184,7 @@ function BeltsView({ data }: { data: BeltsData }) {
   ]
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
         <Stat label={t('tune.shaketune.similarity')} value={data.similarity != null ? data.similarity.toFixed(1) : t('tune.shaketune.not_available')} unit={data.similarity != null ? '%' : ''} hot />
         {data.mhi && (
           <div className="tile">
@@ -257,7 +260,7 @@ function VibrationsView({ data }: { data: VibrationsData }) {
   ]
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
         {data.symmetry != null && <Stat label={t('tune.shaketune.symmetry')} value={data.symmetry.toFixed(1)} unit="%" hot />}
         {data.motorFr != null && <Stat label={t('tune.shaketune.motor_resonance')} value={data.motorFr.toFixed(1)} unit="Hz" />}
         {data.motorZeta != null && <Stat label={t('tune.shaketune.damping_ratio')} value={data.motorZeta.toFixed(3)} unit="ζ" />}
@@ -284,7 +287,7 @@ function VibrationsView({ data }: { data: VibrationsData }) {
           height={220}
         />
       </ChartFrame>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_260px]">
         {data.map.length > 0 && (
           <ChartFrame title={t('tune.shaketune.chart_vibrations_map')} unit={t('tune.shaketune.axis_speed_angle')}>
             <Heatmap matrix={data.map} cols={data.mapSpeeds} rows={data.mapAngles} xLabel={whole} yLabel={deg} height={240} />
@@ -356,7 +359,7 @@ function AxesMapView({ data }: { data: AxesMapData }) {
   const tone = data.quality?.status === 'error' ? 'tone-bad' : data.quality?.status === 'warning' ? 'tone-warn' : 'tone-good'
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
         <Stat label={t('tune.shaketune.detected_axes_map')} value={detected ?? (data.mapState === 'no_motion' ? t('motion.result.no_motion') : t('tune.shaketune.undetermined'))} hot />
         <Stat label={t('tune.shaketune.current_axes_map')} value={current ?? '—'} />
         {data.gravity != null && <Stat label={t('tune.shaketune.gravity')} value={(data.gravity / 1000).toFixed(2)} unit="m/s²" />}
@@ -401,7 +404,7 @@ function AxesMapView({ data }: { data: AxesMapData }) {
         </tbody>
       </DataTable>
       {data.traces.length > 0 && (
-        <div className="grid gap-3 lg:grid-cols-3">
+        <div className="grid gap-3 @2xl:grid-cols-3">
           {data.traces.map((tr, i) => (
             <ChartFrame
               key={i}
@@ -437,7 +440,7 @@ function StaticView({ data }: { data: StaticData }) {
   const peak = useMemo(() => (s ? rowMax(s.pdata) : []), [s])
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
         {data.freq != null && <Stat label={t('common.frequency')} value={data.freq.toFixed(1)} unit="Hz" hot />}
         {data.duration != null && <Stat label={t('tune.shaketune.duration')} value={String(Math.round(data.duration))} unit="s" />}
         {data.accelPerHz != null && <Stat label={t('tune.shaketune.accel_per_hz')} value={String(data.accelPerHz)} unit="mm/s²/Hz" />}

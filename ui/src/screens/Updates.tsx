@@ -185,7 +185,12 @@ export function UpdatesScreen() {
     },
     grid: { mode: 'flow', columns, gap: 14, placements },
   })
-  return <DashboardPage definition={definition} />
+  // On a wide screen the cards stop growing, so a row's name and its control stay near each other.
+  return (
+    <div className="flex max-w-[1480px] flex-1 flex-col">
+      <DashboardPage definition={definition} />
+    </div>
+  )
 }
 
 // The hours offered when a window is first set, before it's saved.
@@ -233,21 +238,21 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
   )
 
   return (
-    <div className="grid gap-2 py-1">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-1 gap-2 py-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex-1 basis-[110px] break-words">
           <div className="font-medium">{t('updates.window.title')}</div>
           {hours && (
             <div className="text-[12.5px] text-ink-3">
-              {timezoneText}
-              <a className="ml-1 font-medium text-accent hover:underline" href={href('settings', 'general')}>
+              {timezoneText}{' '}
+              <a className="inline-block font-medium text-accent hover:underline" href={href('settings', 'general')}>
                 {t('updates.window.change_timezone')}
               </a>
             </div>
           )}
         </div>
         <select
-          className="field w-auto"
+          className="field ml-auto w-auto max-w-full"
           aria-label={t('updates.window.title')}
           value={hours ? 'hours' : 'any'}
           disabled={disabled}
@@ -267,7 +272,7 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
             </>
           )}
           {changed && (
-            <>
+            <div className="flex gap-2">
               <button className="btn btn-sm btn-primary" disabled={disabled || !valid} onClick={save}>
                 {pending && <LoaderCircle size={13} className="spin" />}
                 {t('common.save')}
@@ -275,7 +280,7 @@ function UpdateWindow({ window, disabled, pending, error }: { window: VoStatusUp
               <button className="btn btn-sm" disabled={pending} onClick={() => setDraft(undefined)}>
                 {t('common.cancel')}
               </button>
-            </>
+            </div>
           )}
         </div>
       )}
@@ -321,6 +326,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
       <div className="mt-3 rounded-xl well px-3.5 py-1">
         <KV
           k={t('updates.card.release')}
+          vClassName="min-w-max"
           after={
             <>
               {view.devBuild != null && <KVNote>{view.devBuild ? t('updates.card.dev_build_commit', { commit: view.devBuild }) : t('updates.card.dev_build')}</KVNote>}
@@ -331,7 +337,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
         >
           {view.release || t('common.unknown')}
         </KV>
-        <KV k={t('updates.card.qidi_firmware')} after={view.targetFirmware && <KVNote>{t('updates.card.target_firmware', { version: view.targetFirmware })}</KVNote>}>
+        <KV k={t('updates.card.qidi_firmware')} vClassName="min-w-max" after={view.targetFirmware && <KVNote>{t('updates.card.target_firmware', { version: view.targetFirmware })}</KVNote>}>
           {view.firmware || t('common.unknown')}
         </KV>
       </div>
@@ -367,7 +373,7 @@ function ValveOilCard({ s, view }: { s: ValveOilState; view: VoStatusView }) {
       />
       {s.fresh && releaseNotes && <WhatsChanged item={releaseNotes} />}
 
-      <div className="mt-1 grid gap-2 empty:hidden">
+      <div className="mt-1 grid grid-cols-1 gap-2 empty:hidden">
         {notice && <Notice tone={view.notice === 'next_check' || view.notice === 'window' ? 'info' : 'warn'}>{notice}</Notice>}
         {reconnecting(s) && (
           <Notice tone="info" icon={<LoaderCircle size={15} className="spin" />}>
@@ -448,12 +454,12 @@ function CheckHoursRow({ s }: { s: ValveOilState }) {
   if (saved == null) return null
   const pending = s.checkHoursRequest != null
   return (
-    <div className="grid gap-2 py-1">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1 font-medium">{t('updates.check_hours.title')}</div>
+    <div className="grid grid-cols-1 gap-2 py-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex-1 basis-[110px] font-medium">{t('updates.check_hours.title')}</div>
         {pending && <LoaderCircle size={15} className="spin flex-none text-ink-3" />}
         <select
-          className="field w-auto"
+          className="field ml-auto w-auto max-w-full"
           aria-label={t('updates.check_hours.title')}
           value={s.checkHoursRequest ?? saved}
           disabled={autoUpdateDisabled(s)}
@@ -478,9 +484,10 @@ function CheckHoursRow({ s }: { s: ValveOilState }) {
 /** The waiting release's What's Changed lines from GitHub, for each release after the installed one. */
 function WhatsChanged({ item }: { item: VoStatusPending }) {
   return (
-    <div className="mt-2 rounded-xl well px-3.5 py-2.5">
+    <div className="my-2 rounded-xl well px-3.5 py-2.5">
       <div className="section-label">{t('updates.notes.title')}</div>
-      <div className="mt-1.5 grid max-h-80 gap-3 overflow-y-auto pr-1">
+      {/* A phone's page already scrolls, so there the notes show whole. */}
+      <div className="mt-1.5 grid grid-cols-1 gap-3 pr-1 sm:max-h-80 sm:overflow-y-auto">
         {item.notes.map((note) => (
           <div key={note.version}>
             <div className="font-medium">{t('updates.notes.release', { version: note.version })}</div>
@@ -518,9 +525,9 @@ function CheckNowRow({ s, view }: { s: ValveOilState; view: VoStatusView }) {
   return (
     <div className="mt-3 grid gap-2 border-t border-line pt-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <div className={`min-w-0 flex-1 text-[12px] ${checking ? 'shimmer text-ink-2' : 'text-ink-3'}`}>{when}</div>
+        <div className={`flex-1 basis-[120px] text-[12px] ${checking ? 'shimmer text-ink-2' : 'text-ink-3'}`}>{when}</div>
         {check && (
-          <button className="btn btn-sm" disabled={checkNowDisabled(s)} onClick={() => void checkNow()}>
+          <button className="btn btn-sm ml-auto" disabled={checkNowDisabled(s)} onClick={() => void checkNow()}>
             {checking ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
             {t('updates.card.check_now')}
           </button>
@@ -608,8 +615,8 @@ function BoardsCard({ view }: { view: VoStatusView }) {
           const explanation = boardExplanation(board)
           return (
             <div key={board.id} className={`py-2.5 ${i > 0 ? 'border-t border-line' : 'pt-0'}`}>
-              <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
+                <div className="min-w-[150px] flex-1">
                   <div className="font-medium">{board.name}</div>
                   <div className="text-[12.5px] text-ink-3">{boardFirmwareText(board)}</div>
                 </div>

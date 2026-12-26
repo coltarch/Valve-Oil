@@ -39,12 +39,12 @@ export function useWidth<T extends HTMLElement>(now = true) {
   return [ref, width] as const
 }
 
-/** A measured value in a tile, such as a mesh's range. */
+/** A measured value in a tile, such as a mesh's range. A number is smaller in a narrow tile, and stays on one line with its unit unless that's a phrase, such as a belt's range. */
 export function Stat({ label, value, unit, hot }: { label: string; value: string; unit?: string; hot?: boolean }) {
   return (
-    <div className={`tile ${hot ? 'hot' : ''}`}>
+    <div className={`tile @container content-between ${hot ? 'hot' : ''}`}>
       <span className="section-label">{label}</span>
-      <span className="v num">
+      <span className={`v num ${unit == null ? '' : 'text-[clamp(16px,17cqi,22px)]!'} ${unit && unit.length < 6 ? 'whitespace-nowrap' : ''}`}>
         {unit == null ? (
           value
         ) : (

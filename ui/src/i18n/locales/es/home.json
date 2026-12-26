@@ -370,11 +370,13 @@
     },
     "sizes": {
       "desktop": "Diseño ancho",
+      "laptop": "Diseño grande",
       "tablet": "Diseño medio",
       "phone": "Diseño estrecho"
     },
     "sizes_hint": {
-      "desktop": "Se usa cuando Inicio mide 1100 px o más",
+      "desktop": "Se usa cuando Inicio mide 1476 px o más",
+      "laptop": "Se usa cuando Inicio mide de 1100 a 1475 px",
       "tablet": "Se usa cuando Inicio mide de 600 a 1099 px",
       "phone": "Se usa cuando Inicio mide menos de 600 px"
     }

@@ -1,8 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
+import { useAnchored } from '../lib/anchored'
+import { useScrollEdges } from '../lib/browser'
 import { useStepBurst } from './control/step-burst'
 
 const dialogStack: HTMLElement[] = []
@@ -16,10 +18,10 @@ const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary
 export function Card({ title, icon, aside, asideClassName = '', help, children, className = '', fold, grouped }: { title?: ReactNode; icon?: ReactNode; aside?: ReactNode; asideClassName?: string; help?: ReactNode; children: ReactNode; className?: string; fold?: PhoneFold; grouped?: boolean }) {
   const open = grouped || (fold?.open ?? true)
   const heading = (
-    <>
+    <span className="card-name">
       {icon}
       {title}
-    </>
+    </span>
   )
   const Heading = grouped ? 'div' : 'h3'
   return (
@@ -196,14 +198,14 @@ export function Dialog({ open, onClose, title, children, footer, size }: { open:
   if (!open) return null
   return (
     <Modal onClose={onClose} backdropClose className={`dialog ${size ?? ''}`} labelledBy={titleId}>
-      <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+      <div className="dialog-head">
         <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
         <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>
           <X size={17} />
         </button>
       </div>
-      <div className={size === 'full' ? 'min-h-0 flex-1 overflow-auto px-5 py-4' : 'px-5 py-4'}>{children}</div>
-      {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      <div className="dialog-body">{children}</div>
+      {footer && <div className="dialog-foot">{footer}</div>}
     </Modal>
   )
 }
@@ -258,9 +260,9 @@ export function KV({ k, children, kClassName = '', vClassName = '', title, after
 }
 
 /** A table column's heading that sorts the table by it, with an arrow on the column it's sorted by. */
-export function SortHeader({ label, on, desc, onSort }: { label: ReactNode; on: boolean; desc: boolean; onSort: () => void }) {
+export function SortHeader({ label, on, desc, onSort, className }: { label: ReactNode; on: boolean; desc: boolean; onSort: () => void; className?: string }) {
   return (
-    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
+    <th className={className} aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
       <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={onSort}>
         {label}
         {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
@@ -320,7 +322,7 @@ export function PageHeader({ title, children }: { title: ReactNode; children?: R
   return (
     <div className="page-head">
       <h1>{title}</h1>
-      {children && <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">{children}</div>}
+      {children && <div className="page-head-tools">{children}</div>}
     </div>
   )
 }
@@ -333,11 +335,13 @@ export function SectionLabel({ children, className = '' }: { children: ReactNode
 /** Segmented control. Options with an href render as links (screen navigation); the rest as buttons. */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode; href?: string; disabled?: boolean }[]; onChange?: (v: T) => void; label?: string }) {
   const isNavigation = options.length > 0 && options.every((o) => o.href)
-  const nav = useRef<HTMLElement>(null)
-  // Tabs that don't fit a phone scroll sideways, so the open one is brought into view.
+  const root = useRef<HTMLElement>(null)
+  useScrollEdges(root)
+  // Options that don't fit a phone scroll sideways, so the open one is brought into view.
   useEffect(() => {
-    const open = nav.current?.querySelector<HTMLElement>('.on')
-    if (nav.current && open) nav.current.scrollLeft += open.getBoundingClientRect().left - nav.current.getBoundingClientRect().left - (nav.current.clientWidth - open.offsetWidth) / 2
+    const el = root.current
+    const open = el?.querySelector<HTMLElement>('.on')
+    if (el && open) el.scrollLeft += open.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - open.offsetWidth) / 2
   }, [value])
   const controls = options.map((o) =>
     o.href ? (
@@ -350,7 +354,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
       </button>
     ),
   )
-  return isNavigation ? <nav ref={nav} className="seg" aria-label={label}>{controls}</nav> : <div className="seg" role="group" aria-label={label}>{controls}</div>
+  return isNavigation ? <nav ref={root} className="seg" aria-label={label}>{controls}</nav> : <div ref={root as RefObject<HTMLDivElement | null>} className="seg" role="group" aria-label={label}>{controls}</div>
 }
 
 /** A row of pills where one (or, with multi, several) is picked. */
@@ -434,6 +438,8 @@ export function Stepper({
           inputMode="decimal"
           aria-label={label}
           disabled={disabled}
+          // The unit sits at the right end, so the number is centered in what's left of the field.
+          style={unit ? { paddingLeft: 6, paddingRight: `calc(${unit.length}ch * 0.75 + 14px)` } : undefined}
           value={draft ?? shown.toFixed(digits)}
           onFocus={(e) => (setDraft(shown.toFixed(digits)), e.target.select())}
           onChange={(e) => setDraft(e.target.value)}
@@ -482,45 +488,6 @@ export function Spinner({ size = 16, className = '' }: { size?: number; classNam
   )
 }
 
-/**
- * The part of the window the page scrolls in: the nearest scrolling ancestor that fills most of the window (the screen
- * under the top bar, or a dialog's body), not a short box that scrolls sideways. Else the window itself.
- */
-function scrollBounds(el: HTMLElement): { top: number; bottom: number } {
-  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-    const overflow = getComputedStyle(p).overflowY
-    if ((overflow === 'auto' || overflow === 'scroll') && p.clientHeight > innerHeight / 2) {
-      const r = p.getBoundingClientRect()
-      return { top: Math.max(0, r.top), bottom: Math.min(innerHeight, r.bottom) }
-    }
-  }
-  return { top: 0, bottom: innerHeight }
-}
-
-/** The left and right edges an element can show between: the window's, narrowed by every ancestor that clips sideways. */
-function clipBounds(el: HTMLElement): { left: number; right: number } {
-  let left = 0
-  let right = document.documentElement.clientWidth
-  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-    if (getComputedStyle(p).overflowX === 'visible') continue
-    const start = p.getBoundingClientRect().left + p.clientLeft
-    left = Math.max(left, start)
-    right = Math.min(right, start + p.clientWidth)
-  }
-  return { left, right }
-}
-
-const MENU_MARGIN = 8
-/**
- * How far to move a menu sideways so it doesn't run past `bounds`, ending a little inside them. One that fits stays put,
- * and one too wide to fit keeps its left edge, where its labels start.
- */
-export function menuShift(menu: { left: number; right: number }, bounds: { left: number; right: number }): number {
-  if (menu.left < bounds.left) return bounds.left + MENU_MARGIN - menu.left
-  if (menu.right > bounds.right) return Math.min(0, Math.max(bounds.left + MENU_MARGIN - menu.left, bounds.right - MENU_MARGIN - menu.right))
-  return 0
-}
-
 /** A button that opens a small menu below it. Items close the menu when picked. */
 export function MenuButton({ button, items, align = 'right', className = 'iconbtn', menuClassName = '', label, title }: { button: ReactNode; items: ({ label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean } | null | false)[]; align?: 'left' | 'right'; className?: string; menuClassName?: string; label?: string; title?: string }) {
   const [open, setOpen] = useState(false)
@@ -529,25 +496,7 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const focusEdge = useRef<'first' | 'last'>('first')
-  // Opens downward when it fits there, else upward when it fits there, else downward and scrolling. The room is the
-  // part of the window the page scrolls in, so an upward menu can't slide under the top bar.
-  const [up, setUp] = useState(false)
-  const [maxHeight, setMaxHeight] = useState<number | undefined>()
-  // Moved sideways when lining up with the button would run it past an edge, as in a narrow Home card.
-  const [shift, setShift] = useState(0)
-  useLayoutEffect(() => {
-    if (!open || !menuRef.current || !buttonRef.current) return setUp(false), setMaxHeight(undefined), setShift(0)
-    const anchor = buttonRef.current.getBoundingClientRect()
-    const bounds = scrollBounds(buttonRef.current)
-    const height = menuRef.current.scrollHeight
-    const below = bounds.bottom - anchor.bottom - 12
-    const above = anchor.top - bounds.top - 12
-    const flip = height > below && (height <= above || below < 160 && above > below)
-    setUp(flip)
-    const room = flip ? above : below
-    setMaxHeight(height > room ? Math.max(120, room) : undefined)
-    setShift(menuShift(menuRef.current.getBoundingClientRect(), clipBounds(buttonRef.current)))
-  }, [open])
+  useAnchored(open, buttonRef, menuRef, align)
   const buttons = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])
   const openMenu = (edge: 'first' | 'last' = 'first') => {
     focusEdge.current = edge
@@ -616,8 +565,8 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
       {open && (
         <div
           ref={menuRef}
-          className={`menu ${up ? 'bottom-[calc(100%+4px)]' : 'top-[calc(100%+4px)]'} ${menuClassName}`}
-          style={{ ...(align === 'right' ? { right: -shift } : { left: shift }), ...(maxHeight ? { maxHeight, overflowY: 'auto' } : {}) }}
+          popover="manual"
+          className={`menu anchored ${menuClassName}`}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}

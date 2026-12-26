@@ -23,12 +23,20 @@ describe('registered tool page regions', () => {
       ['chart', 0], ['heaters', 314], ['temperature-fans', 314], ['sensors', 428],
     ])
     expect(controlLayout('limits', 1).placements.every((p) => p.x === 0)).toBe(true)
+    expect(controlLayout('macros', 2).placements.map((p) => [p.id, p.x, p.width])).toEqual([['macros', 0, 2]])
+  })
+
+  it('puts Z offset and speed first on Move while a print runs, and leaves the other tabs alone', () => {
+    expect(controlLayout('move', 1, true).placements.map((p) => p.id)).toEqual(['z-offset', 'speed-flow', 'extruder', 'toolhead'])
+    expect(controlLayout('move', 3, true).placements.map((p) => p.x)).toEqual([0, 1, 1, 2])
+    expect(controlLayout('outputs', 2, true)).toEqual(controlLayout('outputs', 2))
   })
 
   it('moves one Console input around output, retaining the same block IDs and full scrollback', () => {
-    for (const wide of [false, true]) {
-      const normal = consoleLayout(false, wide)
-      const flipped = consoleLayout(true, wide)
+    for (const columns of [1, 3, 4] as const) {
+      const wide = columns > 1
+      const normal = consoleLayout(false, columns)
+      const flipped = consoleLayout(true, columns)
       expect(normal.placements.map((p) => p.id)).toEqual(wide ? ['output', 'input', 'commands'] : ['output', 'input'])
       expect(flipped.placements.map((p) => p.id)).toEqual(wide ? ['input', 'output', 'commands'] : ['input', 'output'])
       expect(flipped.placements.find((p) => p.id === 'output')?.sizing).toBe('fill')

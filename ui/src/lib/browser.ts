@@ -1,5 +1,5 @@
 // Small browser helpers shared across screens: downloads, ids, errors, saved values, media queries, and popups.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /** An error's message, or the thrown value as text. */
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -104,4 +104,24 @@ export function usePopup<T extends HTMLElement = HTMLDivElement>() {
     return () => (window.removeEventListener('pointerdown', close), window.removeEventListener('keydown', esc))
   }, [open])
   return { open, setOpen, ref }
+}
+
+/**
+ * Marks a sideways scroller with `data-more-left` and `data-more-right` while there is more on that side, which fades
+ * that edge (styles.css).
+ */
+export function useScrollEdges(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const mark = () => {
+      el.toggleAttribute('data-more-left', el.scrollLeft > 1)
+      el.toggleAttribute('data-more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+    }
+    const observer = new ResizeObserver(mark)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    el.addEventListener('scroll', mark, { passive: true })
+    return () => (observer.disconnect(), el.removeEventListener('scroll', mark))
+  }, [ref])
 }

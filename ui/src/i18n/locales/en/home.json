@@ -370,11 +370,13 @@
     },
     "sizes": {
       "desktop": "Wide layout",
+      "laptop": "Large layout",
       "tablet": "Medium layout",
       "phone": "Narrow layout"
     },
     "sizes_hint": {
-      "desktop": "Used when Home is 1100px or wider",
+      "desktop": "Used when Home is 1476px or wider",
+      "laptop": "Used when Home is 1100 to 1475px wide",
       "tablet": "Used when Home is 600 to 1099px wide",
       "phone": "Used when Home is narrower than 600px"
     }

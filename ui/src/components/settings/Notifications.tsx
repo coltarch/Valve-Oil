@@ -184,32 +184,36 @@ function DestinationDialog({ destination, onClose, onSaved }: { destination: Des
         </>
       }
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="min-w-0 flex-1">
+          <div className={service ? 'flex-auto' : 'min-w-0 flex-1'}>
             <div className="font-semibold">{service === 'address' ? t('settings.notifications.apprise_address') : (service?.name ?? destination!.service)}</div>
             {!service && <div className="code text-[12px] text-ink-3 [overflow-wrap:anywhere]">{destination!.address}</div>}
           </div>
-          {service && (
-            <a className="inline-flex items-center gap-1 text-accent-ink" href={service === 'address' ? APPRISE_SERVICES : service.guide} target="_blank" rel="noreferrer">
-              {t('settings.notifications.guide')} <ExternalLink size={13} />
-            </a>
-          )}
-          <button className="btn btn-sm" onClick={() => setPicking(true)}>
-            {t('settings.notifications.change')}
-          </button>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            {service && (
+              <a className="inline-flex items-center gap-1 text-accent-ink" href={service === 'address' ? APPRISE_SERVICES : service.guide} target="_blank" rel="noreferrer">
+                {t('settings.notifications.guide')} <ExternalLink size={13} />
+              </a>
+            )}
+            <button className="btn btn-sm" onClick={() => setPicking(true)}>
+              {t('settings.notifications.change')}
+            </button>
+          </div>
         </div>
 
         {service && service !== 'address' && service.link && (
-          <Segmented
-            value={link ? 'link' : 'details'}
-            onChange={(v) => setLink(v === 'link')}
-            label={service.name}
-            options={[
-              { value: 'link', label: t('settings.notifications.by_link') },
-              { value: 'details', label: t('settings.notifications.by_details') },
-            ]}
-          />
+          <div className="flex">
+            <Segmented
+              value={link ? 'link' : 'details'}
+              onChange={(v) => setLink(v === 'link')}
+              label={service.name}
+              options={[
+                { value: 'link', label: t('settings.notifications.by_link') },
+                { value: 'details', label: t('settings.notifications.by_details') },
+              ]}
+            />
+          </div>
         )}
         {service && whole && (
           <Field label={link ? t('settings.notifications.link_from', { service: (service as NotifyService).name }) : t('settings.notifications.apprise_address')}>
@@ -224,7 +228,7 @@ function DestinationDialog({ destination, onClose, onSaved }: { destination: Des
 
         <div>
           <div className="section-label mb-2">{t('settings.notifications.events')}</div>
-          <div className="grid divide-y divide-line">
+          <div className="grid grid-cols-1 divide-y divide-line">
             {NOTIFY_EVENTS.map((event) => (
               <ToggleRow key={event} title={eventLabel(event)} checked={events.includes(event)} onChange={(on) => setEvents(on ? [...events, event] : events.filter((e) => e !== event))} />
             ))}

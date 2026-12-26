@@ -26,13 +26,13 @@ export function StartStages({ stages }: { stages: StartStage[] }) {
           <li
             key={stage.name}
             aria-current={now ? 'step' : undefined}
-            className={`flex min-w-0 items-center gap-2 rounded-lg px-2 ${now ? 'h-8 bg-accent-tint shadow-[inset_0_0_0_1.5px_var(--accent)]' : 'h-[26px]'}`}
+            className={`flex min-w-0 items-center gap-2 rounded-lg px-2 py-0.5 ${now ? 'min-h-8 bg-accent-tint shadow-[inset_0_0_0_1.5px_var(--accent)]' : 'min-h-[26px]'}`}
           >
             <span className="grid w-4 flex-none place-items-center">
               {done ? <Check size={15} className="text-good" /> : now ? <Loader2 size={15} className="spin text-accent-ink" /> : <Circle size={13} className="text-ink-3" />}
             </span>
-            <span className={`truncate text-[14px] ${now ? 'font-bold text-accent-ink' : done ? 'text-ink-2' : 'text-ink-3'}`}>{stageName(stage.name)}</span>
-            {detail && <span className="num ml-auto truncate pl-2 text-[12.5px] text-ink-3" title={detail}>{detail}</span>}
+            <span className={`min-w-0 text-[14px] leading-tight [overflow-wrap:anywhere] ${now ? 'font-bold text-accent-ink' : done ? 'text-ink-2' : 'text-ink-3'}`}>{stageName(stage.name)}</span>
+            {detail && <span className="num ml-auto max-w-1/2 flex-none truncate pl-2 text-[12.5px] text-ink-3" title={detail}>{detail}</span>}
           </li>
         )
       })}

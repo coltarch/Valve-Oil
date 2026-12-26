@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Camera, RotateCcw } from 'lucide-react'
 import { stopImage, useOnScreen, usePageVisible, useWindowFocused } from '../visibility'
 import { stillEveryMs, useSnapshots } from '../camera-stills'
@@ -35,6 +35,10 @@ function useFullScreen() {
 /** The widest a camera of this shape can be and stay under the height Home's layout caps it at, if any. */
 export const camMaxWidth = (ratio: number) => `calc(var(--cam-max-h, 100000px) * ${ratio})`
 
+const shapeKey = (cam: Webcam) => `vo-camera-shape:${cam.stream_url}`
+/** The width over height this browser last measured in the camera's stream. */
+export const savedShape = (cam: Webcam) => Number(readLocal(shapeKey(cam))) || null
+
 /** The camera's width over height: Moonraker's aspect_ratio ("4:3"), turned for a 90° or 270° rotation. */
 export function cameraRatio(cam: Webcam, measured?: number | null) {
   const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(cam.aspect_ratio ?? '')
@@ -55,8 +59,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The stream's own size, once its first frame arrives, so the card takes the camera's shape without letterboxing.
   // The shape last measured in this browser comes first, so a reload doesn't change the card's height.
-  const shapeKey = `vo-camera-shape:${cam.stream_url}`
-  const [measured, setMeasured] = useState<number | null>(() => Number(readLocal(shapeKey)) || null)
+  const [measured, setMeasured] = useState<number | null>(() => savedShape(cam))
   const [shapeRead, setShapeRead] = useState(false)
   const img = useRef<HTMLImageElement | null>(null)
   const fs = useFullScreen()
@@ -108,7 +111,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const readShape = (el: HTMLImageElement | null) => {
     if (!el?.naturalWidth || !el.naturalHeight) return false
     const shape = el.naturalWidth / el.naturalHeight
-    saveLocal(shapeKey, String(shape))
+    saveLocal(shapeKey(cam), String(shape))
     setMeasured(shape)
     setShapeRead(true)
     return true
@@ -133,10 +136,10 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     return () => stopImage(el)
   }, [showing, src])
   const transform = [cam.flip_horizontal ? 'scaleX(-1)' : '', cam.flip_vertical ? 'scaleY(-1)' : '', cam.rotation ? `rotate(${cam.rotation}deg)` : ''].join(' ')
-  const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 rounded-[10px]' : 'relative aspect-video rounded-[10px] wide:aspect-auto wide:min-h-0 wide:flex-1'
+  const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 flex-(--cam-flex) rounded-[10px] @max-[480px]:w-full @max-[480px]:flex-none' : 'relative aspect-video rounded-[10px] wide:aspect-auto wide:min-h-0 wide:flex-1'
   const ratio = cameraRatio(cam, measured)
   return (
-    <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, flex: `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } : undefined} onDoubleClick={fs.toggle}>
+    <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, '--cam-flex': `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } as CSSProperties : undefined} onDoubleClick={fs.toggle}>
       {(adaptive ? !!still : live && !failed) && (
         <img
           ref={img}
@@ -181,7 +184,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
         </div>
       )}
       <div className="absolute top-2.5 left-2.5 z-10">{name ?? <span className="cam-tag">{cam.name}</span>}</div>
-      <button className="absolute right-2.5 bottom-2.5 rounded-md border-0 bg-black/50 px-2 py-0.5 text-[11px] text-white" onClick={fs.toggle}>
+      <button className="cam-full absolute right-2.5 bottom-2.5 rounded-md border-0 bg-black/50 px-2 py-0.5 text-[11px] text-white" onClick={fs.toggle}>
         {fs.full ? t('common.close') : t('home.camera.full_screen')}
       </button>
       {!fs.full && toggle}

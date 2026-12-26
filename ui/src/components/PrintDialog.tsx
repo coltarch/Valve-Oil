@@ -158,22 +158,24 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
     <Dialog
       open
       onClose={onClose}
+      size={hasBox ? 'wide' : undefined}
       title={<span className="block truncate">{displayName(filename)}</span>}
       footer={
         <>
-          <HoldButton className="mr-auto" onHold={remove} disabled={busy && jobFile === filename}>
+          <HoldButton className="mr-auto max-sm:px-2!" onHold={remove} disabled={busy && jobFile === filename}>
             <Trash2 size={14} /> {t('app.print.hold_delete')}
           </HoldButton>
-          <button className="btn" onClick={onClose}>
+          {/* On a phone the way out is the close button above, which leaves the row to the other two. */}
+          <button className={`btn ${printStart ? 'max-sm:hidden' : ''}`} onClick={onClose}>
             {t('common.close')}
           </button>
           {later ? (
-            <button className="btn btn-primary" disabled={!mappingOk || starting || !meta || !atOk} onClick={schedule}>
+            <button className="btn btn-primary max-sm:px-2.5!" disabled={!mappingOk || starting || !meta || !atOk} onClick={schedule}>
               <CalendarClock size={14} /> {t('app.print.schedule')}
             </button>
           ) : (
             printStart && (
-              <button className="btn btn-primary" disabled={busy || !mappingOk || starting || !meta} onClick={start}>
+              <button className="btn btn-primary max-sm:px-2.5!" disabled={busy || !mappingOk || starting || !meta} onClick={start}>
                 <Play size={14} /> {t('app.print.start')}
               </button>
             )
@@ -181,110 +183,113 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
         </>
       }
     >
-      <div className="flex gap-4">
-        <div className="grid h-[120px] w-[150px] flex-none place-items-center overflow-hidden rounded-xl well">
-          {thumb ? <img src={thumb} alt="" className="max-h-full max-w-full object-contain" /> : <Layers size={28} className="text-ink-3" />}
-        </div>
-        <div className="grid min-w-0 content-start gap-1.5">
-          <div className="flex flex-wrap gap-1.5">
-            {meta?.estimated_time != null && (
-              <span className="chip">
-                <Clock size={12} /> {fmtDuration(meta.estimated_time)}
-              </span>
-            )}
-            {meta?.layer_height != null && <span className="chip">{t('app.print.layers', { n: meta.layer_height })}</span>}
-            {meta?.filament_weight_total != null && <span className="chip">{t('app.units.g', { n: Math.round(meta.filament_weight_total) })}</span>}
-          </div>
-          <div className="text-ink-3">
-            {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
-          </div>
-          {busy && <div className="text-warn">{t('app.print.busy')}</div>}
-          {!printStart && <div className="text-warn">{t('app.print.drying')}</div>}
-        </div>
-      </div>
-
-      {scheduleOffered && (
-        <div className="mt-4 grid gap-2.5 rounded-xl well px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <div className="min-w-0 flex-1 font-semibold">{t('app.print.start_when')}</div>
-            <Segmented
-              value={when}
-              label={t('app.print.start_when')}
-              onChange={chooseWhen}
-              options={[
-                { value: 'now', label: t('app.print.now') },
-                { value: 'later', label: t('app.print.later') },
-              ]}
-            />
-          </div>
-          {later && (
-            <>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <div className="min-w-0 flex-1 font-semibold">{t('app.print.date')}</div>
-                <input type="date" className="field" aria-label={t('app.print.date')} required {...scheduleDateRange(nowMs)} value={day} onChange={(e) => setDay(e.target.value)} />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <div className="min-w-0 flex-1 font-semibold">{t('app.print.time')}</div>
-                <input type="time" className="field" aria-label={t('app.print.time')} required value={time} onChange={(e) => setTime(e.target.value)} />
-              </div>
-              {scheduled && <div className="text-[12.5px] text-ink-3">{t('app.print.replaces', { file: displayName(scheduled.file), time: fmtDayTime(scheduled.at) })}</div>}
-            </>
-          )}
-        </div>
-      )}
-
-      <PrintOptions
-        chosen={chosen}
-        profiles={profiles}
-        offered={offered}
-        onMesh={(mesh) => setChanges((c) => ({ ...c, mesh }))}
-        onPolarCooler={(polarCooler) => setChanges((c) => ({ ...c, polarCooler }))}
-      />
-
-      {hasBox && fileTools && (
-        <div className="mt-4 grid gap-3">
-          {!useBoxForPrint && <div className="text-ink-2">{t('app.print.box_off')}</div>}
-          {useBoxForPrint && fileTools.tools.length > 0 && <div className="text-ink-2">{t('app.print.choose_slots')}</div>}
-          {useBoxForPrint && !fileTools.named && !external && <div className="text-ink-2">{t('app.print.unnamed')}</div>}
-          {fileTools.tools.map((tool) => {
-            const options = qidiBoxSlotsForTool(tool, box.slots)
-            const color = normalizeQidiColor(tool.color)
-            const pick = (slot: number) => setMapping((m) => chooseSource(fileTools.tools, box.slots, m, tool.tool, slot))
-            const on = (slot: number) => mapping[tool.tool] === slot
-            return (
-              <div key={tool.tool} className="grid gap-2 rounded-xl px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12.5px] font-bold" style={{ background: color ?? 'var(--inset)', color: qidiTextColor(color), boxShadow: 'inset 0 0 0 1px rgb(128 128 128 / 0.4)' }}>
-                    T{tool.tool} · {tool.type || '?'}
+      {/* With a Box, the file and its choices are on the left and each filament's slot on the right where there's room. */}
+      <div className={`grid grid-cols-1 gap-4 ${hasBox ? 'md:grid-cols-2 md:gap-5' : ''}`}>
+        <div className="min-w-0">
+          <div className="flex gap-4">
+            <div className="grid h-[84px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well sm:h-[120px] sm:w-[150px]">
+              {thumb ? <img src={thumb} alt="" className="max-h-full max-w-full object-contain" /> : <Layers size={28} className="text-ink-3" />}
+            </div>
+            <div className="grid min-w-0 content-start gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
+                {meta?.estimated_time != null && (
+                  <span className="chip">
+                    <Clock size={12} /> {fmtDuration(meta.estimated_time)}
                   </span>
-                  <span className="flex-1" />
-                  {!useBoxForPrint && <span className="text-ink-3">{t('app.print.external_spool')}</span>}
-                </div>
-                {useBoxForPrint && (
-                  <>
-                    <div className="flex flex-wrap gap-1.5">
-                      {options.map((s) => (
-                        <button key={s.index} type="button" className={`choice pl-1.5! ${on(s.index) ? 'on' : ''}`} aria-pressed={on(s.index)} onClick={() => pick(s.index)} title={[s.vendor, s.name].filter(Boolean).join(' ')}>
-                          <Spool slot={s} size={20} label={false} />
-                          {s.label}
-                          <span className="font-medium text-ink-3">{s.name ?? s.type}</span>
-                        </button>
-                      ))}
-                      <button type="button" className={`choice ${on(QIDI_BOX_EXTERNAL_SLOT) ? 'on' : ''}`} aria-pressed={on(QIDI_BOX_EXTERNAL_SLOT)} onClick={() => pick(QIDI_BOX_EXTERNAL_SLOT)}>
-                        {t('app.print.external_spool')}
-                      </button>
-                    </div>
-                    {!options.length && !external && <div className="text-[12.5px] text-ink-3">{tool.type ? t('app.print.none_of_type', { type: tool.type }) : t('app.print.none_matching')}</div>}
-                  </>
                 )}
+                {meta?.layer_height != null && <span className="chip whitespace-normal">{t('app.print.layers', { n: meta.layer_height })}</span>}
+                {meta?.filament_weight_total != null && <span className="chip">{t('app.units.g', { n: Math.round(meta.filament_weight_total) })}</span>}
               </div>
-            )
-          })}
-          {useBoxForPrint && !mappingOk && <Notice tone="warn">{t('app.print.map_all')}</Notice>}
-          {external && box.toolheadFilament === false && <Notice tone="warn">{t('app.print.no_toolhead_filament')}</Notice>}
-          {useBoxForPrint && !external && box.slots.every((s) => s.index === QIDI_BOX_EXTERNAL_SLOT || !s.present) && <div className="text-ink-3">{t('app.print.no_slots')}</div>}
+              <div className="text-ink-3">
+                {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
+              </div>
+              {busy && <div className="text-warn">{t('app.print.busy')}</div>}
+              {!printStart && <div className="text-warn">{t('app.print.drying')}</div>}
+            </div>
+          </div>
+
+          {scheduleOffered && (
+            <div className="mt-4 grid gap-2.5 rounded-xl well px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <div className="min-w-0 flex-1 font-semibold">{t('app.print.start_when')}</div>
+                <Segmented
+                  value={when}
+                  label={t('app.print.start_when')}
+                  onChange={chooseWhen}
+                  options={[
+                    { value: 'now', label: t('app.print.now') },
+                    { value: 'later', label: t('app.print.later') },
+                  ]}
+                />
+              </div>
+              {later && (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <div className="min-w-0 flex-1 font-semibold">{t('app.print.date')}</div>
+                    <input type="date" className="field" aria-label={t('app.print.date')} required {...scheduleDateRange(nowMs)} value={day} onChange={(e) => setDay(e.target.value)} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <div className="min-w-0 flex-1 font-semibold">{t('app.print.time')}</div>
+                    <input type="time" className="field" aria-label={t('app.print.time')} required value={time} onChange={(e) => setTime(e.target.value)} />
+                  </div>
+                  {scheduled && <div className="text-[12.5px] text-ink-3">{t('app.print.replaces', { file: displayName(scheduled.file), time: fmtDayTime(scheduled.at) })}</div>}
+                </>
+              )}
+            </div>
+          )}
+
+          <PrintOptions
+            chosen={chosen}
+            profiles={profiles}
+            offered={offered}
+            onMesh={(mesh) => setChanges((c) => ({ ...c, mesh }))}
+            onPolarCooler={(polarCooler) => setChanges((c) => ({ ...c, polarCooler }))}
+          />
         </div>
-      )}
+        {hasBox && fileTools && (
+          <div className="grid grid-cols-1 content-start gap-3">
+            {!useBoxForPrint && <div className="text-ink-2">{t('app.print.box_off')}</div>}
+            {useBoxForPrint && !fileTools.named && !external && <div className="text-ink-2">{t('app.print.unnamed')}</div>}
+            {fileTools.tools.map((tool) => {
+              const options = qidiBoxSlotsForTool(tool, box.slots)
+              const color = normalizeQidiColor(tool.color)
+              const pick = (slot: number) => setMapping((m) => chooseSource(fileTools.tools, box.slots, m, tool.tool, slot))
+              const on = (slot: number) => mapping[tool.tool] === slot
+              return (
+                <div key={tool.tool} className="grid gap-2 rounded-xl px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12.5px] font-bold" style={{ background: color ?? 'var(--inset)', color: qidiTextColor(color), boxShadow: 'inset 0 0 0 1px rgb(128 128 128 / 0.4)' }}>
+                      T{tool.tool} · {tool.type || '?'}
+                    </span>
+                    <span className="flex-1" />
+                    {!useBoxForPrint && <span className="text-ink-3">{t('app.print.external_spool')}</span>}
+                  </div>
+                  {useBoxForPrint && (
+                    <>
+                      <div className="flex flex-wrap gap-1.5">
+                        {options.map((s) => (
+                          <button key={s.index} type="button" className={`choice pl-1.5! ${on(s.index) ? 'on' : ''}`} aria-pressed={on(s.index)} onClick={() => pick(s.index)} title={[s.vendor, s.name].filter(Boolean).join(' ')}>
+                            <Spool slot={s} size={20} label={false} />
+                            {s.label}
+                            <span className="font-medium text-ink-3">{s.name ?? s.type}</span>
+                          </button>
+                        ))}
+                        <button type="button" className={`choice ${on(QIDI_BOX_EXTERNAL_SLOT) ? 'on' : ''}`} aria-pressed={on(QIDI_BOX_EXTERNAL_SLOT)} onClick={() => pick(QIDI_BOX_EXTERNAL_SLOT)}>
+                          {t('app.print.external_spool')}
+                        </button>
+                      </div>
+                      {!options.length && !external && <div className="text-[12.5px] text-ink-3">{tool.type ? t('app.print.none_of_type', { type: tool.type }) : t('app.print.none_matching')}</div>}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+            {useBoxForPrint && !mappingOk && <Notice tone="warn">{t('app.print.map_all')}</Notice>}
+            {external && box.toolheadFilament === false && <Notice tone="warn">{t('app.print.no_toolhead_filament')}</Notice>}
+            {useBoxForPrint && !external && box.slots.every((s) => s.index === QIDI_BOX_EXTERNAL_SLOT || !s.present) && <div className="text-ink-3">{t('app.print.no_slots')}</div>}
+          </div>
+        )}
+      </div>
     </Dialog>
   )
 }

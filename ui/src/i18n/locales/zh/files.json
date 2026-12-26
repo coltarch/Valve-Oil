@@ -111,6 +111,7 @@
     "move": "移动",
     "folder": "文件夹",
     "sort_by": "排序方式",
+    "list_options": "排序、视图和过滤器",
     "descending": "降序",
     "ascending": "升序",
     "clear_selection": "清除选择",

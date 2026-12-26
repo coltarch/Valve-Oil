@@ -387,7 +387,7 @@
     "remove_confirm": "从打印机移除 {{name}}？",
     "website": "{{name}} 网站",
     "blocked": "先移除 {{names}}。只能安装一个远程访问附加组件。",
-    "printer_busy": "打印机不在打印或校准时可用",
+    "printer_busy": "打印机不在打印或校准时才能更改附加组件。",
     "foreign_notice": "{{name}} 是在 Valve Oil 之外安装的，因此不能在这里更新或移除。",
     "show_log": "显示日志",
     "hide_log": "隐藏日志",
@@ -585,7 +585,6 @@
     },
     "join": {
       "action": "加入",
-      "join_named": "加入 {{ssid}}",
       "password_for": "{{ssid}} 的密码",
       "open": "{{ssid}} 是开放网络，没有密码。",
       "stays": "打印机留在原网络，直到 {{ssid}} 连接成功；如果 {{ssid}} 无法使用，则返回原网络。",

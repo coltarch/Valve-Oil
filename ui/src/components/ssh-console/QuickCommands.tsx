@@ -1,9 +1,10 @@
 // The row of quick commands under the terminal: Valve Oil's, and the operator's own, saved in Moonraker's database for
 // every browser. Each runs at the shell's prompt; one that stops a print asks first while one runs.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Activity, FolderOpen, HardDrive, MemoryStick, Pencil, Plus, ScrollText, Server, Star, Wifi } from 'lucide-react'
 import { Dialog, Field, confirm } from '../ui'
 import { useDbItem, VALVE_OIL_UI } from '../../state/database'
+import { useScrollEdges } from '../../lib/browser'
 import { useJobActive } from '../../state/job'
 import { attempt } from '../toast'
 import { t, type MessageKey } from '../../i18n'
@@ -38,11 +39,13 @@ export function QuickCommands() {
   const printing = useJobActive()
   const [own, save] = useDbItem<OperatorCommand[]>(VALVE_OIL_UI, 'sshConsole.quickCommands', [])
   const [editing, setEditing] = useState<{ index: number; name: string; command: string } | null>(null)
+  const row = useRef<HTMLDivElement>(null)
+  useScrollEdges(row)
   const list = Array.isArray(own) ? own.filter((c) => c && typeof c.name === 'string' && typeof c.command === 'string') : []
   const title = atPrompt ? undefined : t('system.ssh.quick.at_prompt')
   const store = (next: OperatorCommand[]) => void attempt(() => save(next))
   return (
-    <div className="ssh-quick">
+    <div ref={row} className="ssh-quick">
       <span className="section-label mr-1">{t('system.ssh.quick.label')}</span>
       {QUICK_COMMANDS.map((id) => {
         const Icon = ICONS[id]

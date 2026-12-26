@@ -78,12 +78,14 @@ export function PrinterSettings() {
 
 function SettingTitle({ name, doc }: { name: string; doc: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <>
       {name}
-      <a className="inline-flex text-ink-3 hover:text-accent-ink" href={voDocUrl(doc)} target="_blank" rel="noreferrer" aria-label={t('settings.printer.more_named', { name })} title={t('settings.printer.more')}>
+      {/* The space doesn't break, so the ? stays with the name's last word. */}
+      {'\u00a0'}
+      <a className="relative inline-flex align-[-2px] text-ink-3 hover:text-accent-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5" href={voDocUrl(doc)} target="_blank" rel="noreferrer" aria-label={t('settings.printer.more_named', { name })} title={t('settings.printer.more')}>
         <CircleHelp size={13} />
       </a>
-    </span>
+    </>
   )
 }
 
@@ -109,7 +111,7 @@ function SettingRow({ setting, value, disabled, inactive, locked }: { setting: V
   const className = inactive ? 'opacity-55' : ''
   if (setting.kind === 'switch')
     return (
-      <Row title={title} sub={sub} className={className}>
+      <Row title={title} sub={sub} beside className={className}>
         <Toggle checked={value as boolean} disabled={disabled || locked} label={name} onChange={save} />
       </Row>
     )

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
@@ -61,6 +61,9 @@ export function HomeScreen() {
     onWidthChange={onWidthChange} onMeasure={hook.controller.setMeasurements} renderPrint={() => showJob ? <JobCard /> : <ReadyCard jobs={jobs} offer={offer} />} /></>
 }
 
+/** A file's name, which wraps after its separators, and inside a word only when the word is longer than the line. */
+const breakable = (name: string) => name.split(/([_.-]+)/).map((part, i) => (i % 2 ? <Fragment key={i}>{part}<wbr /></Fragment> : part))
+
 // ---- the current or last job ----
 const CHIP = 'chip cursor-pointer border-0 hover:bg-hover'
 
@@ -108,7 +111,7 @@ export function JobCard() {
   const finished = job.state === 'complete' || job.state === 'cancelled' || job.state === 'error'
   const statusText = {
     printing: stages ? t('home.job.starting') : t('home.job.now_printing'),
-    // In the status line, not a row of its own, so the card doesn't grow when Resume is pressed.
+    // In the status line, not a row of its own, so the card stays about as tall when Resume is pressed.
     paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('common.paused'),
     complete: t('home.job.finished'),
     cancelled: t('home.job.cancelled'),
@@ -123,7 +126,7 @@ export function JobCard() {
   return (
     <section className="card grid content-start gap-3.5 @container">
       <div className="flex gap-3.5">
-        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well">
+        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center @max-[300px]:h-18 @max-[300px]:w-18 overflow-hidden rounded-xl well">
           {thumb ? (
             <>
               <img src={thumb} alt="" className="max-h-[90%] max-w-[90%] object-contain opacity-35 grayscale" />
@@ -135,11 +138,11 @@ export function JobCard() {
           )}
         </div>
         <div className="grid min-w-0 content-start gap-1">
-          <div className={`lbl ${resuming ? 'shimmer truncate' : job.state === 'paused' ? 'text-warn!' : job.state === 'error' ? 'text-bad!' : ''}`} title={resuming ? statusText : undefined}>
+          <div className={`lbl ${resuming ? 'shimmer' : job.state === 'paused' ? 'text-warn!' : job.state === 'error' ? 'text-bad!' : ''}`}>
             {statusText}
           </div>
-          <div className="line-clamp-2 text-[15px] leading-snug font-semibold break-all" title={job.filename}>
-            {displayName(job.filename)}
+          <div className="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere" title={job.filename}>
+            {breakable(displayName(job.filename))}
           </div>
           <div className="mt-0.5 flex flex-wrap gap-1">
             {colors.map((c, i) =>
@@ -187,7 +190,7 @@ export function JobCard() {
               </div>
             </>
           )}
-          <div data-home-print-actions className="flex flex-wrap gap-2 [&>button]:flex-auto">
+          <div data-home-print-actions className="job-actions">
             {resuming ? (
               <button className="btn btn-primary btn-lg px-2!" disabled>
                 <Loader2 size={14} className="spin" /> {t('home.job.resuming_button')}
@@ -246,6 +249,10 @@ export function JobCard() {
 }
 
 // ---- between prints ----
+// A name with its button beside it, or under it, as wide as the card, where the name would get too little room.
+const BESIDE = 'flex flex-wrap items-center gap-2 [&>.btn]:flex-[1_0_auto]'
+const BESIDE_TEXT = 'min-w-0 flex-[999_1_160px]'
+
 export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
   const autoCancelled = useAutoCancelled(last)
@@ -264,8 +271,8 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
         ) : offer ? (
           <PowerLossResume offer={offer} />
         ) : last ? (
-          <div className="mt-1 flex items-center gap-2">
-            <div className="min-w-0 flex-1">
+          <div className={`mt-1 ${BESIDE}`}>
+            <div className={BESIDE_TEXT}>
               <div className="truncate font-semibold" title={last.filename}>
                 {displayName(last.filename)}
               </div>
@@ -286,7 +293,10 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
           </div>
         ) : jobs === null ? (
           // Until history arrives, the room the last print takes, so the card doesn't grow as the page loads.
-          <div className="mt-1 h-[39px]" aria-hidden="true" />
+          <div className={`invisible mt-1 ${BESIDE}`} aria-hidden="true">
+            <div className={`h-[39px] ${BESIDE_TEXT}`} />
+            <span className="btn btn-sm">{t('home.job.print_again')}</span>
+          </div>
         ) : (
           <div className="mt-1 text-ink-2">{t('home.ready.empty')}</div>
         )}
@@ -368,8 +378,8 @@ function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; 
     return (
       <div>
         <div className="lbl">{t('home.schedule.title')}</div>
-        <div className="mt-1 flex items-center gap-2">
-          <div className="min-w-0 flex-1">
+        <div className={`mt-1 ${BESIDE}`}>
+          <div className={BESIDE_TEXT}>
             <div className="truncate font-semibold" title={schedule.file}>
               {displayName(schedule.file)}
             </div>
@@ -387,8 +397,8 @@ function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; 
   return (
     <div>
       <div className="lbl text-warn!">{t('home.schedule.title')}</div>
-      <div className="mt-1 flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+      <div className={`mt-1 ${BESIDE}`}>
+        <div className={BESIDE_TEXT}>
           <div className="font-semibold break-words" title={notice.file}>
             {t('home.schedule.not_started', { file: displayName(notice.file), time: fmtDayTime(notice.at) })}
           </div>

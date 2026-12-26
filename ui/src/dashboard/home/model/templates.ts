@@ -1,4 +1,4 @@
-import { type HomeView, type Panel, type Rect, type Size, type ViewName, type WidgetId } from './types'
+import { HOME_GRID, type HomeView, type Panel, type Rect, type Size, type ViewName, type WidgetId } from './types'
 
 // Initial spans before the mounted cards can be measured.
 const WIDGET_ROWS: Record<WidgetId, number> = {
@@ -13,7 +13,7 @@ export const MIN_WIDTH: Record<WidgetId, number> = {
   print: 230, temperatures: 230, camera: 260, filament: 230, toolhead: 263,
   outputs: 230, spoolman: 220, recent: 220, macros: 220, console: 240,
 }
-const normal = ['camera', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'print', 'recent', 'macros', 'console'] as const
+const normal = ['camera', 'print', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'recent', 'macros', 'console'] as const
 const compact = ['print', 'temperatures', 'camera', 'filament', 'toolhead', 'outputs', 'spoolman', 'recent', 'tools'] as const
 
 function templatePanels(name: ViewName): Panel[] {
@@ -26,6 +26,20 @@ export function defaultRows(tabs: readonly WidgetId[]) {
   return Math.max(...tabs.map((tab) => WIDGET_ROWS[tab])) + (tabs.length > 1 ? 1 : 0)
 }
 
+// Each view's columns, left to right, under the camera where it spans several. A phone stacks the view's own order.
+const COLUMNS: Record<ViewName, Record<Exclude<Size, 'phone'>, { camera?: { at: number; span: number }; columns: string[][] }>> = {
+  normal: {
+    desktop: { camera: { at: 0, span: 2 }, columns: [['filament', 'spoolman'], ['outputs'], ['toolhead', 'temperatures'], ['print', 'recent', 'macros', 'console']] },
+    laptop: { camera: { at: 0, span: 2 }, columns: [['filament', 'spoolman'], ['outputs', 'recent'], ['print', 'toolhead', 'temperatures', 'macros', 'console']] },
+    tablet: { camera: { at: 0, span: 2 }, columns: [['print', 'filament', 'spoolman', 'outputs'], ['toolhead', 'temperatures', 'recent', 'macros', 'console']] },
+  },
+  compact: {
+    desktop: { camera: { at: 2, span: 2 }, columns: [['print', 'filament', 'spoolman'], ['temperatures', 'toolhead', 'tools'], ['outputs'], ['recent']] },
+    laptop: { columns: [['print', 'filament', 'spoolman'], ['temperatures', 'toolhead', 'tools'], ['camera', 'outputs', 'recent']] },
+    tablet: { columns: [['print', 'camera', 'filament', 'spoolman', 'recent'], ['temperatures', 'toolhead', 'outputs', 'tools']] },
+  },
+}
+
 export function templateRects(name: ViewName, size: Size): Record<string, Rect> {
   const rects: Record<string, Rect> = {}
   const put = (id: string, x: number, y: number, width: number) => {
@@ -36,38 +50,15 @@ export function templateRects(name: ViewName, size: Size): Record<string, Rect> 
   if (size === 'phone') {
     let y = 0
     for (const id of name === 'normal' ? normal : compact) y = put(id, 0, y, 1)
-  } else if (name === 'normal' && size === 'desktop') {
-    let first = put('camera', 0, 0, 6)
-    let second = first
-    let third = 0
-    let fourth = 0
-    for (const id of ['filament', 'spoolman']) first = put(id, 0, first, 3)
-    second = put('outputs', 3, second, 3)
-    for (const id of ['toolhead', 'temperatures']) third = put(id, 6, third, 3)
-    for (const id of ['print', 'recent', 'macros', 'console']) fourth = put(id, 9, fourth, 3)
-  } else if (name === 'normal') {
-    const top = put('camera', 0, 0, 6)
-    let left = top
-    let right = top
-    for (const id of ['filament', 'spoolman', 'toolhead', 'print', 'macros']) left = put(id, 0, left, 3)
-    for (const id of ['outputs', 'temperatures', 'recent', 'console']) right = put(id, 3, right, 3)
-  } else if (size === 'desktop') {
-    let left = put('print', 0, 0, 3)
-    let middle = put('temperatures', 3, 0, 3)
-    const right = put('camera', 6, 0, 6)
-    for (const id of ['filament', 'recent']) left = put(id, 0, left, 3)
-    for (const id of ['toolhead', 'tools']) middle = put(id, 3, middle, 3)
-    put('outputs', 6, right, 3)
-    put('spoolman', 9, right, 3)
-  } else {
-    put('print', 0, 0, 3)
-    const first = put('temperatures', 3, 0, 3)
-    const cam = put('camera', 0, first, 6)
-    let left = cam
-    let right = cam
-    for (const id of ['filament', 'toolhead', 'spoolman']) left = put(id, 0, left, 3)
-    for (const id of ['outputs', 'recent', 'tools']) right = put(id, 3, right, 3)
+    return rects
   }
+  const { camera, columns } = COLUMNS[name][size]
+  const span = HOME_GRID[size].tracks / columns.length
+  const under = camera ? put('camera', camera.at * span, 0, camera.span * span) : 0
+  columns.forEach((ids, column) => {
+    let y = camera && column >= camera.at && column < camera.at + camera.span ? under : 0
+    for (const id of ids) y = put(id, column * span, y, span)
+  })
   return rects
 }
 

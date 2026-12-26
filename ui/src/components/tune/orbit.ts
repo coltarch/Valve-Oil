@@ -46,6 +46,9 @@ export function sizeCanvas(c: HTMLCanvasElement, width: number, height: number, 
   if (c.height !== H) c.height = H
 }
 
+/** Whether a press that started at `down` ended close enough to it to be a tap rather than a turn. */
+export const isTap = (down: { downX: number; downY: number }, e: { clientX: number; clientY: number }) => Math.hypot(e.clientX - down.downX, e.clientY - down.downY) < 6
+
 /** Turns the view by a drag's step from the last point `d` to the pointer, which becomes the last point. */
 export function dragTurn(d: { x: number; y: number }, e: { clientX: number; clientY: number }, setView: Dispatch<SetStateAction<OrbitView>>) {
   const dx = e.clientX - d.x

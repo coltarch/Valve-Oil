@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useWidth } from './common'
 import { Legend, TipRow, niceStep } from './chart'
-import { AxisText, beside, pointerX } from '../chart'
-import { ChartTip } from '../ui'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { t } from '../../i18n'
 
 export type BedSoakChartPoint = { x: number; y: number; name?: string }
@@ -40,7 +39,9 @@ type Props = {
 }
 
 const LEFT = 44
+// Room for the lines' last values beside them. A narrow chart draws them over its lines and keeps the width for the plot.
 const RIGHT = 78
+const RIGHT_NARROW = 12
 const BOTTOM = 22
 
 /**
@@ -51,7 +52,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
   const [wrap, width] = useWidth<HTMLDivElement>()
   const [pointerIn, setPointerIn] = useState(false)
 
-  const plotW = Math.max(100, width - LEFT - RIGHT)
+  const plotW = Math.max(100, width - LEFT - (width < 480 ? RIGHT_NARROW : RIGHT))
   // Event labels sit above the plot, centred on their line, in rows that don't overlap.
   const minutesPerPixel = (xMax - xMin) / plotW
   const rowEnds: number[] = []
@@ -77,7 +78,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
   if (yMax == null) hi = Math.ceil(hi / yStep) * yStep
   const sx = (x: number) => LEFT + ((x - xMin) / (xMax - xMin || 1)) * plotW
   const sy = (y: number) => top + plotH - ((y - lo) / (hi - lo || 1)) * plotH
-  const xStep = niceStep((xMax - xMin) / Math.max(2, Math.floor(plotW / 70)))
+  const xStep = niceStep((xMax - xMin) / Math.max(2, Math.floor(plotW / (plotW < 300 ? 45 : 70))))
   const xTicks: number[] = []
   for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax + 1e-9; x += xStep) if (x > xMin) xTicks.push(Math.round(x * 1000) / 1000)
   const yTicks: number[] = []
@@ -99,29 +100,24 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
     // Only a point near the pointer, so a line that hasn't started yet shows nothing.
     return best && Math.abs(best.x - x) <= Math.max((xMax - xMin) / 25, 0.5) ? best : null
   }
+  const pointer = useChartPointer((at) => {
+    setPointerIn(!!at)
+    onHover(at && at.x >= LEFT && at.x <= LEFT + plotW ? xMin + ((at.x - LEFT) / plotW) * (xMax - xMin) : null)
+  })
   const hx = hoverX != null && hoverX >= xMin && hoverX <= xMax ? hoverX : null
 
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <span className="text-[13px] font-semibold">{title}</span>
-        {note && <span className="text-[12px] text-ink-3">{note}</span>}
-        {series.length > 1 && <Legend items={series} />}
-        <span className="flex-1" />
-        <span className="text-[12px] text-ink-3">{unit}</span>
+      <div className="flex items-baseline gap-x-3">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          <span className="text-[13px] font-semibold">{title}</span>
+          {note && <span className="text-[12px] text-ink-3">{note}</span>}
+          {series.length > 1 && <Legend items={series} />}
+        </span>
+        <span className="flex-none text-[12px] text-ink-3">{unit}</span>
       </div>
       <div ref={wrap} className="relative" style={{ height: chartH }}>
-        <svg
-          width={width}
-          height={chartH}
-          className="block"
-          onPointerMove={(e) => {
-            const px = pointerX(e)
-            setPointerIn(true)
-            onHover(px >= LEFT && px <= LEFT + plotW ? xMin + ((px - LEFT) / plotW) * (xMax - xMin) : null)
-          }}
-          onPointerLeave={() => (setPointerIn(false), onHover(null))}
-        >
+        <svg width={width} height={chartH} className="block touch-pan-y" {...pointer}>
           {band && <rect x={LEFT} width={plotW} y={sy(Math.min(hi, band.to))} height={Math.max(0, sy(Math.max(lo, band.from)) - sy(Math.min(hi, band.to)))} fill={band.color} />}
           {yTicks.map((y) => (
             <g key={`y${y}`}>
@@ -181,7 +177,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
             })}
         </svg>
         {hx != null && pointerIn && (
-          <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(hx), width), top }}>
+          <PlacedTip from={sx(hx)} width={width} top={top}>
             <div className="mb-0.5 text-ink-3">{timeLabel(hx)}</div>
             {series.map((s) => {
               const p = nearest(s, hx)
@@ -192,7 +188,7 @@ export function BedSoakChart({ title, note, unit, series, xMin, xMax, yMin, yMax
                 </TipRow>
               ) : null
             })}
-          </ChartTip>
+          </PlacedTip>
         )}
       </div>
     </div>

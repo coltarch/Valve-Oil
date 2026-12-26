@@ -13,7 +13,6 @@
   "not_while_printing": "Недоступно во время печати",
   "save_then_firmware_restart": "Сохранить, затем FIRMWARE_RESTART",
   "save_then_restart": "Сохранить, затем перезапустить {{service}}",
-  "restart": "Перезапустить",
   "locked": "fluidd.cfg на принтере доступен только для чтения. Valve Oil оставляет его таким, каким его поставляет QIDI.",
   "phrases": {
     "find": "Найти",

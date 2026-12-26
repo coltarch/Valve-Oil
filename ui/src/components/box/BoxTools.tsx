@@ -54,7 +54,7 @@ export function BoxToolsCard() {
   const box = useBox()
   if (useToolButtons(box).length === 0) return null
   return (
-    <Card title={t('box.tools.title')} aside={box.printState === 'printing' ? t('box.tools.unavailable_printing') : undefined}>
+    <Card title={t('box.tools.title')}>
       <BoxToolButtons box={box} />
     </Card>
   )
