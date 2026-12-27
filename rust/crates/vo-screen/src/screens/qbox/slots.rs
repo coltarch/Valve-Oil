@@ -13,6 +13,7 @@ use crate::data::box_model::{
 use crate::data::format;
 use crate::data::i18n::Language;
 use crate::data::qbox::{Slot, EXTERNAL_SLOT};
+use crate::data::spool_library::count;
 use crate::data::state::State;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
@@ -288,10 +289,11 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
     }
     y += lh(16.0) + 4.0;
     if slot.present {
-        // With Spoolman, what's left on the slot's spool follows the brand, or that its new tag needs a spool.
+        // What's left on or used from the slot's spool follows the brand, or that its new tag needs a spool.
         let brand = slot.vendor.clone().unwrap_or_else(|| "—".into());
         let bs = TextStyle::new(13.0, REGULAR);
         let extra = match spool_of(s, slot) {
+            Some(SlotSpool::Spool(sp)) if s.own_spools() => Some((count(sp, s.language()), ink_2)),
             Some(SlotSpool::Spool(sp)) => {
                 sp.remaining_weight.map(|w| (format::weight(w.max(0.0), s.language()), ink_2))
             }
@@ -802,19 +804,23 @@ enum SlotSpool<'a> {
     Unread(u64),
     NewTag,
     None,
+    /// The library has nothing counted for the slot, or hasn't sent it.
+    Uncounted,
 }
 
 const SPOOL_BUTTON_W: f32 = 208.0;
 /// A line of a slot's warning that wraps.
 const WARNING_LINE: f32 = 16.5;
 
-/// The slot's spool when Spoolman is on and Valve Oil's module reports the slots' spools, for a slot with filament or
-/// a new tag.
+/// The slot's spool when spools are kept and Valve Oil's module reports the slots' spools, for a slot with filament or
+/// a new tag. A library that doesn't answer shows the slots as with spools off.
 fn spool_of<'a>(s: &'a State, slot: &Slot) -> Option<SlotSpool<'a>> {
-    if !s.spoolman {
-        return None;
+    let ss = s.slots()?;
+    if s.own_spools() {
+        let id = ss.spools.get(&slot.index);
+        let spool = id.and_then(|id| s.slot_spools.get(id)).map_or(SlotSpool::Uncounted, SlotSpool::Spool);
+        return (s.library.up && s.library.error.is_none() && (slot.present || id.is_some())).then_some(spool);
     }
-    let ss = crate::data::spoolman::slot_spools(&s.printer)?;
     if ss.needs_spool.contains(&slot.index) {
         return Some(SlotSpool::NewTag);
     }
@@ -843,6 +849,8 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
     super::spool::ring_spool(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
     let language = s.language();
     let (top, sub) = match which {
+        SlotSpool::Spool(sp) if s.own_spools() => (spool_name(language, sp.id), count(sp, language)),
+        SlotSpool::Uncounted => (ui.tr("Spool").to_string(), String::new()),
         SlotSpool::Spool(sp) => {
             let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));
             let of = sp.initial_weight.map(|w| format::weight(w, language));
@@ -864,7 +872,7 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
     };
     let tx = r.x + 12.0 + 34.0 + 10.0;
     let tw = r.right() - 12.0 - 18.0 - 6.0 - tx;
-    let block = 15.0 * 1.25 + 13.0 * 1.25;
+    let block = 15.0 * 1.25 + if sub.is_empty() { 0.0 } else { 13.0 * 1.25 };
     let y = r.center_y() - block / 2.0;
     widgets::text_fit(ui, tx, y, 15.0 * 1.25, &top, TextStyle::new(15.0, BOLD), ink, tw);
     widgets::text_fit(ui, tx, y + 15.0 * 1.25, 13.0 * 1.25, &sub, TextStyle::new(13.0, REGULAR), ink_2, tw);
