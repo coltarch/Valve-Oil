@@ -35,7 +35,7 @@ const MAX_TEXT: usize = 100;
 /// The most colors kept for a filament.
 const MAX_COLORS: usize = 16;
 
-type Answer = Result<Value, Failed>;
+pub type Answer = Result<Value, Failed>;
 
 /// Whether a path is the spool library's.
 pub fn is_route(path: &str) -> bool {
@@ -109,6 +109,11 @@ impl Spools {
         });
     }
 
+    #[cfg(test)]
+    pub fn kept(&self, id: i64) -> Answer {
+        self.store.spool(id)
+    }
+
     /// Take a filament library ID off the spools, before the library gives it to another filament.
     pub fn forget_filament(&self, id: &str) -> Result<(), String> {
         self.store.forget_filament(id).map_err(|failed| match failed {
@@ -173,7 +178,8 @@ impl Spools {
         self.store.weigh(id, start, left)
     }
 
-    fn slot<Hold>(
+    /// `POST spool/slot`.
+    pub(super) fn slot<Hold>(
         &self,
         body: &Map<String, Value>,
         described: impl FnOnce(&str) -> (Option<[Option<String>; 3]>, Hold),
@@ -304,7 +310,10 @@ fn hex(text: &str) -> Option<Vec<u8>> {
         .chars()
         .map(|digit| digit.to_digit(16).map(|value| value as u8))
         .collect::<Option<_>>()?;
-    (digits.len() % 2 == 0).then(|| digits.chunks_exact(2).map(|pair| pair[0] << 4 | pair[1]).collect())
+    digits
+        .len()
+        .is_multiple_of(2)
+        .then(|| digits.chunks_exact(2).map(|pair| pair[0] << 4 | pair[1]).collect())
 }
 
 /// A query string's names and values, decoded as a form's.
@@ -335,3 +344,459 @@ fn decoded(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    /// The library served on a port of its own, beside a filament library that knows only QFJ00.
+    struct Served {
+        port: u16,
+        spools: Arc<Spools>,
+        database: PathBuf,
+    }
+
+    impl Served {
+        fn new(name: &str) -> Served {
+            let server = vo_http::Server::bind("127.0.0.1:0").unwrap();
+            let port = server.port();
+            let database = crate::filaments::library::tests::temp(name).join("spools.db");
+            let spools = Arc::new(Spools::new(database.clone(), &format!("127.0.0.1:{port}")));
+            let serving = Arc::clone(&spools);
+            std::thread::spawn(move || {
+                server.serve(move |request| {
+                    serving.serve(request, |id| {
+                        let known = ["PLA Rapido", "QIDI", "PLA"].map(|text| Some(text.to_string()));
+                        ((id == "QFJ00").then_some(known), ())
+                    })
+                })
+            });
+            Served { port, spools, database }
+        }
+
+        fn sent(&self, method: &str, path: &str, headers: &str, body: &str) -> (u16, Value) {
+            let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+            let request = format!(
+                "{method} {path} HTTP/1.1\r\n{headers}Connection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(request.as_bytes()).unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+            let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+            (status, serde_json::from_str(body).unwrap_or_default())
+        }
+
+        /// A call as Moonraker sends it.
+        fn call(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+            let body = if body.is_null() {
+                String::new()
+            } else {
+                body.to_string()
+            };
+            let host = format!("Host: 127.0.0.1:{}\r\n", self.port);
+            self.sent(method, &format!("/spools/api/v1/{path}"), &host, &body)
+        }
+
+        fn get(&self, path: &str) -> Value {
+            let (status, body) = self.call("GET", path, Value::Null);
+            assert_eq!(status, 200, "{path} {body}");
+            body
+        }
+
+        /// The number of the spool a slot call answers, None for no spool.
+        fn slot(&self, slot: i64, action: &str, spool: Option<i64>, tag: Option<&str>) -> Option<i64> {
+            let (status, body) = self.call("POST", "spool/slot", slot_call(slot, action, spool, tag));
+            assert_eq!(status, 200, "{body}");
+            body["spool"]["id"].as_i64()
+        }
+
+        fn listed(&self) -> Vec<i64> {
+            let page = self.get("spool");
+            let spools = page["spools"].as_array().unwrap();
+            spools.iter().map(|spool| spool["id"].as_i64().unwrap()).collect()
+        }
+
+        fn status(&self, id: i64) -> u16 {
+            self.call("GET", &format!("spool/{id}"), Value::Null).0
+        }
+    }
+
+    fn slot_call(slot: i64, action: &str, spool: Option<i64>, tag: Option<&str>) -> Value {
+        json!({"slot": slot, "action": action, "spool": spool, "tag": tag, "filament":
+            {"library": null, "vendor": "Acme", "name": "Red", "material": "PETG", "colors": ["FF0000"]}})
+    }
+
+    #[test]
+    fn only_requests_to_the_loopback_address_are_answered() {
+        let served = Served::new("spools-host");
+        let port = served.port;
+        for headers in [
+            "".to_string(),
+            "Host: printer.local\r\n".into(),
+            "Host: 127.0.0.1\r\n".into(),
+            format!("Host: localhost:{port}\r\n"),
+            format!("Host: 127.0.0.1:{port}\r\nOrigin: http://printer.local\r\n"),
+        ] {
+            for (method, path) in [
+                ("GET", "spool"),
+                ("DELETE", "spool/1"),
+                ("POST", "spool/slot"),
+                ("GET", "nothing"),
+            ] {
+                let (status, body) = served.sent(method, &format!("/spools/api/v1/{path}"), &headers, "{}");
+                assert_eq!(status, 403, "{method} {path} {headers}");
+                assert!(body["message"].is_string());
+            }
+        }
+        assert_eq!(served.call("GET", "info", Value::Null).0, 200);
+        assert_eq!(served.call("GET", "nothing", Value::Null).0, 404);
+        assert!(is_route("/spools/api/v1/spool") && is_route("//spools/x") && !is_route("/api/library"));
+    }
+
+    #[test]
+    fn use_is_counted_in_grams_and_past_the_starting_weight() {
+        let served = Served::new("spools-use");
+        let (_, body) = served.call(
+            "POST",
+            "spool/slot",
+            json!({"slot": 16, "action": "start", "spool": null, "tag": null,
+                "filament": {"library": "QFJ00", "vendor": "x", "name": "x", "material": "x", "colors": ["00ff00", "0000FF"]}}),
+        );
+        let spool = &body["spool"];
+        assert_eq!((&spool["id"], &spool["used_weight"]), (&json!(1), &json!(0.0)));
+        assert_eq!(spool["registered"], "1970-01-01T00:00:00Z");
+        for unknown in ["first_used", "last_used", "initial_weight", "remaining_weight"] {
+            assert!(spool.get(unknown).is_none(), "{unknown}");
+        }
+        // The filament library's own name, brand, and type.
+        let filament = &spool["filament"];
+        assert_eq!(filament["name"], "PLA Rapido");
+        assert_eq!(filament["vendor"]["name"], "QIDI");
+        assert_eq!(
+            (&filament["material"], &filament["density"]),
+            (&json!("PLA"), &json!(1.24))
+        );
+        assert_eq!(
+            (&filament["external_id"], &filament["diameter"]),
+            (&json!("QFJ00"), &json!(1.75))
+        );
+        assert_eq!(filament["multi_color_hexes"], "00FF00,0000FF");
+        assert!(filament.get("color_hex").is_none());
+
+        let (status, spool) = served.call("PUT", "spool/1/use", json!({"use_length": 1000.0}));
+        assert_eq!((status, &spool["used_weight"]), (200, &json!(2.983)));
+        assert_eq!(spool["first_used"], spool["registered"]);
+        assert_eq!(served.call("PATCH", "spool/1", json!({"initial_weight": 10})).0, 200);
+        let (_, spool) = served.call("PUT", "spool/1/use", json!({"use_weight": 20}));
+        assert_eq!(
+            (&spool["used_weight"], &spool["remaining_weight"]),
+            (&json!(22.983), &json!(0.0))
+        );
+        assert_eq!(served.get("spool/1"), spool);
+
+        assert_eq!(served.call("PUT", "spool/7/use", json!({"use_length": 1})).0, 404);
+        assert_eq!(served.call("PUT", "spool/7/use", json!({"use_weight": 1})).0, 404);
+        for body in [
+            json!({}),
+            json!({"use_length": -1}),
+            json!({"use_length": "1"}),
+            json!({"use_length": 1, "use_weight": 1}),
+            json!([]),
+        ] {
+            assert_eq!(served.call("PUT", "spool/1/use", body.clone()).0, 400, "{body}");
+        }
+    }
+
+    #[test]
+    fn weights_are_set_together_or_alone() {
+        let served = Served::new("spools-weights");
+        served.slot(0, "start", None, None);
+        served.call("PUT", "spool/1/use", json!({"use_weight": 100}));
+        let weigh = |body: Value| {
+            let (status, spool) = served.call("PATCH", "spool/1", body);
+            let grams = |name: &str| spool[name].as_f64().unwrap_or(-1.0);
+            (
+                status,
+                grams("initial_weight"),
+                grams("used_weight"),
+                grams("remaining_weight"),
+            )
+        };
+        // Without a starting weight, what's left makes one with the use so far.
+        assert_eq!(weigh(json!({"remaining_weight": 400})), (200, 500.0, 100.0, 400.0));
+        assert_eq!(weigh(json!({"remaining_weight": 300})), (200, 500.0, 200.0, 300.0));
+        assert_eq!(weigh(json!({"initial_weight": 1000})), (200, 1000.0, 200.0, 800.0));
+        assert_eq!(
+            weigh(json!({"initial_weight": 750, "remaining_weight": 750.0})),
+            (200, 750.0, 0.0, 750.0)
+        );
+        for refused in [
+            json!({"remaining_weight": 751}),
+            json!({"initial_weight": 100, "remaining_weight": 101}),
+            json!({"initial_weight": 0}),
+            json!({"initial_weight": null}),
+            json!({}),
+        ] {
+            assert_eq!(weigh(refused.clone()).0, 400, "{refused}");
+        }
+        assert_eq!(served.get("spool/1")["remaining_weight"], 750.0);
+        assert_eq!(served.call("PATCH", "spool/2", json!({"initial_weight": 1})).0, 404);
+    }
+
+    #[test]
+    fn a_slot_keeps_at_most_one_untagged_spool_without_a_weight() {
+        let served = Served::new("spools-loose");
+        assert_eq!(served.slot(0, "start", None, None), Some(1));
+        assert_eq!(served.slot(1, "start", None, None), Some(2));
+        assert_eq!(served.listed(), [] as [i64; 0]);
+        assert_eq!(served.get("material"), json!([]));
+        // The slot's next one takes its place, and no other slot's, with a number of its own.
+        assert_eq!(served.slot(0, "new", None, None), Some(3));
+        assert_eq!((served.status(1), served.status(2)), (404, 200));
+        // A weight keeps it.
+        served.call("PATCH", "spool/3", json!({"initial_weight": 1000}));
+        assert_eq!(served.slot(0, "start", None, None), Some(4));
+        assert_eq!(served.listed(), [3]);
+        // So does a tag.
+        assert_eq!(served.slot(0, "find", Some(4), Some("04AABBCC")), Some(4));
+        assert_eq!(served.slot(0, "start", None, None), Some(5));
+        assert_eq!(served.listed(), [4, 3]);
+        // Given to another slot, it takes that slot's place.
+        assert_eq!(served.slot(1, "give", Some(5), None), Some(5));
+        assert_eq!(served.status(2), 404);
+        assert_eq!(served.slot(0, "start", None, None), Some(6));
+        assert_eq!(served.status(5), 200);
+        assert_eq!(served.slot(1, "start", None, None), Some(7));
+        assert_eq!(served.status(5), 404);
+    }
+
+    #[test]
+    fn a_tag_leads_to_its_spool_until_another_takes_it() {
+        let served = Served::new("spools-tags");
+        let tag = Some("04AABBCCDDEEFF");
+        // Reading a tag no spool has starts nothing.
+        assert_eq!(served.slot(0, "find", None, tag), None);
+        assert_eq!(served.slot(0, "find", Some(9), tag), None);
+        assert_eq!(served.slot(0, "start", None, tag), Some(1));
+        // In any slot, and also when the start is asked again.
+        assert_eq!(served.slot(5, "find", None, Some("04aabbccddeeff")), Some(1));
+        assert_eq!(served.slot(0, "start", None, tag), Some(1));
+        // The tag's spool, not the slot's untagged one.
+        assert_eq!(served.slot(2, "start", None, None), Some(2));
+        assert_eq!(served.slot(2, "find", Some(2), tag), Some(1));
+        // A new spool takes it, and so does an earlier one given to the slot.
+        assert_eq!(served.slot(0, "new", None, tag), Some(3));
+        assert_eq!(served.slot(0, "find", None, tag), Some(3));
+        assert_eq!(served.slot(0, "give", Some(1), tag), Some(1));
+        assert_eq!(served.slot(0, "find", None, tag), Some(1));
+        // A second tag for the same spool.
+        assert_eq!(served.slot(0, "give", Some(1), Some("11223344")), Some(1));
+        assert_eq!(served.slot(0, "find", None, tag), Some(1));
+        // A deleted spool's tag is unknown, and its number stays unused.
+        assert_eq!(served.call("DELETE", "spool/1", Value::Null).1["message"], "Success");
+        assert_eq!(served.call("DELETE", "spool/1", Value::Null).0, 404);
+        assert_eq!(served.slot(0, "find", None, tag), None);
+        assert_eq!(served.call("DELETE", "spool/3", Value::Null).0, 200);
+        assert_eq!(served.slot(0, "start", None, tag), Some(4));
+        assert_eq!(served.slot(0, "find", None, Some("11223344")), None);
+    }
+
+    #[test]
+    fn a_slots_filament_change_reaches_its_spool() {
+        let served = Served::new("spools-filament");
+        served.slot(0, "start", None, None);
+        let mut change = slot_call(0, "filament", Some(1), None);
+        change["filament"] =
+            json!({"library": "QFJ09", "vendor": " Acme ", "name": "Blue", "material": "ABS", "colors": []});
+        let (_, body) = served.call("POST", "spool/slot", change.clone());
+        let filament = &body["spool"]["filament"];
+        assert_eq!(
+            (&filament["name"], &filament["vendor"]["name"]),
+            (&json!("Blue"), &json!("Acme"))
+        );
+        assert_eq!(filament["density"], 1.05);
+        // The filament library doesn't know QFJ09, and may give it to another filament.
+        assert!(filament.get("external_id").is_none());
+        // A slot without a filament changes nothing.
+        change["filament"] = Value::Null;
+        assert_eq!(served.call("POST", "spool/slot", change).1, body);
+        // A deleted spool leaves the slot without one.
+        assert_eq!(served.slot(0, "filament", Some(8), None), None);
+    }
+
+    #[test]
+    fn slot_calls_that_cant_be_read_are_refused() {
+        let served = Served::new("spools-refused");
+        let good = slot_call(0, "find", None, Some("04AABBCC"));
+        for (name, value) in [
+            ("slot", json!(17)),
+            ("slot", json!(null)),
+            ("action", json!("drop")),
+            ("spool", json!("1")),
+            ("tag", json!("04AABB")),
+            ("tag", json!("04AABBCCD")),
+            ("tag", json!("04AABBCCDDEEFF00112233")),
+            ("tag", json!(null)),
+            ("filament", json!([])),
+            ("filament", json!({"colors": ["red"]})),
+            ("filament", json!({"name": 5})),
+        ] {
+            let mut body = good.clone();
+            body[name] = value;
+            assert_eq!(served.call("POST", "spool/slot", body.clone()).0, 400, "{body}");
+        }
+        assert_eq!(
+            served.call("POST", "spool/slot", slot_call(0, "give", None, None)).0,
+            400
+        );
+        assert_eq!(
+            served.call("POST", "spool/slot", slot_call(0, "give", Some(1), None)).0,
+            404
+        );
+    }
+
+    #[test]
+    fn a_page_holds_at_most_200_spools() {
+        let served = Served::new("spools-limit");
+        for tag in 0..203 {
+            served.slot(0, "start", None, Some(&format!("{tag:08X}")));
+        }
+        let length = |page: &Value| page["spools"].as_array().unwrap().len();
+        assert_eq!(length(&served.get("spool")), 50);
+        let page = served.get("spool?limit=1000");
+        assert_eq!(length(&page), 200);
+        let next = page["next"].as_str().unwrap();
+        let last = served.get(&format!(
+            "spool?limit=1000&before={next}&search=acme+r%65d&material=PETG"
+        ));
+        assert_eq!((length(&last), &last["next"]), (3, &Value::Null));
+        for query in ["limit=0", "limit=x", "before=5", "before=a-b"] {
+            assert_eq!(
+                served.call("GET", &format!("spool?{query}"), Value::Null).0,
+                400,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_library_that_cant_be_read_answers_503() {
+        let served = Served::new("spools-unreadable");
+        std::fs::write(&served.database, vec![b'x'; 9000]).unwrap();
+        for (method, path, body) in [
+            ("GET", "spool/1", Value::Null),
+            ("GET", "spool", Value::Null),
+            ("PUT", "spool/1/use", json!({"use_length": 1})),
+            ("POST", "spool/slot", slot_call(0, "start", None, None)),
+        ] {
+            let (status, body) = served.call(method, path, body);
+            assert_eq!(status, 503, "{method} {path} {body}");
+            assert!(body["message"].is_string());
+        }
+    }
+
+    /// A WebSocket client as Moonraker's.
+    struct Listener(TcpStream);
+
+    impl Listener {
+        fn connect(served: &Served) -> Listener {
+            let mut stream = TcpStream::connect(("127.0.0.1", served.port)).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let request = format!(
+                "GET /spools/api/v1/spool HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUpgrade: websocket\r\n\
+                 Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+                 Sec-WebSocket-Version: 13\r\n\r\n",
+                served.port
+            );
+            stream.write_all(request.as_bytes()).unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                stream.read_exact(&mut byte).unwrap();
+                head.push(byte[0]);
+            }
+            assert!(head.starts_with(b"HTTP/1.1 101"));
+            let mut listener = Listener(stream);
+            // Answered once it is among the clients told of changes.
+            listener.send(websocket::OP_PING, b"hi");
+            assert_eq!(listener.receive(), (websocket::OP_PONG, b"hi".to_vec()));
+            listener
+        }
+
+        fn send(&mut self, opcode: u8, payload: &[u8]) {
+            let mut frame = vec![0x80 | opcode, 0x80 | payload.len() as u8, 0, 0, 0, 0];
+            frame.extend(payload);
+            self.0.write_all(&frame).unwrap();
+        }
+
+        fn receive(&mut self) -> (u8, Vec<u8>) {
+            let mut head = [0; 2];
+            self.0.read_exact(&mut head).unwrap();
+            let mut length = usize::from(head[1]);
+            if length == 126 {
+                let mut extended = [0; 2];
+                self.0.read_exact(&mut extended).unwrap();
+                length = usize::from(u16::from_be_bytes(extended));
+            }
+            let mut payload = vec![0; length];
+            self.0.read_exact(&mut payload).unwrap();
+            (head[0] & 0x0F, payload)
+        }
+
+        /// The next change's type and spool.
+        fn change(&mut self) -> (String, Value) {
+            let (opcode, payload) = self.receive();
+            assert_eq!(opcode, websocket::OP_TEXT);
+            let event: Value = serde_json::from_slice(&payload).unwrap();
+            assert_eq!(event["resource"], "spool");
+            (event["type"].as_str().unwrap().to_string(), event["payload"].clone())
+        }
+    }
+
+    #[test]
+    fn clients_are_told_of_every_change() {
+        let served = Served::new("spools-events");
+        let mut listener = Listener::connect(&served);
+        served.slot(0, "start", None, None);
+        let (kind, spool) = listener.change();
+        assert_eq!((kind.as_str(), &spool["id"]), ("added", &json!(1)));
+        let (_, charged) = served.call("PUT", "spool/1/use", json!({"use_length": 500}));
+        assert_eq!(listener.change(), ("updated".to_string(), charged));
+        // Nothing changed.
+        served.slot(0, "filament", Some(1), None);
+        served.call("PUT", "spool/1/use", json!({"use_length": 0}));
+        served.call("PATCH", "spool/1", json!({"remaining_weight": -1}));
+        // The slot's next untagged spool takes the first one's place.
+        served.slot(0, "start", None, None);
+        let (kind, spool) = listener.change();
+        assert_eq!((kind.as_str(), &spool["id"]), ("deleted", &json!(1)));
+        assert_eq!(listener.change().0, "added");
+        listener.send(websocket::OP_CLOSE, &[0x03, 0xE8]);
+        assert_eq!(listener.receive(), (websocket::OP_CLOSE, vec![0x03, 0xE8]));
+        assert_eq!(listener.0.read(&mut [0; 8]).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_client_that_stops_reading_is_dropped_and_holds_nothing_up() {
+        let served = Served::new("spools-stalled");
+        let mut stalled = Listener::connect(&served);
+        let mut reading = Listener::connect(&served);
+        // Far more than the sockets and the waiting messages hold.
+        let spool = json!({"name": "x".repeat(60_000)});
+        for _ in 0..1000 {
+            served.spools.store.hub.send("updated", spool.clone());
+            assert_eq!(reading.change().1, spool);
+        }
+        let mut rest = Vec::new();
+        // Ends, with or without a reset, instead of waiting for more.
+        if let Err(error) = stalled.0.read_to_end(&mut rest) {
+            assert_eq!(error.kind(), std::io::ErrorKind::ConnectionReset);
+        }
+        assert!(rest.len() < 1000 * 60_000);
+    }
+}

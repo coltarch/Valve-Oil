@@ -105,12 +105,15 @@ pub enum Use {
     Weight(i64),
 }
 
+/// A spool's place in the list of earlier spools, its last use and ID.
+pub type Place = (i64, i64);
+
 /// A page of earlier spools.
 #[derive(Clone, Debug)]
 pub struct Page {
     pub limit: usize,
-    /// The last use and ID of the spool the page follows.
-    pub before: Option<(i64, i64)>,
+    /// The spool the page follows.
+    pub before: Option<Place>,
     pub search: String,
     pub material: Option<String>,
 }
@@ -291,8 +294,8 @@ impl Store {
         }
     }
 
-    /// A page of earlier spools, newest use first, and where the next page starts.
-    pub fn page(&self, page: &Page) -> Result<(Vec<Value>, Option<(i64, i64)>), Failed> {
+    /// A page of earlier spools, newest use first, and the spool the next page follows.
+    pub fn page(&self, page: &Page) -> Result<(Vec<Value>, Option<Place>), Failed> {
         self.with(|connection, _| {
             let before = page.before.unwrap_or((i64::MAX, i64::MAX));
             // One more than the page, to know whether another follows.
@@ -494,11 +497,11 @@ fn filament_row(transaction: &Transaction, filament: &Filament) -> Result<i64, F
 
 /// The newest spools whose number, brand, name, or material the search matches, by taking the newest of each matching
 /// filament's in turn.
-fn filtered(connection: &Connection, page: &Page, before: (i64, i64), wanted: usize) -> Result<Vec<SpoolRow>, Failed> {
+fn filtered(connection: &Connection, page: &Page, before: Place, wanted: usize) -> Result<Vec<SpoolRow>, Failed> {
     let search = page.search.to_lowercase();
     let words: Vec<&str> = search.split_whitespace().collect();
     let mut next = connection.prepare_cached(NEXT_OF_FILAMENT)?;
-    let mut newest_of = |filament: i64, before: (i64, i64)| {
+    let mut newest_of = |filament: i64, before: Place| {
         next.query_row(params![filament, before.0, before.1], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
         })
@@ -647,5 +650,206 @@ impl SpoolRow {
         }
         spool["filament"] = Value::Object(filament);
         spool
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filaments::library::tests::temp;
+    use std::fs;
+
+    fn store(name: &str) -> Store {
+        Store::new(temp(name).join("spools.db"))
+    }
+
+    fn filament(name: &str, material: &str) -> Filament {
+        Filament {
+            library: None,
+            vendor: Some("Acme".into()),
+            name: Some(name.into()),
+            material: Some(material.into()),
+            colors: vec![255, 0, 0],
+        }
+    }
+
+    /// A tagged spool of `filament`, last used at `last`.
+    fn used(store: &Store, tag: u32, filament: Filament, last: i64) -> i64 {
+        let request = SlotRequest {
+            slot: 0,
+            action: Action::New,
+            spool: None,
+            tag: Some(tag.to_be_bytes().to_vec()),
+            filament: Some(filament),
+        };
+        let id = store.slot(&request).unwrap().unwrap()["id"].as_i64().unwrap();
+        store.charge(id, Use::Weight(1000), last).unwrap();
+        id
+    }
+
+    /// Every page's IDs, `limit` at a time.
+    fn pages(store: &Store, limit: usize, search: &str, material: Option<&str>) -> Vec<Vec<i64>> {
+        let mut out = Vec::new();
+        let mut before = None;
+        loop {
+            let (spools, next) = store
+                .page(&Page {
+                    limit,
+                    before,
+                    search: search.into(),
+                    material: material.map(str::to_string),
+                })
+                .unwrap();
+            out.push(spools.iter().map(|spool| spool["id"].as_i64().unwrap()).collect());
+            if next.is_none() {
+                return out;
+            }
+            before = next;
+        }
+    }
+
+    #[test]
+    fn pages_follow_each_other_newest_use_first() {
+        let store = store("spools-pages");
+        // Two pairs last used in the same second, and one never used.
+        for (tag, last) in [(1, 50), (2, 70), (3, 50), (4, 90), (5, 70)] {
+            used(&store, tag, filament(if tag < 3 { "Red" } else { "Blue" }, "PLA"), last);
+        }
+        let unused = SlotRequest {
+            slot: 0,
+            action: Action::New,
+            spool: None,
+            tag: Some(vec![9; 7]),
+            filament: Some(filament("Blue", "PLA")),
+        };
+        store.slot(&unused).unwrap();
+        assert_eq!(pages(&store, 2, "", None), [vec![4, 5], vec![2, 3], vec![1, 6]]);
+        assert_eq!(pages(&store, 6, "", None), [vec![4, 5, 2, 3, 1, 6]]);
+        assert_eq!(pages(&store, 4, "acme", None), [vec![4, 5, 2, 3], vec![1, 6]]);
+        assert_eq!(pages(&store, 2, "blue", Some("PLA")), [vec![4, 5], vec![3, 6]]);
+    }
+
+    #[test]
+    fn a_search_matches_a_number_brand_name_or_material() {
+        let store = store("spools-search");
+        used(&store, 1, filament("Rapido", "PLA"), 10);
+        used(&store, 2, filament("Überzug 1", "PETG"), 20);
+        used(&store, 3, filament("Rapido", "PETG"), 30);
+        let found = |search: &str, material: Option<&str>| pages(&store, 50, search, material).concat();
+        assert_eq!(found("rapido", None), [3, 1]);
+        assert_eq!(found("ACME petg", None), [3, 2]);
+        assert_eq!(found("überzug", None), [2]);
+        // Spool 1, and the name with a 1 in it.
+        assert_eq!(found("1", None), [2, 1]);
+        assert_eq!(found("#3", None), [3]);
+        assert_eq!(found("1", Some("PLA")), [1]);
+        assert_eq!(found("", Some("PETG")), [3, 2]);
+        assert_eq!(found("nothing", None), [] as [i64; 0]);
+        assert_eq!(pages(&store, 1, "1", None), [[2], [1]]);
+        assert_eq!(store.materials().unwrap(), ["PETG", "PLA"]);
+        store.delete(1).unwrap();
+        assert_eq!(store.materials().unwrap(), ["PETG"]);
+    }
+
+    #[test]
+    fn a_file_that_cant_be_read_is_left_as_it_is() {
+        let store = store("spools-damaged");
+        fs::write(&store.path, vec![b'x'; 9000]).unwrap();
+        assert!(matches!(store.spool(1), Err(Failed::Storage(_))));
+        assert!(matches!(store.delete(1), Err(Failed::Storage(_))));
+        assert!(store.forget_filament("QFJ00").is_ok());
+        assert_eq!(fs::read(&store.path).unwrap(), vec![b'x'; 9000]);
+        // Once it is gone, a new one is made without a restart.
+        fs::remove_file(&store.path).unwrap();
+        assert!(matches!(store.spool(1), Err(Failed::Unknown(1))));
+        assert_eq!(used(&store, 1, filament("Red", "PLA"), 10), 1);
+    }
+
+    #[test]
+    fn a_file_whose_making_was_cut_short_gets_its_tables() {
+        let store = store("spools-empty");
+        fs::write(&store.path, "").unwrap();
+        assert_eq!(used(&store, 1, filament("Red", "PLA"), 10), 1);
+    }
+
+    #[test]
+    fn another_opening_finds_every_spool() {
+        let store = store("spools-reopen");
+        used(&store, 1, filament("Red", "PLA"), 10);
+        let again = Store::new(store.path.clone());
+        assert_eq!(again.spool(1).unwrap(), store.spool(1).unwrap());
+    }
+
+    #[test]
+    fn no_query_reads_every_spool_or_tag() {
+        let store = store("spools-plans");
+        let queries = [
+            SPOOL,
+            TAGGED,
+            CHARGE,
+            PAGE,
+            NEXT_OF_FILAMENT,
+            NUMBERED,
+            MATERIALS,
+            DROP_UNUSED_FILAMENT,
+            SAME_FILAMENT,
+        ];
+        store
+            .with(|connection, _| {
+                for query in queries {
+                    let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {query}"))?;
+                    let parameters = vec![0i64; statement.parameter_count()];
+                    let steps: Vec<String> = statement
+                        .query_map(rusqlite::params_from_iter(parameters), |row| row.get(3))?
+                        .collect::<Result<_, _>>()?;
+                    for step in &steps {
+                        let table = step.strip_prefix("SCAN ").and_then(|rest| rest.split(' ').next());
+                        assert!(matches!(table, None | Some("f" | "loose")), "{query}\n{steps:#?}");
+                        // Sorting would read every row first.
+                        assert!(
+                            query == MATERIALS || !step.contains("TEMP B-TREE"),
+                            "{query}\n{steps:#?}"
+                        );
+                    }
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_spool_takes_at_most_100_bytes() {
+        const SPOOLS: i64 = 100_000;
+        let store = store("spools-size");
+        // Tags and last uses in no order, as they come, so the indexes' pages fill as they do on a printer.
+        let mixed = |value: i64| (value as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let bytes = store
+            .change(|transaction, _| {
+                for name in 0..500 {
+                    filament_row(transaction, &filament(&format!("PLA Rapido {name}"), "PLA"))?;
+                }
+                let mut spool = transaction.prepare(
+                    "INSERT INTO spool (filament, start, used, first, last) VALUES (?1, 1000000, ?2, ?3, ?4)",
+                )?;
+                let mut tag = transaction.prepare("INSERT INTO tag (uid, spool) VALUES (?1, ?2)")?;
+                for id in 1..=SPOOLS {
+                    let mix = mixed(id);
+                    let first = 1_800_000_000 + (mix % 100_000_000) as i64;
+                    spool.execute(params![
+                        1 + (mix % 500) as i64,
+                        (mix % 900_000) as i64,
+                        first,
+                        first + 5000
+                    ])?;
+                    tag.execute(params![&mix.to_be_bytes()[..7], id])?;
+                }
+                Ok(transaction.query_row(
+                    "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )?)
+            })
+            .unwrap();
+        assert!(bytes / SPOOLS <= 100, "{} bytes a spool", bytes / SPOOLS);
     }
 }
