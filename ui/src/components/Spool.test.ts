@@ -15,9 +15,9 @@ it('winds filament over the share of a full spool that is left', () => {
   expect(share(0.25)).toBeCloseTo(0.25)
 })
 
-it('still shows the color of a nearly empty spool, and none of an empty one', () => {
-  expect(woundRadius(19, 0.001)).toBeCloseTo(19 * 0.46)
-  expect(woundRadius(19, 0)).toBe(0)
+it('shows the color of a nearly empty spool and of an empty one', () => {
+  expect(share(0.02)).toBeCloseTo(0.2)
+  expect(share(0)).toBeCloseTo(0.2)
   const drawn = (left?: number) => {
     const { container, unmount } = render(createElement(Spool, { slot: { label: '1A', present: true, color: '#2f6bff', reading: false }, size: 38, label: false, left }))
     const html = container.innerHTML
@@ -27,5 +27,5 @@ it('still shows the color of a nearly empty spool, and none of an empty one', ()
   expect(drawn()).toEqual({ color: true, rim: false })
   expect(drawn(1)).toEqual({ color: true, rim: false })
   expect(drawn(0.02)).toEqual({ color: true, rim: true })
-  expect(drawn(0)).toEqual({ color: false, rim: true })
+  expect(drawn(0)).toEqual({ color: true, rim: true })
 })

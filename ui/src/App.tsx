@@ -85,7 +85,7 @@ const I = 22
 const NAV: NavItem[] = [
   { route: 'home', labelKey: 'app.nav.home', icon: <House size={I} />, mobile: true },
   { route: 'files', labelKey: 'app.nav.files', icon: <Folder size={I} />, mobile: true },
-  { route: 'filaments', labelKey: 'common.filament', icon: <Disc3 size={I} /> },
+  { route: 'filaments', labelKey: 'app.nav.library', icon: <Disc3 size={I} /> },
   { route: 'control', labelKey: 'app.nav.control', icon: <Move size={I} />, mobile: true },
   { route: 'console', labelKey: 'app.nav.console', icon: <SquareTerminal size={I} /> },
   { route: 'tune', labelKey: 'app.nav.tune', icon: <Grid3x3 size={I} /> },
@@ -120,7 +120,7 @@ export function App() {
   useApplyIdentity()
   const origin = usePrinterOrigin()
   const railRef = useMoreBelow<HTMLElement>()
-  // Filament opens on the spools while the printer keeps them, and otherwise has only the filament library.
+  // Library opens on the spools while the printer keeps them, and otherwise has only the filament library.
   const spoolsKept = useSpoolsKept()
   const nav = spoolsKept ? NAV.map((n) => (n.route === 'filaments' ? { ...n, path: 'spools' } : n)) : NAV
   const stripsRef = useMoreBelow<HTMLDivElement>()

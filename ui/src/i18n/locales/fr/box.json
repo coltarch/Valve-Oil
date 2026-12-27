@@ -234,7 +234,7 @@
   },
   "filaments": {
     "title": "Filaments",
-    "sections": "Sections Filament",
+    "sections": "Sections de la bibliothèque",
     "import_button": "Importer",
     "export": "Exporter",
     "search_label": "Rechercher un filament",

@@ -16,7 +16,7 @@ export function FilamentsScreen() {
   const tab = kept && sub === 'spools' ? 'spools' : 'library'
   const definition = regionPage({
     route: 'filaments',
-    title: t('common.filament'),
+    title: t('app.nav.library'),
     actions: kept && (
       <Segmented
         value={tab}

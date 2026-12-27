@@ -234,7 +234,7 @@
   },
   "filaments": {
     "title": "耗材",
-    "sections": "耗材分区",
+    "sections": "资料库分区",
     "import_button": "导入",
     "export": "导出",
     "search_label": "搜索耗材",

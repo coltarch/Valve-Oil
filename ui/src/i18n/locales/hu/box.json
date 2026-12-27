@@ -234,7 +234,7 @@
   },
   "filaments": {
     "title": "Filamentek",
-    "sections": "Filament szakaszai",
+    "sections": "A tár szakaszai",
     "import_button": "Importálás",
     "export": "Exportálás",
     "search_label": "Filament keresése",
