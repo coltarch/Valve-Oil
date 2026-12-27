@@ -97,8 +97,8 @@ WRAP_CODE = "QDE_004_013"
 WRAP_MESSAGE = "Detected wrapping filament,please check the filament."
 # QIDI's main statuses set as a pause, print end, or cancel starts.
 PRINT_STOPPING = ("pausing", "print_completing", "cancelling")
-# vo_box_motion's takeover triggers (box_motion.BUFFER, AUTO_FEED).
-BUFFER, AUTO_FEED = "buffer", "auto_feed"
+# vo_box_motion's takeover triggers (box_motion.BUFFER, AUTO_FEED, SLOT_SYNC).
+BUFFER, AUTO_FEED, SLOT_SYNC = "buffer", "auto_feed", "slot_sync"
 BOX_MCU = re.compile(r"^mcu_box(\d+)$")
 SLOT_NAME = re.compile(r"^slot(\d+)$")
 
@@ -149,6 +149,10 @@ class BoxFeed:
         self.left_out = {}
         owner.takeover.cut(BUFFER, self._buffer)
         owner.takeover.cut(AUTO_FEED)
+        # The Q2's box_extras runs the loaded slot's slot_sync at klippy:ready,
+        # after the takeover, which gears that slot to the extruder: it then
+        # has no feed, and no unload or eject can move it.
+        owner.takeover.cut(SLOT_SYNC)
         # After vo_box_motion's own, which finds the Box slots.
         # vo-actor: Klipper start; stops every Box's feed, and no slot moves
         # or is bound to a feed yet, so it switches no motor off.

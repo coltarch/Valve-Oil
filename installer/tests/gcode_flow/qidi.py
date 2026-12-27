@@ -394,6 +394,20 @@ class BoxExtrasQ2(BoxExtras):
     def buffer_button_callback(self, eventtime, state):
         raise HarnessGap("QIDI's buffer_button_callback has no stand-in")
 
+    def handle_connect(self):
+        """Its klippy:ready handler, which only this build uses to set slot_sync up again (harness, 2026-12-27; a
+        Q2's klippy.log the same day). With filament at the toolhead it runs slot_sync(True) on the slot saved
+        slot_sync names, whatever the hub, enable_box, and last_load_slot say, which gears it to the extruder. With
+        none there it saves 'slot-1'. A slot_sync that names no configured slot does nothing."""
+        vendor = self.vendor
+        stepper = vendor.steppers.get(vendor.variables().get("slot_sync"))
+        if stepper is None:
+            return
+        if vendor.toolhead_detects():
+            stepper.slot_sync(True)
+        else:
+            vendor.save("slot_sync", "slot-1")
+
 
 class BoxStepper:
     """box_stepper.so's BoxExtruderStepper for one slot: its motor and sensors, which Valve Oil uses, and
@@ -548,11 +562,13 @@ class BoxStepper:
         (40, 40, 18, 1, slot), 40 mm/s, 40 mm/s^2, 18 mm feeds (hub_load_v, hub_load_a, and hub_load_length, absent
         from stock saved variables), with no abort first, and save slot_sync as the slot. No slot motor is geared to
         the extruder: the Box feeds the slot whenever the buffer asks. With sync_to_extruder too, it aborts the
-        auto-feed first and gears the slot to the extruder. With False: unbind every slot and abort the auto-feed. The Q2's build has no auto-feed: True
-        gears the slot to the extruder (harness, 2026-12-23, box_stepper.so a4605558... on the Q2's own box.cfg)."""
+        auto-feed first and gears the slot to the extruder. With False: unbind every slot and abort the auto-feed. The
+        Q2's build knows no auto-feed: True gears the slot to the extruder, with [box_autofeed] in box.cfg or without
+        (harness, 2026-12-23 and 2026-12-27, box_stepper.so a4605558...)."""
         vendor = self.vendor
         autofeed = vendor.printer.lookup_object("box_autofeed", None)
-        sync_to_extruder = sync_to_extruder or autofeed is None
+        if vendor.box_extras_q2:
+            autofeed, sync_to_extruder = None, True
         if autofeed is not None and (not value or sync_to_extruder):
             autofeed.auto_abort()
         for stepper in vendor.steppers.values():
@@ -1394,6 +1410,7 @@ class Vendor:
                 printer.lookup_object("buttons").register_buttons(
                     [config.getsection(section).get("buffer_pin").lstrip("^!")],
                     self.box_extras.buffer_button_callback)
+                printer.register_event_handler("klippy:ready", self.box_extras.handle_connect)
         elif module == "box_config":
             index = int(section.split()[-1][3:])
             mcu = self.hardware.add_box(index, self.setup.box_firmware)

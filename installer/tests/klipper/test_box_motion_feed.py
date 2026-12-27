@@ -313,7 +313,7 @@ class MotorTests(unittest.TestCase):
 class BufferTests(unittest.TestCase):
     def test_the_buffer_switch_is_cut_from_qidi_and_relayed_to_the_armed_box(self):
         printer = Printer().ready()
-        self.assertEqual([trigger for trigger, _handler in printer.takeover.cuts], ["buffer", "auto_feed"])
+        self.assertEqual([trigger for trigger, _handler in printer.takeover.cuts], ["buffer", "auto_feed", "slot_sync"])
         # Not armed: only read.
         printer.buffer(0)
         self.assertEqual(printer.sent(), [])
