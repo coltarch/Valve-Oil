@@ -1023,7 +1023,7 @@ function voWarnings() {
       ? `Automatic updates are on, but it hasn't been installed yet: ${reasons.join('; ')}.`
       : 'Automatic updates are on, so it will be installed at the next update check while the printer is idle.'
   const firmwareNote = vo.auto && !reasons.length ? " The printer can't be used while it installs." : ''
-  if (release) warnings.push({ id: 'valve_oil_release_waiting', level: 'warning', title: release.reinstall ? 'Valve Oil needs to be installed again.' : `Valve Oil ${release.version} is waiting.`, message: waiting })
+  if (release) warnings.push({ id: 'valve_oil_release_waiting', level: 'warning', title: release.reinstall ? 'Valve Oil needs to be installed again.' : `Valve Oil ${release.version} is waiting.`, message: waiting, ...(release.reinstall && { reinstall: release.version }) })
   if (firmware) warnings.push({ id: 'valve_oil_firmware_waiting', level: 'warning', title: `QIDI firmware ${firmware.version} is waiting.`, message: waiting + firmwareNote })
   if (vo.scenario === 'boards')
     warnings.push({
