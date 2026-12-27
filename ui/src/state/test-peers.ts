@@ -71,7 +71,7 @@ export async function startPage(url: string, states: Record<string, Answer>, sav
     const [base, path] = at.split(API)
     const method = init.method ?? 'GET'
     const state = states[base]
-    if (state == null || path == null) throw new TypeError('Failed to fetch')
+    if (state == null || path == null) throw new TypeError('Failed to fetch') // i18n-ignore: what a browser says
     if (typeof state === 'number') return new Response('', { status: state })
     const call = { method, url: at, body: init.body ? (JSON.parse(String(init.body)) as Body) : {} }
     if (path !== '/state') sent.push(call)
