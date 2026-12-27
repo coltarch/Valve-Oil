@@ -186,8 +186,8 @@ export const useAlerts = () => useStore(alerts, (s) => s.held.filter((a) => !s.c
 // ---- the two printers asked ----
 
 const through = throughId()
-// The cookie or the address the browser came with proves this session to the first printer, whose Moonraker this page
-// isn't connected to when it shows another one.
+// The first printer goes by the browser's address, since a page that shows another printer isn't connected to its
+// Moonraker.
 const ownToken = () => client.call<string>('access.oneshot_token').then((v) => v ?? '', () => '')
 const ownBase = () => (through ? printerBase() : serviceOrigin())
 const own = new Follower(ownBase, through ? null : savedMenu(), ownToken, takeAlert)
@@ -301,13 +301,10 @@ export function screenHash(hash: string): string {
 }
 
 /** Shows a paired printer's Valve Oil UI at the address already open, on `hash`, the screen that's open unless given. */
-export async function openPrinter(id: string, hash = screenHash(location.hash)) {
+export function openPrinter(id: string, hash = screenHash(location.hash)) {
   closeAlerts((a) => a.printer === id)
   const { peers } = first.store.get()
   if (id === peers?.id) return location.assign(`${pageOrigin()}/${hash}`)
-  // Gives a browser that logged in here the cookie for the way through. One that can't have it is let in or sent back
-  // by the way through itself.
-  await request(pageOrigin(), '/enter', { method: 'POST', signal: AbortSignal.timeout(ASK_MS) }).catch(() => {})
   location.assign(`${pageOrigin()}/printer/${encodeURIComponent(id)}/valve-oil/${hash}`)
 }
 

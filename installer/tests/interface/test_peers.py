@@ -452,23 +452,9 @@ class PagesCase(PeersCase):
         one.trusted = False
         stranger = {"X-Real-IP": "10.0.0.98", "Host": MAX4}
         self.assertEqual(one.request("GET", path, headers=stranger)[0], 401)
-        # Nginx lets a browser that logged in reach this one, which gives it the cookie.
-        _, headers, _ = one.request("POST", "/api/v1/enter", {}, ACTION, raw=True)
-        cookie = headers["Set-Cookie"].split(";")[0]
-        one.restart()
-        until(lambda: one.state()["printers"][0]["online"], "reaching it again")
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie[:-1] + "x"})[0], 401)
-        # None made before a printer was unpaired is good any more.
-        third = self.printer(SMART5)
-        self.pair(third, one)
-        self.together(one, other, third)
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
-        one.ui("DELETE", f"printers/{third.service_id}")
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 401)
-        _, headers, _ = one.request("POST", "/api/v1/enter", {}, ACTION, raw=True)
-        again = headers["Set-Cookie"].split(";")[0]
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": again})[0], 204)
+        # No cookie or login of its own changes that.
+        for sent in ({"Cookie": "vo_printer=1766822400.0011223344556677." + "0" * 64}, {"Authorization": "Bearer mine"}):
+            self.assertEqual(one.request("GET", path, headers={**stranger, **sent})[0], 401)
 
 
 class ReleaseCase(PeersCase):

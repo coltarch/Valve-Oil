@@ -13,7 +13,7 @@ Start once `add-spool-library` is merged and archived.
 
 ## 2. One address
 
-- [ ] 2.1 Add the `/printer/<id>/` route and its access check. Verify with interface tests against a real nginx for encoded file names, WebSockets, an upload and a download larger than its buffers with nothing written to disk, an unknown ID, a browser without access, logins on either printer and on both, another website's POST, and a printer that is off.
+- [ ] 2.1 Add the `/printer/<id>/` route and its access check. Verify with interface tests against a real nginx for encoded file names, WebSockets, an upload and a download larger than its buffers with nothing written to disk, an unknown ID, a page, a POST, and a WebSocket of a browser that this printer's Moonraker doesn't let in without a login, also with a made-up cookie, a login on the other printer, another website's POST, and a printer that is off.
 - [ ] 2.2 Make Valve Oil UI work under a path and keep each printer's browser data apart, with the check on new uses of the page's origin and storage. Verify by running the UI tests at the root and under a path, including cameras, uploads, the SSH console, and the printer screen.
 - [ ] 2.3 Add the printer menu and the page for a printer that isn't answering. Verify with UI tests and two fake printers in `ui/dev/fake/` for switching on the same screen, reloading, no paired printers, and the first printer restarting.
 - [ ] 2.4 Show another printer's camera as stills, at most one a second while the printer in between prints. Verify with UI tests.
