@@ -25,7 +25,6 @@ mod qidi_agent;
 mod qidi_block;
 mod remote_screen;
 mod shaketune;
-#[allow(dead_code)] // The owners of what is shared come next.
 mod share;
 mod shares;
 mod ssh_console;

@@ -10,6 +10,7 @@
 //! replace each other, such as what each printer used from a spool. So it sees every change that arrives, also one
 //! that lost, and says whether it stored anything new, which is then passed on.
 
+#[allow(dead_code)] // Notification services and presets keep one.
 pub mod memory;
 pub mod sqlite;
 
@@ -17,6 +18,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -37,7 +39,7 @@ const MAX_ORDER: i64 = 1 << 53;
 /// put back then doesn't get the order of one made before, which another printer may still have.
 const GAP: u64 = 1 << 20;
 /// This printer's UUID, the group's printers, and what is shared, which vo-peers writes.
-const GROUP: &str = "/home/qidi/printer_data/valve_oil/group.json";
+pub const GROUP: &str = "/home/qidi/printer_data/valve_oil/group.json";
 /// Where vo-peers hears of a change made on this printer, to tell the others at once.
 const NEWS: &str = "http://127.0.0.1:7140/share/v1/news";
 
@@ -374,6 +376,10 @@ impl Group {
                 .is_none_or(|kinds| kinds.iter().any(|shared| shared == kind))
     }
 
+    pub fn read(path: &Path) -> Group {
+        Group::parse(&jobs::read_json(path, 1024 * 1024).unwrap_or_default())
+    }
+
     fn parse(saved: &Value) -> Group {
         let printer = |printer: &Value| {
             Some((
@@ -396,7 +402,7 @@ impl Group {
 }
 
 pub fn group() -> Group {
-    Group::parse(&jobs::read_json(&paths::host(GROUP), 1024 * 1024).unwrap_or_default())
+    Group::read(&paths::host(GROUP))
 }
 
 /// Tell vo-peers that something of this kind changed here, without waiting for it. When it is away, the others hear of
@@ -412,8 +418,32 @@ pub fn news(kind: &str) {
     let _ = std::thread::Builder::new().name("news".into()).spawn(tell);
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Where this thread's random numbers go on from, so a test with random steps can be run again as it was.
+    pub static SEED: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The next number of the generator splitmix64.
+#[cfg(test)]
+pub fn seeded(seed: &std::cell::Cell<Option<u64>>) -> Option<u64> {
+    let state = seed.get()?.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    seed.set(Some(state));
+    let mixed = (state ^ state >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mixed = (mixed ^ mixed >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+    Some(mixed ^ mixed >> 31)
+}
+
 fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
+    #[cfg(test)]
+    if let Some(first) = SEED.with(seeded) {
+        for (at, chunk) in bytes.chunks_mut(8).enumerate() {
+            let number = if at == 0 { first } else { SEED.with(seeded).unwrap() };
+            chunk.copy_from_slice(&number.to_le_bytes()[..chunk.len()]);
+        }
+        return bytes;
+    }
     File::open("/dev/urandom")
         .and_then(|mut random| random.read_exact(&mut bytes))
         .expect("/dev/urandom");
@@ -477,6 +507,23 @@ pub enum Verdict {
     Keep(Option<String>),
 }
 
+/// A question's ID: the item it asks about, and the change of it and of the one here that it shows. So two printers'
+/// changes of one item are two questions, and an answer is never for values that came after it was asked.
+pub fn question(theirs: &Item, mine: Option<&Item>, me: &str) -> String {
+    let change = |item: &Item| format!("@{}-{}", item.order, item.by(me));
+    format!(
+        "{}{}{}",
+        theirs.id,
+        change(theirs),
+        mine.map(change).unwrap_or_default()
+    )
+}
+
+/// The refusal of an answer to a question that changed or is gone.
+pub fn outdated() -> Refused {
+    Refused(409, "These items have changed since. Check them again.".into())
+}
+
 /// The service that owns a kind.
 pub trait Owner {
     /// The changes another printer doesn't have yet, from [`Log::page`].
@@ -487,7 +534,8 @@ pub trait Owner {
     fn questions(&self) -> Answer {
         Ok(json!({"questions": []}))
     }
-    /// Take the operator's answers by question ID, and answer the questions left.
+    /// Take the operator's answers by question ID ([`question`]), and answer the questions left. When one of them is
+    /// [`outdated`], none is taken.
     fn answer(&self, _answers: &[(String, Verdict)]) -> Answer {
         Err(Refused(404, "Nothing is asked about these.".into()))
     }
