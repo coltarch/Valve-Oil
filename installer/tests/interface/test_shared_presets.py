@@ -160,13 +160,22 @@ class SharedPresetsCase(PeersCase):
         until(lambda: one.state()["questions"] == {"presets": 1} == other.state()["questions"], "the question on both")
         self.assertEqual((len(one.presets), len(other.presets)), (1, 1))
         [question] = one.ui("GET", "questions/presets")[1]["questions"]
-        self.assertEqual(question, {"id": PLA, "mine": preset("PLA", ABS, extruder=220),
+        self.assertEqual(question, {"id": question["id"], "mine": preset("PLA", ABS, extruder=220),
                                     "theirs": preset("PLA", PLA, extruder=215), "same": False,
                                     "printer": other.state()["id"]})
-        status, answer = one.ui("POST", "questions/presets", {"answers": [{"id": PLA, "join": "mine"}]})
+        # A page changes this printer's while the question is open.
+        self.save(one, preset("PLA", ABS, extruder=225))
+        answers = {"answers": [{"id": question["id"], "join": "mine"}]}
+        status, answer = one.ui("POST", "questions/presets", answers)
+        self.assertEqual((status, list(answer)), (409, ["message"]))
+        self.assertEqual([entry["id"] for entry in one.presets + other.presets], [ABS, PLA])
+        [question] = one.ui("GET", "questions/presets")[1]["questions"]
+        self.assertEqual(question["mine"], preset("PLA", ABS, extruder=225))
+        answers["answers"][0]["id"] = question["id"]
+        status, answer = one.ui("POST", "questions/presets", answers)
         self.assertEqual((status, answer["questions"]), (200, []))
         until(lambda: other.presets == one.presets and other.state()["questions"].get("presets", 0) == 0, "the answer")
-        self.assertEqual([entry["values"] for entry in one.presets], [preset("", extruder=220)["values"]])
+        self.assertEqual([entry["values"] for entry in one.presets], [preset("", extruder=225)["values"]])
 
     def test_a_page_from_before_a_change_arrived_doesnt_undo_it_everywhere(self) -> None:
         one, other = self.paired(preset("PLA", PLA, extruder=220), preset("ABS", ABS, extruder=270))

@@ -110,6 +110,8 @@ The services listen only on the printer itself, and Moonraker checks every reque
 | `~/printer_data/valve_oil/spool_library.json` | Whether spools are [kept on the printer](spoolman.md#where-spools-are-kept) when no Spoolman server is set. |
 | `~/printer_data/valve_oil/qidi-filaments.json` | A copy of the filament library in QIDI's format, which the [VO screen](vo-screen.md) reads. |
 | `~/printer_data/valve_oil/notifications.json` | The services set up for [notifications](notifications.md), with their tokens, which only the `qidi` user can read. It isn't in the support bundle. Uninstall leaves it. |
+| `~/printer_data/valve_oil/notifications-shared.json` | The notification services [paired printers](paired-printers.md) share, with their tokens, including those that wait to be used here. Only the `qidi` user can read it. It isn't in the support bundle. Uninstall leaves it. |
+| `~/printer_data/valve_oil/presets-shared.json` | The temperature presets [paired printers](paired-printers.md) share, including those this printer can't use. It isn't in the support bundle. Uninstall leaves it. |
 | `~/printer_data/valve_oil/share.json` | The [network share](network-shares.md) set up, with its password, which only the `qidi` user can read. It isn't in the support bundle. Uninstall leaves it. |
 | `~/.cache/valve-oil/notify/` | Apprise, unpacked from `~/valve-oil` when notifications are first set up, and the last print event sent. Uninstall removes it. |
 | `~/.cache/valve-oil/shares/` | Where a file from the network share is before it's whole. Uninstall removes it. |
