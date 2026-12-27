@@ -38,7 +38,7 @@ export function PrinterMenu({ name, printers, shown }: { name: string; printers:
       align="left"
       label={`${t('printers.choose')}, ${name}`}
       title={t('printers.choose')}
-      className="-ml-1.5 flex h-8 max-w-full items-center gap-1 rounded-lg border-0 bg-transparent px-1.5 font-semibold text-ink-2 hover:bg-hover hover:text-ink"
+      className="-ml-1.5 flex h-8 max-w-[calc(100%+6px)] items-center gap-1 rounded-lg border-0 bg-transparent px-1.5 font-semibold text-ink-2 hover:bg-hover hover:text-ink"
       menuClassName="min-w-[220px]"
       button={
         <>

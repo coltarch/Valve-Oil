@@ -41,7 +41,7 @@ export function Away() {
   }, [unpaired])
   return (
     <div className="h-full overflow-auto">
-      <NoPrinter title={name ? t('printers.away', { name }) : t('app.conn.unreachable')} detail={t('app.conn.trying', { url: `${printerBase()}/` })}>
+      <NoPrinter title={name ? t('printers.away', { name }) : t('app.conn.unreachable')}>
         {!first && <OtherPrinters />}
       </NoPrinter>
     </div>
