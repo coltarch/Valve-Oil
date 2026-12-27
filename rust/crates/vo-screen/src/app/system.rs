@@ -459,6 +459,7 @@ impl App {
                 || settings.ask.is_some()
                 || settings.time_zone.is_some()
                 || settings.timelapse.is_some()
+                || settings.peers.is_some()
                 || settings.choose.is_some()
                 || settings.quiet_hours.is_some())
         {
@@ -466,6 +467,7 @@ impl App {
             self.view.settings.ask = None;
             self.view.settings.time_zone = None;
             self.view.settings.timelapse = None;
+            self.view.settings.peers = None;
             self.view.settings.choose = None;
             self.view.settings.quiet_hours = None;
             self.state.system.time_zone.error.clear();
@@ -975,6 +977,7 @@ impl App {
                 local.page = 0;
                 local.time_zone = None;
                 local.timelapse = None;
+                local.peers = None;
                 local.choose = None;
                 local.mesh_keypad = None;
                 local.quiet_hours = None;
@@ -1303,6 +1306,13 @@ impl App {
             }
             Act::Back => {
                 local.bed_screws.open = false;
+                if local.edit.is_none() {
+                    // From the items that look the same to the printers, and from those to Network.
+                    local.peers = local.peers.take().filter(|page| page.same.is_some());
+                    if let Some(page) = local.peers.as_mut() {
+                        (page.same, page.top) = (None, 0);
+                    }
+                }
                 local.edit = None;
                 local.time_zone = None;
                 local.timelapse = None;
@@ -1384,6 +1394,8 @@ impl App {
                 let password = edit.keys.text.clone();
                 self.join(&ssid, Some(password));
             }
+            Editing::Address => self.peers_add(),
+            Editing::ItemName { kind, id, .. } => self.peers_named(kind, id),
         }
     }
 
