@@ -1,4 +1,4 @@
-"""Temperature presets shared between paired printers (openspec/changes/pair-printers): vo-services peers reads and
+"""Temperature presets shared between paired printers (openspec/changes/archive/2026-12-27-pair-printers): vo-services peers reads and
 writes the list both UIs and Fluidd keep in Moonraker's database, and gives its changes to the other printers."""
 from __future__ import annotations
 

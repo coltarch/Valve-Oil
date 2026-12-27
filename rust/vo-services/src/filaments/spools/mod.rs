@@ -1,4 +1,4 @@
-//! The spool library (openspec/changes/add-spool-library/design.md): the spools the printer has had, and how much was
+//! The spool library (openspec/changes/archive/2026-12-27-add-spool-library/design.md): the spools the printer has had, and how much was
 //! used from each. It answers the part of Spoolman's API that Moonraker's Spoolman component and Valve Oil's UIs use,
 //! under `/spools/api/v1/`, with a spool in Spoolman's shape.
 //!

@@ -1,5 +1,5 @@
 """The nginx routes for paired printers, in a real nginx: `/printer/<id>/`, which shows another printer's Valve Oil UI at
-this one's address, and the ones to vo-peers (openspec/changes/pair-printers, "Every paired printer from one address").
+this one's address, and the ones to vo-peers (openspec/changes/archive/2026-12-27-pair-printers, "Every paired printer from one address").
 
 nginx decides here what reaches another printer and what this printer writes on the way, and a line it can't read
 leaves the printer without its web page, so the site is QIDI's with Valve Oil's patch, run as on the printer. vo-peers,

@@ -1,4 +1,4 @@
-//! What paired printers share of one kind of item, such as filaments or spools (openspec/changes/pair-printers): the
+//! What paired printers share of one kind of item, such as filaments or spools (openspec/changes/archive/2026-12-27-pair-printers): the
 //! log of its changes and the loopback calls vo-peers gives and takes them by.
 //!
 //! Each owner of a kind keeps one log, in its own database ([`sqlite`]) or file ([`memory`]), with one row for an item:

@@ -1,4 +1,4 @@
-//! The filaments paired printers share (openspec/changes/pair-printers/design.md, "Identity" and "Filaments"): the
+//! The filaments paired printers share (openspec/changes/archive/2026-12-27-pair-printers/design.md, "Identity" and "Filaments"): the
 //! operator's own, and their edits of Valve Oil's.
 //!
 //! The log ([`crate::share`]) has the last change of each, whoever made it, and passes it on at once. `operator`, which

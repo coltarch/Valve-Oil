@@ -1,4 +1,4 @@
-"""The filament service's calls for paired printers (openspec/changes/pair-printers), with the installer that writes the
+"""The filament service's calls for paired printers (openspec/changes/archive/2026-12-27-pair-printers), with the installer that writes the
 same database before the service starts and takes its writes back when an install fails, and Klipper's module that reads
 it. How printers end up with the same filaments is in rust/vo-services/src/filaments/shared/tests.rs."""
 from __future__ import annotations

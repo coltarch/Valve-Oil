@@ -1,5 +1,5 @@
 //! The shared copy of the temperature presets, whose own list is in Moonraker's database, where both UIs and Fluidd
-//! read and write it (openspec/changes/pair-printers/design.md, "Presets").
+//! read and write it (openspec/changes/archive/2026-12-27-pair-printers/design.md, "Presets").
 //!
 //! Moonraker says nothing when that list changes, so it is compared with what it last held each time vo-peers asks
 //! ([`crate::share::list`]). Two things a page can't know are caught here. A page that read the list before another

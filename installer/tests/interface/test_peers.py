@@ -1,4 +1,4 @@
-"""vo-services peers: finding printers, pairing two of them, and what pages get (openspec/changes/pair-printers). Each
+"""vo-services peers: finding printers, pairing two of them, and what pages get (openspec/changes/archive/2026-12-27-pair-printers). Each
 printer is a service of its own on this machine, with `peers_printer.py`'s stand-ins around it."""
 from __future__ import annotations
 
