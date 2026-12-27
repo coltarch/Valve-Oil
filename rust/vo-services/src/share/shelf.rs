@@ -28,8 +28,8 @@ pub trait Home: Send + Sync + 'static {
     /// this home.
     fn changed(&self, _list: &mut List, _there: Option<&[Entry]>) {}
 
-    /// After `list` was saved.
-    fn saved(&self, _list: &List) {}
+    /// After `list` was saved. It is saved again when this changes it.
+    fn saved(&self, _list: &mut List) {}
 
     /// Whether the printer says now what fits it.
     fn ready(&self) -> bool {
@@ -216,7 +216,7 @@ impl<'a, H: Home> Round<'a, H> {
                     inner.home.changed(list, None);
                 }
             })?;
-            self.inner.home.saved(&self.list);
+            self.saved()?;
         }
         Ok(())
     }
@@ -241,9 +241,13 @@ impl<'a, H: Home> Round<'a, H> {
         if !replaced.map_err(|error| Refused(500, error))? {
             return Ok(());
         }
-        self.inner.home.saved(&self.list);
         self.now.clone_from(&next);
-        self.change(|list, _, _, _| list.replaced(&next))
+        self.change(|list, _, _, _| list.replaced(&next))?;
+        self.saved()
+    }
+
+    fn saved(&mut self) -> Result<(), Refused> {
+        self.change(|list, inner, _, _| inner.home.saved(list))
     }
 
     fn questions(&self) -> Value {
