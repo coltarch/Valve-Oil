@@ -169,6 +169,84 @@ class NotifyCase:
         self.until(lambda: not self.moonraker.connected(), "Moonraker's connection closing")
         self.until(lambda: list(self.printer.path(CACHE).iterdir()) == [], "the cache emptying")
 
+    # ---- Alerts for paired printers ----
+
+    def alerts(self, since: str | None = None) -> dict:
+        status, answer = self.call("GET", "/share/v1/alerts" + (f"?since={since}" if since else ""))
+        self.assertEqual(status, 200, answer)
+        return answer
+
+    def shared(self) -> dict:
+        """Ask for the alerts as vo-peers does, and wait until the service follows the printer."""
+        answer = self.alerts()
+        self.moonraker.wait_for("printer.objects.subscribe")
+        self.until(self.printer.path(f"{CACHE}/seen.json").exists, "what was told being kept")
+        return answer
+
+    def told(self, answer: dict) -> list[tuple[str, str]]:
+        return [(alert["event"], alert["message"]) for alert in answer["alerts"]]
+
+    def test_alerts_are_told_without_a_destination_while_they_hold(self) -> None:
+        self.start()
+        now = self.shared()
+        self.assertEqual(now["alerts"], [])
+        printing = {"state": "printing", "filename": "cube.gcode"}
+        self.moonraker.status_update({"print_stats": printing})
+        self.moonraker.status_update({"print_stats": {"state": "paused"}, "vo_load_alert": {
+            "pause": {"reason": "tangled", "step": "", "since": 100.0}}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("paused", "The spool is tangled")])
+        self.moonraker.status_update({"print_stats": printing, "vo_load_alert": {"pause": None}})
+        now = self.alerts(now["state"])
+        self.assertEqual(now["alerts"], [])
+        self.moonraker.status_update({"print_stats": {"state": "complete"}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("finished", "cube")])
+        self.moonraker.status_update({"print_stats": {"state": "standby", "filename": ""}})
+        now = self.alerts(now["state"])
+        self.assertEqual(now["alerts"], [])
+        self.moonraker.status_update({"print_stats": printing})
+        self.moonraker.status_update({"print_stats": {"state": "error", "message": "Move out of range"}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("failed", "Move out of range")])
+        self.moonraker.status_update({"print_stats": printing})
+        now = self.alerts(now["state"])
+        self.assertEqual(now["alerts"], [])
+        self.moonraker.status_update({"webhooks": {"state": "shutdown", "state_message": "Timer too close\nMore"}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("klipper", "Timer too close")])
+        # Nothing was sent, as there is no destination.
+        self.assertEqual(self.messages(), [])
+
+    def test_an_alert_keeps_its_id_through_a_restart_and_is_over_when_it_ended_meanwhile(self) -> None:
+        self.start()
+        now = self.shared()
+        self.status = {**self.status, "print_stats": {"state": "paused", "filename": "cube.gcode", "message": ""},
+                       "vo_load_alert": {"pause": {"reason": "tangled", "step": "", "since": 100.0}}}
+        self.moonraker.status_update({"print_stats": {"state": "printing", "filename": "cube.gcode"}})
+        self.moonraker.status_update({name: self.status[name] for name in ("print_stats", "vo_load_alert")})
+        [alert] = self.alerts(now["state"])["alerts"]
+        self.service.stop()
+        self.start()
+        self.assertEqual(self.alerts()["alerts"], [alert])
+        self.service.stop()
+        self.status = {**self.status, "print_stats": {"state": "printing", "filename": "cube.gcode", "message": ""},
+                       "vo_load_alert": {"pause": None}}
+        self.start()
+        self.until(lambda: self.alerts()["alerts"] == [], "the pause being over")
+
+    def test_a_printer_is_followed_for_alerts_only_while_they_are_asked_for(self) -> None:
+        self.start()
+        self.shared()
+        self.until(lambda: not self.moonraker.connected(), "Moonraker's connection closing")  # 90 s on the printer
+        self.until(lambda: list(self.printer.path(CACHE).iterdir()) == [], "the cache emptying")
+
+    def test_only_the_printer_itself_is_answered_about_sharing(self) -> None:
+        self.start()
+        for headers in ({"Host": "192.168.1.20"}, {"Origin": "http://192.168.1.20"}):
+            self.assertEqual(self.call("GET", "/share/v1/alerts", headers=headers)[0], 403)
+        self.assertEqual(self.moonraker.connected(), [])
+
     def test_a_failed_test_says_why(self) -> None:
         (self.printer.fake_dir / "failing").write_text("1")
         self.start()

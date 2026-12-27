@@ -6,11 +6,13 @@
 //! - `GET /api/services`: every service Apprise knows, with the fields its address is made of.
 //! - `POST /api/save` (`id` or null, `name`, `url` or null to keep it, `events`, `photo`), `/api/delete` (`id`), and
 //!   `/api/test` (`id`), which answers once the service took the message.
+//! - `GET /share/v1/alerts`: the alerts that hold ([`alerts`]), for vo-peers alone.
 //!
-//! [`follow`] watches the printer only while there is a destination, [`watch`] tells what happened, [`text`] words it,
-//! and [`deliver`] sends it through Apprise with `installer/system/vo_notify.py`, which runs for each message and exits,
-//! so Apprise takes no memory between messages.
+//! [`follow`] watches the printer only while there is a destination or a paired printer shares alerts, [`watch`] tells
+//! what happened, [`text`] words it, and [`deliver`] sends it through Apprise with `installer/system/vo_notify.py`,
+//! which runs for each message and exits, so Apprise takes no memory between messages.
 
+mod alerts;
 mod deliver;
 mod follow;
 mod store;
@@ -21,7 +23,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 use vo_common::paths::host;
-use vo_http::{ActionCheck, Reply, Request, Server};
+use vo_http::{websocket, ActionCheck, Reply, Request, Server};
 
 use deliver::Courier;
 use follow::Follower;
@@ -46,6 +48,8 @@ pub fn log(message: &str) {
 }
 
 struct Service {
+    /// The `Host` of a request sent to the service itself.
+    address: String,
     store: Arc<Store>,
     courier: Arc<Courier>,
     follower: Arc<Follower>,
@@ -62,12 +66,14 @@ pub fn main(args: &[String]) -> u8 {
     let store = Arc::new(Store::open(host(DESTINATIONS)));
     let courier = Arc::new(Courier::new(Arc::clone(&store), cache.clone()));
     let follower = Arc::new(Follower::new(Arc::clone(&store), Arc::clone(&courier), &cache));
+    let address = vo_common::net::local(LISTEN);
     let service = Service {
+        address: address.to_string(),
         store,
         courier: Arc::clone(&courier),
         follower: Arc::clone(&follower),
     };
-    let server = match Server::bind(&*vo_common::net::local(LISTEN)) {
+    let server = match Server::bind(&*address) {
         Ok(server) => server,
         Err(error) => {
             log(&format!("Couldn't listen on {LISTEN}: {error}"));
@@ -84,6 +90,9 @@ pub fn main(args: &[String]) -> u8 {
 impl Service {
     fn answer(&self, request: &mut Request) -> Reply {
         let path = request.path().trim_end_matches('/').to_string();
+        if let Some(call) = path.strip_prefix("/share/v1/") {
+            return self.share(call, request);
+        }
         let answer = match (request.method(), path.as_str()) {
             ("GET", "/api/destinations") => Ok(self.destinations()),
             ("GET", "/api/services") => self.courier.helper("services", None).map_err(unavailable),
@@ -101,6 +110,22 @@ impl Service {
         match answer {
             Ok(body) => Reply::json(200, &body),
             Err((status, message)) => Reply::error(status, &message),
+        }
+    }
+
+    /// vo-peers' calls, which only it makes. Nginx passes `/vo-notify/` to this port too, so a request must be sent to
+    /// the loopback address itself.
+    fn share(&self, call: &str, request: &mut Request) -> Reply {
+        let host = request.header("Host").unwrap_or("");
+        if host != self.address || !websocket::same_origin(request.header("Origin").unwrap_or(""), host) {
+            return Reply::error(403, "Only this printer's own services ask here.");
+        }
+        match (request.method(), call) {
+            ("GET", "alerts") => {
+                let since = request.query().and_then(|query| query.strip_prefix("since="));
+                Reply::json(200, &self.follower.alerts(since))
+            }
+            _ => Reply::error(404, "Not found."),
         }
     }
 
@@ -192,7 +217,7 @@ impl Service {
                 }
             })
             .map_err(unsaved)?;
-        self.follower.destinations_changed();
+        self.follower.wanted_changed();
         Ok(json!({"id": id}))
     }
 
@@ -201,7 +226,7 @@ impl Service {
         self.store
             .change(|all| all.retain(|destination| destination.id != id))
             .map_err(unsaved)?;
-        self.follower.destinations_changed();
+        self.follower.wanted_changed();
         Ok(json!({"id": id}))
     }
 
