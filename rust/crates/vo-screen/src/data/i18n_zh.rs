@@ -590,7 +590,7 @@ pub fn chinese(source: &str) -> &str {
         "Starting the USB installer" => "正在启动 USB 安装程序",
         "Starting the printer again" => "正在重新启动打印机",
         "Starting the update…" => "正在启动更新…",
-        "Starting weight" => "起始重量",
+        "Starting weight" => "初始重量",
         "Starting…" => "正在启动…",
         "Stats" => "统计",
         "Steady" => "稳定",
