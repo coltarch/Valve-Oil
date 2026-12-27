@@ -265,10 +265,13 @@ class ReleaseCopyTests(unittest.TestCase):
     def test_a_copy_needs_room_for_itself_beside_the_free_gigabyte(self):
         self.server.answers = [(200, ARCHIVE)]
         self.free = 10**9 + len(ARCHIVE) - 1
-        self.server.midway = lambda: self.assertFalse(self.copy.exists())
-        self.update()
-        self.assert_installed()
-        self.assertIn("/github.tar.gz", self.server.asked)
+        with mock.patch.object(auto_update.select, "select", side_effect=AssertionError("it copies")):
+            self.update()
+            self.assert_installed()
+            self.assertIn("/github.tar.gz", self.server.asked)
+            self.free += 1
+            with self.assertRaisesRegex(AssertionError, "it copies"):
+                self.update()
 
     def test_a_stopped_vo_peers_costs_nothing(self):
         self.update(peers="http://127.0.0.1:1")

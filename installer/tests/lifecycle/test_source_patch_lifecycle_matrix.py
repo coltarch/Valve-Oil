@@ -2455,7 +2455,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                 bundle = dataclasses.replace(paths, bundle_root=temp_path("vo-wait-bundle-"))
                 env = build_env(printer_root, moonraker_url="http://moonraker.invalid/printer/objects/query?print_stats")
                 env["VO_AUTO_UPDATE_CHECKSUM_URL"] = "https://example.invalid/latest.sha256"
-                asked, slept, installed, output = [], [], [], io.StringIO()
+                asked, slept, reads, installed, output = [], [], [], [], io.StringIO()
                 running = contextlib.ExitStack()
                 self.addCleanup(running.close)
                 published = [first]
@@ -2474,6 +2474,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                                 state["print"] = "printing"
                             elif case == "an install during the copy":
                                 (bundle.bundle_root / "installed").write_text("by hand", encoding="utf-8")
+                        reads.append(state["print"])
                         return self.body.read(1000)
 
                     def fileno(self):
@@ -2526,7 +2527,8 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                         timer_run(stream=second)
                         self.assertIn(messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN, second.getvalue())
 
-                before = auto_update.installation(bundle)
+                installation = auto_update.installation
+                before = installation(bundle)
 
                 def install(**kwargs) -> None:
                     with self.assertRaises(errors.LockAcquisitionError), acquire(paths.lock_path):
@@ -2542,7 +2544,8 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                             ("cli.prefetch_latest_release", lambda *_a, **_k: (published[0], "99.1.1.1")),
                             ("cli.copy_before_update", lambda *args: auto_update.copy_before_update(*args, urlopen=urlopen)),
                             ("cli.run_auto_update_check", check),
-                            ("cli.installation", lambda _paths: auto_update.installation(bundle)),
+                            ("cli.installation", lambda _paths: installation(bundle)),
+                            ("auto_update.installation", lambda _paths: installation(bundle)),
                             ("cli.repair_installer_ownership", nothing), ("cli.recover_pending_system_optimization", nothing),
                             ("cli.maybe_reconcile_tool_slots_after_box_count_change", nothing),
                             ("cli._verify_completed_host_reboot", nothing), ("cli.maybe_schedule_host_reboot", nothing),
@@ -2552,6 +2555,8 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                         stack.enter_context(mock.patch(f"installer.runtime.{target}", seam))
                     timer_run(stream=output)
                 self.assertEqual(asked[0], first)
+                if case.endswith("during the copy"):
+                    self.assertEqual(len(reads), 2)  # the piece after which it started, and no other
                 self.assertFalse(copied.exists())
                 self.assertFalse(staging_root(paths).exists())
                 with auto_update.release_wait(paths) as alone:
