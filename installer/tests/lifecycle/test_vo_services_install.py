@@ -825,6 +825,13 @@ class FilamentsServiceTests(ServiceUnitCase, unittest.TestCase):
         self.assertEqual(nginx_location("= /vo-filaments-auth"), nginx_location("= /vo-addons-auth"))
         self.assertEqual(addons[0], "auth_request /vo-addons-auth;")
 
+    def test_nginx_never_passes_the_spool_library_on(self) -> None:
+        """qidi-box-heat-and-spools: devices reach the spool library only through Moonraker. The service tells it by the
+        Host, which nginx passes on as the client sent it, so nginx answers itself. `^~` keeps the site's own regular
+        expressions from taking the path."""
+        self.assertEqual(nginx_location("^~ /vo-filaments/spools/"), ["return 404;"])
+        self.assertEqual(remote_screen.NGINX_BLOCK.count(f"127.0.0.1:{filaments_service.LISTEN_PORT}"), 1)
+
 
 class NotifyServiceTests(ServiceUnitCase, unittest.TestCase):
     """The notifications service (openspec/specs/valve-oil-system, "The printer sends notifications")."""
