@@ -37,8 +37,8 @@ export type Peers = Doing & {
   /** The answer had a list of printers. Without one, an empty `printers` doesn't mean that none is paired. */
   listed: boolean
   found: FoundPrinter[]
-  /** `digits` is empty until both printers have what they're worked out from. */
-  pairing: { side: 'asking' | 'asked'; printer: Named; group: string[]; digits: string } | null
+  /** `digits` is empty until both printers have what they're worked out from, and so is `share`, what both have on. */
+  pairing: { side: 'asking' | 'asked'; printer: Named; group: string[]; digits: string; share: ShareKind[] } | null
   ended: { reason: (typeof ENDED)[number] | null; printer: string } | null
   /** How many items look the same, by kind. */
   questions: Partial<Record<QuestionKind, number>>
@@ -85,7 +85,7 @@ export function parsePeers(value: unknown): Peers | null {
       const printer = named(v)
       return printer && { ...printer, offer: v.offer === true }
     }),
-    pairing: side && other ? { side, printer: other, group: strings(pairing.group), digits: text(pairing.digits) } : null,
+    pairing: side && other ? { side, printer: other, group: strings(pairing.group), digits: text(pairing.digits), share: SHARE_KINDS.filter((kind) => strings(pairing.share).includes(kind)) } : null,
     ended: isRecord(value.ended) ? { reason: oneOf(ENDED, value.ended.reason), printer: text(value.ended.printer) } : null,
     questions: Object.fromEntries(QUESTION_KINDS.flatMap((kind) => ((num(questions[kind]) ?? 0) > 0 ? [[kind, questions[kind]]] : []))),
     notShared: each(value.not_shared, (v) => ({ kind: text(v.kind), name: text(v.name), reason: text(v.reason) })),

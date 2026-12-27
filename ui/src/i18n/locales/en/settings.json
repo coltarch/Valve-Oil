@@ -228,6 +228,7 @@
     "remove": "Remove preset",
     "empty": "No presets yet. Add one for each material you print, such as PLA or PETG.",
     "remove_confirm": "Are you sure you want to remove the preset {{name}}?",
+    "removed": "This preset was removed.",
     "sets_nothing": "Sets nothing",
     "move_up": "Move up",
     "move_down": "Move down",

@@ -228,6 +228,7 @@
     "remove": "Retirer le préréglage",
     "empty": "Pas encore de préréglage. Ajoutez-en un pour chaque matière imprimée, comme le PLA ou le PETG.",
     "remove_confirm": "Voulez-vous vraiment retirer le préréglage {{name}} ?",
+    "removed": "Ce préréglage a été retiré.",
     "sets_nothing": "Ne règle rien",
     "move_up": "Monter",
     "move_down": "Descendre",

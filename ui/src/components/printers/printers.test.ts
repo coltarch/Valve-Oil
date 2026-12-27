@@ -23,7 +23,7 @@ afterEach(() => {
 })
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const NEW = { id: P5, name: 'Plus 5', model: 'plus5', address: '192.168.1.51' }
-const pairing = (side: 'asked' | 'asking', more = {}) => ({ side, printer: NEW, group: [], digits: '604218', ...more })
+const pairing = (side: 'asked' | 'asking', more = {}) => ({ side, printer: NEW, group: [], digits: '604218', share: ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads'], ...more })
 
 /** Everything about other printers, on a page at `hash` of the Max 4 whose vo-peers answers `state`. */
 async function open(state: Record<string, unknown>, { hash = '#/', base = ORIGIN, first = state } = {}) {
@@ -95,12 +95,12 @@ it('asks on the printer that was asked, naming the whole group, and only there t
   expect(dialog.textContent).toContain('Whoever can open one of these printers can control all of them.')
   // It opened by itself, so no button of it looks picked.
   expect(document.activeElement).toBe(dialog)
-  // What they'll share comes from the switches, which are in Settings.
+  // What they'll share is what both have on, whatever this printer's own switches say. Those are in Settings.
   expect(toggle('Spools')).toBeNull()
   expect(dialog.textContent).toContain("They'll share filaments, spools, temperature presets, notification services, alerts, and update downloads. Change this in Settings → Paired printers.")
-  act(() => page.change(ORIGIN, { printers: [], share: { filaments: true, spools: null, presets: false, alerts: true }, pairing: pairing('asked') }))
+  act(() => page.change(ORIGIN, { printers: [], pairing: pairing('asked', { share: ['filaments', 'alerts'] }) }))
   expect(dialog.textContent).toContain("They'll share filaments and alerts.")
-  act(() => page.change(ORIGIN, { share: { filaments: false } }))
+  act(() => page.change(ORIGIN, { pairing: pairing('asked', { share: [] }) }))
   expect(dialog.textContent).not.toContain('share')
   expect(dialog.textContent).toContain('Whoever can open one of these printers can control the other.')
   page.answer = () => [200, max4With(plus5)]
@@ -313,4 +313,28 @@ it('says what happened on another printer and opens it', async () => {
   expect(page.went).toEqual([`${ORIGIN}/printer/${S5}/valve-oil/`])
   await press('Print finished on Max 4why finished')
   expect(page.went[1]).toBe(`${ORIGIN}/`)
+})
+
+it("leads to the printer's own address when its uninstall takes the way through another printer with it", async () => {
+  const page = await startPage(`${THROUGH_P5}/valve-oil/#/updates`, { [ORIGIN]: max4With(plus5), [THROUGH_P5]: plus5With(max4) })
+  const { UninstallScreen } = await import('../updates/Uninstall')
+  const { uninstall } = await import('../../state/uninstall')
+  uninstall.set((s) => ({ ...s, jobId: 'job-1', startedAt: Date.now(), phase: 'running' }))
+  render(createElement(UninstallScreen))
+  page.peers.startPeers()
+  await settle()
+  const text = () => document.body.textContent!
+  expect(text()).toContain('Uninstalling Valve Oil')
+  // Its services are gone, for good or until they restart.
+  page.states[THROUGH_P5] = 502
+  await settle(4000)
+  expect(text()).toContain('Uninstalling Valve Oil')
+  act(() => page.change(ORIGIN, { printers: [{ ...plus5, online: false, state: null }] }))
+  expect(text()).toContain("Plus 5 isn't answering")
+  expect(text()).toContain("Don't turn the printer off. The uninstall goes on by itself, but it can't be followed from here any more.")
+  expect(document.querySelector('a')!.getAttribute('href')).toBe('http://192.168.1.51/')
+  expect(text()).not.toContain('Uninstalling Valve Oil')
+  // One that stopped, with the services back, says so after all.
+  act(() => page.change(ORIGIN, { printers: [plus5] }))
+  expect(text()).toContain('Uninstalling Valve Oil')
 })

@@ -43,6 +43,7 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
   const library = new Map(rows.map((r) => [r.id, r]))
   const requests: { method: string; path: string; query?: string; body?: Record<string, number> }[] = []
   const scripts: string[] = []
+  const page = { onDelete: () => {} }
   const over = { refuse: null as string | null, connected: true, answers: true }
 
   const setSlots = (next: Record<string, number>) =>
@@ -66,7 +67,10 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
     }
     const row = library.get(Number(String(path).split('/').at(-1)))
     if (!row) return refuse(404, 'No such spool')
-    if (method === 'DELETE') library.delete(row.id)
+    if (method === 'DELETE') {
+      library.delete(row.id)
+      page.onDelete()
+    }
     if (method === 'PATCH') {
       if (over.refuse) return refuse(400, over.refuse)
       const { initial_weight, remaining_weight } = body as { initial_weight?: number; remaining_weight?: number }
@@ -113,7 +117,8 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
     await settle()
     return el
   }
-  return { show, settle, requests, scripts, library, over, notify, event, setSlots, onClose, text: () => document.body.textContent ?? '' }
+  const reconnect = () => act(() => printer.set((s) => ({ ...s, server: { ...s.server! } })))
+  return Object.assign(page, { show, settle, requests, scripts, library, over, notify, event, setSlots, reconnect, onClose, text: () => document.body.textContent ?? '' })
 }
 
 afterEach(() => {
@@ -386,6 +391,43 @@ it('lists every spool on the Spools page, with its slot, and opens one with no w
   // One in a slot says which.
   await click(rows[0])
   expect(page()!.textContent).toContain('1A')
+})
+
+it('goes back to the list when the open spool is deleted elsewhere, and says so', async () => {
+  layout()
+  const p = await start(FULL, { slot0: 1 }, 'library', '#/filaments/spools')
+  const el = await p.show('screen')
+  const page = () => document.querySelector('[role="dialog"]')
+  const openRow = async (id: number) => click([...el.querySelectorAll<HTMLElement>('[data-page] button')].find((b) => b.textContent!.includes(`#${id}`))!)
+  await openRow(2)
+  typeInto(fields()[1], '700')
+  p.event('deleted', { id: 9 })
+  expect(page()).not.toBeNull()
+  p.event('deleted', { id: 2 })
+  expect(page()).toBeNull()
+  expect(p.text()).toContain('This spool was deleted.')
+  await p.settle(10_000)
+  // Deleted here, with the change arriving before the answer, it says nothing.
+  await openRow(1)
+  const press = async (label: string) => click([...document.querySelectorAll('button')].filter((b) => b.textContent!.trim() === label).at(-1)!)
+  await press('Delete')
+  p.onDelete = () => p.event('deleted', { id: 1 })
+  await press('Delete')
+  await p.settle()
+  expect(page()).toBeNull()
+  expect(p.text()).not.toContain('This spool was deleted.')
+})
+
+it('finds out that the open spool was deleted while Moonraker was away', async () => {
+  layout()
+  const p = await start(FULL, {}, 'library', '#/filaments/spools')
+  const el = await p.show('screen')
+  await click([...el.querySelectorAll<HTMLElement>('[data-page] button')][1])
+  p.library.delete(2)
+  p.reconnect()
+  await p.settle()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(p.text()).toContain('This spool was deleted.')
 })
 
 it.each([
