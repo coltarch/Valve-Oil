@@ -2,7 +2,6 @@
 // are, which open under it. Pressing one opens that printer.
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, CircleCheck, CircleX, PauseCircle, TriangleAlert, X } from 'lucide-react'
-import { attempt } from '../toast'
 import { closeAlerts, openPrinter, useAlerts } from '../../state/peers'
 import type { PrinterAlert } from '../../state/peers-model'
 import { t, type MessageKey } from '../../i18n'
@@ -45,7 +44,7 @@ function Alert({ alert: { id, printer, name, event, message } }: { alert: Printe
   const { titleKey, Icon, tone } = LOOK[event]
   return (
     <div className="flex items-start gap-1" aria-atomic="true">
-      <button type="button" className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-ink hover:bg-hover" onClick={() => void attempt(() => openPrinter(printer, ''))}>
+      <button type="button" className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-ink hover:bg-hover" onClick={() => openPrinter(printer, '')}>
         <Icon size={17} className={`mt-px flex-none ${tone}`} />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <span className="block font-semibold">{t(titleKey, { name })}</span>

@@ -152,7 +152,7 @@ impl World {
         });
         let others: Vec<Value> = others.collect();
         let list = json!({"id": me.id.to_string(), "count": 1, "sign": me.sign.text(), "run": 0,
-                          "cookie": Secret::new().text(), "share": {}, "since": {}, "printers": others, "former": [],
+                          "share": {}, "since": {}, "printers": others, "former": [],
                           "accepted": null, "dismissed": []});
         std::fs::write(me.folder.join("printers.json"), list.to_string()).unwrap();
     }
@@ -647,7 +647,7 @@ fn printers_that_share_a_kind_in_different_ways_leave_it_until_both_can() {
     let (me, other) = (world.printers[0].id, world.printers[1].id);
     // 1 says it shares filaments in a way 0 doesn't know, as after an update.
     let say = |world: &World, protocols: Value| {
-        let mut kinds = super::own_protocols();
+        let mut kinds = super::protocols_json(&super::own_kinds());
         kinds["filaments"] = protocols;
         let share: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
         let about = json!({"name": "Printer 1", "kinds": kinds, "share": share, "addresses": []});

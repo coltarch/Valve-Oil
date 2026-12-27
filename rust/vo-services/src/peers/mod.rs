@@ -200,12 +200,18 @@ fn own_kinds() -> Protocols {
         .collect()
 }
 
-fn own_protocols() -> Value {
-    let kinds: Map<String, Value> = Kind::ALL
-        .into_iter()
-        .map(|kind| (kind.name().to_string(), json!(kind.protocols())))
-        .collect();
-    Value::Object(kinds)
+/// The kinds this printer shares now. Spools that are kept elsewhere have no switch.
+fn shared_kinds(group: &group::Group, own: &own::Own) -> Protocols {
+    let mut kinds = own_kinds();
+    kinds.retain(|kind, _| group.shares(*kind) && (*kind != Kind::Spools || own.spools));
+    kinds
+}
+
+fn protocols_json(kinds: &Protocols) -> Value {
+    let named = kinds
+        .iter()
+        .map(|(kind, known)| (kind.name().to_string(), json!(known)));
+    Value::Object(named.collect())
 }
 
 /// Why something an operator asked for wasn't done, in words for them.
@@ -642,7 +648,6 @@ impl Service {
                     Err(error) => return Refusal::new(error.status, error.message).reply(),
                 };
                 match (method.as_str(), parts) {
-                    ("POST", ["enter"]) => return self.enter(),
                     ("POST", ["questions", kind]) => self.answer_questions(kind, &Value::Object(body)),
                     (method, parts) => self.act(method, parts, &body).map(|()| {
                         self.push();
@@ -728,31 +733,16 @@ impl Service {
         Ok(answer?)
     }
 
-    /// Give a browser that got through Moonraker's login the cookie for `/printer/`.
-    fn enter(&self) -> Reply {
-        let mut inner = self.lock();
-        match inner.book.group() {
-            Ok(group) => Reply::json(200, &json!({})).header("Set-Cookie", &access::cookie(&group.cookie)),
-            Err(why) => Refusal::new(500, why).reply(),
-        }
-    }
-
     /// Whether, and to which address, nginx passes a browser on for `/printer/<id>/`.
     fn route(&self, request: &Request, id: &str) -> Reply {
-        let secret = match self.lock().book.group() {
-            Ok(group) => group.cookie.clone(),
-            Err(why) => return Refusal::new(503, why).reply(),
-        };
-        if !request
-            .header("Cookie")
-            .is_some_and(|cookie| access::has_cookie(&secret, cookie))
-        {
-            let from: Option<IpAddr> = request.header("X-Real-IP").and_then(|from| from.trim().parse().ok());
-            match from.map_or(Some(false), |from| self.trust.lets_in(from)) {
-                Some(true) => {}
-                Some(false) => return Reply::empty(401),
-                None => return Reply::empty(503),
-            }
+        if let Err(why) = self.lock().book.group() {
+            return Refusal::new(503, why).reply();
+        }
+        let from: Option<IpAddr> = request.header("X-Real-IP").and_then(|from| from.trim().parse().ok());
+        match from.map_or(Some(false), |from| self.trust.lets_in(from)) {
+            Some(true) => {}
+            Some(false) => return Reply::empty(401),
+            None => return Reply::empty(503),
         }
         let refused = |reason| Reply::empty(403).header("X-VO-Reason", reason);
         let known = |id: &Id| {
@@ -828,7 +818,7 @@ impl Service {
         let ended = inner.pairings.ended.as_ref();
         json!({"id": group.me.to_string(), "name": own.name, "model": own.model, "state": own.state,
                "progress": own.progress, "color": own.color, "share": share, "printers": printers, "found": found,
-               "pairing": inner.pairings.shown(),
+               "pairing": inner.pairings.shown(&shared_kinds(group, &own)),
                "ended": ended.map(|(reason, printer)| json!({"reason": reason, "printer": printer})),
                "questions": questions, "not_shared": not_shared})
     }

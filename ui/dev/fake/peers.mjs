@@ -181,7 +181,6 @@ export function install(fake) {
     const body = await fake.jsonBody(req, res)
     if (body === undefined) return true
     await fake.sleep(250)
-    if (route === 'enter') return (res.writeHead(204).end(), true)
     if (route === 'pair') {
       if (body.address && body.address !== PRINTERS.plus5.address) return send(502, { message: `No Valve Oil printer answered at ${body.address}.` })
       ask()

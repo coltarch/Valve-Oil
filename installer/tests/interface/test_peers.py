@@ -136,6 +136,32 @@ class PairingCase(PeersCase):
         self.assertEqual(other.ui("POST", "pair/accept", {"digits": second})[0], 200)
         self.together(other, smart)
 
+    def test_the_question_names_only_what_both_will_share(self) -> None:
+        one, other = self.printer(MAX4), self.printer(PLUS5, start=False)
+        other.components = ["spoolman"]  # So it has no switch for spools.
+        other.start()
+        one.ui("PATCH", "share", {"presets": False})
+        other.ui("PATCH", "share", {"alerts": False})
+        # The others of a group don't count, as what this one passes on is what the operator agrees to.
+        third = self.printer(SMART5)
+        third.ui("PATCH", "share", {"filaments": False})
+        self.pair(third, one)
+        question = self.ask(one, other)
+        self.assertEqual(question["share"], ["filaments", "notifications", "downloads"])
+        page = one.page()
+        self.addCleanup(page.close)
+        self.assertEqual(page.json()["state"]["pairing"]["share"], question["share"])
+        # A switch that's changed meanwhile shows on both.
+        self.assertEqual(one.ui("PATCH", "share", {"presets": True})[1]["pairing"]["share"],
+                         ["filaments", "presets", "notifications", "downloads"])
+        other.ui("PATCH", "share", {"filaments": False, "downloads": False})
+        for printer in (one, other):
+            until(lambda: printer.state()["pairing"]["share"] == ["presets", "notifications"], "the switches")
+        until(lambda: page.json()["state"]["pairing"]["share"] == ["presets", "notifications"], "the page hearing it")
+        one.ui("PATCH", "share", {"presets": False, "notifications": False})
+        until(lambda: other.state()["pairing"]["share"] == [], "nothing being shared")
+        self.assertEqual(other.state()["pairing"]["digits"], question["digits"])
+
     def test_nothing_unsealed_says_who_is_paired(self) -> None:
         one, other = self.two()
         self.pair(one, other)
@@ -151,6 +177,7 @@ class PairingCase(PeersCase):
             self.assertNotIn(other.service_id.encode(), body, path)
             self.assertNotIn(b"Plus 5", body, path)
             self.assertNotIn(b"public", body, path)
+            self.assertNotIn(b"filaments", body, path)
 
     def test_the_keys_stay_in_a_file_of_the_printers_own_user(self) -> None:
         one, other = self.two()
@@ -452,23 +479,9 @@ class PagesCase(PeersCase):
         one.trusted = False
         stranger = {"X-Real-IP": "10.0.0.98", "Host": MAX4}
         self.assertEqual(one.request("GET", path, headers=stranger)[0], 401)
-        # Nginx lets a browser that logged in reach this one, which gives it the cookie.
-        _, headers, _ = one.request("POST", "/api/v1/enter", {}, ACTION, raw=True)
-        cookie = headers["Set-Cookie"].split(";")[0]
-        one.restart()
-        until(lambda: one.state()["printers"][0]["online"], "reaching it again")
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie[:-1] + "x"})[0], 401)
-        # None made before a printer was unpaired is good any more.
-        third = self.printer(SMART5)
-        self.pair(third, one)
-        self.together(one, other, third)
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
-        one.ui("DELETE", f"printers/{third.service_id}")
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 401)
-        _, headers, _ = one.request("POST", "/api/v1/enter", {}, ACTION, raw=True)
-        again = headers["Set-Cookie"].split(";")[0]
-        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": again})[0], 204)
+        # No cookie or login of its own changes that.
+        for sent in ({"Cookie": "vo_printer=1766822400.0011223344556677." + "0" * 64}, {"Authorization": "Bearer mine"}):
+            self.assertEqual(one.request("GET", path, headers={**stranger, **sent})[0], 401)
 
 
 class ReleaseCase(PeersCase):
