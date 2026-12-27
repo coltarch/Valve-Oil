@@ -1,4 +1,4 @@
-// Active spool and, when vo_spoolman is available, the spools assigned to Box slots.
+// Active spool and, when vo_spool_library is available, the spools assigned to Box slots.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, Disc3, ExternalLink, Info } from 'lucide-react'
 import { Card, SectionLabel, Notice, Swatches } from '../ui'
@@ -20,7 +20,7 @@ const slotTarget = (slot: number) => (slot === QIDI_BOX_EXTERNAL_SLOT ? t('spool
 
 /**
  * Shown only while Moonraker has its Spoolman component loaded (LazySpoolmanCard), with each Box slot's spool when
- * Valve Oil's vo_spoolman module reports them.
+ * Valve Oil's vo_spool_library module reports them.
  */
 export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const connected = useSpoolman((s) => s.connected)
@@ -28,9 +28,9 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const raw = useSpoolman((s) => s.spools)
   const activeId = useSpoolman((s) => s.activeSpool)
   const url = useSpoolman((s) => s.url)
-  const spoolmanModule = usePrinter((s) => s.status.vo_spoolman)
+  const spoolmanModule = usePrinter((s) => s.status.vo_spool_library)
   const klippyReady = useKlippyReady()
-  const perSlot = useMemo(() => slotSpools(spoolmanModule), [spoolmanModule])
+  const perSlot = useMemo(() => slotSpools(spoolmanModule, 'spoolman'), [spoolmanModule])
   const spools = useMemo(() => new Map(raw.map((s) => [s.id, toSpool(s)])), [raw])
   const active = connected && activeId != null ? spools.get(activeId) : undefined
   // The selection opens while Spoolman can't be read, to say why and try again, as the VO screen's spool page does.
@@ -43,7 +43,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   useEffect(refreshAssignments, [assignments])
   useEffect(startSpoolman, [])
 
-  // With vo_spoolman, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
+  // With vo_spool_library, Change spool sets the loaded slot's spool (Valve Oil's Moonraker patch passes it on).
   const target = klippyReady && perSlot?.loadedSlot != null ? slotTarget(perSlot.loadedSlot) : null
   // With no slot spools set the active spool doesn't follow the loaded slot, so there's nothing per slot to show. A slot
   // whose spool tag belongs to no spool yet is listed to be given one.

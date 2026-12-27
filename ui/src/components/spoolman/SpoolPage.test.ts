@@ -1,0 +1,312 @@
+// @vitest-environment happy-dom
+// A slot's spool in the printer's library: on its tile and in its details, its page, and the earlier spools.
+import { afterEach, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { act, button, click, render, typeInto } from '../../test/dom'
+import { PAGE_SPOOLS } from './library'
+
+const at = '2026-12-27T10:00:00Z'
+type Row = { id: number; used: number; start?: number; filament?: Record<string, unknown> }
+const view = ({ id, used, start, filament = {} }: Row) => ({
+  id, archived: false, registered: at, first_used: at, last_used: at, used_weight: used,
+  ...(start == null ? {} : { initial_weight: start, remaining_weight: Math.max(0, start - used) }),
+  filament: { id, registered: at, density: 1.24, diameter: 1.75, name: 'QIDI PLA Basic', material: 'PLA', color_hex: 'FF0000', external_id: 'QFA01', vendor: { id: 1, registered: at, name: 'QIDI' }, ...filament },
+})
+const LISTS = {
+  database: [
+    { id: 'QFA01', name: 'QIDI PLA Basic', type: 'PLA', vendor: 'QIDI' },
+    { id: 'QFB02', name: 'Fennec PETG Pro', type: 'PETG', vendor: 'Fennec' },
+  ],
+  databaseError: false,
+}
+
+// A printer with one Box whose slots 1A, 1B, and 1C hold filament, and `slots` their spools.
+async function start(rows: Row[], slots: Record<string, number>, place: string | null = 'library') {
+  vi.resetModules()
+  vi.useFakeTimers()
+  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
+  // The filament library's service doesn't answer, so the lists set below stay.
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+  const { client, printer } = await import('../../state/printer')
+  const { filamentLists } = await import('../../state/box')
+  const { SlotPanel } = await import('../box/SlotPanel')
+  const { BoxUnits } = await import('../box/BoxUnits')
+  const { SpoolPage } = await import('./SpoolPage')
+  const { Toasts } = await import('../toast')
+  const { AskHost } = await import('../ui')
+  const { useBox, slotByIndex } = await import('../../state/box')
+  const library = new Map(rows.map((r) => [r.id, r]))
+  const requests: { method: string; path: string; query?: string; body?: Record<string, number> }[] = []
+  const scripts: string[] = []
+  const over = { refuse: null as string | null, connected: true, answers: true }
+
+  const setSlots = (next: Record<string, number>) =>
+    printer.set((s) => ({ ...s, status: { ...s.status, vo_spool_library: { place, loaded_slot: 'slot0', spools: next, needs_spool: [], auto_create: false, starting_weight: 0 } } }))
+  const notify = (method: string, params: unknown) => act(() => (client as unknown as { handlers: Map<string, Set<(p: unknown[]) => void>> }).handlers.get(method)?.forEach((fn) => fn([params])))
+  const event = (type: string, payload: unknown) => notify('notify_vo_spool_library_changed', { type, resource: 'spool', payload })
+
+  function proxy({ request_method: method, path, query, body }: Record<string, never>) {
+    requests.push({ method, path, query, body })
+    const refuse = (status_code: number, message: string) => ({ response: null, error: { status_code, message } })
+    if (!over.connected) return refuse(503, 'Spoolman server not reachable')
+    if (path === '/v1/material') return { response: ['PETG', 'PLA'], error: null }
+    if (path === '/v1/spool') {
+      const q = new URLSearchParams(query)
+      const from = Number(q.get('before') ?? 0)
+      const match = [...library.values()].map(view).filter((s) => !q.get('search') || s.filament.name.toLowerCase().includes(q.get('search')!)).filter((s) => !q.get('material') || s.filament.material === q.get('material'))
+      const end = from + Number(q.get('limit'))
+      return { response: { spools: match.slice(from, end), next: end < match.length ? String(end) : null }, error: null }
+    }
+    const row = library.get(Number(String(path).split('/').at(-1)))
+    if (!row) return refuse(404, 'No such spool')
+    if (method === 'DELETE') library.delete(row.id)
+    if (method === 'PATCH') {
+      if (over.refuse) return refuse(400, over.refuse)
+      const { initial_weight, remaining_weight } = body as { initial_weight?: number; remaining_weight?: number }
+      row.start = initial_weight ?? row.start ?? remaining_weight! + row.used
+      if (remaining_weight != null) row.used = row.start - remaining_weight
+    }
+    return { response: view(row), error: null }
+  }
+  vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'server.spoolman.status') return { spoolman_connected: over.connected, vo_spool_changes: true } as never
+    if (method === 'server.spoolman.proxy') return proxy(params as never) as never
+    return {} as never
+  })
+  vi.spyOn(client, 'gcode').mockImplementation(async (script: string) => {
+    scripts.push(script)
+    const [, slot, id] = /^VO_SPOOL_LIBRARY SLOT=(\d+) SPOOL=(\d+)$/.exec(script) ?? []
+    if (slot && over.answers) setTimeout(() => setSlots({ ...slots, [`slot${slot}`]: Number(id) }), 700)
+    return 'ok' as never
+  })
+  client.state = 'open'
+  filamentLists.set(LISTS as never)
+  printer.set((s) => ({
+    ...s, conn: 'open', klippy: 'ready', server: { components: place === 'library' ? ['vo_spool_library'] : place ? ['spoolman'] : [] } as never,
+    status: {
+      multi_color_controller: {}, print_stats: { state: 'standby' },
+      save_variables: { variables: { box_count: 1, enable_box: 1, slot_sync: 'slot-1', filament_slot0: 'QFA01', filament_slot1: 'QFA01', filament_slot2: 'QFA01', color_slot0: ['00FF00'] } },
+      'box_stepper slot0': { runout_button: 0 }, 'box_stepper slot1': { runout_button: 0 }, 'box_stepper slot2': { runout_button: 0 }, 'box_stepper slot3': { runout_button: 1 },
+    },
+  }))
+  setSlots(slots)
+
+  const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
+  function Shown({ what, index }: { what: 'tiles' | 'panel' | 'page'; index: number }) {
+    const box = useBox()
+    const slot = slotByIndex(box, index)!
+    if (what === 'tiles') return createElement(BoxUnits, { box, selected: null, onSelect() {}, onTool() {}, onHeater() {} })
+    return what === 'panel' ? createElement(SlotPanel, { box, slot }) : createElement(SpoolPage, { slot, onClose })
+  }
+  const onClose = vi.fn()
+  const show = async (what: 'tiles' | 'panel' | 'page', index = 0) => {
+    const el = render(createElement('div', null, createElement(Shown, { what, index }), createElement(Toasts), createElement(AskHost))).container
+    await settle()
+    return el
+  }
+  return { show, settle, requests, scripts, library, over, notify, event, setSlots, onClose, text: () => document.body.textContent ?? '' }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const FULL = [{ id: 1, used: 12.4 }, { id: 2, used: 12.4, start: 1000 }, { id: 9, used: 300 }]
+const fields = () => [...document.querySelectorAll<HTMLInputElement>('form input')]
+const listed = () => [...document.querySelectorAll('[data-page] button')].map((b) => Number(/#(\d+)/.exec(b.textContent!)![1]))
+
+it("shows what's used or left on each slot's tile, reading only the slots' spools", async () => {
+  const p = await start(FULL, { slot0: 1, slot1: 2 })
+  const el = await p.show('tiles')
+  expect(el.textContent).toContain('12 g used')
+  expect(el.textContent).toContain('988 g left')
+  expect(p.requests.map((r) => r.path).sort()).toEqual(['/v1/spool/1', '/v1/spool/2'])
+  p.event('updated', view({ id: 2, used: 100, start: 1000 }))
+  expect(el.textContent).toContain('900 g left')
+  // A change to a spool in no slot isn't kept or read.
+  p.event('updated', view({ id: 9, used: 700 }))
+  expect(el.textContent).not.toContain('700 g')
+  act(() => p.setSlots({ slot0: 9, slot1: 2 }))
+  await p.settle()
+  expect(el.textContent).toContain('300 g used')
+  expect(p.requests).toHaveLength(3)
+})
+
+it('shows slots as they are with spools off while the library is stopped, and the counts once it is back', async () => {
+  const p = await start(FULL, { slot0: 1 })
+  const el = await p.show('panel')
+  expect(button(el, '12 g used')).toBeDefined()
+  p.over.connected = false
+  p.notify('notify_spoolman_status_changed', { spoolman_connected: false })
+  expect(button(el, '12 g used')).toBeUndefined()
+  expect(p.text()).not.toMatch(/spool library|Spoolman/i)
+  p.over.connected = true
+  p.notify('notify_spoolman_status_changed', { spoolman_connected: true })
+  await p.settle()
+  expect(button(el, '12 g used')).toBeDefined()
+})
+
+it.each([['spoolman'], [null]])('shows and reads nothing of the library while spools are kept elsewhere (%s)', async (place) => {
+  const p = await start(FULL, { slot0: 1 }, place)
+  const el = await p.show('panel')
+  expect(el.textContent).not.toContain('g used')
+  expect(button(el, 'Spool')).toBeUndefined()
+  expect(p.requests).toEqual([])
+})
+
+it('opens the page of a slot with nothing counted yet, which offers a new or an earlier spool', async () => {
+  const p = await start(FULL, { slot0: 1 })
+  const el = await p.show('panel', 2)
+  await click(button(el, 'Spool')!)
+  await vi.dynamicImportSettled()
+  await p.settle()
+  expect(p.text()).toContain('Nothing counted yet')
+  expect(button(document.body, 'New spool')).toBeDefined()
+  expect(button(document.body, 'Earlier spools')).toBeDefined()
+  expect(button(document.body, 'Delete')).toBeUndefined()
+  expect(fields()).toEqual([])
+})
+
+it('offers a starting weight and saves it only with Save', async () => {
+  const p = await start(FULL, { slot0: 1 })
+  await p.show('page')
+  expect(fields().map((f) => f.value)).toEqual(['1000', '988'])
+  expect(p.requests.some((r) => r.method === 'PATCH')).toBe(false)
+  await click(button(document.body, 'Save')!)
+  expect(p.requests.at(-1)).toMatchObject({ method: 'PATCH', path: '/v1/spool/1', body: { initial_weight: 1000 } })
+  expect(p.onClose).toHaveBeenCalled()
+})
+
+it("keeps what was typed and says why when a save is refused, and when the spool was deleted meanwhile", async () => {
+  const p = await start(FULL, { slot1: 2 })
+  await p.show('page', 1)
+  typeInto(fields()[1], '700')
+  p.over.connected = false
+  await click(button(document.body, 'Save')!)
+  expect(p.text()).toContain("The spool library isn't available.")
+  expect(p.text()).not.toContain('Spoolman')
+  p.over.connected = true
+  p.over.refuse = 'The library is full.'
+  await click(button(document.body, 'Save')!)
+  expect(p.text()).toContain('The library is full.')
+  expect(fields()[1].value).toBe('700')
+  p.library.delete(2)
+  p.event('deleted', { id: 2 })
+  act(() => p.setSlots({}))
+  await click(button(document.body, 'Save')!)
+  expect(p.text()).toContain('This spool was deleted.')
+  expect(fields()[1].value).toBe('700')
+  expect(p.onClose).not.toHaveBeenCalled()
+})
+
+it('starts a new spool, and says after 10 s that the library did not answer', async () => {
+  const p = await start(FULL, { slot0: 1 })
+  await p.show('page')
+  await click(button(document.body, 'New spool')!)
+  expect(p.scripts).toEqual(['VO_SPOOL_LIBRARY SLOT=0 NEW=1'])
+  await p.settle(9000)
+  expect(button(document.body, 'New spool')!.disabled).toBe(true)
+  expect(p.text()).not.toContain("didn't answer")
+  await p.settle(1000)
+  expect(p.text()).toContain("The spool library didn't answer. Try again.")
+  await click(button(document.body, 'New spool')!)
+  act(() => p.setSlots({ slot0: 9 }))
+  await p.settle()
+  expect(button(document.body, 'New spool')!.disabled).toBe(false)
+  expect(p.text()).toContain('300 g used')
+})
+
+it('asks before it deletes a spool', async () => {
+  const p = await start(FULL, { slot0: 1 })
+  await p.show('page')
+  const press = async (label: string) => click([...document.querySelectorAll('button')].filter((b) => b.textContent!.trim() === label).at(-1)!)
+  await press('Delete')
+  expect(p.text()).toContain('Delete spool #1?')
+  await press('Cancel')
+  expect(p.requests.some((r) => r.method === 'DELETE')).toBe(false)
+  await press('Delete')
+  await press('Delete')
+  await p.settle()
+  expect(p.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/v1/spool/1' })
+  expect(p.onClose).toHaveBeenCalled()
+})
+
+// Rows 60 px tall in a window 800 px tall, scrolled by `scroll`.
+function layout() {
+  const view = { scroll: 0 }
+  vi.stubGlobal('innerHeight', 800)
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const height = this.hasAttribute('data-page') ? this.children.length * 60 : 0
+    return { top: 100 - view.scroll, height } as DOMRect
+  })
+  return view
+}
+
+it('gives a slot an earlier spool, then its filament with every color, whatever the filament is called now', async () => {
+  layout()
+  const p = await start([...FULL, { id: 5, used: 40, filament: { name: 'Fennec PETG', material: 'PETG', external_id: 'QFB02', color_hex: undefined, multi_color_hexes: 'AA0000,0000AA' } }], { slot0: 1 })
+  await p.show('page')
+  await click(button(document.body, 'Earlier spools')!)
+  await p.settle()
+  // The slot's own spool isn't offered.
+  expect(listed()).toEqual([2, 9, 5])
+  expect(p.text()).toContain('Fennec PETG')
+  await click([...document.querySelectorAll<HTMLElement>('[data-page] button')].at(-1)!)
+  expect(p.scripts).toEqual(['VO_SPOOL_LIBRARY SLOT=0 SPOOL=5'])
+  await p.settle(700)
+  expect(p.scripts[1].split('\n')).toEqual([`SAVE_VARIABLE VARIABLE=filament_slot0 VALUE='"QFB02"'`, `SAVE_VARIABLE VARIABLE=color_slot0 VALUE="['AA0000','0000AA']"`])
+  expect(document.querySelector('[data-page]')).toBeNull()
+  expect(p.text()).toContain('40 g used')
+})
+
+it('gives a spool whose filament was deleted since by its material, and none of its filament when the library does not answer', async () => {
+  layout()
+  const p = await start([{ id: 1, used: 5 }, { id: 5, used: 40, filament: { name: 'Prusament Galaxy', material: 'PETG', vendor: undefined, external_id: undefined, color_hex: '26262B' } }], { slot0: 1 })
+  p.over.answers = false
+  await p.show('page')
+  await click(button(document.body, 'Earlier spools')!)
+  await p.settle()
+  const row = () => document.querySelector<HTMLElement>('[data-page] button')!
+  await click(row())
+  await p.settle(10_000)
+  expect(p.text()).toContain("The spool library didn't answer. Try again.")
+  expect(p.scripts).toEqual(['VO_SPOOL_LIBRARY SLOT=0 SPOOL=5'])
+  p.over.answers = true
+  await click(row())
+  await p.settle(700)
+  expect(p.scripts.at(-1)).toBe(`SAVE_VARIABLE VARIABLE=filament_slot0 VALUE='"QFB02"'\nSAVE_VARIABLE VARIABLE=color_slot0 VALUE="['26262B']"`)
+})
+
+it('reads thousands of earlier spools a page at a time and holds only those near the view, and the library searches', async () => {
+  const at = layout()
+  const many = Array.from({ length: 3000 }, (_, i): Row => ({ id: i + 1, used: 1, filament: i % 100 ? {} : { name: 'Fennec PETG', material: 'PETG' } }))
+  const p = await start(many, { slot0: 3000 })
+  await p.show('page')
+  await click(button(document.body, 'Earlier spools')!)
+  await p.settle()
+  const pagesRead = () => p.requests.filter((r) => r.path === '/v1/spool')
+  expect(pagesRead()).toHaveLength(1)
+  for (let i = 0; i < 30; i++) {
+    at.scroll += 1500
+    act(() => void window.dispatchEvent(new Event('scroll')))
+    await p.settle()
+    expect(listed().length).toBeLessThanOrEqual(4 * PAGE_SPOOLS)
+  }
+  expect(listed()).toContain(45_000 / 60 + 1)
+  expect(pagesRead().every((r) => new URLSearchParams(r.query).get('limit') === String(PAGE_SPOOLS))).toBe(true)
+  expect(pagesRead().length).toBeLessThan(20)
+
+  at.scroll = 0
+  typeInto(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'fennec')
+  await p.settle(300)
+  expect(pagesRead().at(-1)!.query).toBe(`limit=${PAGE_SPOOLS}&search=fennec`)
+  expect(listed()).toHaveLength(30)
+  await click(button(document.body, 'PLA')!)
+  await p.settle()
+  expect(p.text()).toContain('No spools found')
+  await click(button(document.body, 'Clear filters')!)
+  await p.settle()
+  expect(listed()[0]).toBe(1)
+})
