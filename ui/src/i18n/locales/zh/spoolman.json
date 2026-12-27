@@ -37,6 +37,7 @@
   },
   "select": {
     "auto_create": "根据 RFID 标签自动创建料盘",
+    "locations": "在 Spoolman 中将槽位显示为位置",
     "starting_weight": "初始重量（g）",
     "catalog": "目录",
     "grams_range": "输入 0 到 100000 之间的整数。使用 0 表示使用目录重量。",

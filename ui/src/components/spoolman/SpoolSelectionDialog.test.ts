@@ -67,6 +67,22 @@ it("puts the pencil only beside the slot's spool, and only when Spoolman knows i
   expect(await pencils(null)).toBe(0)
 })
 
+it('offers slots as locations when the printer has it, and sends the choice', async () => {
+  vi.useFakeTimers()
+  const p = await page()
+  const { client, printer } = await import('../../state/printer')
+  act(() => printer.set((s) => ({ ...s, klippy: 'ready', server: { components: ['spoolman'] } as never })))
+  await p.slots({ auto_create: false, starting_weight: 0 })
+  const dialog = await p.selection(3)
+  const row = () => dialog.querySelector<HTMLElement>(`[aria-label="${p.t('spoolman.select.locations')}"]`)
+  expect(row()).toBeNull()
+  await p.slots({ auto_create: false, starting_weight: 0, locations: false })
+  const before = vi.mocked(client.call).mock.calls.length
+  await click(row()!)
+  const sent = vi.mocked(client.call).mock.calls.slice(before)
+  expect(JSON.stringify(sent)).toContain('VO_SPOOLMAN_SLOT LOCATIONS=1')
+})
+
 it('brings the current spool into view once, not again when the list updates', async () => {
   vi.useFakeTimers()
   const scrolled = vi.fn()
