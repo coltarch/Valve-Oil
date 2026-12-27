@@ -161,6 +161,12 @@ NGINX_BLOCK = NGINX_START + """\
         access_log off;
     }
 
+    # The same service keeps the spool library for Moonraker alone. nginx matches the path it decoded and cleaned up, the
+    # one it would pass on.
+    location ^~ /vo-filaments/spools/ {
+        return 404;
+    }
+
     location = /vo-filaments-auth {
         internal;
         # The subrequest would otherwise keep the client's method, and POST /access/user creates a Moonraker user.
