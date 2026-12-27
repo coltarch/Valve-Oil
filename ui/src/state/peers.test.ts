@@ -53,7 +53,7 @@ it("shows the first printer's menu on another printer's page, and that printer's
   // The first printer has no token of its Moonraker here, and takes the browser's cookie or address.
   expect(page.sockets.map((s) => s.url).sort()).toEqual([`ws://max4.test/printer/${P5}/vo-peers/api/v1/events?token=token`, 'ws://max4.test/vo-peers/api/v1/events'])
   await page.peers.setShare('alerts', false)
-  expect(page.sent).toEqual([{ method: 'PATCH', url: `${THROUGH_P5}/vo-peers/api/v1/share`, body: { alerts: false } }])
+  expect(page.sent.slice(1)).toEqual([{ method: 'PATCH', url: `${THROUGH_P5}/vo-peers/api/v1/share`, body: { alerts: false } }])
 })
 
 it('has the menu from the first draw after a reload, before the printer answers', async () => {
@@ -139,6 +139,63 @@ it('stays on a page while nothing says that its printer was unpaired', async () 
   await settle()
   act(() => own.change(ORIGIN, { printers: [] }))
   expect(own.went).toEqual([])
+})
+
+it('renews the cookie for the way through another printer, and asks no more often for one that is refused', async () => {
+  const page = await startPage(`${THROUGH_P5}/valve-oil/`, { [ORIGIN]: max4With(plus5, smart5), [THROUGH_P5]: plus5With(max4) })
+  // Whether it's given or refused makes no difference to when the next one is asked for.
+  let refused = false
+  page.answer = ({ url }) => (url.endsWith('/enter') ? (refused ? [401, {}] : [200, {}]) : undefined)
+  const asked = () => page.sent.splice(0).map((s) => `${s.method} ${s.url}`)
+  const once = [`POST ${ORIGIN}/vo-peers/api/v1/enter`]
+  page.peers.startPeers()
+  await settle()
+  expect(asked()).toEqual(once)
+  for (const refuse of [false, true]) {
+    refused = refuse
+    // What a printer does says nothing about its cookies.
+    act(() => page.change(ORIGIN, { printers: [{ ...plus5, progress: 0.5 }, smart5] }))
+    await settle(5 * 3600_000)
+    expect(asked()).toEqual([])
+    await settle(3600_000 + 60_000)
+    expect(asked()).toEqual(once)
+    // The computer slept for two days.
+    vi.setSystemTime(Date.now() + 48 * 3600_000)
+    await settle(60_000)
+    expect(asked()).toEqual(once)
+    // Unpairing a third printer ends every cookie.
+    act(() => page.change(ORIGIN, { printers: [plus5] }))
+    expect(asked()).toEqual(once)
+    act(() => page.change(ORIGIN, { printers: [plus5, smart5] }))
+    expect(asked()).toEqual(once)
+    // Nothing is asked of a first printer that's away until it's back.
+    const state = page.states[ORIGIN]
+    page.states[ORIGIN] = null
+    page.sockets.forEach((socket) => socket.onclose?.())
+    await settle(3600_000)
+    expect(asked()).toEqual([])
+    page.states[ORIGIN] = state
+    await settle(10_000)
+    expect(asked()).toEqual(once)
+  }
+})
+
+it('goes on by itself once its way through is no longer refused', async () => {
+  const page = await startPage(`${THROUGH_P5}/valve-oil/`, { [ORIGIN]: max4With(plus5), [THROUGH_P5]: 403 })
+  const own = await watch(page, page.peers.usePeers)
+  await settle(60_000)
+  expect(own()).toBeNull()
+  page.states[THROUGH_P5] = plus5With(max4)
+  await settle(10_000)
+  expect(own()?.name).toBe('Plus 5')
+})
+
+it("needs no cookie at a printer's own address", async () => {
+  const page = await startPage(`${ORIGIN}/valve-oil/`, { [ORIGIN]: max4With(plus5, smart5) })
+  page.peers.startPeers()
+  await settle(24 * 3600_000)
+  act(() => page.change(ORIGIN, { printers: [plus5] }))
+  expect(page.sent).toEqual([])
 })
 
 it('opens another printer on the same screen, and the first one at the root', async () => {
