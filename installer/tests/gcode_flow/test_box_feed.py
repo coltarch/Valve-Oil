@@ -99,10 +99,10 @@ class BoxFeedTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("print_stats")["state"], "complete")
                 self.assertEqual(sent(box, "mcb_auto_start"), [])
                 self.assertEqual(len(starts), 1)
-                # FEED_SPEED 40 mm/s and FEED_LENGTH 18 mm on a 0.00425 mm step, toward the toolhead, with slot0's
+                # FEED_SPEED 26 mm/s and FEED_LENGTH 18 mm on a 0.00425 mm step, toward the toolhead, with slot0's
                 # enable pin PC15.
                 self.assertEqual({key: starts[0][key] for key in ("v", "lmax", "dir", "enable")},
-                                 {"v": 9412, "lmax": 4235, "dir": 1, "enable": 47})
+                                 {"v": 6118, "lmax": 4235, "dir": 1, "enable": 47})
                 self.assertIn(1, [params["state"] for params in sent(box, "set_limit_a")])
                 self.assertGreater(printer.vendor.autofeed.feeds, 0)
                 self.assertEqual(sent(box, "mcb_auto_abort"), [])

@@ -116,6 +116,7 @@
       "park_speed": "Parkolási sebesség",
       "park_accel": "Parkolási gyorsulás",
       "feed_speed": "Adagolási sebesség",
+      "feed_accel": "Adagolási gyorsulás",
       "feed_length": "Adagolási hossz"
     },
     "reset_all_confirm": "Visszaállítod a Box összes mozgásbeállítását és az egyes rekeszek felülírásait az alapértékekre?",
@@ -125,7 +126,9 @@
     "slot_same": "Ugyanaz, mint minden rekeszre",
     "saved_invalid": "A mentett érték ({{value}}) hibás. Az Alkalmaz gomb törli.",
     "whole_number": "Egész szám ({{range}})",
-    "locked": "Nyomtatás közben nem szerkeszthető.",
+    "locked": "Nyomtatás közben csak az adagolás beállításai módosíthatók.",
+    "feed_title": "Adagolás nyomtatás közben",
+    "feed_length_warning": "Hagyd az Adagolási hosszt {{value}} értéken, hacsak nincs okod megváltoztatni. A hosszabb tolás túltöltheti a Box pufferét, a rövidebb pedig üresen hagyhatja, és mindkettő leállíthatja a nyomtatást.",
     "global_hint": "Minden rekeszre érvényes. Az üres mezők az alapértéket használják.",
     "slot_hint": "Az üres mezők az általános beállítást követik."
   },
