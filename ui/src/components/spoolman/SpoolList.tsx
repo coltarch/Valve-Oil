@@ -15,6 +15,7 @@ import { nozzleLimit } from '../../state/filament-library'
 import { withinNozzle } from '../../state/filament-library-model'
 import { spoolSlotLines } from '../box/filament-choices'
 import { t } from '../../i18n'
+import { Left } from './Left'
 import { giveSpoolCommand, pagesInView, spoolCount, SpoolPages, spoolName } from './library'
 import { changeSlotSpool, useSpoolSlots } from './library-store'
 import { libraryProxy } from './proxy'
@@ -93,7 +94,7 @@ export function SpoolList({ without, disabled = false, onPick, toolsClassName, n
   const rows = (spools: readonly Spool[]) =>
     spools
       .filter((s) => (without == null || slotOf.get(s.id) !== without) && !seen.has(s.id) && seen.add(s.id))
-      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink">{spoolCount(s)}</b>} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
+      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink"><Left spool={s}>{spoolCount(s)}</Left></b>} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
   const shown = [...held].sort((a, b) => a[0] - b[0]).map(([page, spools]) => ({ page, rows: rows(spools) }))
   const read = held.size > 0 || known > 1
   const none = read && known === 1 && !shown.some((p) => p.rows.length)

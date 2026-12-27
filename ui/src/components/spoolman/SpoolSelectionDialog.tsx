@@ -17,6 +17,7 @@ import { withinNozzle } from '../../state/filament-library-model'
 import { spoolSlotLines } from '../box/filament-choices'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { getSpoolman, retrySpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
+import { Left } from './Left'
 import { SpoolIcon } from './SpoolIcon'
 import { MaterialChips, NoRows, SpoolRow } from './rows'
 import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, materials, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
@@ -270,7 +271,7 @@ function Amount({ spool, unit }: { spool: Spool; unit: 'weight' | 'length' }) {
   const [left, total, fmt] = unit === 'length' ? [spool.remaining_length, spool.initial_length, fmtLength] : [spool.remaining_weight, spool.initial_weight, fmtWeight]
   return (
     <>
-      <b className="font-semibold text-ink">{fmt(left)}</b> <span className="sm:block">/ {fmt(total)}</span>
+      <b className="font-semibold text-ink">{unit === 'weight' ? <Left spool={spool}>{fmt(left)}</Left> : fmt(left)}</b> <span className="sm:block">/ {fmt(total)}</span>
     </>
   )
 }

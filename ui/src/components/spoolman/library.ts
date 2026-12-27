@@ -18,13 +18,11 @@ export const giveSpoolCommand = (slot: number, id: number) => `VO_SPOOL_LIBRARY 
 /** What a spool is called: its filament's brand and name, else its material, else its number. */
 export const spoolName = ({ id, started_on: from, filament: f }: Spool) => (f.name ? brandedName(f.vendor?.name, f.name) : [f.vendor?.name, f.material].filter(Boolean).join(' ') || t('spoolman.spool_n', { id: from?.spool ?? id }))
 
-const usedText = (spool: Spool | null) => t('spoolman.library.used', { count: Math.round(spool?.used_weight ?? 0) })
+/** What's used, which the spool's page has beside what's left. */
+export const spoolUsed = (spool: Spool | null) => t('spoolman.library.used', { count: Math.round(spool?.used_weight ?? 0) })
 
 /** What's shown of a spool: what's left once its weight is known, and what's used until then. Null is one with nothing counted yet. */
-export const spoolCount = (spool: Spool | null) => (spool?.remaining_weight != null ? t('spoolman.library.left', { count: Math.round(Math.max(0, spool.remaining_weight)) }) : usedText(spool))
-
-/** Both on the spool's page, once its weight is known. */
-export const spoolCounts = (spool: Spool | null) => (spool?.remaining_weight != null ? [spoolCount(spool), usedText(spool)] : [usedText(spool)])
+export const spoolCount = (spool: Spool | null) => (spool?.remaining_weight != null ? t('spoolman.library.left', { count: Math.round(Math.max(0, spool.remaining_weight)) }) : spoolUsed(spool))
 
 // ---- weights ----
 

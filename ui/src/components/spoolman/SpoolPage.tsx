@@ -12,8 +12,9 @@ import { qidiBoxSlotLabel, type QidiBoxSlot } from '../../state/box'
 import { brandedName, slotTitle } from '../box/filament-choices'
 import { t } from '../../i18n'
 import { ChooseSpool } from './SpoolList'
+import { Left } from './Left'
 import { SpoolIcon } from './SpoolIcon'
-import { newSpoolCommand, spoolCounts, spoolName, weightFields, type WeightEntry } from './library'
+import { newSpoolCommand, spoolCount, spoolName, spoolUsed, weightFields, type WeightEntry } from './library'
 import { changeSlotSpool, deleteSpool, saveWeights, useOpenSpool, useSlotSpool, useSpoolSlots } from './library-store'
 import { spoolNumber, type Spool } from './spoolman'
 
@@ -92,7 +93,7 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
                 {at != null && <span className="pill pill-xs border border-line">{qidiBoxSlotLabel(at)}</span>}
               </div>
               {spool && <div className="text-ink-3">{[spoolNumber(spool, nameOf), spool.filament.material].filter(Boolean).join(' · ')}</div>}
-              <div className="num text-ink-2">{spoolCounts(spool).join(' · ')}</div>
+              <div className="num text-ink-2"><Left spool={spool}>{spoolCount(spool)}</Left>{spool?.remaining_weight != null && ` · ${spoolUsed(spool)}`}</div>
             </div>
           </div>
           {spool && fields && (

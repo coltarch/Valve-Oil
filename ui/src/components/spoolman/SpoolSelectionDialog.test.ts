@@ -173,3 +173,16 @@ it('offers to refresh a list with no spools to choose from, archived ones includ
     expect(html).not.toContain(p.t('spoolman.select.clear_filters'))
   }
 })
+
+it("has a Spoolman spool's grams left in amber below 100, on its card and in Spool selection", async () => {
+  vi.useFakeTimers()
+  const unknown = spool(8, 0, { initial_weight: null, remaining_weight: null, filament: { ...filament, weight: null } })
+  const p = await page({ rows: [spool(3, 99.4), spool(4, 0), spool(5, 100), spool(6, 99.6), unknown] })
+  const amber = (el: Element) => [...el.querySelectorAll('.text-warn')].map(text)
+  const list = await p.selection(null)
+  expect(amber(list.ownerDocument.body).sort()).toEqual(['0 g', '99.4 g'])
+  const card = render(createElement(p.SpoolmanCard, {})).container
+  p.slots({ loaded_slot: 'slot0', spools: { slot0: 3, slot1: 5, slot2: 8 } })
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(amber(card)).toEqual(['99 g'])
+})

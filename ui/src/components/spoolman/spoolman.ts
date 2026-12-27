@@ -116,6 +116,10 @@ export function spoolNumber({ id, started_on: from }: Pick<Spool, 'id' | 'starte
 /** How much of a spool is left, 0 to 1, or undefined while its starting weight isn't known. */
 export const spoolLeft = (spool: Spool | null | undefined) => (spool?.progress == null ? undefined : Math.min(100, Math.max(0, spool.progress)) / 100)
 
+const LOW_GRAMS = 100
+/** Whether so little is left on a spool that its grams are amber, by the whole grams shown. One whose weight isn't known never is. */
+export const isLow = (spool: Spool | null | undefined) => spool?.remaining_weight != null && Math.round(spool.remaining_weight) < LOW_GRAMS
+
 // ---- Moonraker's proxy ----
 
 export const isSpoolId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0

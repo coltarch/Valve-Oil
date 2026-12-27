@@ -342,7 +342,9 @@ The printer counts the filament each spool uses, for every QIDI Box slot and the
 - **A spool without a tag** is counted until you take it out of its slot. Give it a weight and it's kept, and you can pick it with **Choose a spool** when you put it back.
 - **The external spool** has no sensor that tells the printer you changed it. For a spool without a tag, press **New spool** when you put another one on, or it's counted as the last one.
 
-Each spool is drawn as full as it is, but never emptier than a fifth so you can still see its color. One without a weight is drawn full, since the printer doesn't know what's left on it.
+Each spool is drawn with the filament that's left going round it like a clock, from the top clockwise. A full spool is filled all the way round, and a half-full one from 12 to 6. It never shows less than a fifth, so you can still see the color. A spool without a weight is drawn full, since the printer doesn't know what's left on it.
+
+The grams turn amber once less than 100 g is left.
 
 Click the grams on a slot or on the External spool card to open its spool.
 
