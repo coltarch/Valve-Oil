@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 use super::follow::Follower;
 use super::store::{Destination, Store};
-use super::{valid_name, valid_url, MAX_DESTINATIONS};
+use super::{log, valid_name, valid_url, MAX_DESTINATIONS};
 use crate::share::list::{Entry, List, Settled};
 use crate::share::shelf::{self, Home};
 
@@ -42,8 +42,22 @@ impl Home for Destinations {
     const KIND: &'static str = "notifications";
     const MOST: usize = MAX_DESTINATIONS;
 
-    fn read(&self, _list: &mut List) -> Option<(Vec<Entry>, bool)> {
-        Some((entries(&self.store.all()), false))
+    fn read(&self, list: &mut List) -> Option<(Vec<Entry>, bool)> {
+        let (all, mark) = self.store.marked();
+        Some((entries(&all), list.earlier(mark.as_deref())))
+    }
+
+    fn changed(&self, list: &mut List, _there: Option<&[Entry]>) {
+        list.mark(self.store.marked().1.as_deref());
+    }
+
+    fn saved(&self, list: &mut List) {
+        if let Some(mark) = list.to_mark(self.store.marked().1.as_deref()) {
+            if let Err(error) = self.store.mark(&mark) {
+                return log(&format!("Notification services couldn't be saved: {error}"));
+            }
+        }
+        list.marked();
     }
 
     fn fits(&self, value: &Value) -> bool {

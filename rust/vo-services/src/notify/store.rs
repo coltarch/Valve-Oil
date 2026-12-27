@@ -5,7 +5,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use vo_common::{files, jobs};
 
 use super::log;
@@ -25,9 +25,26 @@ pub struct Destination {
     pub service: String,
     pub takes_photo: bool,
     pub address: String,
-    pub kinds: Vec<Kind>,
+    /// The events it's told of, also ones only a later release on a paired printer knows. Leaving those out would take
+    /// them from every printer.
+    pub events: Vec<String>,
     pub photo: bool,
+    /// What else a later release keeps of it.
+    pub more: Map<String, Value>,
 }
+
+/// What this release keeps of a destination, `id` and `uuid` on this printer only.
+const FIELDS: [&str; 9] = [
+    "id",
+    "uuid",
+    "name",
+    "url",
+    "service",
+    "takes_photo",
+    "address",
+    "events",
+    "photo",
+];
 
 impl Destination {
     fn parse(value: &Value) -> Option<Destination> {
@@ -36,7 +53,7 @@ impl Destination {
         Some(Destination { uuid, ..shared })
     }
 
-    /// A destination from what paired printers share of it. None for one with events this release doesn't know.
+    /// A destination from what paired printers share of it.
     pub fn from_shared(id: u64, uuid: &str, value: &Value) -> Option<Destination> {
         let text = |key: &str| value.get(key)?.as_str().map(str::to_string);
         Some(Destination {
@@ -47,14 +64,36 @@ impl Destination {
             service: text("service")?,
             takes_photo: value.get("takes_photo")?.as_bool()?,
             address: text("address")?,
-            kinds: kinds(value.get("events")?)?,
+            events: value
+                .get("events")?
+                .as_array()?
+                .iter()
+                .map(|event| event.as_str().map(str::to_string))
+                .collect::<Option<_>>()?,
             photo: value.get("photo")?.as_bool()?,
+            more: value
+                .as_object()?
+                .iter()
+                .filter(|(field, _)| !FIELDS.contains(&field.as_str()))
+                .map(|(field, value)| (field.clone(), value.clone()))
+                .collect(),
         })
+    }
+
+    pub fn wants(&self, kind: Kind) -> bool {
+        self.events.iter().any(|event| event == kind.id())
+    }
+
+    /// The events and the fields only a later release knows.
+    pub fn unknown(&self) -> (Vec<String>, Map<String, Value>) {
+        let later = self.events.iter().filter(|event| Kind::parse(event).is_none());
+        (later.cloned().collect(), self.more.clone())
     }
 
     /// What Valve Oil UI gets, which is everything but the address's secrets.
     pub fn shown(&self) -> Value {
-        let events: Vec<&str> = self.kinds.iter().map(|kind| kind.id()).collect();
+        let wanted = Kind::ALL.into_iter().filter(|kind| self.wants(*kind));
+        let events: Vec<&str> = wanted.map(Kind::id).collect();
         json!({"id": self.id, "name": self.name, "service": self.service, "takes_photo": self.takes_photo,
                "address": self.address, "events": events, "photo": self.photo})
     }
@@ -71,8 +110,10 @@ impl Destination {
     pub fn shared(&self) -> Value {
         let mut value = self.shown();
         value["url"] = json!(self.url);
+        value["events"] = json!(self.events);
         if let Some(value) = value.as_object_mut() {
             value.shift_remove("id");
+            value.extend(self.more.clone());
         }
         value
     }
@@ -88,28 +129,28 @@ pub fn kinds(value: &Value) -> Option<Vec<Kind>> {
     Some(Kind::ALL.into_iter().filter(|kind| named.contains(kind)).collect())
 }
 
+/// The destinations, and the mark that tells this list from an earlier copy ([`crate::share::list`]).
+type Marked = (Vec<Destination>, Option<String>);
+
 pub struct Store {
     path: PathBuf,
-    destinations: Mutex<Vec<Destination>>,
+    kept: Mutex<Marked>,
 }
 
 impl Store {
-    /// The saved destinations. A file that can't be read is kept beside a new one. One without a UUID, which a release
-    /// before paired printers saved, gets the one `was` knows for its address or a new one.
+    /// The saved destinations. A file that can't be read, or only in part, is kept beside a new one without a mark, so
+    /// what it lacks isn't deleted on paired printers. A destination without a UUID, which a release before paired
+    /// printers saved, gets the one `was` knows for its address or a new one.
     pub fn open(path: PathBuf, was: &dyn Fn(&str) -> Option<String>) -> Store {
-        let mut destinations: Vec<Destination> = match jobs::read_json(&path, LIMIT) {
-            Some(value) => value["destinations"]
-                .as_array()
-                .map(|all| all.iter().filter_map(Destination::parse).collect())
-                .unwrap_or_default(),
-            None => {
-                if path.exists() {
-                    log(&format!("{} can't be read and was set aside.", path.display()));
-                    let _ = std::fs::rename(&path, path.with_extension("json.unreadable"));
-                }
-                Vec::new()
-            }
-        };
+        let saved = jobs::read_json(&path, LIMIT).unwrap_or_default();
+        let all = saved["destinations"].as_array();
+        let mut destinations: Vec<Destination> = all.into_iter().flatten().filter_map(Destination::parse).collect();
+        let whole = all.is_some_and(|all| all.len() == destinations.len());
+        if !whole && path.exists() {
+            log(&format!("{} can't be read and was set aside.", path.display()));
+            let _ = std::fs::rename(&path, path.with_extension("json.unreadable"));
+        }
+        let mark = saved["mark"].as_str().filter(|_| whole).map(str::to_string);
         let named = destinations.iter().all(|destination| !destination.uuid.is_empty());
         for at in 0..destinations.len() {
             if destinations[at].uuid.is_empty() {
@@ -120,9 +161,9 @@ impl Store {
         }
         let store = Store {
             path,
-            destinations: Mutex::new(destinations),
+            kept: Mutex::new((destinations, mark)),
         };
-        if !named {
+        if !named || !(whole || store.is_empty()) {
             if let Err(error) = store.change(|_| ()) {
                 log(&format!("{} couldn't be saved: {error}", store.path.display()));
             }
@@ -130,35 +171,47 @@ impl Store {
         store
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<Destination>> {
-        self.destinations
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn lock(&self) -> MutexGuard<'_, Marked> {
+        self.kept.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn all(&self) -> Vec<Destination> {
+        self.lock().0.clone()
+    }
+
+    pub fn marked(&self) -> Marked {
         self.lock().clone()
     }
 
     pub fn get(&self, id: u64) -> Option<Destination> {
-        self.lock().iter().find(|destination| destination.id == id).cloned()
+        self.lock().0.iter().find(|destination| destination.id == id).cloned()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lock().is_empty()
+        self.lock().0.is_empty()
     }
 
     /// Change the destinations and save them; one that couldn't be saved leaves them as they were.
     pub fn change<T>(&self, change: impl FnOnce(&mut Vec<Destination>) -> T) -> io::Result<T> {
-        let mut destinations = self.lock();
-        let mut next = destinations.clone();
+        self.save(|(destinations, _)| change(destinations))
+    }
+
+    /// Put a mark beside the destinations.
+    pub fn mark(&self, mark: &str) -> io::Result<()> {
+        self.save(|(_, there)| *there = Some(mark.to_string()))
+    }
+
+    fn save<T>(&self, change: impl FnOnce(&mut Marked) -> T) -> io::Result<T> {
+        let mut kept = self.lock();
+        let mut next = kept.clone();
         let answer = change(&mut next);
-        let saved: Vec<Value> = next.iter().map(Destination::saved).collect();
+        let saved: Vec<Value> = next.0.iter().map(Destination::saved).collect();
         if let Some(folder) = self.path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        files::replace(&self.path, json!({"destinations": saved}).to_string().as_bytes(), 0o600)?;
-        *destinations = next;
+        let text = json!({"mark": next.1, "destinations": saved}).to_string();
+        files::replace(&self.path, text.as_bytes(), 0o600)?;
+        *kept = next;
         Ok(answer)
     }
 }
@@ -177,8 +230,9 @@ mod tests {
             service: "ntfy".into(),
             takes_photo: true,
             address: "ntfys://s...c".into(),
-            kinds: vec![Kind::Attention, Kind::Finished],
+            events: vec!["attention".into(), "finished".into()],
             photo: false,
+            more: Map::new(),
         }
     }
 
@@ -193,9 +247,23 @@ mod tests {
         assert_eq!(Store::open(path.clone(), &|_| None).all(), [destination(1)]);
         assert!(!destination(1).shown().to_string().contains("secret-topic"));
 
+        // What can be read of a damaged one stays, without the mark.
+        store.mark("one").unwrap();
+        assert_eq!(Store::open(path.clone(), &|_| None).marked().1.as_deref(), Some("one"));
+        let saved = json!({"mark": "one", "destinations": [destination(1).saved(), {"id": 2}]});
+        std::fs::write(&path, saved.to_string()).unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                Store::open(path.clone(), &|_| None).marked(),
+                (vec![destination(1)], None)
+            );
+        }
         std::fs::write(&path, "{").unwrap();
         assert!(Store::open(path.clone(), &|_| None).is_empty());
-        assert!(folder.join("notifications.json.unreadable").exists());
+        assert_eq!(
+            std::fs::read_to_string(folder.join("notifications.json.unreadable")).unwrap(),
+            "{"
+        );
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
