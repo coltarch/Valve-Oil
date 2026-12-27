@@ -451,7 +451,7 @@ impl Service {
             me
         };
         if !greeting.pair {
-            return Err(Refusal::new(409, format!("{name} can't pair now.")));
+            return Err(Refusal::new(409, full()));
         }
         let asking = Asking::new(&me);
         let refused = |error: Error| match error {

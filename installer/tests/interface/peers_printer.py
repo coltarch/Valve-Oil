@@ -135,6 +135,8 @@ class Network:
 class PeerPrinter(Printer):
     """A printer with the pairing service."""
 
+    STAND_INS = SERVICES
+
     def __init__(self, implementation, network: Network, address: str, name: str, model: str, *,
                  time_scale: float = 0.05, reaches=()) -> None:
         super().__init__(time_scale=time_scale)
@@ -156,7 +158,7 @@ class PeerPrinter(Printer):
         self.questions: dict[str, dict] = {}
         self.owner_calls: list[tuple[str, str, dict]] = []
         self.checks = 0
-        self.servers = [_Server(self.ports[port], getattr(self, f"_answer_{port}")) for port in SERVICES]
+        self.servers = [_Server(self.ports[port], getattr(self, f"_answer_{port}")) for port in self.STAND_INS]
         self.service = Service(implementation, self)
         self.output = ""
 
@@ -250,6 +252,11 @@ class PeerPrinter(Printer):
         """A page's request, as it arrives from nginx."""
         given = {} if body is None and method != "GET" else body
         return self.request(method, f"/api/v1/{path}", given, {"Host": self.address, **(ACTION if method != "GET" else {})})
+
+    @property
+    def service_id(self) -> str:
+        """Its ID, also while it is off."""
+        return json.loads(self.read(GROUP))["id"]
 
     def state(self) -> dict:
         status, state = self.ui("GET", "state")
