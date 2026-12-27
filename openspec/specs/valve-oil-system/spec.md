@@ -435,11 +435,15 @@ One end of a print SHALL give one message, with the best reason known within a f
 - **THEN** the message arrives without its photo
 
 ### Requirement: Notification addresses stay on the printer
-The addresses, which hold tokens and passwords, SHALL be readable only by the printer's own user. Valve Oil UI, the logs, and the support bundle SHALL NOT show one whole. Uninstall SHALL keep them for a later install and remove everything else notifications put on the printer. A printer with no service set up SHALL NOT be followed for notifications.
+The addresses, which hold tokens and passwords, SHALL be readable only by the printer's own user and by the paired printers that share notification services with it. Valve Oil UI, the logs, and the support bundle SHALL NOT show one whole. Uninstall SHALL keep them for a later install and remove everything else notifications put on the printer. A printer with no service set up and no paired printer sharing alerts SHALL NOT be followed for notifications.
 
 #### Scenario: Looking at a service set up before
 - **WHEN** an operator opens a service to edit it
 - **THEN** its address shows with its secrets masked, and saving without a new address keeps it
+
+#### Scenario: A service from a paired printer
+- **WHEN** an operator opens a service that was set up on a paired printer
+- **THEN** its address shows with its secrets masked there too
 
 ### Requirement: Operators set up a network share
 Valve Oil UI's Settings SHALL let an operator set up, change, and remove one network share over SMB, NFS, or FTP, with its server, its folder, and, for SMB and FTP, a user name and password. Saving SHALL first open the share, and a share that can't be opened SHALL NOT be saved and SHALL say why. Files in Valve Oil UI and on the VO screen SHALL offer the share only once one is set up.

@@ -14,7 +14,7 @@ The update check SHALL be scheduled on every installation. Installing a release,
 - **WHEN** an enrolled updater observes a new release checksum, a published release newer than the installed one, or missing or drifted Valve Oil installation state
 - **THEN** update proceeds only while the printer is idle, with Klipper ready, no print running or paused, no command such as a calibration running, no by-hand probe or bed screw adjustment waiting on the operator, and every heater target 0, and after archive integrity and path safety are verified
 - **AND** missing or drifted state runs the current release installer even when its checksum is unchanged
-- **AND** the release is downloaded and unpacked under the installer's cache in the printer user's home, never `/tmp`, and nothing of the download is left once the bundle is in place or the attempt fails
+- **AND** the release is downloaded and unpacked under the installer's cache in the printer user's home, never `/tmp`, and nothing of the download is left once the bundle is in place or the attempt fails, except a verified archive kept for paired printers
 - **AND** the bundled noninteractive installer performs the change
 - **AND** release state advances only after install and required Klipper activation succeed
 - **AND** any host reboot is considered only after that state is durable and printer idleness is revalidated
@@ -690,7 +690,7 @@ A firmware update SHALL put back what the operator changed in `printer_data/conf
 - **THEN** it carries back the config from the backup taken before QIDI's package first ran, never files QIDI's package installed
 
 ### Requirement: How often the check asks for a new release
-The update check SHALL ask GitHub for the selected feed's latest release only as often as the operator chose in Valve Oil UI or on the VO screen, every hour, 6 hours, 12 hours, day, week, or 30 days, and every 6 hours by default, which installs and updates keep. Check now SHALL always ask.
+The update check SHALL ask GitHub for the selected feed's latest release only as often as the operator chose in Valve Oil UI or on the VO screen, every hour, 6 hours, 12 hours, day, week, or 30 days, and every 6 hours by default, which installs and updates keep. Check now SHALL always ask, and a paired printer's word of a release this printer hasn't seen SHALL make it ask once.
 
 #### Scenario: Between checks
 - **WHEN** the hourly run comes before the chosen time since GitHub last answered
@@ -708,6 +708,11 @@ The update check SHALL ask GitHub for the selected feed's latest release only as
 #### Scenario: The update feed changes
 - **WHEN** the operator turns experimental updates on or off
 - **THEN** the next run asks GitHub, whatever the chosen time
+
+#### Scenario: A paired printer saw a release first
+- **WHEN** a paired printer sharing update downloads, on the same update feed, tells of a release this printer hasn't seen
+- **THEN** this printer asks GitHub once within a few minutes, and shows the release only if GitHub has it
+- **AND** while a print runs or is paused, it asks after the print
 
 ### Requirement: A waiting release shows what changed
 When a release newer than the installed one is waiting, Valve Oil UI and the VO screen SHALL list the What's Changed lines of each GitHub release after the installed one up to it, newest first, without their authors, and Valve Oil UI SHALL link each line to its pull request. The check SHALL read them before it takes the installer lock, only when it asked GitHub for the latest release.
