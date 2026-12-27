@@ -7,17 +7,20 @@
 //! - `GET /api/qidi.json`: the VO screen's copy's filaments in QIDI's `filament-0.4.json` shape, for Fluidd's pickers:
 //!   those the extruder reaches and those saved slots hold ([`library::offered`]).
 //! - `POST /api/save`, `/api/delete`, `/api/reset`, and `/api/report/dismiss` change it ([`library`]).
+//! - `/spools/api/v1/` is the spool library, for Moonraker alone ([`spools`]).
 //!
-//! After every change, and at start, it writes the copy the VO screen reads ([`follow`]). Each request runs on a thread of its own, and changes are made one at a time.
+//! After every change, and at start, it writes the copy the VO screen reads ([`follow`]). Each request runs on a thread
+//! of its own, and changes are made one at a time.
 
 mod follow;
 mod library;
+mod spools;
 
 use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Map, Value};
 use vo_common::paths::host;
@@ -26,9 +29,11 @@ use vo_moonraker::http::Client;
 
 use follow::{Follower, Inputs};
 use library::Refusal;
+use spools::Spools;
 
 const LISTEN: &str = "127.0.0.1:7135";
 const DATABASE: &str = "/home/qidi/printer_data/valve_oil/filaments.db";
+const SPOOLS: &str = "/home/qidi/printer_data/valve_oil/spools.db";
 /// The copy the VO screen reads, in the format of QIDI's `filament-0.4.json`.
 const COPY: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
 /// Every ID any release shipped, from the installed package (`installer/filaments/ids.json`).
@@ -69,6 +74,7 @@ struct Service {
     /// Held through each change and the copy's write that follows it.
     writing: Mutex<()>,
     follower: Arc<Follower>,
+    spools: Spools,
 }
 
 pub fn main(args: &[String]) -> u8 {
@@ -76,10 +82,12 @@ pub fn main(args: &[String]) -> u8 {
         eprintln!("usage: vo-services filaments");
         return 2;
     }
+    let address = vo_common::net::local(LISTEN);
     let service = Arc::new(Service {
         paths: Paths::printer(),
         writing: Mutex::new(()),
         follower: Arc::new(Follower::new()),
+        spools: Spools::new(host(SPOOLS), &address),
     });
     let following = Arc::clone(&service);
     std::thread::Builder::new()
@@ -91,7 +99,7 @@ pub fn main(args: &[String]) -> u8 {
             following.follower.run(&*following, &printer);
         })
         .expect("a thread for the VO screen's copy");
-    let server = match Server::bind(&*vo_common::net::local(LISTEN)) {
+    let server = match Server::bind(&*address) {
         Ok(server) => server,
         Err(error) => {
             log(&format!("Couldn't listen on {LISTEN}: {error}"));
@@ -99,11 +107,27 @@ pub fn main(args: &[String]) -> u8 {
         }
     };
     log(&format!("Listening on {LISTEN}"));
-    server.serve_replies(move |request| service.answer(request));
+    server.serve(move |request| service.serve(request));
     0
 }
 
 impl Service {
+    fn serve(&self, mut request: Request) {
+        if spools::is_route(request.path()) {
+            return self.spools.serve(request, |id| self.described(id));
+        }
+        let reply = self.answer(&mut request);
+        request.respond(reply);
+    }
+
+    /// A filament's name, vendor, and type, with a hold on the library's changes, so its ID stays its own until the
+    /// hold is dropped. A library that can't be read knows no filament.
+    fn described(&self, id: &str) -> (Option<[Option<String>; 3]>, MutexGuard<'_, ()>) {
+        let writing = self.writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let described = library::open(&self.paths.database).and_then(|connection| library::described(&connection, id));
+        (described.ok().flatten(), writing)
+    }
+
     fn answer(&self, request: &mut Request) -> Reply {
         let route = route(request.path());
         let (status, body) = match request.method() {
@@ -154,7 +178,9 @@ impl Service {
             let slots = self.slots();
             let id = match route[..] {
                 ["save"] => library::save(&mut connection, body, &registry)?,
-                ["delete"] => library::delete(&mut connection, body, &slots)?,
+                ["delete"] => library::delete(&mut connection, body, &slots, |id| {
+                    self.spools.forget_filament(id).map_err(Refusal::Unavailable)
+                })?,
                 ["reset"] => library::reset(&mut connection, body)?,
                 _ => {
                     library::dismiss_report(&connection)?;
@@ -272,6 +298,7 @@ mod tests {
             },
             writing: Mutex::new(()),
             follower: Arc::new(Follower::new()),
+            spools: Spools::new(dir.join("spools.db"), LISTEN),
         };
         (service, dir)
     }
@@ -390,5 +417,65 @@ mod tests {
         assert_eq!(service.get(&["library".to_string()]).0, 503);
         assert!(follow::Library::write_copy(&service, &Inputs::default()).is_err());
         assert!(!dir.join("missing.db").exists());
+    }
+
+    #[test]
+    fn a_deleted_filaments_id_leaves_its_spools_before_another_filament_takes_it() {
+        let (service, dir) = service("service-spools");
+        fs::write(dir.join("saved_variables.cfg"), "").unwrap();
+        let add = |name: &str| {
+            let entry = library::tests::entry("", "Acme", "PETG", [220, 250]);
+            let (status, body) = post(&service, &["save"], json!({"id": null, "name": name, "entry": entry}));
+            assert_eq!(status, 200, "{body}");
+            body["filament"]["id"].as_str().unwrap().to_string()
+        };
+        let id = add("Acme Red");
+        let filament =
+            |library: &str| json!({"library": library, "vendor": "x", "name": "x", "material": "x", "colors": []});
+        let start = |library: &str| {
+            let body =
+                json!({"slot": 0, "action": "new", "spool": null, "tag": "04AABBCC", "filament": filament(library)});
+            let spool = service
+                .spools
+                .slot(body.as_object().unwrap(), |id| service.described(id))
+                .unwrap();
+            spool["spool"].clone()
+        };
+        let spool = start(&id);
+        assert_eq!(spool["filament"]["external_id"], json!(id));
+        assert_eq!(spool["filament"]["name"], "Acme Red");
+        assert_eq!(spool["filament"]["material"], "PETG");
+        let kept = || service.spools.kept(spool["id"].as_i64().unwrap()).unwrap()["filament"].clone();
+        // Power lost between the two leaves the filament in the library, and the spool finds it by its name.
+        service.spools.forget_filament(&id).unwrap();
+        assert!(kept().get("external_id").is_none());
+        assert_eq!(kept()["name"], "Acme Red");
+        // A refused deletion takes nothing off.
+        let spool = start(&id);
+        let kept = || service.spools.kept(spool["id"].as_i64().unwrap()).unwrap()["filament"].clone();
+        fs::write(
+            dir.join("saved_variables.cfg"),
+            format!("[Variables]\nfilament_slot1 = '{id}'\n"),
+        )
+        .unwrap();
+        assert_eq!(post(&service, &["delete"], json!({"id": id})).0, 409);
+        assert_eq!(kept()["external_id"], json!(id));
+        fs::write(dir.join("saved_variables.cfg"), "").unwrap();
+        assert_eq!(post(&service, &["delete"], json!({"id": id})).0, 200);
+        assert_eq!(add("Acme Blue"), id);
+        assert!(kept().get("external_id").is_none());
+        assert_eq!(kept()["name"], "Acme Red");
+    }
+
+    #[test]
+    fn filaments_can_be_changed_while_the_spools_cant_be_read() {
+        let (service, dir) = service("service-spools-damaged");
+        fs::write(dir.join("spools.db"), "not a database, and longer than nothing").unwrap();
+        fs::write(dir.join("saved_variables.cfg"), "").unwrap();
+        let entry = library::tests::entry("", "Acme", "PLA", [200, 220]);
+        let (_, body) = post(&service, &["save"], json!({"id": null, "name": "Acme", "entry": entry}));
+        let id = body["filament"]["id"].clone();
+        assert_eq!(post(&service, &["delete"], json!({ "id": id })).0, 200);
+        assert_eq!(service.get(&["library".to_string()]).0, 200);
     }
 }
