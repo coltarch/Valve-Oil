@@ -63,6 +63,19 @@ describe('the fake Moonraker’s file roots', () => {
   })
 })
 
+it('leaves the objects’ outlines out of a subscription and not out of a query, as QIDI’s Moonraker does', async () => {
+  await call('printer.gcode.script', { script: 'VO_SCENARIO NAME=printing' })
+  const objects = async (method: string) => {
+    const { result } = await call(method, { objects: { exclude_object: null } })
+    return (result as { status: { exclude_object: { objects: { center: number[]; polygon?: number[][] }[] } } }).status.exclude_object.objects
+  }
+  const queried = await objects('printer.objects.query')
+  expect(queried.length).toBeGreaterThan(0)
+  expect(queried.every((o) => o.polygon!.length > 2)).toBe(true)
+  expect(await objects('printer.objects.subscribe')).toEqual(queried.map(({ polygon: _, ...o }) => o))
+  await call('printer.gcode.script', { script: 'VO_SCENARIO NAME=idle' })
+})
+
 it("models the Max 4's closed-loop X and Y drivers, measured with the motors off", async () => {
   const drivers = ['closed_loop x', 'closed_loop y']
   const read = async () => ((await call('printer.objects.query', { objects: Object.fromEntries(drivers.map((d) => [d, null])) })).result as { status: Record<string, Record<string, unknown>> }).status

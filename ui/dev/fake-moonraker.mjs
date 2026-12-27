@@ -294,12 +294,17 @@ function broadcast(method, params) {
   const msg = JSON.stringify({ jsonrpc: '2.0', method, params })
   for (const ws of clients) ws.readyState === 1 && ws.send(msg)
 }
+// QIDI's Moonraker takes the objects' outlines out of what it pushes and what a subscribe answers, but not out of a query.
+function subscribed(name, fields) {
+  if (name !== 'exclude_object' || !fields.objects) return fields
+  return { ...fields, objects: fields.objects.map(({ polygon: _, ...object }) => object) }
+}
 function sendStatus(diff) {
   for (const ws of clients) {
     const want = subs.get(ws)
     if (!want) continue
     const out = {}
-    for (const [k, v] of Object.entries(diff)) if (k in want) out[k] = v
+    for (const [k, v] of Object.entries(diff)) if (k in want) out[k] = subscribed(k, v)
     if (Object.keys(out).length && ws.readyState === 1) ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'notify_status_update', params: [out, now()] }))
   }
 }
@@ -641,7 +646,7 @@ const handlers = {
   'printer.objects.list': () => ({ objects: [...Object.keys(state.status), 'gcode', 'configfile'] }),
   'printer.objects.subscribe': (p, ws) => {
     subs.set(ws, p.objects)
-    return { eventtime: now(), status: Object.fromEntries(Object.keys(p.objects).filter((k) => state.status[k]).map((k) => [k, state.status[k]])) }
+    return { eventtime: now(), status: Object.fromEntries(Object.keys(p.objects).filter((k) => state.status[k]).map((k) => [k, subscribed(k, state.status[k])])) }
   },
   'printer.objects.query': (p) => {
     const out = {}
