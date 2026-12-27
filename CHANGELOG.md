@@ -9,7 +9,7 @@
 - The printer now counts the filament each spool uses, for every QIDI Box slot and the external spool, with nothing to set up. Valve Oil UI and the VO screen show the grams used on the slot, or the grams left once you enter the spool's weight. A spool with a tag keeps its count when you take it out and put it back later, in any slot. The grams are an estimate, and you can correct them after weighing. See [The spool library](docs/qidi-box.md#the-spool-library) and [issue #859](https://github.com/thelegendtubaguy/valve-oil/issues/859).
 - For a spool without a tag on the external holder, press **New spool** when you put another one on, since the printer can't tell.
 - **Settings → Add-ons** in Valve Oil UI now has **Keep spools**, with **On the printer**, **Spoolman server**, and **Off**. A printer connected to Spoolman stays on it, and every other one uses the spool library. See [Where spools are kept](docs/spoolman.md#where-spools-are-kept).
-- **Library** in Valve Oil UI's sidebar has every spool the printer knows, where you can set a spool's weight or delete it without putting it in a slot, and the filament library that the Box card's pencil opens. The VO screen has the spools under **Spools**.
+- **Library** in Valve Oil UI's sidebar has every spool the printer knows, where you can set a spool's weight or delete it without putting it in a slot, and the filament library that the disc button on the Box card opens. The VO screen has the spools under **Spools**.
 - The spools on the Box card and the VO screen now show how much filament is left on them once their weight is known, also with Spoolman.
 - `VO_SPOOLMAN_SLOT` is now `VO_SPOOL_LIBRARY`. The old name still works.
 - A spool deleted in Spoolman now leaves the slot it was in, and its tags.
