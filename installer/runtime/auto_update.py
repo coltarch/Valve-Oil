@@ -18,6 +18,7 @@ release now asks every run, so it installs the latest release rather than the on
 from __future__ import annotations
 
 import calendar
+import fcntl
 import hashlib
 import http.client
 import json
@@ -31,10 +32,11 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePosixPath
-from typing import Callable, Mapping
+from typing import Callable, Iterator, Mapping
 
 import yaml
 
@@ -378,6 +380,7 @@ def run_auto_update_check(
     latest: tuple[str, str | None] | AutoUpdateError | None = None,
     checked_at: str | None = None,
     act: bool = True,
+    copy: PairedCopy | None = None,
     **seams,
 ) -> AutoUpdateRunResult:
     """One update check: publish what is waiting, then, on an enrolled idle printer, do it.
@@ -388,7 +391,7 @@ def run_auto_update_check(
     next automatic run, which decides from it. `recovery_required` publishes and stops. `seams` reach
     update_check (firmware update start and board tools). `latest` is prefetch_latest_release's answer when the caller
     fetched it before taking the installer lock, or GitHub's answer at `checked_at` that an earlier run kept
-    (cached_latest_release).
+    (cached_latest_release). `copy` is what the paired printers answered before the lock (copy_before_update).
     """
     from . import update_check, valve_oil_status
 
@@ -480,7 +483,8 @@ def run_auto_update_check(
             # against its checksum: ask again before installing. The printer is idle, so the lock held meanwhile stops
             # no print.
             return run_auto_update_check(paths=paths, reporter=reporter, environ=environ, urlopen=urlopen, run=run,
-                                         enrolled=enrolled, recovery_required=recovery_required, act=act, **seams)
+                                         enrolled=enrolled, recovery_required=recovery_required, act=act, copy=copy,
+                                         **seams)
         restore_install_priority(env)
         update_window.hold_lights_if_off(paths, urlopen=urlopen)
         # A new build or release, or the current one installed again: drifted installation state.
@@ -497,6 +501,7 @@ def run_auto_update_check(
                 urlopen=urlopen,
                 run=run,
                 environ={**env, KIND_ENV: "automatic"},
+                copy=copy,
             )
         except OlderReleaseError as exc:
             # Nothing was installed, and run_latest_installer recorded the archive so later checks don't fetch it again.
@@ -773,11 +778,13 @@ def older_release(latest: str | None, installed: str | None) -> bool:
 # archive for the others.
 PEER_RELEASE_URL = f"http://127.0.0.1:{peers_service.LISTEN_PORT}/release/"
 KEEP_HEADER = "X-VO-Keep"
-PEER_TIMEOUT_SECONDS = 30
+PEER_ANSWER_SECONDS = 30
 # While a paired printer is still downloading the release, it is asked for again this often, for this long.
 PEER_RETRY_SECONDS = 10
 PEER_WAIT_SECONDS = 10 * 60
-# A copy that brings less than this over a minute, or more than any release has, is given up.
+# Under the installer lock, where vo-peers has just said it is there, a copy that says nothing for this long is given up,
+# and so is one that brings less than this over a minute, or more than any release has.
+PEER_SILENT_SECONDS = 10
 PEER_SLOWEST_BYTES_PER_SECOND = 200_000
 PEER_SPEED_SECONDS = 60
 PEER_LARGEST_BYTES = 512 << 20
@@ -785,6 +792,127 @@ PEER_LARGEST_BYTES = 512 << 20
 RELEASE_DIRECTORY = f"{CACHE_DIRECTORY}/release"
 RELEASE_KEPT_SECONDS = 7 * 24 * 3600
 RELEASE_MIN_FREE_BYTES = 10**9
+
+
+@dataclass(frozen=True)
+class PairedCopy:
+    """What the paired printers answered about a release, before the run that installs it took the installer lock."""
+    checksum: str
+    # One of them has it.
+    there: bool = False
+    # They may want the archive this run ends up with.
+    keep: bool = False
+    # One was still downloading it, and this run waited, so everything read before is old.
+    waited: bool = False
+    # Why the wait ended before it was over, for a later check to install the release.
+    left: str | None = None
+
+
+def paired(paths: RuntimePaths) -> bool:
+    return (paths.printer_data_root / peers_service.GROUP_FILE).is_file()
+
+
+def installation(paths: RuntimePaths) -> tuple[object, bytes | None]:
+    """What an install, update, or uninstall changes, for a run that waited to see that there was one. This process has
+    the code from before it, so it doesn't go on."""
+    try:
+        bundle = paths.bundle_root.stat()
+    except OSError:
+        return None, None
+    return (bundle.st_ino, bundle.st_ctime_ns), _installed_state_bytes(paths)
+
+
+@contextmanager
+def release_wait(paths: RuntimePaths) -> Iterator[bool]:
+    """Held while a run asks the paired printers for a release and waits for one that is downloading it, which it does
+    without the installer lock, so prints start and installs run meanwhile. Yields whether this run has it: only one
+    waits, an automatic run leaves the release to it, and Update now goes straight to GitHub.
+
+    It is a lock on the cache directory, so nothing is left of it when the run or the printer stops. The status service
+    (rust/vo-services/src/status/live.rs) reads it, and doesn't hold Update now or Check now for a check that waits."""
+    cache = paths.printer_data_root.parent / CACHE_DIRECTORY
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        handle = os.open(cache, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        yield True
+        return
+    try:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(handle)
+
+
+def ask_paired_printers(paths: RuntimePaths, checksum: str, *, held: Callable[[], str | None],
+                        urlopen: UrlOpenFn = urllib.request.urlopen) -> PairedCopy:
+    """Ask vo-peers for the release, and wait up to 10 minutes while a paired printer is downloading it. Call it with
+    release_wait and without the installer lock. `held` says why the update can't go on now, which ends the wait."""
+    before = installation(paths)
+    give_up = time.monotonic() + PEER_WAIT_SECONDS
+    waited = False
+    while True:
+        try:
+            with urlopen(PEER_RELEASE_URL + checksum, timeout=PEER_ANSWER_SECONDS) as response:
+                status, keep = response.status, response.headers.get(KEEP_HEADER) == "1"
+        except urllib.error.HTTPError as exc:
+            with exc:
+                status, keep = exc.code, exc.headers.get(KEEP_HEADER) == "1"
+        except (OSError, http.client.HTTPException, ValueError):
+            return PairedCopy(checksum, waited=waited)
+        if status != 202 or time.monotonic() >= give_up:
+            return PairedCopy(checksum, there=status == 200, keep=keep, waited=waited)
+        time.sleep(PEER_RETRY_SECONDS)
+        waited = True
+        left = messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN if installation(paths) != before else held()
+        if left is not None:
+            return PairedCopy(checksum, waited=True, left=left)
+
+
+def printer_held(paths: RuntimePaths, *, urlopen: UrlOpenFn = urllib.request.urlopen) -> str | None:
+    """Why no update can start on the printer now, or None."""
+    try:
+        safety.ensure_printer_idle(paths.moonraker_url, urlopen=urlopen)
+        safety.ensure_klipper_ready(paths.moonraker_url, urlopen=urlopen)
+    except ActivePrintError:
+        return messages.AUTO_UPDATE_SKIPPED_ACTIVE_PRINT
+    except KlipperNotReadyError:
+        return messages.AUTO_UPDATE_SKIPPED_KLIPPER_NOT_READY
+    except PrinterStateError:
+        return messages.AUTO_UPDATE_SKIPPED_UNKNOWN_STATE
+    return None
+
+
+def copy_before_update(paths: RuntimePaths, channel: UpdateChannel, latest: tuple[str, str | None] | AutoUpdateError, *,
+                       urlopen: UrlOpenFn = urllib.request.urlopen) -> PairedCopy | None:
+    """For an automatic run that hasn't taken the installer lock: ask the paired printers when it looks like it will
+    install the release. The run decides under the lock, and downloads from GitHub what wasn't asked for here."""
+    from . import valve_oil_status
+
+    def held() -> str | None:
+        settings = update_window.load_settings(paths)
+        if not settings.in_window():
+            return messages.AUTO_UPDATE_SKIPPED_OUTSIDE_WINDOW.format(window=settings.window_label())
+        return printer_held(paths, urlopen=urlopen)
+
+    if isinstance(latest, AutoUpdateError) or not paired(paths) or paths.recovery_sentinel_path.exists():
+        return None
+    checksum, version = latest
+    state = _read_state(paths)
+    installed = installed_release(paths)
+    waiting = any(item.kind == valve_oil_status.RELEASE for item in valve_oil_status.load_status(paths).pending)
+    in_place = installed or _bundle_version(paths.bundle_root)
+    if not waiting and not newer_release(version, in_place) and not _release_changed(
+            state, channel=channel, checksum=checksum, latest_version=version, installed_version=installed,
+            installed_channel=installed_release_channel(paths)):
+        return None
+    if state.get("refused_checksum") == checksum or older_release(version, in_place) or held() is not None:
+        return None
+    return ask_paired_printers(paths, checksum, held=held, urlopen=urlopen)
 
 
 def staging_root(paths: RuntimePaths) -> Path:
@@ -799,6 +927,7 @@ def run_latest_installer(
     urlopen: UrlOpenFn,
     run: RunFn,
     environ: dict[str, str],
+    copy: PairedCopy | None = None,
 ) -> None:
     """Download, verify, and unpack the latest release under the installer's cache in the printer user's home, put it
     in place of the installed bundle, remove the download, and run the bundled installer noninteractively.
@@ -806,8 +935,8 @@ def run_latest_installer(
     The cache is outside /tmp, which a QIDI firmware update the installer starts empties. Keep the previous bundle
     until the candidate succeeds, restore it on failure, and remove the staging directory when the run finishes.
 
-    A paired printer's copy is used when it has the checksum, which is GitHub's, and GitHub's archive otherwise. The
-    archive is kept instead of removed while paired printers may want it.
+    A paired printer's copy is used when `copy` says one is there and it has the checksum, which is GitHub's, and
+    GitHub's archive otherwise. The archive is kept instead of removed while paired printers may want it.
     """
     # An install that stopped before it retired the earlier folder leaves the update check running from there.
     if paths.bundle_root.name not in (BUNDLE_ROOT_NAME, LEGACY_BUNDLE_ROOT_NAME):
@@ -819,8 +948,8 @@ def run_latest_installer(
     try:
         archive_path = stage / "bundle.tar.gz"
         extract_root = stage / "extract"
-        copied, keep = _copy_from_paired_printer(paths, expected_checksum, archive_path, urlopen=urlopen)
-        if not copied:
+        if not (copy is not None and copy.there and copy.checksum == expected_checksum
+                and _copy_from_paired_printer(expected_checksum, archive_path, urlopen=urlopen)):
             digest = _download_archive(archive_url, archive_path, urlopen=urlopen)
             _verify_archive_checksum(archive_path, expected_checksum, digest=digest)
         _extract_validated_archive(archive_path, extract_root)
@@ -834,7 +963,7 @@ def run_latest_installer(
             raise OlderReleaseError(messages.AUTO_UPDATE_OLDER_RELEASE.format(version=staged_version,
                                                                               installed=installed_version))
         previous_bundle = _replace_bundle(staged_bundle, paths.bundle_root)
-        if keep:
+        if copy is not None and copy.keep:
             _keep_release(paths, archive_path, expected_checksum)
         archive_path.unlink(missing_ok=True)
         started = time.monotonic()
@@ -955,29 +1084,14 @@ def _download_archive(archive_url: str, archive_path: Path, *, urlopen: UrlOpenF
     return digest.hexdigest()
 
 
-def _copy_from_paired_printer(paths: RuntimePaths, checksum: str, archive_path: Path, *,
-                              urlopen: UrlOpenFn) -> tuple[bool, bool]:
-    """Write a paired printer's copy of the release to `archive_path`. Returns whether it is there with the checksum,
-    and whether paired printers may want the archive this run ends up with. Whatever goes wrong, the caller goes on to
-    GitHub."""
-    keep = False
-    if not (paths.printer_data_root / peers_service.GROUP_FILE).is_file():
-        return False, keep
-    give_up = time.monotonic() + PEER_WAIT_SECONDS
+def _copy_from_paired_printer(checksum: str, archive_path: Path, *, urlopen: UrlOpenFn) -> bool:
+    """Write a paired printer's copy of the release to `archive_path`, and return whether it has the checksum. Whatever
+    goes wrong, the caller goes on to GitHub."""
     try:
-        while True:
-            with urlopen(PEER_RELEASE_URL + checksum, timeout=PEER_TIMEOUT_SECONDS) as response:
-                keep = response.headers.get(KEEP_HEADER) == "1"
-                if response.status != 202:  # still on its way to a paired printer
-                    return _receive_copy(response, archive_path) == checksum, keep
-            if time.monotonic() >= give_up:
-                return False, keep
-            time.sleep(PEER_RETRY_SECONDS)
-    except urllib.error.HTTPError as exc:
-        with exc:
-            return False, exc.headers.get(KEEP_HEADER) == "1"
+        with urlopen(PEER_RELEASE_URL + checksum, timeout=PEER_SILENT_SECONDS) as response:
+            return response.status == 200 and _receive_copy(response, archive_path) == checksum
     except (OSError, http.client.HTTPException, ValueError):
-        return False, keep
+        return False
 
 
 def _receive_copy(response, archive_path: Path) -> str | None:
