@@ -1,12 +1,16 @@
 //! The spool database, `printer_data/valve_oil/spools.db` (`schema.sql`), which this service alone reads and writes.
+//! What paired printers share of it is in tables of its own ([`shared`]).
 //!
 //! It is made when missing, and one that can't be read is left as it is, with every call refused until it can be. The
 //! connection stays open, since closing it would write the journal into the file each time. Use is saved without
 //! waiting for storage, so a power cut can lose the latest. Every other change waits, so a number Klipper has saved
 //! is never given out again.
 
+use std::cell::Cell;
 use std::collections::BinaryHeap;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -16,6 +20,8 @@ use vo_common::jobs::utc;
 
 use super::density;
 use super::events::Hub;
+use super::shared::{self, Filaments, Rows};
+use crate::share::{self, Ask, Change, Group, Log};
 
 const SCHEMA: &str = include_str!("schema.sql");
 
@@ -44,10 +50,12 @@ const NUMBERED: &str = "SELECT s.last, s.id, s.filament, f.material FROM spool s
      ON f.id = s.filament WHERE s.id = ?1 AND s.id NOT IN (SELECT spool FROM loose)";
 const MATERIALS: &str = "SELECT DISTINCT f.material FROM filament f WHERE f.material IS NOT NULL AND EXISTS \
      (SELECT 1 FROM spool s WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose)) ORDER BY f.material";
-const DROP_UNUSED_FILAMENT: &str =
+pub const DROP_UNUSED_FILAMENT: &str =
     "DELETE FROM filament WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM spool WHERE filament = ?1)";
-const SAME_FILAMENT: &str = "SELECT id FROM filament WHERE vendor IS ?1 AND name IS ?2 AND material IS ?3 \
-     AND colors IS ?4 AND library IS ?5 LIMIT 1";
+pub const DROP_ELSEWHERE: &str =
+    "DELETE FROM elsewhere WHERE filament = ?1 AND NOT EXISTS (SELECT 1 FROM filament WHERE id = ?1)";
+const SAME_FILAMENT: &str = "SELECT id FROM filament f WHERE vendor IS ?1 AND name IS ?2 AND material IS ?3 \
+     AND colors IS ?4 AND library IS ?5 AND (SELECT e.id FROM elsewhere e WHERE e.filament = f.id) IS ?6 LIMIT 1";
 
 /// Why a call was refused.
 #[derive(Debug)]
@@ -71,6 +79,8 @@ impl From<rusqlite::Error> for Failed {
 pub struct Filament {
     /// Its ID in the filament library.
     pub library: Option<String>,
+    /// What every printer knows it as, when it is one of a paired printer's that isn't in the library here.
+    pub elsewhere: Option<String>,
     pub vendor: Option<String>,
     pub name: Option<String>,
     pub material: Option<String>,
@@ -128,17 +138,46 @@ struct State {
 pub struct Store {
     path: PathBuf,
     state: Mutex<State>,
+    /// Whether a charge may not have reached storage.
+    unsaved: AtomicBool,
+    log: Log,
+    /// This printer and those it is paired with.
+    group: Box<dyn Fn() -> Group + Send + Sync>,
     pub hub: Hub,
 }
 
 /// The changes a call made, sent once they are saved.
-type Events = Vec<(&'static str, Value)>;
+pub type Events = Vec<(&'static str, Value)>;
+
+/// A transaction, with what sharing needs besides.
+pub struct Work<'a> {
+    transaction: Transaction<'a>,
+    pub log: &'a Log,
+    pub group: &'a (dyn Fn() -> Group + Send + Sync),
+    /// Whether there is something new for the other printers.
+    pub sent: Cell<bool>,
+}
+
+impl<'a> Deref for Work<'a> {
+    type Target = Transaction<'a>;
+
+    fn deref(&self) -> &Transaction<'a> {
+        &self.transaction
+    }
+}
 
 impl Store {
     pub fn new(path: PathBuf) -> Store {
+        Store::in_group(path, share::group)
+    }
+
+    pub fn in_group(path: PathBuf, group: impl Fn() -> Group + Send + Sync + 'static) -> Store {
         Store {
             path,
             state: Mutex::default(),
+            unsaved: AtomicBool::default(),
+            log: Log::default(),
+            group: Box::new(group),
             hub: Hub::default(),
         }
     }
@@ -172,14 +211,33 @@ impl Store {
         result
     }
 
+    fn work<'a>(&'a self, connection: &'a mut Connection) -> Result<Work<'a>, Failed> {
+        Ok(Work {
+            transaction: connection.transaction_with_behavior(TransactionBehavior::Immediate)?,
+            log: &self.log,
+            group: &*self.group,
+            sent: Cell::new(false),
+        })
+    }
+
+    /// Save a change made here, and tell the other printers there is one.
+    fn finish(&self, work: Work) -> Result<(), Failed> {
+        let sent = work.sent.get();
+        work.transaction.commit()?;
+        if sent {
+            share::news(super::KIND);
+        }
+        Ok(())
+    }
+
     /// [`Store::with`] in a transaction that has reached storage when this returns.
-    fn change<T>(&self, work: impl FnOnce(&Transaction, &mut Events) -> Result<T, Failed>) -> Result<T, Failed> {
+    fn change<T>(&self, work: impl FnOnce(&Work, &mut Events) -> Result<T, Failed>) -> Result<T, Failed> {
         self.with(|connection, events| {
             connection.pragma_update(None, "synchronous", "FULL")?;
             let result = (|| {
-                let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                let transaction = self.work(connection)?;
                 let answer = work(&transaction, events)?;
-                transaction.commit()?;
+                self.finish(transaction)?;
                 Ok(answer)
             })();
             if result.is_err() {
@@ -191,13 +249,14 @@ impl Store {
     }
 
     pub fn spool(&self, id: i64) -> Result<Value, Failed> {
-        self.with(|connection, _| spool(connection, id))
+        self.with(|connection, _| spool(connection, shared::number_now(connection, id)?))
     }
 
     /// Charge a spool for filament used.
     pub fn charge(&self, id: i64, amount: Use, now: i64) -> Result<Value, Failed> {
         self.with(|connection, events| {
-            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let transaction = self.work(connection)?;
+            let id = shared::number_now(&transaction, id)?;
             let used = match amount {
                 Use::Weight(milligrams) => milligrams,
                 Use::Length(length) => {
@@ -207,9 +266,11 @@ impl Store {
             };
             if used > 0 {
                 transaction.prepare_cached(CHARGE)?.execute(params![id, used, now])?;
+                shared::charged(&transaction, id)?;
+                self.unsaved.store(true, Ordering::Relaxed);
             }
             let spool = spool(&transaction, id)?;
-            transaction.commit()?;
+            self.finish(transaction)?;
             if used > 0 {
                 events.push(("updated", spool.clone()));
             }
@@ -220,6 +281,8 @@ impl Store {
     /// Set a spool's starting weight, what's left of it, or both, in milligrams.
     pub fn weigh(&self, id: i64, start: Option<i64>, left: Option<i64>) -> Result<Value, Failed> {
         self.change(|transaction, events| {
+            let id = shared::number_now(transaction, id)?;
+            shared::before_change(transaction, id)?;
             let (saved, used): (Option<i64>, i64) = transaction
                 .query_row("SELECT start, used FROM spool WHERE id = ?1", [id], |row| {
                     Ok((row.get(0)?, row.get(1)?))
@@ -229,7 +292,8 @@ impl Store {
             let start = start
                 .or(saved)
                 .unwrap_or_else(|| left.unwrap_or(0).saturating_add(used));
-            let used = left.map_or(used, |left| start - left);
+            // Below 0 when a join left more than the starting weight.
+            let used = left.map_or(used.max(0), |left| start - left);
             if used < 0 {
                 return Err(Failed::Bad("What's left is more than the starting weight.".into()));
             }
@@ -238,6 +302,7 @@ impl Store {
                 params![id, start, used],
             )?;
             transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])?;
+            shared::changed(transaction, id)?;
             let spool = spool(transaction, id)?;
             events.push(("updated", spool.clone()));
             Ok(spool)
@@ -245,12 +310,20 @@ impl Store {
     }
 
     pub fn delete(&self, id: i64) -> Result<(), Failed> {
-        self.change(|transaction, events| delete(transaction, id, events))
+        self.change(|transaction, events| delete(transaction, shared::number_now(transaction, id)?, events))
     }
 
     /// The spool a slot has after what Klipper asks, or None.
     pub fn slot(&self, request: &SlotRequest) -> Result<Option<Value>, Failed> {
         self.change(|transaction, events| {
+            let spool_now = request
+                .spool
+                .map(|id| shared::number_now(transaction, id))
+                .transpose()?;
+            let request = &SlotRequest {
+                spool: spool_now,
+                ..request.clone()
+            };
             let id = match request.action {
                 Action::Find => find(transaction, request)?,
                 Action::Start => match tagged(transaction, request)? {
@@ -265,14 +338,17 @@ impl Store {
         })
     }
 
-    /// Take a filament library ID off every spool's filament, before the library gives it to another filament. A
-    /// library that doesn't exist or can't be opened has none to take off.
-    pub fn forget_filament(&self, library: &str) -> Result<(), Failed> {
+    /// Take a filament library ID off every spool's filament, before the library gives it to another filament. `now` is
+    /// the ID of the filament it was joined to. A library that doesn't exist or can't be opened has none to take off.
+    pub fn forget_filament(&self, library: &str, now: Option<&str>) -> Result<(), Failed> {
         if !self.path.exists() {
             return Ok(());
         }
         let cleared = self.change(|transaction, _| {
-            transaction.execute("UPDATE filament SET library = NULL WHERE library = ?1", [library])?;
+            transaction.execute(
+                "UPDATE filament SET library = ?2 WHERE library = ?1",
+                params![library, now],
+            )?;
             Ok(())
         });
         match cleared {
@@ -311,8 +387,76 @@ impl Store {
             let more = rows.len() > page.limit;
             rows.truncate(page.limit);
             let next = rows.last().filter(|_| more).map(|row| (row.last, row.id));
-            Ok((rows.iter().map(SpoolRow::json).collect(), next))
+            let spools = rows
+                .iter()
+                .map(|row| described(connection, row))
+                .collect::<Result<_, _>>()?;
+            Ok((spools, next))
         })
+    }
+
+    /// The changes another printer hasn't had ([`Log::page`]). A page may be empty with more after it, while the spools
+    /// that were there before the sharing are being numbered.
+    pub fn changes(&self, ask: &Ask, filaments: &dyn Filaments) -> Result<Value, Failed> {
+        let group = (self.group)();
+        self.change(|work, _| {
+            shared::begin(work, &group)?;
+            shared::find_filaments(work, filaments)?;
+            let page = |ask: &Ask| {
+                self.log.page(&Rows(work), &group.me, ask, &mut |item| {
+                    let id = item.local.as_deref().and_then(|id| id.parse().ok()).unwrap_or(0);
+                    match shared::value(work, id, filaments) {
+                        Ok(value) => Ok(value),
+                        Err(Failed::Storage(error)) => Err(error),
+                        Err(_) => Err(rusqlite::Error::QueryReturnedNoRows),
+                    }
+                })
+            };
+            let mut answer = page(ask)?;
+            if answer["more"] == json!(false) {
+                let given = answer["changes"].as_array().map_or(0, Vec::len);
+                let room = ask.limit.unwrap_or(share::MOST_CHANGES).min(share::MOST_CHANGES);
+                let more = shared::number(work, (room - given.min(room)) as i64)?;
+                if work.sent.replace(false) {
+                    answer = page(ask)?;
+                }
+                if more {
+                    answer["more"] = json!(true);
+                }
+            }
+            if self.unsaved.swap(false, Ordering::Relaxed) {
+                // A power cut mustn't take back what another printer has been told. Any write that waits for storage
+                // takes the charges before it along.
+                work.execute("UPDATE run SET ord = ord", [])?;
+            }
+            Ok(answer)
+        })
+    }
+
+    /// Take changes from another printer, returning how many had anything new, and where the log is then. One that
+    /// can't be read is left out.
+    pub fn take(&self, changes: &[Change], filaments: &dyn Filaments) -> Result<Value, Failed> {
+        let group = (self.group)();
+        self.change(|work, events| {
+            shared::begin(work, &group)?;
+            shared::find_filaments(work, filaments)?;
+            let mut taken = 0;
+            for change in changes {
+                match shared::take(work, change, filaments, events) {
+                    Ok(new) => taken += usize::from(new),
+                    Err(Failed::Bad(message)) => crate::filaments::log(&message),
+                    Err(failed) => return Err(failed),
+                }
+            }
+            // The others ask this printer in their own time.
+            work.sent.set(false);
+            let state = share::Table::state(&Rows(work))?;
+            Ok(json!({"taken": taken, "waiting": 0, "log": state.log, "last": state.last}))
+        })
+    }
+
+    pub fn shares(&self) -> bool {
+        (self.group)().shares(super::KIND)
     }
 
     /// The materials earlier spools have, sorted.
@@ -333,15 +477,14 @@ fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     // Read first, so a damaged file is refused before anything writes to it.
     let tables: i64 = connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
     connection.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
-    if tables == 0 {
-        connection.execute_batch(&format!("BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;"))?;
-    }
+    let schema = if tables == 0 { SCHEMA } else { "" };
+    connection.execute_batch(&format!("BEGIN IMMEDIATE;\n{schema}\n{}\nCOMMIT;", shared::SCHEMA))?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(connection)
 }
 
 /// The spool of the request's tag, None without a tag or when the tag's spool is unknown or deleted.
-fn tagged(transaction: &Transaction, request: &SlotRequest) -> Result<Option<i64>, Failed> {
+fn tagged(transaction: &Work, request: &SlotRequest) -> Result<Option<i64>, Failed> {
     let Some(tag) = &request.tag else {
         return Ok(None);
     };
@@ -352,16 +495,19 @@ fn tagged(transaction: &Transaction, request: &SlotRequest) -> Result<Option<i64
 }
 
 /// Give the request's tag to a spool, whatever spool had it.
-fn take_tag(transaction: &Transaction, tag: &[u8], id: i64) -> Result<(), Failed> {
+fn take_tag(transaction: &Work, tag: &[u8], id: i64) -> Result<(), Failed> {
+    let before = transaction
+        .query_row("SELECT spool FROM tag WHERE uid = ?1", [tag], |row| row.get(0))
+        .optional()?;
     transaction.execute(
         "INSERT INTO tag (uid, spool) VALUES (?1, ?2) ON CONFLICT (uid) DO UPDATE SET spool = excluded.spool",
         params![tag, id],
     )?;
     transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])?;
-    Ok(())
+    shared::tagged(transaction, tag, id, before)
 }
 
-fn exists(transaction: &Transaction, id: i64) -> Result<bool, Failed> {
+pub fn exists(transaction: &Work, id: i64) -> Result<bool, Failed> {
     Ok(
         transaction.query_row("SELECT EXISTS (SELECT 1 FROM spool WHERE id = ?1)", [id], |row| {
             row.get(0)
@@ -370,7 +516,7 @@ fn exists(transaction: &Transaction, id: i64) -> Result<bool, Failed> {
 }
 
 /// The tag's spool. A tag no spool has goes to the slot's untagged one.
-fn find(transaction: &Transaction, request: &SlotRequest) -> Result<Option<i64>, Failed> {
+fn find(transaction: &Work, request: &SlotRequest) -> Result<Option<i64>, Failed> {
     let Some(tag) = &request.tag else {
         return Err(Failed::Bad("Finding a spool needs its tag.".into()));
     };
@@ -387,7 +533,7 @@ fn find(transaction: &Transaction, request: &SlotRequest) -> Result<Option<i64>,
 }
 
 /// Start a new spool in the slot.
-fn start(transaction: &Transaction, request: &SlotRequest, events: &mut Events) -> Result<i64, Failed> {
+fn start(transaction: &Work, request: &SlotRequest, events: &mut Events) -> Result<i64, Failed> {
     drop_loose(transaction, request.slot, events)?;
     let filament = filament_row(transaction, &request.filament.clone().unwrap_or_default())?;
     transaction.execute("INSERT INTO spool (filament, last) VALUES (?1, 0)", [filament])?;
@@ -401,7 +547,7 @@ fn start(transaction: &Transaction, request: &SlotRequest, events: &mut Events) 
 }
 
 /// Give the slot an earlier spool, which takes the slot's tag. One with neither a tag nor a weight moves to the slot.
-fn give(transaction: &Transaction, request: &SlotRequest, events: &mut Events) -> Result<i64, Failed> {
+fn give(transaction: &Work, request: &SlotRequest, events: &mut Events) -> Result<i64, Failed> {
     let id = request
         .spool
         .ok_or_else(|| Failed::Bad("Giving a slot a spool needs its number.".into()))?;
@@ -418,11 +564,7 @@ fn give(transaction: &Transaction, request: &SlotRequest, events: &mut Events) -
 }
 
 /// Give the slot's spool the slot's filament. A deleted spool leaves the slot without one.
-fn change_filament(
-    transaction: &Transaction,
-    request: &SlotRequest,
-    events: &mut Events,
-) -> Result<Option<i64>, Failed> {
+fn change_filament(transaction: &Work, request: &SlotRequest, events: &mut Events) -> Result<Option<i64>, Failed> {
     let id = request
         .spool
         .ok_or_else(|| Failed::Bad("Changing a spool's filament needs its number.".into()))?;
@@ -439,20 +581,23 @@ fn change_filament(
     };
     let after = filament_row(transaction, filament)?;
     if after != before {
+        shared::before_change(transaction, id)?;
         transaction.execute("UPDATE spool SET filament = ?2 WHERE id = ?1", [id, after])?;
         transaction.execute(DROP_UNUSED_FILAMENT, [before])?;
+        transaction.execute(DROP_ELSEWHERE, [before])?;
+        shared::changed(transaction, id)?;
         events.push(("updated", spool(transaction, id)?));
     }
     Ok(Some(id))
 }
 
-fn keep_loose(transaction: &Transaction, slot: i64, id: i64) -> Result<(), Failed> {
+fn keep_loose(transaction: &Work, slot: i64, id: i64) -> Result<(), Failed> {
     transaction.execute("INSERT INTO loose (slot, spool) VALUES (?1, ?2)", [slot, id])?;
     Ok(())
 }
 
 /// Delete the untagged spool with no weight that was last in the slot.
-fn drop_loose(transaction: &Transaction, slot: i64, events: &mut Events) -> Result<(), Failed> {
+fn drop_loose(transaction: &Work, slot: i64, events: &mut Events) -> Result<(), Failed> {
     let last = transaction
         .query_row("SELECT spool FROM loose WHERE slot = ?1", [slot], |row| row.get(0))
         .optional()?;
@@ -462,37 +607,53 @@ fn drop_loose(transaction: &Transaction, slot: i64, events: &mut Events) -> Resu
     }
 }
 
-fn delete(transaction: &Transaction, id: i64, events: &mut Events) -> Result<(), Failed> {
+fn delete(transaction: &Work, id: i64, events: &mut Events) -> Result<(), Failed> {
+    drop_spool(transaction, id, events)?;
+    shared::deleted(transaction, id)
+}
+
+/// Take a spool out of the library here.
+pub fn drop_spool(transaction: &Work, id: i64, events: &mut Events) -> Result<(), Failed> {
     let spool = spool(transaction, id)?;
     transaction.execute("DELETE FROM spool WHERE id = ?1", [id])?;
     transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])?;
     transaction.execute(DROP_UNUSED_FILAMENT, [spool["filament"]["id"].as_i64()])?;
+    transaction.execute(DROP_ELSEWHERE, [spool["filament"]["id"].as_i64()])?;
     events.push(("deleted", spool));
     Ok(())
 }
 
 /// The row of a filament, added when there is none.
-fn filament_row(transaction: &Transaction, filament: &Filament) -> Result<i64, Failed> {
+pub fn filament_row(transaction: &Work, filament: &Filament) -> Result<i64, Failed> {
     let Filament {
         library,
+        elsewhere,
         vendor,
         name,
         material,
         colors,
     } = filament;
-    let values = params![vendor, name, material, colors, library];
     let known = transaction
         .prepare_cached(SAME_FILAMENT)?
-        .query_row(values, |row| row.get(0))
+        .query_row(params![vendor, name, material, colors, library, elsewhere], |row| {
+            row.get(0)
+        })
         .optional()?;
     if let Some(id) = known {
         return Ok(id);
     }
     transaction.execute(
         "INSERT INTO filament (vendor, name, material, colors, library) VALUES (?1, ?2, ?3, ?4, ?5)",
-        values,
+        params![vendor, name, material, colors, library],
     )?;
-    Ok(transaction.last_insert_rowid())
+    let id = transaction.last_insert_rowid();
+    if let Some(elsewhere) = elsewhere {
+        transaction.execute(
+            "INSERT INTO elsewhere (filament, id) VALUES (?1, ?2)",
+            params![id, elsewhere],
+        )?;
+    }
+    Ok(id)
 }
 
 /// The newest spools whose number, brand, name, or material the search matches, by taking the newest of each matching
@@ -510,19 +671,36 @@ fn filtered(connection: &Connection, page: &Page, before: Place, wanted: usize) 
     // Each filament's newest spool not yet taken: its last use, its ID, and the filament.
     let mut newest: BinaryHeap<(i64, i64, Option<i64>)> = BinaryHeap::new();
     let number = search.trim_start_matches('#').parse::<i64>().ok();
-    let mut numbered = match number {
-        Some(id) => connection
-            .query_row(NUMBERED, [id], |row| {
+    // The spool with the number here, and those that were started with it on another printer.
+    let mut numbers: Vec<i64> = number.into_iter().collect();
+    if let Some(number) = number {
+        for id in connection
+            .prepare_cached(shared::NUMBERED_THERE)?
+            .query_map([number], |row| row.get(0))?
+        {
+            numbers.push(id?);
+        }
+        numbers.sort_unstable();
+        numbers.dedup();
+    }
+    let mut numbered = Vec::new();
+    for id in numbers {
+        let found = connection
+            .prepare_cached(NUMBERED)?
+            .query_row([id], |row| {
                 Ok((
                     (row.get::<_, i64>(0)?, row.get::<_, i64>(1)?),
                     row.get::<_, i64>(2)?,
                     row.get::<_, Option<String>>(3)?,
                 ))
             })
-            .optional()?
-            .filter(|(place, _, material)| *place < before && (page.material.is_none() || *material == page.material)),
-        None => None,
-    };
+            .optional()?;
+        numbered.extend(
+            found.filter(|(place, _, material)| {
+                *place < before && (page.material.is_none() || *material == page.material)
+            }),
+        );
+    }
     let mut filaments = connection.prepare_cached("SELECT id, vendor, name, material FROM filament")?;
     let mut rows = filaments.query([])?;
     while let Some(row) = rows.next()? {
@@ -538,12 +716,12 @@ fn filtered(connection: &Connection, page: &Page, before: Place, wanted: usize) 
         if !words.iter().all(|word| text.contains(word)) {
             continue;
         }
-        numbered = numbered.filter(|(_, filament, _)| *filament != id);
+        numbered.retain(|(_, filament, _)| *filament != id);
         if let Some((last, spool)) = newest_of(id, before)? {
             newest.push((last, spool, Some(id)));
         }
     }
-    if let Some(((last, id), ..)) = numbered {
+    for ((last, id), ..) in numbered {
         newest.push((last, id, None));
     }
     let mut spools = Vec::new();
@@ -581,6 +759,7 @@ fn row_of(row: &Row) -> Result<SpoolRow, rusqlite::Error> {
         filament_id: row.get(5)?,
         filament: Filament {
             library: row.get(6)?,
+            elsewhere: None,
             vendor: row.get(7)?,
             name: row.get(8)?,
             material: row.get(9)?,
@@ -589,13 +768,18 @@ fn row_of(row: &Row) -> Result<SpoolRow, rusqlite::Error> {
     })
 }
 
-fn spool(connection: &Connection, id: i64) -> Result<Value, Failed> {
-    connection
-        .prepare_cached(SPOOL)?
-        .query_row([id], row_of)
-        .optional()?
-        .map(|row| row.json())
-        .ok_or(Failed::Unknown(id))
+pub fn spool(connection: &Connection, id: i64) -> Result<Value, Failed> {
+    let row = connection.prepare_cached(SPOOL)?.query_row([id], row_of).optional()?;
+    described(connection, &row.ok_or(Failed::Unknown(id))?)
+}
+
+/// A spool with where it was started, if that was another printer.
+fn described(connection: &Connection, row: &SpoolRow) -> Result<Value, Failed> {
+    let mut spool = row.json();
+    if let Some(started) = shared::started_on(connection, row.id)? {
+        spool["started_on"] = started;
+    }
+    Ok(spool)
 }
 
 impl SpoolRow {
@@ -611,7 +795,7 @@ impl SpoolRow {
         if let Some(start) = self.start {
             spool["initial_weight"] = json!(grams(start));
         }
-        spool["used_weight"] = json!(grams(self.used));
+        spool["used_weight"] = json!(grams(self.used.max(0)));
         if let Some(start) = self.start {
             spool["remaining_weight"] = json!(grams((start - self.used).max(0)));
         }
@@ -634,12 +818,7 @@ impl SpoolRow {
             json!(density::density(self.filament.material.as_deref())),
         );
         filament.insert("diameter".into(), json!(density::DIAMETER));
-        let colors: Vec<String> = self
-            .filament
-            .colors
-            .chunks_exact(3)
-            .map(|color| color.iter().map(|byte| format!("{byte:02X}")).collect())
-            .collect();
+        let colors = super::colors_text(&self.filament.colors);
         match &colors[..] {
             [] => {}
             [color] => drop(filament.insert("color_hex".into(), json!(color))),
@@ -666,6 +845,7 @@ mod tests {
     fn filament(name: &str, material: &str) -> Filament {
         Filament {
             library: None,
+            elsewhere: None,
             vendor: Some("Acme".into()),
             name: Some(name.into()),
             material: Some(material.into()),
@@ -757,7 +937,7 @@ mod tests {
         fs::write(&store.path, vec![b'x'; 9000]).unwrap();
         assert!(matches!(store.spool(1), Err(Failed::Storage(_))));
         assert!(matches!(store.delete(1), Err(Failed::Storage(_))));
-        assert!(store.forget_filament("QFJ00").is_ok());
+        assert!(store.forget_filament("QFJ00", None).is_ok());
         assert_eq!(fs::read(&store.path).unwrap(), vec![b'x'; 9000]);
         // Once it is gone, a new one is made without a restart.
         fs::remove_file(&store.path).unwrap();
@@ -793,6 +973,21 @@ mod tests {
             MATERIALS,
             DROP_UNUSED_FILAMENT,
             SAME_FILAMENT,
+            DROP_ELSEWHERE,
+            shared::ME,
+            shared::NEXT,
+            shared::LOG_STATE,
+            shared::LOG_ITEM,
+            shared::LOG_PUT,
+            shared::SHARED,
+            shared::PARTS,
+            shared::COUNTS,
+            shared::PART,
+            shared::CLAIM,
+            shared::NUMBERED_THERE,
+            shared::STARTED_ON,
+            shared::NEXT_TAGS,
+            shared::NEXT_SPOOLS,
         ];
         store
             .with(|connection, _| {
@@ -804,7 +999,10 @@ mod tests {
                         .collect::<Result<_, _>>()?;
                     for step in &steps {
                         let table = step.strip_prefix("SCAN ").and_then(|rest| rest.split(' ').next());
-                        assert!(matches!(table, None | Some("f" | "loose")), "{query}\n{steps:#?}");
+                        assert!(
+                            matches!(table, None | Some("f" | "loose" | "sharing" | "run")),
+                            "{query}\n{steps:#?}"
+                        );
                         // Sorting would read every row first.
                         assert!(
                             query == MATERIALS || !step.contains("TEMP B-TREE"),
