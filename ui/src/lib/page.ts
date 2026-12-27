@@ -66,6 +66,7 @@ const BROWSERS_OWN = new Set([
   // The first printer's paired printers, as the menu last showed them, and the alerts closed in this tab.
   'vo-printers',
   'vo-alerts-closed',
+  'vo-alerts-seen',
 ])
 
 const stored = (key: string) => {

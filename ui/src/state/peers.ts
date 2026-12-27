@@ -148,13 +148,28 @@ function saveMenu(peers: Peers | null) {
 
 const CLOSED_KEY = 'vo-alerts-closed'
 const CLOSED_KEPT = 50
+// The alerts of the printer being opened, which its page closes. Unsaved work or an upload can keep the page here.
+const SEEN_KEY = 'vo-alerts-seen'
 
 function savedClosed(): string[] {
   try {
-    return strings(JSON.parse(session.getItem(CLOSED_KEY) ?? '[]'))
+    const closed = strings(JSON.parse(session.getItem(CLOSED_KEY) ?? '[]'))
+    const seen = record(JSON.parse(session.getItem(SEEN_KEY) ?? 'null'))
+    session.removeItem(SEEN_KEY)
+    return seen.page === printerBase() ? saveClosed([...closed, ...strings(seen.ids)]) : closed
   } catch {
     return []
   }
+}
+
+function saveClosed(closed: string[]) {
+  const kept = closed.slice(-CLOSED_KEPT)
+  try {
+    session.setItem(CLOSED_KEY, JSON.stringify(kept))
+  } catch {
+    // Private browsing can refuse storage; this page still knows.
+  }
+  return kept
 }
 
 const alerts = createStore<{ held: PrinterAlert[]; closed: string[] }>({ held: [], closed: savedClosed() })
@@ -173,12 +188,7 @@ export function takeAlert(message: Record<string, unknown> | null) {
 export function closeAlerts(which: (a: PrinterAlert) => boolean) {
   const ids = alerts.get().held.filter(which).map((a) => a.id)
   if (!ids.length) return
-  alerts.set((s) => ({ ...s, closed: [...s.closed.filter((id) => !ids.includes(id)), ...ids].slice(-CLOSED_KEPT) }))
-  try {
-    session.setItem(CLOSED_KEY, JSON.stringify(alerts.get().closed))
-  } catch {
-    // Private browsing can refuse storage; this page still knows.
-  }
+  alerts.set((s) => ({ ...s, closed: saveClosed([...s.closed.filter((id) => !ids.includes(id)), ...ids]) }))
 }
 
 export const useAlerts = () => useStore(alerts, (s) => s.held.filter((a) => !s.closed.includes(a.id)))
@@ -300,9 +310,19 @@ export function screenHash(hash: string): string {
   return route ? `#/${route}${sub && route !== 'files' ? `/${sub}` : ''}` : ''
 }
 
+/** Leaves it to the printer's own page to close its alerts, so an operator who stays here after all keeps them. */
+function seeAlerts(id: string) {
+  const page = id === first.store.get().peers?.id ? pageOrigin() : `${pageOrigin()}/printer/${id}`
+  try {
+    session.setItem(SEEN_KEY, JSON.stringify({ page, ids: alerts.get().held.filter((a) => a.printer === id).map((a) => a.id) }))
+  } catch {
+    // Private browsing can refuse storage, and the alerts show there again.
+  }
+}
+
 /** Shows a paired printer's Valve Oil UI at the address already open, on `hash`, the screen that's open unless given. */
 export async function openPrinter(id: string, hash = screenHash(location.hash)) {
-  closeAlerts((a) => a.printer === id)
+  seeAlerts(id)
   const { peers } = first.store.get()
   if (id === peers?.id) return location.assign(`${pageOrigin()}/${hash}`)
   // Gives a browser that logged in here the cookie for the way through. One that can't have it is let in or sent back
