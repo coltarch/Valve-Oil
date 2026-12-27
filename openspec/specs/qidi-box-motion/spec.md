@@ -218,6 +218,10 @@ Valve Oil SHALL publish, as Klipper printer-object status, each motion setting's
 - **WHEN** Valve Oil UI or a client queries the motion status
 - **THEN** it gets the same fields on every printer, and each slot's effective values
 
+#### Scenario: One setting is reset in Valve Oil UI
+- **WHEN** the operator resets one saved setting in Load/unload motion
+- **THEN** it goes back to its default, or to the value for all slots when it was one slot's own, and every other setting keeps its value
+
 ### Requirement: Box motion release defaults
 The installer SHALL save the detected printer's release Box motion defaults only when no Box motion setting exists in Klipper saved variables. On update it SHALL carry each setting the operator saved under a name this release retires over to the setting that replaces it, keeping its slot overrides.
 
