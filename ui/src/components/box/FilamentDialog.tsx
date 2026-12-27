@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react'
 import { Nfc } from 'lucide-react'
 import { Dialog, DialogActions, SectionLabel } from '../ui'
+import { Spool } from '../Spool'
 import { DrawnSlotSpool } from '../spoolman/DrawnSlotSpool'
 import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
@@ -60,7 +61,7 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
       }
     >
       <div className="mb-4 flex items-center gap-3">
-        <DrawnSlotSpool index={slot.index} slot={{ label: slot.label, present: true, color, reading: false }} size={44} label={false} />
+        <Spool slot={{ label: slot.label, present: true, color, reading: false }} size={44} label={false} />
         <div className="min-w-0">
           <div className="text-[15px] font-semibold">{nameOf(filament)}</div>
           <div className="text-ink-3">{colorLabel(color)}</div>
