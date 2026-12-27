@@ -1,0 +1,50 @@
+// @vitest-environment happy-dom
+import { createElement } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { click, render, typeInto } from '../../test/dom'
+
+const sent = vi.hoisted(() => [] as string[])
+const status = vi.hoisted(() => ({ vo_box_motion: null as unknown }))
+vi.mock('../../state/printer', () => ({
+  usePrinter: <T,>(select: (s: { status: typeof status }) => T) => select({ status }),
+  useKlippyReady: () => true,
+  runGcode: async (gcode: string) => void sent.push(gcode),
+}))
+vi.mock('../../state/job', () => ({ useJobActive: () => false }))
+
+import { BoxMotion } from './BoxMotion'
+
+beforeEach(() => {
+  sent.length = 0
+  status.vo_box_motion = {
+    fields: ['fast_length', 'fast_speed', 'load_accel'],
+    limits: { fast_length: { min: 100, max: 2000, unit: 'mm' }, fast_speed: { min: 10, max: 150, unit: 'mm/s' }, load_accel: { min: 20, max: 400, unit: 'mm/s²' } },
+    defaults: { fast_length: 660, fast_speed: 150, load_accel: 300 },
+    settings: { fast_length: 700, fast_speed: 90, load_accel: null },
+    effective: { fast_length: 700, fast_speed: 90, load_accel: 300 },
+    slots: { slot5: { settings: { fast_length: null, fast_speed: 70, load_accel: null }, effective: { fast_length: 700, fast_speed: 70, load_accel: 300 } } },
+    problems: [],
+  }
+})
+
+const resets = (el: Element) => [...el.querySelectorAll<HTMLButtonElement>('button[aria-label]')]
+const names = (el: Element) => resets(el).map((b) => b.getAttribute('aria-label'))
+
+it('resets one saved setting and keeps what is typed in the others', async () => {
+  const { container } = render(createElement(BoxMotion))
+  expect(names(container)).toEqual(['Reset Fast length to 660 mm', 'Reset Fast speed to 150 mm/s'])
+  const [length, speed] = container.querySelectorAll('input')
+  typeInto(length, '720')
+  typeInto(speed, '80')
+  await click(resets(container)[0])
+  expect(sent).toEqual(['VO_BOX_MOTION FAST_LENGTH=default'])
+  expect([length.value, speed.value]).toEqual(['700', '80'])
+})
+
+it('resets a slot’s own setting to the value for all slots', async () => {
+  const { container } = render(createElement(BoxMotion))
+  await click([...container.querySelectorAll('button')].find((b) => b.textContent === 'Edit')!)
+  expect(names(container).slice(2)).toEqual(['Reset Fast speed to 90 mm/s'])
+  await click(resets(container)[2])
+  expect(sent).toEqual(['VO_BOX_MOTION SLOT=5 FAST_SPEED=global'])
+})

@@ -119,6 +119,7 @@
       "feed_length": "送料长度"
     },
     "reset_all_confirm": "将所有 Box 运动设置和每个槽位的覆盖值重置为默认值？",
+    "reset_field": "将{{name}}重置为 {{value}}",
     "reset_slot": "重置槽位",
     "reset_slot_confirm": "清除槽位 {{slot}} 的所有覆盖值？",
     "slot_same": "与所有槽位相同",
