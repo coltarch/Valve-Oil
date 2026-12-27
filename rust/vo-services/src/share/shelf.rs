@@ -208,10 +208,10 @@ impl<'a, H: Home> Round<'a, H> {
     fn notice(&mut self) -> Result<(), Refused> {
         if self.read {
             let put_back = self.put_back;
-            self.change(|list, inner, _, now| {
+            self.change(|list, inner, group, now| {
                 let held = list.last();
                 let alike = |one: &Value, other: &Value| inner.home.alike(one, other);
-                list.noticed(&inner.log, now, &alike, &list::since(H::KIND), put_back);
+                list.noticed(&inner.log, &group.me, now, &alike, &list::since(H::KIND), put_back);
                 if list.last() != held {
                     inner.home.changed(list, None);
                 }
