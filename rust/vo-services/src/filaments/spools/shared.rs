@@ -16,20 +16,21 @@
 //! weight is set so that what's left is that of the spool used last. A deleted spool takes every UUID it had along and
 //! never comes back.
 //!
-//! **The log.** A shared spool has one place in it, which moves to the end with each change, so another printer reads
-//! what comes after the last place it has. A charge moves it too, without counting as a change of the weight.
+//! **The log.** The log is [`share::Log`] on tables of this library's own ([`Rows`]), which are smaller and know a spool
+//! by any of its UUIDs. A charge sends the spool again without counting as a change of the weight.
 
 use std::collections::HashMap;
 
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, Error, OptionalExtension, Row};
 use serde_json::{json, Map, Value};
 
-use super::store::{drop_spool, exists, filament_row, spool, Events, Failed, Filament, DROP_ELSEWHERE, DROP_UNUSED_FILAMENT};
+use super::store::{
+    drop_spool, exists, filament_row, spool, Events, Failed, Filament, Work, DROP_ELSEWHERE, DROP_UNUSED_FILAMENT,
+};
+use crate::share::sqlite::{id as id_in, stored};
+use crate::share::{self, Arrival, Change, Group, Item, State, Table};
 
 pub const SCHEMA: &str = include_str!("shared.sql");
-
-/// A UUID's 16 bytes, which order as its text does.
-pub type Id = [u8; 16];
 
 /// The most spools looked at for one page while the spools from before are numbered.
 const NUMBERED_AT_ONCE: i64 = 5000;
@@ -39,9 +40,16 @@ const MAX_NUMBER: i64 = 1 << 50;
 const MAX_ENTRIES: usize = 256;
 
 pub const ME: &str = "SELECT me FROM sharing";
-pub const NEXT: &str = "SELECT spool FROM shared WHERE seq > ?1 ORDER BY seq LIMIT ?2";
-pub const LOG: &str = "UPDATE shared SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM shared) WHERE spool = ?1";
-pub const SHARED: &str = "SELECT ord, by, own, last, base, tags, gone FROM shared WHERE spool = ?1";
+pub const NEXT: &str = "SELECT s.spool, s.seq, s.ord, r.uuid, s.gone IS NOT NULL, \
+     (SELECT p.uuid FROM part p WHERE p.spool = s.spool ORDER BY p.uuid LIMIT 1) \
+     FROM shared s CROSS JOIN printer r ON r.id = s.by WHERE s.seq > ?1 ORDER BY s.seq LIMIT ?2";
+pub const LOG_STATE: &str = "SELECT log, ord, (SELECT COALESCE(MAX(seq), 0) FROM shared) FROM run ORDER BY run DESC";
+pub const LOG_ITEM: &str = "SELECT s.spool, s.seq, s.ord, r.uuid, s.gone IS NOT NULL FROM part p \
+     CROSS JOIN shared s ON s.spool = p.spool CROSS JOIN printer r ON r.id = s.by WHERE p.uuid = ?1";
+pub const LOG_PUT: &str =
+    "UPDATE shared SET seq = ?2, ord = ?3, by = ?4 WHERE spool = (SELECT spool FROM part WHERE uuid = ?1)";
+pub const SHARED: &str = "SELECT s.ord, r.uuid, s.own, s.last, s.base, s.tags, s.gone FROM shared s \
+     CROSS JOIN printer r ON r.id = s.by WHERE s.spool = ?1";
 pub const PARTS: &str = "SELECT p.uuid, p.k, p.origin, COALESCE(p.number, p.spool), r.uuid FROM part p \
      CROSS JOIN printer r ON r.id = p.origin WHERE p.spool = ?1 ORDER BY p.uuid";
 pub const COUNTS: &str = "SELECT k, printer, used, last FROM counted WHERE spool = ?1";
@@ -63,77 +71,130 @@ pub trait Filaments {
     fn library_id(&self, shared: &str) -> Option<String>;
 }
 
-/// This printer and the names of the printers it is paired with.
-pub struct Group {
-    pub me: Id,
-    pub names: Vec<(Id, String)>,
-}
-
-/// A spool as one printer gives it to another.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Change {
-    pub id: Id,
-    pub order: i64,
-    pub by: Id,
-    pub deleted: bool,
-    pub value: Value,
-}
-
-pub fn id_text(id: &Id) -> String {
-    let hex: String = id.iter().map(|byte| format!("{byte:02x}")).collect();
-    [&hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]].join("-")
-}
-
-pub fn id_of(text: &str) -> Option<Id> {
-    let hex = super::hex(&text.replace('-', ""))?;
-    hex.try_into().ok().filter(|_| text.len() == 36)
-}
-
-fn new_id(connection: &Connection) -> Result<Id, Failed> {
-    let mut id: Id = connection.query_row("SELECT randomblob(16)", [], |row| row.get(0))?;
-    id[6] = id[6] & 0x0F | 0x40;
-    id[8] = id[8] & 0x3F | 0x80;
-    Ok(id)
-}
-
 /// This printer's row, None until spools are shared.
 fn me(connection: &Connection) -> Result<Option<i64>, Failed> {
-    Ok(connection.prepare_cached(ME)?.query_row([], |row| row.get(0)).optional()?)
+    Ok(connection
+        .prepare_cached(ME)?
+        .query_row([], |row| row.get(0))
+        .optional()?)
 }
 
-fn printer(transaction: &Transaction, id: &Id) -> Result<i64, Failed> {
+fn printer(transaction: &Connection, id: &str) -> Result<i64, Error> {
     let known = transaction
         .prepare_cached("SELECT id FROM printer WHERE uuid = ?1")?
-        .query_row([id], |row| row.get(0))
+        .query_row([stored(id)], |row| row.get(0))
         .optional()?;
     if let Some(row) = known {
         return Ok(row);
     }
-    transaction.execute("INSERT INTO printer (uuid) VALUES (?1)", [id])?;
+    transaction.execute("INSERT INTO printer (uuid) VALUES (?1)", [stored(id)])?;
     Ok(transaction.last_insert_rowid())
 }
 
-fn printer_id(connection: &Connection, row: i64) -> Result<Id, Failed> {
-    Ok(connection
+fn printer_id(connection: &Connection, row: i64) -> Result<String, Error> {
+    connection
         .prepare_cached("SELECT uuid FROM printer WHERE id = ?1")?
-        .query_row([row], |row| row.get(0))?)
+        .query_row([row], |row| id_in(row, 0))
+}
+
+/// The log of the shared spools, for [`share::Log`].
+pub struct Rows<'a>(pub &'a Connection);
+
+/// How many numberings are kept, as in `share/sqlite.rs`.
+const RUNS: i64 = 100;
+
+fn item(row: &Row, id: String) -> Result<Item, Error> {
+    Ok(Item {
+        n: row.get::<_, Option<i64>>(1)?.unwrap_or(0),
+        id,
+        order: row.get(2)?,
+        by: Some(id_in(row, 3)?),
+        deleted: row.get(4)?,
+        value: None,
+        local: Some(row.get::<_, i64>(0)?.to_string()),
+        waits: false,
+    })
+}
+
+impl Table for Rows<'_> {
+    type Error = Error;
+
+    fn state(&self) -> Result<State, Error> {
+        self.0.prepare_cached(LOG_STATE)?.query_row([], |row| {
+            Ok(State {
+                log: id_in(row, 0)?,
+                order: row.get(1)?,
+                last: row.get(2)?,
+            })
+        })
+    }
+
+    fn runs(&self) -> Result<Vec<(String, i64)>, Error> {
+        self.0
+            .prepare_cached("SELECT log, began FROM run ORDER BY run")?
+            .query_map([], |row| Ok((id_in(row, 0)?, row.get(1)?)))?
+            .collect()
+    }
+
+    fn begin(&mut self, state: &State) -> Result<(), Error> {
+        self.0.execute(
+            "INSERT INTO run (log, began, ord) VALUES (?1, ?2, ?3)",
+            params![stored(&state.log), state.last, state.order],
+        )?;
+        let last = self.0.last_insert_rowid();
+        self.0.execute("DELETE FROM run WHERE run <= ?1", [last - RUNS])?;
+        Ok(())
+    }
+
+    fn get(&self, id: &str) -> Result<Option<Item>, Error> {
+        self.0
+            .prepare_cached(LOG_ITEM)?
+            .query_row([stored(id)], |row| item(row, id.to_string()))
+            .optional()
+    }
+
+    /// Each under the lowest of its UUIDs, which is what the others know it by.
+    fn after(&self, n: i64, limit: usize) -> Result<Vec<Item>, Error> {
+        self.0
+            .prepare_cached(NEXT)?
+            .query_map([n, limit as i64], |row| item(row, id_in(row, 5)?))?
+            .collect()
+    }
+
+    fn put(&mut self, item: &Item, order: i64) -> Result<(), Error> {
+        let by = match &item.by {
+            Some(by) => printer(self.0, by)?,
+            None => self.0.query_row(ME, [], |row| row.get(0))?,
+        };
+        self.0
+            .prepare_cached(LOG_PUT)?
+            .execute(params![stored(&item.id), item.n, item.order, by])?;
+        self.0
+            .prepare_cached("UPDATE run SET ord = ?1 WHERE run = (SELECT MAX(run) FROM run)")?
+            .execute([order])?;
+        Ok(())
+    }
 }
 
 /// Share the spools from now on, as this printer.
-pub fn begin(transaction: &Transaction, group: &Group) -> Result<(), Failed> {
+pub fn begin(transaction: &Work, group: &Group) -> Result<(), Failed> {
     let now = printer(transaction, &group.me)?;
-    for (id, name) in &group.names {
+    for (id, name) in group.names.iter().filter(|(id, _)| share::uuid_bytes(id).is_some()) {
         transaction.execute(
             "INSERT INTO printer (uuid, name) VALUES (?1, ?2) ON CONFLICT (uuid) DO UPDATE SET name = excluded.name \
              WHERE name IS NOT excluded.name",
-            params![id, name],
+            params![stored(id), name],
         )?;
     }
     match me(transaction)? {
         None => {
             transaction.execute(
-                "INSERT INTO sharing (me, log, ord, stage, tag, spool) VALUES (?1, ?2, 0, 0, x'', 0)",
-                params![now, new_id(transaction)?],
+                "INSERT INTO sharing (me, stage, tag, spool) VALUES (?1, 0, x'', 0)",
+                [now],
+            )?;
+            transaction.execute(
+                "INSERT INTO run (log, began, ord) VALUES (?1, 0, 0)",
+                [stored(&share::uuid())],
             )?;
         }
         Some(before) if before != now => {
@@ -158,35 +219,34 @@ pub fn begin(transaction: &Transaction, group: &Group) -> Result<(), Failed> {
     Ok(())
 }
 
-/// The log's UUID and its last place.
-pub fn log_end(connection: &Connection) -> Result<(Id, i64), Failed> {
-    Ok(connection.query_row(
-        "SELECT log, (SELECT COALESCE(MAX(seq), 0) FROM shared) FROM sharing",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?)
+/// A UUID of a spool here.
+fn uuid_of(connection: &Connection, id: i64) -> Result<String, Error> {
+    connection
+        .prepare_cached("SELECT uuid FROM part WHERE spool = ?1 LIMIT 1")?
+        .query_row([id], |row| id_in(row, 0))
 }
 
-/// Move a spool to the end of the log.
-fn log(transaction: &Transaction, id: i64) -> Result<(), Failed> {
-    transaction.prepare_cached(LOG)?.execute([id])?;
-    Ok(())
+/// Send a spool again, whose counts or tags changed.
+fn again(transaction: &Work, id: i64) -> Result<(), Failed> {
+    let uuid = uuid_of(transaction, id)?;
+    transaction.sent.set(true);
+    Ok(transaction.log.again(&mut Rows(transaction), &uuid)?)
 }
 
-/// The order of a new change, one past the highest seen.
-fn next_order(transaction: &Transaction) -> Result<i64, Failed> {
-    Ok(transaction
-        .prepare_cached("UPDATE sharing SET ord = ord + 1 RETURNING ord")?
-        .query_row([], |row| row.get(0))?)
+/// Send a spool as changed or deleted by this printer.
+fn change(transaction: &Work, id: i64) -> Result<(), Failed> {
+    let uuid = uuid_of(transaction, id)?;
+    transaction.sent.set(true);
+    Ok(transaction.log.change(&mut Rows(transaction), Item::new(&uuid, None))?)
 }
 
 #[derive(Clone)]
 struct Part {
-    id: Id,
+    id: String,
     k: i64,
     /// The printer it was started on and its number there.
     origin: (i64, i64),
-    origin_id: Id,
+    origin_id: String,
 }
 
 #[derive(Clone)]
@@ -200,7 +260,7 @@ struct Count {
 /// A shared spool's row with its UUIDs and every printer's count.
 struct Shared {
     order: i64,
-    by: i64,
+    by: String,
     own: i64,
     last: i64,
     base: i64,
@@ -220,7 +280,7 @@ impl Shared {
             .query_row([id], |row| {
                 Ok(Shared {
                     order: row.get(0)?,
-                    by: row.get(1)?,
+                    by: id_in(row, 1)?,
                     own: row.get(2)?,
                     last: row.get(3)?,
                     base: row.get(4)?,
@@ -238,10 +298,10 @@ impl Shared {
             .prepare_cached(PARTS)?
             .query_map([id], |row| {
                 Ok(Part {
-                    id: row.get(0)?,
+                    id: id_in(row, 0)?,
                     k: row.get(1)?,
                     origin: (row.get(2)?, row.get(3)?),
-                    origin_id: row.get(4)?,
+                    origin_id: id_in(row, 4)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -269,7 +329,7 @@ impl Shared {
 
     /// What all printers counted for the UUIDs `among` takes. Two UUIDs for one number of one printer are the same
     /// spool, shared again after a library from before the sharing was put back, so of those the higher count stands.
-    fn total(&self, among: impl Fn(&Id) -> bool) -> i64 {
+    fn total(&self, among: impl Fn(&str) -> bool) -> i64 {
         let mut highest: HashMap<((i64, i64), i64), i64> = HashMap::new();
         for part in self.parts.iter().filter(|part| among(&part.id)) {
             for count in self.counts.iter().filter(|count| count.k == part.k) {
@@ -280,8 +340,8 @@ impl Shared {
         highest.values().sum()
     }
 
-    fn has(&self, id: &Id) -> bool {
-        self.parts.iter().any(|part| part.id == *id)
+    fn has(&self, id: &str) -> bool {
+        self.parts.iter().any(|part| part.id == id)
     }
 
     fn last_used(&self) -> i64 {
@@ -303,8 +363,9 @@ fn tags_of(kept: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// Note that a spool has a tag, returning whether that is new.
-fn note_tag(transaction: &Transaction, id: i64, tag: &[u8]) -> Result<bool, Failed> {
-    let kept: Option<Vec<u8>> = transaction.query_row("SELECT tags FROM shared WHERE spool = ?1", [id], |row| row.get(0))?;
+fn note_tag(transaction: &Work, id: i64, tag: &[u8]) -> Result<bool, Failed> {
+    let kept: Option<Vec<u8>> =
+        transaction.query_row("SELECT tags FROM shared WHERE spool = ?1", [id], |row| row.get(0))?;
     let mut kept = kept.unwrap_or_default();
     if tags_of(&kept).iter().any(|known| known == tag) {
         return Ok(false);
@@ -323,7 +384,7 @@ fn claim(connection: &Connection, tag: &[u8]) -> Result<Option<(i64, i64)>, Fail
         .optional()?)
 }
 
-fn set_claim(transaction: &Transaction, tag: &[u8], id: i64, turn: i64) -> Result<(), Failed> {
+fn set_claim(transaction: &Work, tag: &[u8], id: i64, turn: i64) -> Result<(), Failed> {
     transaction.execute(
         "INSERT INTO tag (uid, spool) VALUES (?1, ?2) ON CONFLICT (uid) DO UPDATE SET spool = excluded.spool",
         params![tag, id],
@@ -339,7 +400,7 @@ fn set_claim(transaction: &Transaction, tag: &[u8], id: i64, turn: i64) -> Resul
 
 /// Whether a spool here is shared, once it has been given a UUID if it had none. One with neither a tag nor a weight
 /// isn't, and nothing is before spools are shared.
-fn ensure(transaction: &Transaction, id: i64) -> Result<bool, Failed> {
+fn ensure(transaction: &Work, id: i64) -> Result<bool, Failed> {
     let Some(me) = me(transaction)? else {
         return Ok(false);
     };
@@ -357,19 +418,19 @@ fn ensure(transaction: &Transaction, id: i64) -> Result<bool, Failed> {
     };
     transaction.execute(
         "INSERT INTO shared (spool, ord, by, own, last, base) VALUES (?1, ?2, ?3, ?4, ?5, 0)",
-        params![id, next_order(transaction)?, me, own, last],
+        [id, 0, me, own, last],
     )?;
     transaction.execute(
         "INSERT INTO part (uuid, spool, k, origin) VALUES (?1, ?2, 0, ?3)",
-        params![new_id(transaction)?, id, me],
+        params![stored(&share::uuid()), id, me],
     )?;
-    log(transaction, id)?;
+    change(transaction, id)?;
     Ok(true)
 }
 
 /// Take what the spool's row has beyond the counts into them: what this printer has just used, or what the release
 /// before, which knows only the row, counted or weighed meanwhile.
-fn settle(transaction: &Transaction, id: i64) -> Result<Option<Shared>, Failed> {
+fn settle(transaction: &Work, id: i64) -> Result<Option<Shared>, Failed> {
     let Some(mut shared) = Shared::load(transaction, id)?.filter(|shared| shared.gone.is_none()) else {
         return Ok(None);
     };
@@ -392,34 +453,34 @@ fn settle(transaction: &Transaction, id: i64) -> Result<Option<Shared>, Failed> 
 }
 
 /// A spool was charged.
-pub fn charged(transaction: &Transaction, id: i64) -> Result<(), Failed> {
+pub fn charged(transaction: &Work, id: i64) -> Result<(), Failed> {
     if ensure(transaction, id)? {
         settle(transaction, id)?;
-        log(transaction, id)?;
+        again(transaction, id)?;
     }
     Ok(())
 }
 
 /// A spool is about to be weighed, which sets its use, or its filament changed.
-pub fn before_change(transaction: &Transaction, id: i64) -> Result<(), Failed> {
+pub fn before_change(transaction: &Work, id: i64) -> Result<(), Failed> {
     settle(transaction, id).map(drop)
 }
 
 /// A spool's weight or filament was changed here.
-pub fn changed(transaction: &Transaction, id: i64) -> Result<(), Failed> {
+pub fn changed(transaction: &Work, id: i64) -> Result<(), Failed> {
     if !ensure(transaction, id)? {
         return Ok(());
     }
     let shared = Shared::load(transaction, id)?.expect("just ensured");
     transaction.execute(
-        "UPDATE shared SET base = ?2 - (SELECT used FROM spool WHERE id = ?1), ord = ?3, by = ?4 WHERE spool = ?1",
-        params![id, shared.total(|_| true), next_order(transaction)?, me(transaction)?],
+        "UPDATE shared SET base = ?2 - (SELECT used FROM spool WHERE id = ?1) WHERE spool = ?1",
+        [id, shared.total(|_| true)],
     )?;
-    log(transaction, id)
+    change(transaction, id)
 }
 
 /// A spool was given a tag here, which was on the spool `before`.
-pub fn tagged(transaction: &Transaction, tag: &[u8], id: i64, before: Option<i64>) -> Result<(), Failed> {
+pub fn tagged(transaction: &Work, tag: &[u8], id: i64, before: Option<i64>) -> Result<(), Failed> {
     if !ensure(transaction, id)? {
         return Ok(());
     }
@@ -430,21 +491,23 @@ pub fn tagged(transaction: &Transaction, tag: &[u8], id: i64, before: Option<i64
         return Ok(());
     }
     note_tag(transaction, id, tag)?;
-    log(transaction, id)
+    again(transaction, id)
 }
 
-/// A spool was deleted here.
-pub fn deleted(transaction: &Transaction, id: i64) -> Result<(), Failed> {
-    if me(transaction)?.is_none() || Shared::load(transaction, id)?.is_none() {
+/// A spool was deleted here. While spools aren't shared, that is no deletion for the others, and the spool comes back
+/// from one that has it once they are, as in a first pairing.
+pub fn deleted(transaction: &Work, id: i64) -> Result<(), Failed> {
+    if Shared::load(transaction, id)?.is_none() {
         return Ok(());
     }
-    let order = next_order(transaction)?;
-    transaction.execute(
-        "UPDATE shared SET gone = 0, ord = ?2, by = (SELECT me FROM sharing) WHERE spool = ?1",
-        [id, order],
-    )?;
     transaction.execute("DELETE FROM counted WHERE spool = ?1", [id])?;
-    log(transaction, id)
+    if (transaction.group)().shares(super::KIND) {
+        transaction.execute("UPDATE shared SET gone = 0, own = 0 WHERE spool = ?1", [id])?;
+        return change(transaction, id);
+    }
+    transaction.execute("DELETE FROM part WHERE spool = ?1", [id])?;
+    transaction.execute("DELETE FROM shared WHERE spool = ?1", [id])?;
+    Ok(())
 }
 
 /// The number a spool has here now, which another has once the two became one.
@@ -472,7 +535,7 @@ pub fn started_on(connection: &Connection, id: i64) -> Result<Option<Value>, rus
             return Ok(None);
         }
         if first.is_none() {
-            let mut started = json!({"id": id_text(&row.get(0)?)});
+            let mut started = json!({"id": id_in(row, 0)?});
             if let Some(name) = row.get::<_, Option<String>>(1)? {
                 started["name"] = json!(name);
             }
@@ -483,42 +546,9 @@ pub fn started_on(connection: &Connection, id: i64) -> Result<Option<Value>, rus
     Ok(first)
 }
 
-/// The changes after a place in the log, the place of the last one, and whether more follow. A page may be empty and
-/// have more after it, while the spools that were there before the sharing are being numbered.
-pub fn page(
-    transaction: &Transaction,
-    after: i64,
-    limit: usize,
-    filaments: &dyn Filaments,
-) -> Result<(Vec<Change>, i64, bool), Failed> {
-    let next = |limit: i64| -> Result<Vec<i64>, Failed> {
-        let mut statement = transaction.prepare_cached(NEXT)?;
-        let rows = statement.query_map([after, limit], |row| row.get(0))?;
-        Ok(rows.collect::<Result<_, _>>()?)
-    };
-    let limit = limit as i64;
-    let mut spools = next(limit + 1)?;
-    let mut unnumbered = false;
-    if spools.len() as i64 <= limit {
-        unnumbered = number(transaction, limit - spools.len() as i64)?;
-        spools = next(limit + 1)?;
-    }
-    let more = spools.len() as i64 > limit || unnumbered;
-    spools.truncate(limit as usize);
-    let changes = spools
-        .iter()
-        .map(|id| change(transaction, *id, filaments))
-        .collect::<Result<_, _>>()?;
-    let last = match spools.last() {
-        Some(id) => transaction.query_row("SELECT seq FROM shared WHERE spool = ?1", [id], |row| row.get(0))?,
-        None => after,
-    };
-    Ok((changes, last, more))
-}
-
 /// Give up to `room` of the spools that were there before the sharing their UUIDs, returning whether any are left. The
 /// tags lead to theirs first, since a spool doesn't lead to its tags.
-fn number(transaction: &Transaction, room: i64) -> Result<bool, Failed> {
+pub fn number(transaction: &Work, room: i64) -> Result<bool, Failed> {
     let (stage, tag, spool): (i64, Vec<u8>, i64) =
         transaction.query_row("SELECT stage, tag, spool FROM sharing", [], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
@@ -533,7 +563,7 @@ fn number(transaction: &Transaction, room: i64) -> Result<bool, Failed> {
             .collect::<Result<_, _>>()?;
         for (tag, id) in &tags {
             if exists(transaction, *id)? && ensure(transaction, *id)? && note_tag(transaction, *id, tag)? {
-                log(transaction, *id)?;
+                again(transaction, *id)?;
             }
         }
         match tags.last() {
@@ -562,7 +592,7 @@ fn number(transaction: &Transaction, room: i64) -> Result<bool, Failed> {
 
 /// A shared spool as another printer gets it. `parts` has each UUID with where it was started and what each printer
 /// used, in milligrams with the time of its last use.
-fn change(connection: &Connection, id: i64, filaments: &dyn Filaments) -> Result<Change, Failed> {
+pub fn value(connection: &Connection, id: i64, filaments: &dyn Filaments) -> Result<Value, Failed> {
     let shared = Shared::load(connection, id)?.ok_or(Failed::Unknown(id))?;
     let row = connection
         .prepare_cached("SELECT start, first, filament FROM spool WHERE id = ?1")?
@@ -578,11 +608,10 @@ fn change(connection: &Connection, id: i64, filaments: &dyn Filaments) -> Result
     for part in &shared.parts {
         let mut used = Map::new();
         for count in shared.counts.iter().filter(|count| count.k == part.k) {
-            let printer = id_text(&printer_id(connection, count.printer)?);
-            used.insert(printer, json!([count.used, count.last]));
+            used.insert(printer_id(connection, count.printer)?, json!([count.used, count.last]));
         }
-        let from = json!([id_text(&part.origin_id), part.origin.1]);
-        parts.insert(id_text(&part.id), json!({"from": from, "used": used}));
+        let from = json!([part.origin_id, part.origin.1]);
+        parts.insert(part.id.clone(), json!({"from": from, "used": used}));
     }
     let mut value = json!({ "parts": parts });
     let mut tags = Map::new();
@@ -604,13 +633,7 @@ fn change(connection: &Connection, id: i64, filaments: &dyn Filaments) -> Result
         }
         value["filament"] = shared_filament(connection, filament, filaments)?;
     }
-    Ok(Change {
-        id: shared.parts.first().ok_or(Failed::Unknown(id))?.id,
-        order: shared.order,
-        by: printer_id(connection, shared.by)?,
-        deleted: row.is_none(),
-        value,
-    })
+    Ok(value)
 }
 
 fn shared_filament(connection: &Connection, row: i64, filaments: &dyn Filaments) -> Result<Value, Failed> {
@@ -651,16 +674,21 @@ struct Incoming {
 }
 
 struct IncomingPart {
-    id: Id,
-    from: (Id, i64),
-    used: Vec<(Id, i64, i64)>,
+    id: String,
+    from: (String, i64),
+    used: Vec<(String, i64, i64)>,
+}
+
+/// A UUID as text, None for any other text.
+fn uuid(text: &str) -> Option<String> {
+    share::uuid_bytes(text).map(|_| text.to_string())
 }
 
 fn whole(value: &Value) -> Option<i64> {
     value.as_i64().filter(|number| (0..=MAX_NUMBER).contains(number))
 }
 
-/// None when the change isn't in the shape [`change`] gives it.
+/// None when the change isn't in the shape [`value`] gives it.
 fn read(change: &Change, filaments: &dyn Filaments) -> Option<Incoming> {
     let value = &change.value;
     let mut parts = Vec::new();
@@ -668,15 +696,15 @@ fn read(change: &Change, filaments: &dyn Filaments) -> Option<Incoming> {
         let from = part["from"].as_array()?;
         let mut used = Vec::new();
         for (printer, count) in part["used"].as_object()?.iter().take(MAX_ENTRIES) {
-            used.push((id_of(printer)?, whole(count.get(0)?)?, whole(count.get(1)?)?));
+            used.push((uuid(printer)?, whole(count.get(0)?)?, whole(count.get(1)?)?));
         }
         parts.push(IncomingPart {
-            id: id_of(id)?,
-            from: (id_of(from.first()?.as_str()?)?, from.get(1)?.as_i64()?),
+            id: uuid(id)?,
+            from: (uuid(from.first()?.as_str()?)?, from.get(1)?.as_i64()?),
             used,
         });
     }
-    if !parts.iter().any(|part| part.id == change.id) || !(1..=MAX_NUMBER).contains(&change.order) {
+    if !parts.iter().any(|part| part.id == change.id) || change.order < 1 {
         return None;
     }
     let mut tags = Vec::new();
@@ -710,20 +738,19 @@ fn read(change: &Change, filaments: &dyn Filaments) -> Option<Incoming> {
 
 /// Take a change from another printer, returning whether it had anything new.
 pub fn take(
-    transaction: &Transaction,
+    transaction: &Work,
     change: &Change,
     filaments: &dyn Filaments,
     events: &mut Events,
 ) -> Result<bool, Failed> {
     let incoming = read(change, filaments)
-        .ok_or_else(|| Failed::Bad(format!("The change of spool {} can't be read.", id_text(&change.id))))?;
-    transaction.execute("UPDATE sharing SET ord = ?1 WHERE ord < ?1", [change.order])?;
+        .ok_or_else(|| Failed::Bad(format!("The change of spool {} can't be read.", change.id)))?;
     // The spools here that this one is: those with one of its UUIDs, and those with one of its tags at the same turn.
     let mut here: Vec<i64> = Vec::new();
     for part in &incoming.parts {
         let spool = transaction
             .prepare_cached(PART)?
-            .query_row([part.id], |row| row.get(0))
+            .query_row([stored(&part.id)], |row| row.get(0))
             .optional()?;
         if let Some(spool) = spool.filter(|spool| !here.contains(spool)) {
             here.push(spool);
@@ -732,7 +759,8 @@ pub fn take(
     if !change.deleted {
         for (tag, turn) in &incoming.tags {
             if let Some((spool, ours)) = claim(transaction, tag)? {
-                if ours == *turn && !here.contains(&spool) && exists(transaction, spool)? && ensure(transaction, spool)? {
+                if ours == *turn && !here.contains(&spool) && exists(transaction, spool)? && ensure(transaction, spool)?
+                {
                     note_tag(transaction, spool, tag)?;
                     here.push(spool);
                 }
@@ -751,7 +779,7 @@ pub fn take(
 }
 
 fn take_deletion(
-    transaction: &Transaction,
+    transaction: &Work,
     change: &Change,
     incoming: &Incoming,
     here: &[i64],
@@ -764,7 +792,7 @@ fn take_deletion(
             new = true;
             let lowest: Option<i64> = transaction.query_row("SELECT MIN(spool) FROM shared", [], |row| row.get(0))?;
             let id = lowest.unwrap_or(0).min(0) - 1;
-            insert_shared(transaction, id, change, 0)?;
+            insert_shared(transaction, id)?;
             id
         }
     };
@@ -777,7 +805,7 @@ fn take_deletion(
             absorb(transaction, id, *spool)?;
         }
     }
-    transaction.execute("UPDATE shared SET gone = 0 WHERE spool = ?1", [id])?;
+    transaction.execute("UPDATE shared SET gone = 0, own = 0 WHERE spool = ?1", [id])?;
     transaction.execute("DELETE FROM counted WHERE spool = ?1", [id])?;
     let known = Shared::load(transaction, id)?.expect("just there");
     for part in incoming.parts.iter().filter(|part| !known.has(&part.id)) {
@@ -792,18 +820,25 @@ fn take_deletion(
             new = true;
         }
     }
-    if new {
-        log(transaction, id)?;
+    if new && !store(transaction, change)? {
+        self::change(transaction, id)?;
     }
     Ok(new)
+}
+
+/// Store another printer's change as the spool's last one, returning whether it is.
+fn store(transaction: &Work, change: &Change) -> Result<bool, Failed> {
+    let me = printer_id(transaction, me(transaction)?.ok_or(Error::QueryReturnedNoRows)?)?;
+    let keep = &mut |_: &mut Item, _: &Arrival| Ok(false);
+    Ok(transaction.log.take(&mut Rows(transaction), &me, change, keep)?)
 }
 
 /// One version of a spool's weight and filament, and the UUIDs it was made for.
 #[derive(Clone)]
 struct Version {
-    ids: Vec<Id>,
+    ids: Vec<String>,
     order: i64,
-    by: Id,
+    by: String,
     start: Option<i64>,
     base: i64,
     /// The filament's row, None for the change's own.
@@ -817,7 +852,7 @@ impl Version {
     }
 
     fn newer(&self, other: &Version) -> bool {
-        (self.order, self.by) >= (other.order, other.by)
+        (self.order, &self.by) >= (other.order, &other.by)
     }
 
     /// The version two spools that became one have, or two versions of one of which neither knew all of the other. The
@@ -837,20 +872,21 @@ impl Version {
             self.newer(&other)
         };
         let (kept, given) = if first { (self, other) } else { (other, self) };
-        let total = shared.total(|id| kept.ids.contains(id) || given.ids.contains(id));
+        let among = |ids: &[String], id: &str| ids.iter().any(|known| known == id);
+        let total = shared.total(|id| among(&kept.ids, id) || among(&given.ids, id));
         let both = kept.base + given.base;
         let (start, base) = match (kept.start, apart) {
             (Some(start), _) => {
                 let base = if apart { both } else { kept.base };
-                let left = start - (shared.total(|id| kept.ids.contains(id)) - kept.base);
+                let left = start - (shared.total(|id| among(&kept.ids, id)) - kept.base);
                 (Some(left + total - base), base)
             }
             (None, true) => (given.start, both),
             (None, false) if given.start.is_some() => (given.start, given.base),
             (None, false) => (None, kept.base),
         };
-        let mut ids = kept.ids;
-        ids.extend(given.ids.iter().filter(|id| !ids.contains(id)).copied().collect::<Vec<_>>());
+        let mut ids = kept.ids.clone();
+        ids.extend(given.ids.into_iter().filter(|id| !kept.ids.contains(id)));
         Version {
             ids,
             // Neither printer's, so it becomes a change of this one's.
@@ -864,7 +900,7 @@ impl Version {
 }
 
 fn take_spool(
-    transaction: &Transaction,
+    transaction: &Work,
     change: &Change,
     incoming: &Incoming,
     here: &[i64],
@@ -876,13 +912,14 @@ fn take_spool(
     let mut stays: Option<(i64, i64)> = None;
     for spool in here {
         let shared = settle(transaction, *spool)?.ok_or(Failed::Unknown(*spool))?;
-        let (start, filament) = transaction.query_row("SELECT start, filament FROM spool WHERE id = ?1", [spool], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })?;
+        let (start, filament) =
+            transaction.query_row("SELECT start, filament FROM spool WHERE id = ?1", [spool], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
         versions.push(Version {
-            ids: shared.parts.iter().map(|part| part.id).collect(),
+            ids: shared.parts.iter().map(|part| part.id.clone()).collect(),
             order: shared.order,
-            by: printer_id(transaction, shared.by)?,
+            by: shared.by.clone(),
             start,
             base: shared.base,
             filament: Some(filament),
@@ -892,7 +929,7 @@ fn take_spool(
     }
     let id = match stays {
         Some((_, id)) => id,
-        None => add_spool(transaction, change, incoming, me)?,
+        None => add_spool(transaction, incoming, me)?,
     };
     let mut new = here.len() != 1;
     let before = Shared::load(transaction, id)?.expect("just there");
@@ -910,7 +947,7 @@ fn take_spool(
                 add_part(transaction, id, part)?
             }
         };
-        ids.insert(part.id, k);
+        ids.insert(&part.id, k);
     }
     for part in &incoming.parts {
         for (by, used, last) in &part.used {
@@ -921,31 +958,35 @@ fn take_spool(
     let mut shared = Shared::load(transaction, id)?.expect("just there");
     // This printer's count for the same spool under another UUID, from before an earlier library was put back.
     let origin = |k: i64| shared.parts.iter().find(|part| part.k == k).map(|part| part.origin);
-    let same = shared.counts.iter().filter(|count| count.printer == me && origin(count.k) == origin(0));
+    let same = shared
+        .counts
+        .iter()
+        .filter(|count| count.printer == me && origin(count.k) == origin(0));
     let own = same.map(|count| count.used).max().unwrap_or(0);
     if own > shared.own {
         transaction.execute("UPDATE shared SET own = ?2 WHERE spool = ?1", [id, own])?;
         shared = Shared::load(transaction, id)?.expect("just there");
     }
     let theirs = Version {
-        ids: incoming.parts.iter().map(|part| part.id).collect(),
+        ids: incoming.parts.iter().map(|part| part.id.clone()).collect(),
         order: change.order,
-        by: change.by,
+        by: change.by.clone(),
         start: incoming.start,
         base: incoming.base,
         filament: None,
-        last: incoming.parts.iter().flat_map(|part| &part.used).map(|(_, _, last)| *last).max().unwrap_or(0),
+        last: incoming
+            .parts
+            .iter()
+            .flat_map(|part| &part.used)
+            .map(|(_, _, last)| *last)
+            .max()
+            .unwrap_or(0),
     };
     let version = versions
         .into_iter()
         .chain([theirs])
         .reduce(|version, other| version.joined(other, &shared))
         .expect("the change's own");
-    let (order, by) = if version.order == 0 {
-        (next_order(transaction)?, me)
-    } else {
-        (version.order, printer(transaction, &version.by)?)
-    };
     let filament = match version.filament {
         Some(filament) => filament,
         None => filament_row(transaction, &incoming.filament)?,
@@ -964,14 +1005,11 @@ fn take_spool(
         }
     }
     let was: i64 = transaction.query_row("SELECT filament FROM spool WHERE id = ?1", [id], |row| row.get(0))?;
-    new |= (order, by) != (before.order, before.by);
+    new |= (version.order, &version.by) != (before.order, &before.by);
     if !new {
         return Ok(false);
     }
-    transaction.execute(
-        "UPDATE shared SET ord = ?2, by = ?3, base = ?4 WHERE spool = ?1",
-        params![id, order, by, version.base],
-    )?;
+    transaction.execute("UPDATE shared SET base = ?2 WHERE spool = ?1", [id, version.base])?;
     transaction.execute(
         "UPDATE spool SET filament = ?2, start = ?3, used = ?4, last = MAX(last, ?5), \
          first = COALESCE(MIN(first, ?6), first, ?6) WHERE id = ?1",
@@ -988,18 +1026,28 @@ fn take_spool(
         transaction.execute(DROP_UNUSED_FILAMENT, [was])?;
         transaction.execute(DROP_ELSEWHERE, [was])?;
     }
-    log(transaction, id)?;
-    events.push((if here.is_empty() { "added" } else { "updated" }, spool(transaction, id)?));
+    // The change's order is one this printer has seen, also when its own comes after it.
+    let stored = store(transaction, change)?;
+    if version.order == 0 {
+        self::change(transaction, id)?;
+    } else if !stored {
+        again(transaction, id)?;
+    }
+    events.push((
+        if here.is_empty() { "added" } else { "updated" },
+        spool(transaction, id)?,
+    ));
     Ok(true)
 }
 
 /// Add a spool that came from another printer. One that was started here, before an earlier library was put back, has
 /// its number again when no other took it.
-fn add_spool(transaction: &Transaction, change: &Change, incoming: &Incoming, me: i64) -> Result<i64, Failed> {
+fn add_spool(transaction: &Work, incoming: &Incoming, me: i64) -> Result<i64, Failed> {
     let mut number = None;
     for part in &incoming.parts {
         if part.from.1 > 0 && printer(transaction, &part.from.0)? == me {
-            let taken = "SELECT EXISTS (SELECT 1 FROM shared WHERE spool = ?1) OR EXISTS (SELECT 1 FROM spool WHERE id = ?1)";
+            let taken =
+                "SELECT EXISTS (SELECT 1 FROM shared WHERE spool = ?1) OR EXISTS (SELECT 1 FROM spool WHERE id = ?1)";
             let taken: bool = transaction.query_row(taken, [part.from.1], |row| row.get(0))?;
             number = number.or((!taken).then_some(part.from.1));
         }
@@ -1010,38 +1058,39 @@ fn add_spool(transaction: &Transaction, change: &Change, incoming: &Incoming, me
         params![number, filament],
     )?;
     let id = transaction.last_insert_rowid();
-    insert_shared(transaction, id, change, incoming.base)?;
+    insert_shared(transaction, id)?;
     Ok(id)
 }
 
-fn insert_shared(transaction: &Transaction, id: i64, change: &Change, base: i64) -> Result<(), Failed> {
+/// Any change is later than what this puts there.
+fn insert_shared(transaction: &Work, id: i64) -> Result<(), Failed> {
     transaction.execute(
-        "INSERT INTO shared (spool, ord, by, own, last, base) VALUES (?1, ?2, ?3, 0, 0, ?4)",
-        params![id, change.order, printer(transaction, &change.by)?, base],
+        "INSERT INTO shared (spool, ord, by, own, last, base) VALUES (?1, 0, (SELECT me FROM sharing), 0, 0, 0)",
+        [id],
     )?;
     Ok(())
 }
 
 /// Give a spool one more UUID, returning its place among them.
-fn add_part(transaction: &Transaction, id: i64, part: &IncomingPart) -> Result<i64, Failed> {
+fn add_part(transaction: &Work, id: i64, part: &IncomingPart) -> Result<i64, Failed> {
     let k: i64 = transaction
         .prepare_cached("SELECT COALESCE(MAX(k) + 1, 0) FROM part WHERE spool = ?1")?
         .query_row([id], |row| row.get(0))?;
     transaction.execute(
         "INSERT INTO part (uuid, spool, k, origin, number) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![part.id, id, k, printer(transaction, &part.from.0)?, part.from.1],
+        params![
+            stored(&part.id),
+            id,
+            k,
+            printer(transaction, &part.from.0)?,
+            part.from.1
+        ],
     )?;
     Ok(k)
 }
 
 /// Keep a printer's count when it is higher than the one kept, returning whether it was.
-fn count(
-    transaction: &Transaction,
-    id: i64,
-    k: i64,
-    (printer, used, last): (i64, i64, i64),
-    me: i64,
-) -> Result<bool, Failed> {
+fn count(transaction: &Work, id: i64, k: i64, (printer, used, last): (i64, i64, i64), me: i64) -> Result<bool, Failed> {
     let changed = if printer == me && k == 0 {
         transaction
             .prepare_cached("UPDATE shared SET own = ?2, last = MAX(last, ?3) WHERE spool = ?1 AND own < ?2")?
@@ -1061,10 +1110,12 @@ fn count(
 }
 
 /// Make another spool's UUIDs, counts, and tags this one's.
-fn absorb(transaction: &Transaction, id: i64, other: i64) -> Result<(), Failed> {
-    let from: i64 = transaction.query_row("SELECT COALESCE(MAX(k) + 1, 0) FROM part WHERE spool = ?1", [id], |row| {
-        row.get(0)
-    })?;
+fn absorb(transaction: &Work, id: i64, other: i64) -> Result<(), Failed> {
+    let from: i64 = transaction.query_row(
+        "SELECT COALESCE(MAX(k) + 1, 0) FROM part WHERE spool = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
     let shared = Shared::load(transaction, other)?.ok_or(Failed::Unknown(other))?;
     transaction.execute(
         "UPDATE part SET number = COALESCE(number, spool), spool = ?1, k = k + ?3 WHERE spool = ?2",
@@ -1078,11 +1129,14 @@ fn absorb(transaction: &Transaction, id: i64, other: i64) -> Result<(), Failed> 
         )?;
     }
     for tag in &shared.tags {
-        transaction.execute("UPDATE tag SET spool = ?1 WHERE uid = ?2 AND spool = ?3", params![id, tag, other])?;
+        transaction.execute(
+            "UPDATE tag SET spool = ?1 WHERE uid = ?2 AND spool = ?3",
+            params![id, tag, other],
+        )?;
         note_tag(transaction, id, tag)?;
     }
     // Its place may be the log's last, which no other change may get again.
-    log(transaction, id)?;
+    again(transaction, id)?;
     transaction.execute(
         "UPDATE shared SET seq = NULL, own = 0, tags = NULL, gone = ?2 WHERE spool = ?1",
         [other, id],
@@ -1091,7 +1145,7 @@ fn absorb(transaction: &Transaction, id: i64, other: i64) -> Result<(), Failed> 
 }
 
 /// Give the filaments that weren't in this printer's library their ID there, once they are.
-pub fn find_filaments(transaction: &Transaction, filaments: &dyn Filaments) -> Result<(), Failed> {
+pub fn find_filaments(transaction: &Work, filaments: &dyn Filaments) -> Result<(), Failed> {
     let missing: Vec<(i64, String)> = transaction
         .prepare("SELECT filament, id FROM elsewhere")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -1104,3 +1158,6 @@ pub fn find_filaments(transaction: &Transaction, filaments: &dyn Filaments) -> R
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

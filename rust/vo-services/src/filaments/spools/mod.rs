@@ -7,6 +7,9 @@
 //! - `POST spool/slot`: Klipper asks for the spool of a slot.
 //! - WebSocket `spool`: every change ([`events`]).
 //!
+//! `/share/v1/spools/` gives and takes the changes of paired printers, for vo-peers alone ([`crate::share`],
+//! [`Sharing`]).
+//!
 //! Only Moonraker asks here, and the UIs through it. Nginx passes `/vo-filaments/` to this port too, so a request must
 //! be sent to the loopback address itself.
 
@@ -18,12 +21,19 @@ mod store;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use vo_http::{websocket, Reply, Request};
 
+use crate::share::sqlite::{self, Rows};
+use crate::share::{self, Ask, Change, Item, Owner, Refused, Table};
 use store::{Action, Failed, Filament, Page, SlotRequest, Store, Use};
 
 const PREFIX: &str = "/spools/";
+/// What spools are among what paired printers share.
+pub const KIND: &str = "spools";
+/// What every printer knows a filament of Valve Oil's by, before its ID.
+const SHIPPED: &str = "shipped:";
 const MAX_BODY: usize = 64 * 1024;
 /// The Box's 16 slots, and 16 for the external spool.
 const LAST_SLOT: i64 = 16;
@@ -117,9 +127,10 @@ impl Spools {
         self.store.spool(id)
     }
 
-    /// Take a filament library ID off the spools, before the library gives it to another filament.
-    pub fn forget_filament(&self, id: &str) -> Result<(), String> {
-        self.store.forget_filament(id).map_err(|failed| match failed {
+    /// Take a filament library ID off the spools, before the library gives it to another filament. `now` is the ID of the
+    /// filament it was joined to.
+    pub fn forget_filament(&self, id: &str, now: Option<&str>) -> Result<(), String> {
+        self.store.forget_filament(id, now).map_err(|failed| match failed {
             Failed::Storage(error) => format!("the spool library couldn't be saved: {error}"),
             other => format!("{other:?}"),
         })
@@ -236,6 +247,78 @@ impl Spools {
     }
 }
 
+/// The spools as paired printers share them. `filaments` gives the filament library for one call, taken before the
+/// spools are, as a filament's deletion takes them in that order.
+pub struct Sharing<'a, F> {
+    pub spools: &'a Spools,
+    pub filaments: F,
+}
+
+impl<H, F: Fn() -> Library<H>> Sharing<'_, F> {
+    fn call(&self, work: impl FnOnce(&Store, &Library<H>) -> Answer) -> share::Answer {
+        if !self.spools.store.shares() {
+            return Err(Refused(409, "This printer doesn't share its spools.".into()));
+        }
+        work(&self.spools.store, &(self.filaments)()).map_err(|failed| match failed {
+            Failed::Storage(error) => Refused(500, unsaved_message(&error)),
+            other => Refused(500, format!("{other:?}")),
+        })
+    }
+}
+
+impl<H, F: Fn() -> Library<H>> Owner for Sharing<'_, F> {
+    fn changes(&self, ask: &Ask) -> share::Answer {
+        self.call(|store, filaments| store.changes(ask, filaments))
+    }
+
+    fn take(&self, _: &str, changes: &[Change]) -> share::Answer {
+        self.call(|store, filaments| store.take(changes, filaments))
+    }
+}
+
+/// The filament library, None when it can't be opened, with a hold that keeps each filament's ID its own meanwhile.
+pub struct Library<H> {
+    pub connection: Option<Connection>,
+    pub _hold: H,
+}
+
+impl<H> Library<H> {
+    /// Whether the library here has the ID, and whether that is the operator's own filament.
+    fn own(&self, library: &str) -> Option<bool> {
+        let origin = "SELECT origin = 'own' FROM merged WHERE id = ?1";
+        let own = self.connection.as_ref()?.query_row(origin, [library], |row| row.get(0));
+        own.optional().ok().flatten()
+    }
+
+    fn items(&self) -> Option<Rows<'_>> {
+        self.connection
+            .as_ref()
+            .filter(|connection| sqlite::exists(connection).unwrap_or(false))
+            .map(Rows)
+    }
+}
+
+impl<H> shared::Filaments for Library<H> {
+    fn shared_id(&self, library: &str) -> Option<String> {
+        if !self.own(library)? {
+            return Some(format!("{SHIPPED}{library}"));
+        }
+        let items = self.items()?.local(library).ok()?;
+        let here = |item: &Item| !item.deleted && item.joined().is_none() && share::uuid_bytes(&item.id).is_some();
+        items.into_iter().find(here).map(|item| item.id)
+    }
+
+    fn library_id(&self, shared: &str) -> Option<String> {
+        if let Some(library) = shared.strip_prefix(SHIPPED) {
+            return self.own(library).filter(|own| !own).map(|_| library.to_string());
+        }
+        let items = self.items()?;
+        let item = items.get(&share::root(&items, shared).ok()?).ok()??;
+        item.local
+            .filter(|library| !item.deleted && self.own(library) == Some(true))
+    }
+}
+
 fn bad(message: &str) -> Failed {
     Failed::Bad(message.to_string())
 }
@@ -245,7 +328,11 @@ fn refusal(status: u16, message: &str) -> Reply {
 }
 
 fn unsaved(error: &impl std::fmt::Display) -> Reply {
-    refusal(500, &format!("The spool library couldn't be read or saved: {error}"))
+    refusal(500, &unsaved_message(error))
+}
+
+fn unsaved_message(error: &impl std::fmt::Display) -> String {
+    format!("The spool library couldn't be read or saved: {error}")
 }
 
 fn now() -> i64 {
