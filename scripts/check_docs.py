@@ -36,10 +36,10 @@ STATE_VARIABLES = {
     "vo_spoolman_spools": "each slot's Spoolman spool, set with VO_SPOOL_LIBRARY",
     "vo_spoolman_tags": "each spool tag's Spoolman spool",
     "vo_spoolman_untracked": "VO_SPOOL_LIBRARY SPOOL=0: the new tag each slot goes without a spool for",
-    "vo_spoolman_slot_filament": "whether each Box slot held filament when vo_spool_library last looked",
+    "vo_spoolman_slot_filament": "whether each Box slot held filament when vo_spool_library last looked, and whether Spoolman's active spool has to be cleared",
     "vo_spoolman_auto_create": "VO_SPOOL_LIBRARY AUTO_CREATE: whether new spools are created, and their starting grams (0 for the catalog)",
     "vo_spool_library_spools": "each slot's spool in the spool library, set with VO_SPOOL_LIBRARY",
-    "vo_spool_library_tags": "which slots' spools in the spool library have a tag",
+    "vo_spool_library_tags": "which slots' spools in the spool library have a tag, which were given to an empty slot, and tags a new spool takes at their next read",
 }
 # VO_ macros only other macros call. They predate the _VO_ rule; new ones are named _VO_ instead.
 INTERNAL_COMMANDS = {
