@@ -19,9 +19,8 @@ import { TOOL_ICONS, ToolRail, toolName } from './ToolRail'
 import { defaultOptions, LiveInspector, MovesBody, ToolInspector, type HoldControl, type ToolOptions } from './Inspector'
 import { holdBlock, holdRange, isMotionTool, sweeps, type MotionPick } from './motion-tools'
 import { measurementText, useRunProgress, type RunPlan } from './run-progress'
-import { deleteResult, resultUrl, useResult, useResults } from './results'
+import { deleteResult, resultUrl, useFinished, useResults, useRunResults } from './results'
 import { ResultScreen } from './ResultScreen'
-import { TuneCamera } from '../TuneCamera'
 import './motion.css'
 
 // Phase correction's code loads only when it's picked.
@@ -165,20 +164,11 @@ export function MotionPanel({ phase = false, chopper = false }: { phase?: boolea
   useEffect(() => {
     if (running && live.state === 'idle') resumeLive()
   }, [running, live.state, resumeLive])
-  const seen = useRef<string | null | undefined>(undefined)
-  useEffect(() => {
-    const last = status.lastResult
-    if (seen.current === undefined) {
-      seen.current = last
-      return
-    }
-    if (last && last !== seen.current && !status.active) {
-      const tl = resultTool(last)
-      if (tl && isMotionTool(tl)) setTool(tl)
-      setOpened(last)
-    }
-    seen.current = last
-  }, [status.lastResult, status.active])
+  useFinished(status.lastResult, status.active, (last) => {
+    const tl = resultTool(last)
+    if (tl && isMotionTool(tl)) setTool(tl)
+    setOpened(last)
+  })
 
   // A tool's screen shows the run opened from its list, or its newest.
   const shakeTool = tool === 'live' || tool === 'phase' || tool === 'chopper' ? null : tool
@@ -217,11 +207,13 @@ export function MotionPanel({ phase = false, chopper = false }: { phase?: boolea
   const railRunning = running && isMotionTool(running) && progress ? { tool: running, text: [progress.what, progress.detail].filter(Boolean).join(' · ') } : null
 
   const veil = streaming || state === 'hidden' ? null : <Veil state={state} reason={live.reason} onResume={live.resume} />
+  // In one column, what shows a run's progress and Stop comes first, then the camera (motion.css).
+  const order = (tool === 'phase' && phaseActive) || (tool === 'chopper' && chopperActive) ? 'run-screen' : running && tool === running ? 'run-side' : ''
   const runBlock = flags.printing ? t('motion.block.printing') : running ? t('motion.block.running') : flags.busy ? t('motion.block.busy') : null
 
   return (
     <div className="grid min-w-0 gap-3.5">
-      <div className="motion dark">
+      <div className={`motion dark ${order}`}>
         <ToolRail tool={tool} onSelect={select} live={liveValue} running={railRunning} phase={phase} chopper={chopper} />
         {tool === 'phase' || tool === 'chopper' ? (
           <Suspense fallback={<Loading className="motion-screen py-16" />}>
@@ -234,27 +226,24 @@ export function MotionPanel({ phase = false, chopper = false }: { phase?: boolea
             ) : (
               <ResultScreen tool={tool} run={shownRun} busy={flags.busy || status.active} shapers={status.shapers} onDeleted={closeResult} />
             )}
-            <div className="motion-insp">
-              <TuneCamera />
-              {tool === 'live' ? (
-                <LiveInspector live={live} loop={loop} hold={hold} tapBlock={!streaming ? t('motion.block.offline') : holding || running ? t('motion.block.running') : null} opened={opened} onOpen={setOpened} />
-              ) : (
-                <ToolInspector
-                  tool={tool}
-                  status={status}
-                  progress={progress}
-                  options={options}
-                  defaults={defaults}
-                  setOptions={setOptions}
-                  block={runBlock}
-                  homed={flags.homed}
-                  runs={runs}
-                  shown={shownRun?.key ?? null}
-                  onOpen={setOpened}
-                  onRun={setPlan}
-                />
-              )}
-            </div>
+            {tool === 'live' ? (
+              <LiveInspector live={live} loop={loop} hold={hold} canTap={streaming && !holding && !running} opened={opened} onOpen={setOpened} />
+            ) : (
+              <ToolInspector
+                tool={tool}
+                status={status}
+                progress={progress}
+                options={options}
+                defaults={defaults}
+                setOptions={setOptions}
+                block={runBlock}
+                homed={flags.homed}
+                runs={runs}
+                shown={shownRun?.key ?? null}
+                onOpen={setOpened}
+                onRun={setPlan}
+              />
+            )}
           </>
         )}
       </div>
@@ -268,7 +257,7 @@ function Veil({ state, reason, onResume }: { state: string; reason: string | nul
     return (
       <div>
         <Spinner size={18} />
-        <span className="t">{state === 'offline' ? t('motion.veil.reconnecting') : t('motion.veil.connecting')}</span>
+        <span className="t">{state === 'offline' ? t('motion.veil.reconnecting') : t('motion.mode.connecting')}</span>
       </div>
     )
   if (state === 'idle')
@@ -298,8 +287,9 @@ function Veil({ state, reason, onResume }: { state: string; reason: string | nul
 /** A result opened from Live (Shake's saved excitations), under the panel. It renders again only when its own props
  * change, not with every live update above it. */
 const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: string; onClose: () => void }) {
-  const state = useResult(path)
-  const tool = (state?.result?.tool ?? resultTool(path)) as ShakeTuneTool | null
+  const state = useRunResults([path])
+  const result = state?.results[0]
+  const tool = (result?.tool ?? resultTool(path)) as ShakeTuneTool | null
   const filename = path.split('/').pop() ?? path
   const { time, label } = parseResultFilename(filename)
   const remove = async () => {
@@ -310,13 +300,13 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
   }
   const title = tool ? (isMotionTool(tool) ? toolName(tool) : t(`tune.shaketune.tool.${tool}` as MessageKey)) : ''
   return (
-    <section id="motion-result" className="card motion-fade scroll-mt-4">
+    <section id="motion-result" className="card motion-fade @container scroll-mt-4">
       <div className="card-title">
         {tool && (isMotionTool(tool) ? TOOL_ICONS[tool] : tool === 'static_freq' ? TOOL_ICONS.live : null)}
         {label ? t('motion.result.title', { tool: title, label }) : title}
         <span className="aside flex items-center gap-1">
           {time != null && <span className="mr-1">{fmtDateTime(time / 1000)}</span>}
-          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('common.download')} aria-label={t('tune.shaketune.download_named', { name: filename })}>
+          <a className="iconbtn" href={resultUrl(path)} download={filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: filename })}>
             <Download size={16} />
           </a>
           <button type="button" className="iconbtn" title={t('common.delete')} aria-label={t('common.delete_named', { name: filename })} onClick={remove}>
@@ -327,7 +317,7 @@ const OpenedResult = memo(function OpenedResult({ path, onClose }: { path: strin
           </button>
         </span>
       </div>
-      {!state ? <Spinner /> : state.error ? <Notice tone="warn" className="mt-3">{state.error}</Notice> : state.result ? <ShakeTuneResultView result={state.result} /> : null}
+      {!state ? <Spinner /> : state.error ? <Notice tone="warn" className="mt-3">{state.error}</Notice> : result ? <ShakeTuneResultView result={result} /> : null}
     </section>
   )
 })

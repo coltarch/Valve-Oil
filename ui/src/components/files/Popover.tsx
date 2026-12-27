@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
-import { usePopup } from '../../lib/browser'
+import { useAnchoredPopup } from '../../lib/anchored'
 
 /** A button with a small panel under it that stays open while you tick things in it. */
 export function Popover({ button, label, children }: { button: ReactNode; label: string; children: ReactNode }) {
-  const { open, setOpen, ref } = usePopup()
+  const { open, setOpen, ref, button: buttonRef, popup: popupRef } = useAnchoredPopup()
   return (
     <div className="relative inline-flex" ref={ref}>
-      <button type="button" className={`iconbtn ${open ? 'on' : ''}`} aria-haspopup="true" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen((o) => !o)}>
+      <button ref={buttonRef} type="button" className={`iconbtn ${open ? 'on' : ''}`} aria-haspopup="true" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen((o) => !o)}>
         {button}
       </button>
       {open && (
-        <div className="menu top-[calc(100%+4px)] max-h-[70dvh] w-max max-w-[min(320px,calc(100vw-24px))] overflow-auto" style={{ right: 0 }}>
+        <div ref={popupRef} popover="manual" className="menu anchored max-w-[min(320px,calc(100vw-16px))]">
           {children}
         </div>
       )}

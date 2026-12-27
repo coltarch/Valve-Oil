@@ -9,7 +9,6 @@ export class HomeSession {
   private draft: HomeView | null = null
   private past: HomeView[] = []
   private future: HomeView[] = []
-  private revision = 0
   private paused = false
   private fitSerial = 0
   private beforeMaterialize: HomeView | null = null
@@ -24,11 +23,10 @@ export class HomeSession {
   get canUndo(): boolean { return this.past.length > 0 }
   get canRedo(): boolean { return this.future.length > 0 }
   get view(): HomeView { return copy(this.editing ? this.draft! : selectedView(this.loaded.record)) }
-  resolve(size: Size, width?: number) { return resolveHome(this.editing ? this.draft! : selectedView(this.loaded.record), this.active, size, width) }
   begin(): void { if (!this.draft) { this.draft = copy(selectedView(this.loaded.record)); this.past = []; this.future = [] } }
-  suspend(): void { if (this.draft) { this.paused = true; this.beforeMaterialize = null; this.revision++; this.fitSerial++ } }
+  suspend(): void { if (this.draft) { this.paused = true; this.beforeMaterialize = null; this.fitSerial++ } }
   resume(): boolean { if (!this.draft || !this.paused) return false; this.paused = false; return true }
-  invalidateMeasurements(): void { this.revision++; this.fitSerial++ }
+  invalidateMeasurements(): void { this.fitSerial++ }
   materialize(bounds: { size: Size; width: number; grid: Grid; rects: Record<string, Rect> }): void {
     if (!this.editing || !this.draft || this.beforeMaterialize) return
     const original = copy(this.draft)
@@ -38,7 +36,7 @@ export class HomeSession {
       const candidate = observed && {
         ...observed,
         width: Math.max(observed.width, minSpan(panel, bounds.grid, bounds.width)),
-        height: Math.min(MAX_PANEL_HEIGHT, Math.max(observed.height, minHeight(panel))),
+        height: Math.min(MAX_PANEL_HEIGHT, panel.heightMode === 'cells' ? Math.max(observed.height, minHeight(panel)) : observed.height),
       }
       const rect = candidate && validRect(candidate, panel, bounds.grid, bounds.width) ? candidate : panel.rect
       if (panel.heightMode === 'cells') rect.autoHeight = false
@@ -63,7 +61,6 @@ export class HomeSession {
       this.past.push(this.beforeMaterialize ?? this.draft)
       this.draft = result.view
       this.future = []
-      this.revision++
       this.fitSerial++
     }
     if (this.beforeMaterialize && !changed) this.draft = this.beforeMaterialize
@@ -74,17 +71,17 @@ export class HomeSession {
     if (!this.editing || !this.draft || !this.past.length) return false
     this.future.push(this.draft)
     this.draft = this.past.pop()!
-    this.revision++; this.fitSerial++
+    this.fitSerial++
     return true
   }
   redo(): boolean {
     if (!this.editing || !this.draft || !this.future.length) return false
     this.past.push(this.draft)
     this.draft = this.future.pop()!
-    this.revision++; this.fitSerial++
+    this.fitSerial++
     return true
   }
-  cancel(): void { this.draft = null; this.beforeMaterialize = null; this.paused = false; this.past = []; this.future = []; this.revision++; this.fitSerial++ }
+  cancel(): void { this.draft = null; this.beforeMaterialize = null; this.paused = false; this.past = []; this.future = []; this.fitSerial++ }
   reload(): void { this.cancel(); this.loaded = loadHome() }
   save(overwrite = false): SaveResult {
     if (!this.editing || !this.draft) return { status: 'invalid' }

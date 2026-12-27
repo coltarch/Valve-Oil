@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { ChevronRight, Folder, FolderPlus, House } from 'lucide-react'
-import { CancelButton, Dialog, KV, Loading, Swatches, prompt } from '../ui'
+import { Dialog, DialogActions, KV, Loading, Swatches, prompt } from '../ui'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
 import { makeDir, thumbnailUrl, useDirectory, useFileMeta, type HistoryJob } from '../../state/files'
 import { alwaysHidden, asList, columnLabel, isVideo, joinPath, validName, type FsEntry } from './fs'
-import { fmtDuration } from '../../lib/format'
+import { fmtDuration, fmtSize } from '../../lib/format'
 import { fmtDate, outcomeText } from './cells'
-import { fmtSize } from '../../lib/format'
 import { t } from '../../i18n'
 
 /** Asks for a file or folder name; nothing when it's cancelled or left as `same`, or (with a toast) when it's invalid. */
@@ -38,13 +37,10 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
       title={items.length === 1 ? t('files.move.title_named', { name: items[0].name }) : t('files.move.title_items', { count: items.length })}
       footer={
         <>
-          <button className="btn btn-ghost mr-auto" onClick={newFolder}>
-            <FolderPlus size={15} /> {t('files.move.new_folder')}
+          <button className="btn btn-ghost mr-auto" onClick={newFolder} aria-label={t('files.move.new_folder')} title={t('files.move.new_folder')}>
+            <FolderPlus size={15} /> <span className="max-[430px]:hidden">{t('files.move.new_folder')}</span>
           </button>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={at === from} onClick={() => onMove(at)}>
-            {t('files.move.move_here')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={() => onMove(at)} disabled={at === from} label={t('files.move.move_here')} />
         </>
       }
     >
@@ -53,15 +49,15 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
           <House size={13} /> {rootLabel}
         </button>
         {parts.map((p, i) => (
-          <span key={i} className="flex items-center gap-0.5">
-            <ChevronRight size={13} className="text-ink-3" />
-            <button className="btn btn-ghost btn-sm" onClick={() => setAt(parts.slice(0, i + 1).join('/'))}>
-              {p}
+          <span key={i} className="flex min-w-0 items-center gap-0.5">
+            <ChevronRight size={13} className="flex-none text-ink-3" />
+            <button className="btn btn-ghost btn-sm max-w-[220px]" onClick={() => setAt(parts.slice(0, i + 1).join('/'))}>
+              <span className="truncate">{p}</span>
             </button>
           </span>
         ))}
       </nav>
-      <div className="grid max-h-[50dvh] min-h-[160px] content-start gap-0.5 overflow-auto rounded-xl well p-1.5">
+      <div className="grid max-h-[50dvh] min-h-[160px] grid-cols-1 content-start gap-0.5 overflow-auto rounded-xl well p-1.5">
         {loading && !dir ? (
           <Loading className="py-6" size={16} />
         ) : dirs.length === 0 ? (
@@ -71,7 +67,7 @@ export function MoveDialog({ root, rootLabel, items, from, onMove, onClose }: { 
             <button key={d.path} className="flex items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-ink hover:bg-hover" onClick={() => setAt(d.path)}>
               <Folder size={16} className="flex-none text-accent-ink" />
               <span className="min-w-0 flex-1 truncate">{d.name}</span>
-              <ChevronRight size={14} className="text-ink-3" />
+              <ChevronRight size={14} className="flex-none text-ink-3" />
             </button>
           ))
         )}
@@ -106,8 +102,7 @@ function metaText(key: string, v: unknown): string {
   if (key === 'filament_weight_total') return `${Number(v).toFixed(1)} g`
   if (/height|diameter/.test(key)) return `${v} mm`
   if (/temp$/.test(key)) return `${v} °C`
-  if (key === 'print_start_time' || key === 'modified') return fmtDate(Number(v))
-  if (key === 'size') return fmtSize(Number(v))
+  if (key === 'print_start_time') return fmtDate(Number(v))
   if (key === 'filament_type' || key === 'filament_name') return [...new Set(asList(v))].join(', ')
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ')
   if (typeof v === 'object') return JSON.stringify(v)
@@ -124,9 +119,9 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
   const rest = meta ? Object.keys(meta).filter((k) => !META_KEYS.includes(k) && !['filename', 'size', 'modified', 'thumbnails'].includes(k)).sort() : []
   return (
     <Dialog open onClose={onClose} title={entry.name} size="wide">
-      <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+      <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]">
         {root === 'gcodes' && (
-          <div className="grid aspect-square place-items-center self-start rounded-xl well">
+          <div className="mx-auto grid aspect-square w-full max-w-[180px] place-items-center self-start rounded-xl well sm:max-w-none">
             {thumb ? <img src={thumb} alt="" className="max-h-[88%] max-w-[88%] object-contain" /> : <Folder size={28} className="text-ink-3" />}
           </div>
         )}
@@ -143,7 +138,7 @@ export function InfoDialog({ root, entry, job, onClose }: { root: string; entry:
             </KV>
           )}
           {colors.length > 0 && (
-            <KV k={t('files.info.colors')} vClassName="flex justify-end">
+            <KV k={t('spoolman.row.colors')} vClassName="flex justify-end">
               <Swatches colors={colors} />
             </KV>
           )}

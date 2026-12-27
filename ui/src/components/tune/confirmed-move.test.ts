@@ -8,65 +8,38 @@ async function load() {
   const { confirmedMove } = await import('./common')
   const set = (print: string, homed: string, klippy = 'ready') =>
     printer.set((s) => ({ ...s, conn: 'open', klippy, status: { print_stats: { state: print }, idle_timeout: { state: 'Idle' }, toolhead: { homed_axes: homed } } }) as typeof s)
-  // The confirm stays open until `answer` is called.
-  const dialog = () => {
+  /** What's sent for `command` when the printer goes from `before` to `after` while the confirm is open. */
+  const sent = (command: string, before: Parameters<typeof set>, after: Parameters<typeof set>, ok = true) => {
+    set(...before)
     let answer!: (ok: boolean) => void
-    const confirmed = new Promise<boolean>((resolve) => (answer = resolve))
-    return { confirmed, answer }
+    const script = confirmedMove(new Promise<boolean>((resolve) => (answer = resolve)), command)
+    set(...after)
+    answer(ok)
+    return script
   }
-  return { confirmedMove, set, dialog }
+  return sent
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
 it('sends nothing when a print starts while the confirm is open', async () => {
-  const { confirmedMove, set, dialog } = await load()
-  set('standby', '')
-  const d = dialog()
-  const script = confirmedMove(d.confirmed, 'VO_PHASE_CORRECTION_CALIBRATE')
-  set('printing', 'xyz')
-  d.answer(true)
-  expect(await script).toBeNull()
+  const sent = await load()
+  expect(await sent('VO_PHASE_CORRECTION_CALIBRATE', ['standby', ''], ['printing', 'xyz'])).toBeNull()
 })
 
 it('sends nothing when a paused print or a lost Klipper is there when the operator confirms', async () => {
-  const { confirmedMove, set, dialog } = await load()
-  set('standby', '')
-  const paused = dialog()
-  const first = confirmedMove(paused.confirmed, 'AXES_SHAPER_CALIBRATION')
-  set('paused', 'xyz')
-  paused.answer(true)
-  expect(await first).toBeNull()
-
-  set('standby', '')
-  const lost = dialog()
-  const second = confirmedMove(lost.confirmed, 'AXES_SHAPER_CALIBRATION')
-  set('standby', '', 'shutdown')
-  lost.answer(true)
-  expect(await second).toBeNull()
+  const sent = await load()
+  expect(await sent('AXES_SHAPER_CALIBRATION', ['standby', ''], ['paused', 'xyz'])).toBeNull()
+  expect(await sent('AXES_SHAPER_CALIBRATION', ['standby', ''], ['standby', '', 'shutdown'])).toBeNull()
 })
 
 it('homes first only when the printer is unhomed as the operator confirms', async () => {
-  const { confirmedMove, set, dialog } = await load()
-  set('standby', 'xyz')
-  const lostHome = dialog()
-  const first = confirmedMove(lostHome.confirmed, 'VO_PHASE_CORRECTION_VERIFY')
-  set('standby', '')
-  lostHome.answer(true)
-  expect(await first).toBe('G28\nVO_PHASE_CORRECTION_VERIFY')
-
-  const homedSince = dialog()
-  const second = confirmedMove(homedSince.confirmed, 'VO_PHASE_CORRECTION_VERIFY')
-  set('standby', 'xyz')
-  homedSince.answer(true)
-  expect(await second).toBe('VO_PHASE_CORRECTION_VERIFY')
+  const sent = await load()
+  expect(await sent('VO_PHASE_CORRECTION_VERIFY', ['standby', 'xyz'], ['standby', ''])).toBe('G28\nVO_PHASE_CORRECTION_VERIFY')
+  expect(await sent('VO_PHASE_CORRECTION_VERIFY', ['standby', ''], ['standby', 'xyz'])).toBe('VO_PHASE_CORRECTION_VERIFY')
 })
 
 it('sends nothing when the operator cancels', async () => {
-  const { confirmedMove, set, dialog } = await load()
-  set('standby', 'xyz')
-  const d = dialog()
-  const script = confirmedMove(d.confirmed, 'VO_PHASE_CORRECTION_VERIFY')
-  d.answer(false)
-  expect(await script).toBeNull()
+  const sent = await load()
+  expect(await sent('VO_PHASE_CORRECTION_VERIFY', ['standby', 'xyz'], ['standby', 'xyz'], false)).toBeNull()
 })

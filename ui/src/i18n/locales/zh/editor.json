@@ -5,7 +5,6 @@
   "saved": "已保存 {{name}}",
   "saved_restarting_firmware": "已保存 {{name}}。正在重启固件…",
   "saved_restarting": "已保存 {{name}}。正在重启 {{service}}…",
-  "read_only": "只读",
   "search": "查找和替换",
   "search_shortcut": "查找和替换（Ctrl+F）",
   "reference": "配置参考",
@@ -13,7 +12,6 @@
   "not_while_printing": "打印时不可用",
   "save_then_firmware_restart": "保存，然后 FIRMWARE_RESTART",
   "save_then_restart": "保存，然后重启 {{service}}",
-  "restart": "重启",
   "locked": "fluidd.cfg 在打印机上为只读。Valve Oil 保持 QIDI 出厂时的内容。",
   "phrases": {
     "find": "查找",

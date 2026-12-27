@@ -81,11 +81,9 @@ export const pageHidden = () => typeof document !== 'undefined' && document.hidd
 /** Calls `fn` each time the page comes back into view; returns the way to stop. */
 export function onPageShown(fn: () => void): () => void {
   if (typeof document === 'undefined') return () => {}
-  const listener = () => {
+  return subscribeVisibility(() => {
     if (!document.hidden) fn()
-  }
-  document.addEventListener('visibilitychange', listener)
-  return () => document.removeEventListener('visibilitychange', listener)
+  })
 }
 
 /** `value`, once it has stayed the same for `ms`; an empty value goes through at once. */

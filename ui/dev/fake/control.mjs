@@ -1,23 +1,8 @@
 // The Control screen's fake printer: fans, pins, and the case LEDs as a Max 4 has them, printer limits, pressure
-// advance, Z offset, exclude-object polygons, pause at layer, macros with parameters, the runout sensor, and the
-// manual probe helper. Commands it handles are taken before the core's G-code, line by line.
+// advance, Z offset, leaving an object out, pause at layer, macros with parameters, the runout sensor, and the manual
+// probe helper. Commands it handles are taken before the core's G-code, line by line.
 
 const SPEED_TO_RPM = { cooling_fan: 8200, auxiliary_cooling_fan: 5200, auxiliary_cooling_fan2: 5200, chamber_circulation_fan: 3100 }
-
-// A 2x2 plate of parts, as a sliced file would define them with EXCLUDE_OBJECT_DEFINE.
-function part(name, cx, cy, w, h) {
-  return {
-    name,
-    center: [cx, cy],
-    polygon: [
-      [cx - w / 2, cy - h / 2],
-      [cx + w / 2, cy - h / 2],
-      [cx + w / 2, cy + h / 2],
-      [cx - w / 2, cy + h / 2],
-      [cx - w / 2, cy - h / 2],
-    ],
-  }
-}
 
 const MACROS = {
   VO_TEST_PROBE: { description: 'Test the nozzle probe at the bed center', gcode: '{% set samples = params.SAMPLES|default(5)|int %}\n{% set speed = params.SPEED|default(3)|float %}\n_VO_TEST_PROBE SAMPLES={samples}' },
@@ -65,13 +50,8 @@ export function install(fake) {
       'neopixel RGB': { color_data: Array.from({ length: 25 }, () => [0, 0, 0, 0]) },
       'temperature_sensor Chamber_Thermal_Protection_Sensor': { temperature: 31.4, measured_min_temp: 24.1, measured_max_temp: 47.9 },
       'temperature_sensor Toolhead_MCU': { temperature: 44.2, measured_min_temp: 30.5, measured_max_temp: 51.2 },
-      // A driver has no reading while its motor is off.
-      'tmc2240 stepper_x': { temperature: scenario === 'printing' ? 58.3 : null, drv_status: null },
-      'tmc2240 stepper_y': { temperature: scenario === 'printing' ? 61.7 : null, drv_status: null },
       manual_probe: { is_active: false, z_position: null, z_position_lower: null, z_position_upper: null },
-      bed_screws: { is_active: false, state: null, current_screw: 0, accepted_screws: 0 },
       stepper_enable: { steppers: { stepper_x: false, stepper_y: false, stepper_z: false, stepper_z1: false, extruder: false } },
-      exclude_object: { objects: [], excluded_objects: [], current_object: null },
     })
     Object.assign(s.toolhead, { max_velocity: 565, max_accel: 20000, minimum_cruise_ratio: 0.5, square_corner_velocity: 8, axis_minimum: [-2, -5, -5, 0], axis_maximum: [392, 410, 342, 0], extruder: 'extruder' })
     Object.assign(s.extruder, { pressure_advance: 0.032, smooth_time: 0.03, can_extrude: s.extruder.temperature >= 135 })
@@ -80,14 +60,7 @@ export function install(fake) {
     for (const [name] of Object.entries(MACROS)) s[`gcode_macro ${name}`] = {}
     s['gcode_macro VO_LIGHT_EFFECT'] = { ...LIGHT_START }
     s['gcode_macro SET_PRINT_STATS_INFO'] = { pause_next_layer: { enable: false, call: 'PAUSE' }, pause_at_layer: { enable: false, call: 'PAUSE', layer: 0 } }
-    if (scenario === 'printing') {
-      s.exclude_object = {
-        objects: [part('planter_body_id_0_copy_0', 150, 160, 80, 80), part('planter_body_id_0_copy_1', 245, 160, 80, 80), part('saucer_id_1_copy_0', 150, 255, 70, 50), part('label_tag_id_2_copy_0', 245, 255, 40, 20)],
-        excluded_objects: [],
-        current_object: 'planter_body_id_0_copy_1',
-      }
-      s.stepper_enable.steppers = Object.fromEntries(Object.keys(s.stepper_enable.steppers).map((k) => [k, true]))
-    }
+    if (scenario === 'printing') s.stepper_enable.steppers = Object.fromEntries(Object.keys(s.stepper_enable.steppers).map((k) => [k, true]))
   })
 
   fake.settings({
@@ -109,35 +82,21 @@ export function install(fake) {
     'output_pin polar_cooler': { pwm: false, value: 0, shutdown_value: 0 },
     'neopixel rgb': { chain_count: 25, color_order: ['GRB'], initial_red: 0, initial_green: 0, initial_blue: 0 },
     'filament_switch_sensor filament_switch_sensor': { pause_on_runout: false, runout_gcode: '\nVO_FILAMENT_SENSOR_RUNOUT', insert_gcode: '\nVO_FILAMENT_SENSOR_INSERTED' },
-    stepper_z: { position_min: -5, position_max: 342 },
-    z_tilt: { retries: 5, retry_tolerance: 0.0075 },
     force_move: { enable_force_move: true },
     // The Max 4's advertised maximums, as Klipper reports the printer profile's variables.
     'gcode_macro _vo_printer': { gcode: '', variable_advertised_nozzle_max_temp: '370', variable_advertised_bed_max_temp: '120', variable_advertised_chamber_max_temp: '65' },
     ...Object.fromEntries(Object.entries(MACROS).map(([n, m]) => [`gcode_macro ${n.toLowerCase()}`, m])),
   })
 
+  // The ones console.mjs and tune.mjs don't already describe.
   fake.commands({
-    SET_VELOCITY_LIMIT: 'Set printer velocity limits',
-    SET_PRESSURE_ADVANCE: 'Set pressure advance parameters',
-    SET_GCODE_OFFSET: 'Set a virtual offset to g-code positions',
-    Z_OFFSET_APPLY_PROBE: "Adjust the probe's z_offset",
-    SET_FAN_SPEED: 'Sets the speed of a fan',
     SET_PIN: 'Set the value of an output pin',
     SET_LED: 'Set the color of an LED',
     NEOPIXEL_MODE: 'Sets a light mode',
     NEOPIXEL_ENABLE: 'Turns the automatic light modes on or off',
     VO_LIGHT_EFFECT: "Sets the RGB light's effect",
     PID_CALIBRATE: 'Run PID calibration test',
-    TURN_OFF_HEATERS: 'Turn off all heaters',
-    EXCLUDE_OBJECT: 'Cancel moves inside a specified objects',
     SET_FILAMENT_SENSOR: 'Sets the filament sensor on/off',
-    MANUAL_PROBE: 'Start manual probe helper script',
-    PROBE_CALIBRATE: 'Calibrate the probe z_offset',
-    BED_SCREWS_ADJUST: 'Tool to help adjust bed leveling screws',
-    SCREWS_TILT_CALCULATE: 'Tool to help adjust bed leveling screws by calculating the number of turns to level it.',
-    Z_TILT_ADJUST: 'Adjust the Z tilt',
-    SAVE_CONFIG: 'Overwrite config file and restart',
     M106: 'Sets a fan speed. P0 part cooling, P2 auxiliary, P3 exhaust, P4 polar cooler.',
     M107: 'G-Code macro',
     M220: 'Set speed factor override percentage',
@@ -145,8 +104,6 @@ export function install(fake) {
     SET_PRINT_STATS_INFO: 'Pass slicer info like layer act and total to klipper',
     SET_PAUSE_NEXT_LAYER: 'Enable a pause if the next layer is reached',
     SET_PAUSE_AT_LAYER: 'Enable/disable a pause if a given layer number is reached',
-    VO_TEST_PROBE: 'Test the nozzle probe at the bed center',
-    VO_PROBE_ACCURACY_CENTER: 'Probe accuracy at the bed center',
   })
 
   const setFan = (name, speed) => set(`fan_generic ${name}`, { speed, rpm: speed * (SPEED_TO_RPM[name] ?? 4000) })

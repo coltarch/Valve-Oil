@@ -32,8 +32,8 @@ describe('Recent files card limits', () => {
   it('caps reserved loading space to the requested row count and hides only the group title', () => {
     data.files = null
     expect(render(5, true)).toContain('min-height:260px')
-    expect(render(5, true)).not.toContain('home.recent.title')
+    expect(render(5, true)).not.toContain('home.editor.widgets.recent')
     expect(render(5, true)).toContain('home.recent.all')
-    expect(render(20)).toContain('min-height:340px')
+    expect(render(20)).toContain('min-height:1040px')
   })
 })

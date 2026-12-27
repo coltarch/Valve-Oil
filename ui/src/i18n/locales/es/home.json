@@ -28,7 +28,6 @@
     "resuming_button": "Reanudando…",
     "resuming_heating": "Calentando la boquilla a {{target}}°",
     "resuming_purging": "Purgando y limpiando la boquilla",
-    "tune": "Afinar",
     "cancel_hold": "Cancelar <hint>mantén</hint>",
     "cancel_confirm_title": "¿Cancelar esta impresión?",
     "cancel_confirm_body": "La impresora se detiene y ejecuta sus pasos de cancelación. Una impresión cancelada no se puede reanudar. Mantén pulsado Cancelar para saltarte esta pregunta.",
@@ -42,7 +41,6 @@
   },
   "runout": {
     "title": "{{slot}} se quedó sin filamento",
-    "title_external": "La bobina externa se quedó sin filamento",
     "title_tangled": "El Box no pudo alimentar {{slot}}",
     "title_no_slot": "T{{tool}} no tiene ranura en el Box",
     "hint": "Continúa desde una ranura de {{family}} de cualquier color, desde la bobina externa o desde una bobina nueva en {{slot}}.",
@@ -59,11 +57,9 @@
     "tangled_note": "Al continuar, primero se descarga {{slot}}.",
     "continuing": "Cargando {{slot}} y reanudando la impresión…",
     "continuing_external": "Calentando la boquilla. Empuja el filamento de la bobina externa en el cabezal, y la impresión se reanuda cuando esté cargado.",
-    "external": "Bobina externa",
     "external_sub": "Empuja su filamento cuando la boquilla esté caliente",
     "suggested": "Sugerida",
     "refilled": "Bobina nueva",
-    "unknown_filament": "Filamento desconocido",
     "none_family": "Ninguna ranura cargada tiene {{family}}. Carga una bobina para continuar.",
     "none_loaded": "Ninguna ranura del Box tiene filamento. Carga una bobina para continuar.",
     "none_external": "Ninguna ranura del Box tiene {{family}}. Carga la bobina externa y reanuda.",
@@ -99,8 +95,7 @@
   "spool_choice": {
     "title": "Hay filamento cargado desde la bobina externa",
     "body": "El cabezal tiene filamento y el hub del Box está vacío. Imprime todos los filamentos desde la bobina externa o cancela la impresión.",
-    "external": "Imprimir desde la bobina externa",
-    "cancel": "Cancelar impresión"
+    "external": "Imprimir desde la bobina externa"
   },
   "ready": {
     "title": "Lista para imprimir",
@@ -131,7 +126,6 @@
     "missed": "La impresora estaba apagada o Klipper estaba detenido a esa hora."
   },
   "recent": {
-    "title": "Archivos recientes",
     "all": "Todos los archivos",
     "none": "Aún no hay archivos."
   },
@@ -146,13 +140,11 @@
   },
   "box": {
     "tools_locked": "La asignación de herramientas se puede cambiar con la impresora inactiva",
-    "use_box_locked": "Usar QIDI Box se puede cambiar con la impresora inactiva",
-    "filament_library": "Biblioteca de filamentos"
+    "use_box_locked": "Usar QIDI Box se puede cambiar con la impresora inactiva"
   },
   "exclude": {
     "confirm_title": "¿Excluir {{name}}?",
     "confirm_body": "¿Seguro que quieres excluir este objeto de la impresión? La impresora lo omite durante el resto de esta impresión y no se puede volver a añadir.",
-    "confirm": "Excluir",
     "title": "Excluir objetos",
     "objects": "Objetos",
     "count": "{{left}} de {{total}}",
@@ -163,7 +155,6 @@
     "map": "Objetos en la cama"
   },
   "pause_layer": {
-    "button": "Pausar en capa",
     "armed_next": "Pausar en la siguiente capa",
     "armed_layer": "Pausar en la capa {{layer}}",
     "layer_error": "Introduce una capa posterior a la {{current}}, hasta la {{total}}.",
@@ -180,7 +171,6 @@
     "z_step": "Paso de offset Z",
     "flow": "Flujo",
     "z_offset": "Offset Z",
-    "part_fan": "Ventilador de pieza",
     "aux_fan": "Ventilador aux.",
     "exhaust_fan": "Ventilador de extracción",
     "quiet_hours": "Las horas de silencio ralentizan esta impresión al {{speed}}%."
@@ -240,7 +230,6 @@
     "col_trend": "Tendencia",
     "power": "Potencia",
     "window": "Tiempo mostrado",
-    "heaters": "Calentadores",
     "printer": "Impresora",
     "humidity": "Humedad",
     "humidity_note": "Humedad {{pct}}%",
@@ -256,7 +245,6 @@
     "legend_hint": "Toca una línea para mostrarla, otra vez para resaltarla, y dos veces seguidas para ocultarla."
   },
   "outputs": {
-    "tab_fans": "Ventiladores",
     "tab_lights": "Control de luces",
     "fans_off": "Apagar ventiladores",
     "klipper_runs": "Los controla Klipper",
@@ -370,11 +358,13 @@
     },
     "sizes": {
       "desktop": "Diseño ancho",
+      "laptop": "Diseño grande",
       "tablet": "Diseño medio",
       "phone": "Diseño estrecho"
     },
     "sizes_hint": {
-      "desktop": "Se usa cuando Inicio mide 1100 px o más",
+      "desktop": "Se usa cuando Inicio mide 1476 px o más",
+      "laptop": "Se usa cuando Inicio mide de 1100 a 1475 px",
       "tablet": "Se usa cuando Inicio mide de 600 a 1099 px",
       "phone": "Se usa cuando Inicio mide menos de 600 px"
     }

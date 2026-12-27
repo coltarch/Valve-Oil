@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Download, FolderOpen, Grid3x3, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import { CancelButton, Card, Dialog, Field, Segmented, Choices, Toggle, Empty, confirm, Notice } from '../ui'
+import { Card, Dialog, DialogActions, Field, Segmented, Choices, Toggle, ToggleLabel, Empty, confirm, Notice } from '../ui'
 import { useObject, usePrinter } from '../../state/printer'
 import { send } from '../control/common'
 import { encodeGcodeParamValue } from '../control/gcode'
@@ -9,7 +9,7 @@ import voProbeReportPoints, { type VoProbeReportPoint } from '../../qidi/vo-prob
 import { MeshSurface3D, type MeshSurfaceHandle } from './MeshSurface3D'
 import { MeshHeatmap } from './MeshHeatmap'
 import { bedBounds, fmtMm, MESH_GRADIENT, meshGrid, meshPreview, meshProfiles, meshScale, meshStats, meshView, type BedMeshStatus, type MeshMarker } from './mesh'
-import { Stat, usePrinterFlags } from './common'
+import { Stat, usePrinterFlags, useWidth } from './common'
 import { bedSoakPointName } from './bed-soak-format'
 import { useWide } from '../../lib/browser'
 import { locale, t } from '../../i18n'
@@ -38,7 +38,7 @@ export function MeshCard() {
   const setView = patcher(meshView)
   const problems = useProblemPoints()
   const wide = useWide()
-  const surface = useRef<MeshSurfaceHandle>(null)
+    const surface = useRef<MeshSurfaceHandle>(null)
 
   const grid = useMemo(
     () => (preview ? meshGrid(preview.matrix, preview.mesh_min, preview.mesh_max) : meshGrid(bedMesh[view.matrix], bedMesh.mesh_min, bedMesh.mesh_max)),
@@ -51,12 +51,14 @@ export function MeshCard() {
     () => (preview ? preview.markers : problems.map((p) => ({ x: p.x, y: p.y, label: t('tune.mesh.point_tries', { point: bedSoakPointName(p), count: p.tries }) }))),
     [preview, problems],
   )
+  const [head, width] = useWidth<HTMLDivElement>(!!grid)
   const unit = preview ? 'µm' : 'mm'
-  const height = wide ? 460 : 300
+  // A wide card gives the mesh more height, so it fills more than the middle of it.
+  const height = wide ? Math.max(460, Math.min(600, Math.round(width * 0.45))) : 300
 
   return (
     <Card
-      title={t('tune.mesh.title')}
+      title={t('app.print.mesh')}
       icon={<Grid3x3 size={14} />}
       help={<HelpTip topic="mesh" />}
       aside={
@@ -65,10 +67,11 @@ export function MeshCard() {
           {!preview && bedMesh.profile_name && <span className="pill tone-accent">{bedMesh.profile_name}</span>}
         </span>
       }
+      className="@container"
     >
       {preview && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-inset px-3 py-2">
-          <span className="min-w-0 flex-1 text-ink-2">{t('tune.mesh.showing', { title: preview.title })}</span>
+          <span className="min-w-[min(100%,200px)] flex-1 text-ink-2">{t('tune.mesh.showing', { title: preview.title })}</span>
           <button className="btn btn-sm" onClick={() => meshPreview.set(null)}>
             {t('tune.mesh.show_loaded')}
           </button>
@@ -76,7 +79,7 @@ export function MeshCard() {
       )}
       {grid && stats && bed && scale ? (
         <>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div ref={head} className="mb-2 flex flex-wrap items-center gap-2">
             <Segmented
               label={t('common.view')}
               value={view.mode}
@@ -99,20 +102,20 @@ export function MeshCard() {
             )}
             <span className="flex-1" />
             {view.mode === '3d' && (
-              <>
+              <span className="flex flex-none">
                 <button className="iconbtn" title={t('tune.mesh.reset_view')} aria-label={t('tune.mesh.reset_view')} onClick={() => surface.current?.resetView()}>
                   <RotateCcw size={16} />
                 </button>
                 <button className="iconbtn" title={t('tune.mesh.download_image')} aria-label={t('tune.mesh.download_image')} onClick={() => surface.current?.download(['bedmesh', preview ? 'bed-soak' : bedMesh.profile_name].filter(Boolean).join('-'))}>
                   <Download size={16} />
                 </button>
-              </>
+              </span>
             )}
           </div>
           {view.mode === '3d' ? (
             <MeshSurface3D ref={surface} grid={grid} bed={bed} {...scale} wireframe={view.wireframe} flatAt={view.flat ? stats.mid : null} markers={markers} height={height} unit={unit} />
           ) : (
-            <MeshHeatmap grid={grid} bed={bed} zMin={scale.zMin} zMax={scale.zMax} markers={markers} height={height} unit={unit} />
+            <MeshHeatmap grid={grid} bed={bed} zMin={scale.zMin} zMax={scale.zMax} markers={markers} height={460} unit={unit} />
           )}
           <div className="mt-2 flex items-center gap-2 text-[12px] text-ink-3">
             <span className="num">{fmtZ(scale.zMin, unit)}</span>
@@ -121,7 +124,7 @@ export function MeshCard() {
               {fmtZ(scale.zMax, unit)} {unit}
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2 @xl:grid-cols-4">
             {([[t('tune.shared.range'), stats.range], [t('tune.shared.lowest'), stats.min], [t('tune.shared.highest'), stats.max], [t('tune.shared.deviation'), stats.deviation]] as const).map(([label, v]) => (
               <Stat key={label} label={label} value={fmtZ(v, unit)} unit={unit} />
             ))}
@@ -135,8 +138,8 @@ export function MeshCard() {
             ))}
           </div>
           {!preview && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1.5">
+            <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+              <div className="grid content-start gap-1.5">
                 <span className="section-label">{t('tune.mesh.color_scale')}</span>
                 <Choices
                   value={view.colorScale}
@@ -148,7 +151,7 @@ export function MeshCard() {
                   ]}
                 />
               </div>
-              <div className="grid gap-1.5">
+              <div className="grid content-start gap-1.5">
                 <span className="section-label">{t('tune.mesh.z_height')}</span>
                 <Choices
                   value={view.boxScale}
@@ -251,7 +254,7 @@ export function ProfilesCard() {
                   <td className="num text-right">{p.range.toFixed(4)}</td>
                   <td className="text-right whitespace-nowrap">
                     {!p.active && (
-                      <button className="iconbtn inline-grid" title={t('tune.mesh.load_profile')} aria-label={t('tune.mesh.load_named', { name: p.name })} onClick={() => load(p.name)}>
+                      <button className="iconbtn inline-grid" title={t('tune.mesh.load_profile')} aria-label={t('app.print.mesh_load', { name: p.name })} onClick={() => load(p.name)}>
                         <FolderOpen size={16} />
                       </button>
                     )}
@@ -267,7 +270,7 @@ export function ProfilesCard() {
       ) : (
         <Empty>{t('tune.mesh.no_profiles')}</Empty>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid max-w-[520px] grid-cols-2 gap-2">
         <button className="btn col-span-2" disabled={busy || !homed} onClick={() => send('BED_MESH_CALIBRATE')} title={homed ? undefined : t('tune.shared.home_first')}>
           {t('tune.shared.calibrate')}
         </button>
@@ -311,24 +314,20 @@ function SaveMeshDialog({ existing, adaptive, onClose, onSave }: { existing: str
       open
       onClose={onClose}
       title={t('tune.mesh.save_as')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid} onClick={save}>
-            {t('common.save')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={!valid} label={t('common.save')} />}
     >
       <Field label={t('tune.mesh.profile_name')}>
         <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && valid && save()} />
       </Field>
       {!adaptive && (
         <>
-          <label className={`mt-3 flex items-center gap-2.5 ${name.trim() === existing ? 'opacity-50' : ''}`}>
-            <Toggle checked={removeExisting && name.trim() !== existing} disabled={name.trim() === existing} onChange={setRemoveExisting} label={t('tune.mesh.remove_profile_named', { name: existing })} />
-            {t('tune.mesh.remove_profile_named', { name: existing })}
-          </label>
+          <ToggleLabel
+            className={`mt-3 gap-2.5 ${name.trim() === existing ? 'opacity-50' : ''}`}
+            checked={removeExisting && name.trim() !== existing}
+            disabled={name.trim() === existing}
+            onChange={setRemoveExisting}
+            label={t('tune.mesh.remove_profile_named', { name: existing })}
+          />
           <p className="mt-2 mb-0 text-[12.5px] text-ink-3">
             {t('tune.mesh.remove_hint', { name: existing })}
           </p>

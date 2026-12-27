@@ -22,6 +22,7 @@
     "stop": "Arrêter",
     "working": "La Box travaille",
     "retry_hint_no_box": "Réessayer relance l’étape ; Arrêter met fin à l’opération.",
+    "waiting_printer": "En attente de l’imprimante",
     "waiting_filament": "En attente du filament dans la tête",
     "waiting_filament_hint": "Poussez le filament de la bobine externe dans la tête jusqu’à ce que l’extrudeur l’attrape. Le chargement continue tout seul dès que le capteur de la tête le détecte.",
     "nozzle_reading": "{{temp}} / {{target}} °C",
@@ -102,41 +103,35 @@
   "motion": {
     "title": "Mouvements de chargement/déchargement",
     "labels": {
-      "approach_speed": "Vitesse d’approche",
       "hub_speed": "Vitesse de poussée au hub",
+      "hub_accel": "Accél. de poussée au hub",
       "fast_length": "Longueur rapide",
       "fast_speed": "Vitesse rapide",
-      "fast_speed_1": "Vitesse rapide 1",
-      "fast_speed_2": "Vitesse rapide 2",
+      "approach_speed": "Vitesse d’approche",
       "load_accel": "Accél. de chargement",
-      "park_speed": "Vitesse de rangement",
-      "unload_accel": "Accél. de déchargement",
       "unload_extruder_length": "Rétraction de l’extrudeur",
       "unload_speed": "Vitesse de déchargement",
-      "unload_speed_1": "Vitesse de déchargement 1",
-      "unload_speed_2": "Vitesse de déchargement 2"
+      "unload_accel": "Accél. de déchargement",
+      "park_length": "Longueur de rangement",
+      "park_speed": "Vitesse de rangement",
+      "park_accel": "Accél. de rangement",
+      "feed_speed": "Vitesse d’alimentation",
+      "feed_length": "Longueur d’alimentation"
     },
-    "vendor_keys": "Des clés de mouvement du fabricant changent la base : {{keys}}",
-    "reset_all_confirm": "Remettre tous les réglages de mouvement de la Box et toutes les valeurs par emplacement aux valeurs du fabricant ?",
+    "reset_all_confirm": "Remettre tous les réglages de mouvement de la Box et toutes les valeurs par emplacement aux valeurs par défaut ?",
     "reset_slot": "Réinitialiser l’emplacement",
     "reset_slot_confirm": "Effacer toutes les valeurs propres à l’emplacement {{slot}} ?",
+    "slot_same": "Comme tous les emplacements",
     "saved_invalid": "La valeur enregistrée {{value}} est invalide ; Appliquer l’efface",
     "whole_number": "Nombre entier {{range}}",
-    "slot_override": "Valeur propre à l’emplacement",
-    "summary": "Chargement {{fast_length}} mm @ {{fast_speed_1}}/{{fast_speed_2}} → {{approach_speed}} mm/s, accél. {{load_accel}} ; Déchargement {{unload_speed_1}}/{{unload_speed_2}} mm/s, accél. {{unload_accel}}",
-    "load_error": "Chargement : {{error}}",
-    "unload_error": "Déchargement : {{error}}",
-    "unavailable": "Réglages de mouvement de la Box indisponibles",
     "locked": "Modification impossible pendant une impression.",
-    "global_hint": "Tous les emplacements. Les champs vides prennent la valeur du fabricant.",
+    "global_hint": "Tous les emplacements. Les champs vides prennent la valeur par défaut.",
     "slot_hint": "Les champs vides suivent le réglage général."
   },
   "tools": {
-    "title": "Outils",
-    "unavailable_printing": "Indisponible pendant l’impression"
+    "title": "Outils"
   },
   "picker": {
-    "material": "Matière",
     "brand": "Marque",
     "custom_color": "Couleur personnalisée",
     "same_as": "Comme",
@@ -205,7 +200,6 @@
     "no_toolhead_sensor": "Charger et décharger demandent le capteur de filament de la tête, que Klipper ne signale pas.",
     "at_toolhead": "Chargé jusqu’à la tête",
     "not_at_toolhead": "Non chargé",
-    "tangled": "Emmêlé",
     "tangled_hint": "Libérez son filament, puis effacez Emmêlé.",
     "clear_tangled": "Effacer Emmêlé",
     "tag_reader": {
@@ -218,7 +212,6 @@
   },
   "tool_map": {
     "default": "Par défaut",
-    "intro": "Choisissez l’emplacement que charge chaque outil, pour les changements d’outil et les impressions qui ne fixent pas leur propre affectation. La fenêtre d’impression refixe l’affectation pour l’impression qu’elle lance.",
     "locked": "L’affectation des outils se change quand l’imprimante est au repos.",
     "slot_for": "Emplacement pour {{tool}}",
     "not_mapped": "Non affecté"
@@ -241,12 +234,10 @@
   },
   "filaments": {
     "title": "Filaments",
-    "unavailable": "La bibliothèque de filaments n’a pas pu être lue. Redémarrez l’imprimante, et réinstallez Valve Oil si ce message reste.",
     "import_button": "Importer",
     "export": "Exporter",
     "search_label": "Rechercher un filament",
     "yours": "Les vôtres",
-    "none": "Aucune bibliothèque de filaments à afficher.",
     "no_match": "Aucun filament ne correspond.",
     "no_heating": "Pas de chauffe",
     "box_temp": "Box {{temp}} °C",
@@ -278,7 +269,6 @@
       "at_least": "Au moins {{n}}",
       "range": "De {{min}} à {{max}}",
       "whole": "Nombres entiers seulement",
-      "vendor": "Marque",
       "type": "Type",
       "nozzle_min": "Buse min",
       "nozzle_max": "Buse max",

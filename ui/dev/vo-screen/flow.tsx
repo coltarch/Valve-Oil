@@ -3,7 +3,6 @@
 // Home job card), drawn for the panel.
 import type { ReactNode } from 'react'
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   Circle,
@@ -14,18 +13,10 @@ import {
   X,
 } from 'lucide-react'
 import { Frame, Spool } from './main'
-import { BED, CHAMBER, ColSpark, NOZZLE, PrintTitle, STAND, Spark, Stat, Swatch, ThumbFill, cool, hold, rise } from './parts'
+import { Back } from './system'
+import { BED, CHAMBER, CHART_LINES, ColSpark, NOZZLE, PrintTitle, STAND, Spark, Stat, Swatch, ThumbFill, cool, hold, rise } from './parts'
 
 // ---- Print setup ---------------------------------------------------------------------------------------------------------
-
-export function Back({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      <button className="btn h-[38px] w-[44px] p-0!"><ArrowLeft size={20} /></button>
-      <div className="min-w-0 truncate text-[18px] font-bold">{children}</div>
-    </div>
-  )
-}
 
 export function Toggle({ on }: { on: boolean }) {
   return (
@@ -338,17 +329,7 @@ export function Objects({ ask }: { ask?: boolean }) {
           ))}
         </div>
       </div>
-      {ask && (
-        <Dim>
-          <div className="card flex w-[440px] flex-col gap-3 p-5!">
-            <div className="text-[20px] font-bold">Leave clip_2 out of the print?</div>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              <button className="btn h-[56px] text-[16px]!">Keep it</button>
-              <button className="btn btn-danger h-[56px] text-[16px]!"><X size={20} /> Leave out</button>
-            </div>
-          </div>
-        </Dim>
-      )}
+      {ask && <Ask title="Leave clip_2 out of the print?" keep="Keep it" act="Leave out" />}
     </Frame>
   )
 }
@@ -359,29 +340,28 @@ export function Dim({ children }: { children: ReactNode }) {
   return <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">{children}</div>
 }
 
-export function CancelAsk() {
+function Ask({ title, keep, act }: { title: string; keep: string; act: string }) {
   return (
     <Dim>
       <div className="card flex w-[440px] flex-col gap-3 p-5!">
-        <div className="text-[20px] font-bold">Cancel this print?</div>
+        <div className="text-[20px] font-bold">{title}</div>
         <div className="mt-2 grid grid-cols-2 gap-3">
-          <button className="btn h-[56px] text-[16px]!">Keep printing</button>
-          <button className="btn btn-danger h-[56px] text-[16px]!"><X size={20} /> Cancel print</button>
+          <button className="btn h-[56px] text-[16px]!">{keep}</button>
+          <button className="btn btn-danger h-[56px] text-[16px]!"><X size={20} /> {act}</button>
         </div>
       </div>
     </Dim>
   )
 }
 
+export function CancelAsk() {
+  return <Ask title="Cancel this print?" keep="Keep printing" act="Cancel print" />
+}
+
 export function TempsChart() {
   const w = 600
   const h = 190
   const y = (v: number) => 6 + (h - 12) * (1 - v / 270)
-  const lines = [
-    { c: NOZZLE.c, vals: hold(250, 0.8), target: 250 },
-    { c: BED.c, vals: hold(60, 0.3), target: 60 },
-    { c: CHAMBER.c, vals: rise(34, 38) },
-  ]
   return (
     <Dim>
       <div className="card flex w-[660px] flex-col gap-2 p-4!">
@@ -397,7 +377,7 @@ export function TempsChart() {
               <text x={0} y={y(g) + 4} fill="var(--ink-3)" fontSize={12}>{g}</text>
             </g>
           ))}
-          {lines.map((l, i) => (
+          {CHART_LINES.map((l, i) => (
             <g key={i} transform="translate(30 0)">
               {l.target && <line x1={0} x2={w - 30} y1={y(l.target)} y2={y(l.target)} stroke={l.c} strokeOpacity={0.45} strokeDasharray="3 4" />}
               <polyline fill="none" stroke={l.c} strokeWidth={2} points={l.vals.filter((_, j) => j % 2 === 0).map((v, j, a) => `${(j / (a.length - 1)) * (w - 30)},${y(v)}`).join(' ')} />

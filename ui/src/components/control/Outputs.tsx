@@ -1,6 +1,6 @@
 import { Fan, Lightbulb, ToggleRight } from 'lucide-react'
 import { Card, Empty, Toggle } from '../ui'
-import { ColorInput, Slider, pickObjects, send } from './common'
+import { ColorInput, RowsCard, Slider, pickObjects, send } from './common'
 import { prettyName } from '../../lib/format'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { useKlippyReady, usePrinter } from '../../state/printer'
@@ -121,12 +121,13 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
   }
   if (inline && controllable)
     return (
-      <div className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)] items-center gap-3">
-        <span className="min-w-0">
-          <span className="block truncate font-semibold">{fanLabel(obj)}</span>
-          {hasTach && <span className="num block text-[11px] text-ink-3">{rpm ?? '\u00a0'}</span>}
-        </span>
-        <Slider label={fanLabel(obj)} value={value} disabled={!ready} onCommit={set} format={percentOrOff} presets={FAN_PRESETS} />
+      // The name and rpm over the slider, or beside it in a card with the room.
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 @min-[420px]:grid-cols-[minmax(0,150px)_8ch_minmax(0,1fr)]">
+        <span className="truncate font-semibold">{fanLabel(obj)}</span>
+        <span className="num text-right text-[11px] text-ink-3">{rpm}</span>
+        <div className="col-span-2 min-w-0 @min-[420px]:col-span-1">
+          <Slider label={fanLabel(obj)} value={value} disabled={!ready} onCommit={set} format={percentOrOff} presets={FAN_PRESETS} />
+        </div>
       </div>
     )
   return (
@@ -142,17 +143,7 @@ export function FanRow({ obj, inline }: { obj: string; inline?: boolean }) {
 }
 
 export function PinsCard() {
-  const pins = usePins()
-  if (!pins.length) return null
-  return (
-    <Card title={t('control.outputs.output_pins')} icon={<ToggleRight size={14} />}>
-      <div className="grid gap-2.5">
-        {pins.map((o) => (
-          <PinRow key={o} obj={o} />
-        ))}
-      </div>
-    </Card>
-  )
+  return <RowsCard title={t('control.outputs.output_pins')} icon={<ToggleRight size={14} />} objs={usePins()} row={PinRow} />
 }
 
 export function PinRow({ obj }: { obj: string }) {
@@ -182,17 +173,7 @@ export function PinRow({ obj }: { obj: string }) {
 }
 
 export function LedsCard() {
-  const leds = useOutputs(LED_TYPES)
-  if (!leds.length) return null
-  return (
-    <Card title={t('control.outputs.lights')} icon={<Lightbulb size={14} />}>
-      <div className="grid gap-4">
-        {leds.map((o) => (
-          <LedRow key={o} obj={o} />
-        ))}
-      </div>
-    </Card>
-  )
+  return <RowsCard title={t('control.outputs.lights')} icon={<Lightbulb size={14} />} objs={useOutputs(LED_TYPES)} row={LedRow} rows="gap-4" />
 }
 
 const SWATCHES = ['#ffffff', '#ffd9a0', '#f2b05a', '#ff3b30', '#34c759', '#2a78d6', '#af52de']
@@ -240,14 +221,17 @@ export function setLedGcode(name: string, channels: string, c: Rgbw) {
 /** A light's color swatches and a custom color. `picked` says which swatch the light shows now. */
 export function LedSwatches({ name, value, picked, onPick, disabled }: { name: string; value: string; picked: (swatch: string) => boolean; onPick: (hex: string) => void; disabled?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {SWATCHES.map((s) => (
-        <button key={s} type="button" className={`led-swatch ${picked(s) ? 'on' : ''}`} style={{ background: s }} disabled={disabled} onClick={() => onPick(s)} aria-label={t('control.outputs.set_color', { name, color: s })} title={s} />
-      ))}
-      <label className="btn btn-sm relative ml-1 cursor-pointer overflow-hidden">
-        {t('control.outputs.custom')}
-        <ColorInput value={value} onPick={onPick} label={t('control.outputs.pick_color')} disabled={disabled} />
-      </label>
+    <div className="@container">
+      {/* Two rows of four where they don't fit on one, so Custom isn't left on a row of its own. */}
+      <div className="flex flex-wrap items-center gap-1.5 @max-[360px]:grid @max-[360px]:grid-cols-[repeat(4,max-content)]">
+        {SWATCHES.map((s) => (
+          <button key={s} type="button" className={`led-swatch ${picked(s) ? 'on' : ''}`} style={{ background: s }} disabled={disabled} onClick={() => onPick(s)} aria-label={t('control.outputs.set_color', { name, color: s })} title={s} />
+        ))}
+        <label className="btn btn-sm relative cursor-pointer overflow-hidden">
+          {t('control.outputs.custom')}
+          <ColorInput value={value} onPick={onPick} label={t('control.outputs.pick_color')} disabled={disabled} />
+        </label>
+      </div>
     </div>
   )
 }
@@ -261,20 +245,16 @@ export function LedRow({ obj }: { obj: string }) {
   const hasRgb = /[rgb]/.test(channels)
   const hasW = channels.includes('w')
   const brightness = Math.max(r, g, b)
-  const hex = '#' + [r, g, b].map((v) => Math.round((brightness ? v / brightness : 1) * 255).toString(16).padStart(2, '0')).join('')
+  // The color at full brightness, white while the light is off.
+  const full = [r, g, b].map((v) => (brightness ? v / brightness : 1))
+  const hex = '#' + full.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')
   const name = nameOf(obj)
   const ready = useKlippyReady()
   const sendColor = (c: Rgbw) => send(setLedGcode(name, channels, c))
+  const sendRgb = (c: number[], level: number) => sendColor({ ...color, r: c[0] * level, g: c[1] * level, b: c[2] * level })
   // A picked color sets the hue; brightness stays as it was (full when the light was off).
-  const pick = (h: string) => {
-    const [pr, pg, pb] = hue(h)
-    const level = brightness || 1
-    sendColor({ ...color, r: pr * level, g: pg * level, b: pb * level })
-  }
-  const setBrightness = (pct: number) => {
-    const base = brightness ? { r: r / brightness, g: g / brightness, b: b / brightness } : { r: 1, g: 1, b: 1 }
-    sendColor({ ...color, r: base.r * (pct / 100), g: base.g * (pct / 100), b: base.b * (pct / 100) })
-  }
+  const pick = (h: string) => sendRgb(hue(h), brightness || 1)
+  const setBrightness = (pct: number) => sendRgb(full, pct / 100)
   const on = brightness > 0 || w > 0
   return (
     <div className="grid gap-2">

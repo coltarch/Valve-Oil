@@ -3,11 +3,11 @@
 // and the pickers leave them out. The operator adds, duplicates, and edits filaments, resets edited ones, and deletes
 // their own and retired ones unless a slot uses them. A file in QIDI's format, such as one exported from another
 // printer, can be imported.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Download, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { Card, confirm, Empty, Loading, Notice, confirmDelete, SearchField } from '../../ui'
 import { toast } from '../../toast'
-import { errorText, saveBlob, useWide } from '../../../lib/browser'
+import { errorText, saveBlob } from '../../../lib/browser'
 import { qidiBoxSlotLabel } from '../../../qidi/qidi-box'
 import {
   baseFilament,
@@ -36,15 +36,34 @@ import { t, type MessageKey } from '../../../i18n'
 /** The editor: the filament edited, or for a new one the entry it takes the values the form doesn't show from. */
 type Editor = { filament: VoFilament | null; draft: FilamentDraft; base?: VoFilamentEntry }
 
+// What the table needs for every column and its row buttons, in px. A narrower card shows the list.
+const TABLE_WIDTH = 1024
+
 const slotList = (slots: number[]) => slots.map(qidiBoxSlotLabel).join(', ')
 const sortedSet = (values: string[]) => [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b))
 
-export function useFilamentsRegions() {
+/** Whether the element is at least `width` px wide, known before the first paint and as it resizes. */
+function useAtLeast(width: number) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setWide(el.clientWidth >= width)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [width])
+  return [ref, wide] as const
+}
+
+export function FilamentLibrary() {
   const maxTemp = useNozzleLimit()
   const { library, loading, unavailable, busy } = useFilamentLibrary()
   const [instanceName] = useUiSetting('general.instanceName')
-  // One layout at a time, the table on a wide page and the list on a narrow one.
-  const wide = useWide()
+  // One layout at a time, the table in a wide card and the list in a narrow one.
+  const [body, wide] = useAtLeast(TABLE_WIDTH)
   const [search, setSearch] = useState('')
   const [vendor, setVendor] = useState<string | null>(null)
   const [mine, setMine] = useState(false)
@@ -129,9 +148,7 @@ export function useFilamentsRegions() {
     let shape = null
     try {
       shape = parseQidiShape(JSON.parse(await picked.text()))
-    } catch {
-      shape = null
-    }
+    } catch {}
     if (!shape) return toast(t('box.filaments.not_a_list'), 'error')
     setImported(importItems(library, shape))
   }
@@ -188,121 +205,148 @@ export function useFilamentsRegions() {
   const nozzle = (d: FilamentDraft) => `${d.nozzleMin ?? '–'}–${d.nozzleMax ?? '–'} °C`
   const drying = (temp: number | null, hours: number | null) => (temp != null && hours != null ? t('box.filaments.drying_value', { temp, hours }) : '–')
 
-  const notices = (
-    <>
-      {library?.report && <FilamentReport report={library.report} onDismiss={() => void dismissReport()} />}
-      {unavailable && <Notice tone="bad">{t('box.filaments.unavailable')}</Notice>}
-    </>
+  const refresh = (className: string) => (
+    <button className={`btn btn-sm btn-ghost ${className}`} disabled={busy || loading} onClick={() => void loadLibrary()} aria-label={t('common.refresh')} title={t('common.refresh')}>
+      <RefreshCw size={13} />
+    </button>
   )
-  const library_ = (
+  // Before the library loads its buttons and search are drawn and off, so the page doesn't move when it does. One that
+  // can't be read has none of them.
+  const offered = library != null || !unavailable
+  const off = busy || !library
+  const page = (
     <Card
-      title={t('box.filaments.title')}
+      title={
+        <>
+          {t('box.filaments.title')}
+          {/* On a phone the other buttons have the line under the title. */}
+          {refresh('ml-auto sm:hidden')}
+        </>
+      }
+      asideClassName={offered ? '' : 'max-sm:hidden'}
       aside={
         <span className="flex flex-wrap justify-end gap-1.5">
-          {library && (
+          {offered && (
             <>
-              <button className="btn btn-sm btn-primary" disabled={busy} onClick={add}>
+              <button className="btn btn-sm btn-primary" disabled={off} onClick={add}>
                 <Plus size={14} /> {t('common.add')}
               </button>
-              <button className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>
+              <button className="btn btn-sm" disabled={off} onClick={() => file.current?.click()}>
                 <Upload size={13} /> {t('box.filaments.import_button')}
               </button>
-              <button className="btn btn-sm" disabled={busy} onClick={exportList}>
+              <button className="btn btn-sm" disabled={off} onClick={exportList}>
                 <Download size={13} /> {t('box.filaments.export')}
               </button>
             </>
           )}
-          <button className="btn btn-sm btn-ghost" disabled={busy || loading} onClick={() => void loadLibrary()} aria-label={t('common.refresh')} title={t('common.refresh')}>
-            <RefreshCw size={13} />
-          </button>
+          {refresh('max-sm:hidden')}
         </span>
       }
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <SearchField className="w-full sm:w-[240px]" placeholder={t('common.search')} spellCheck={false} value={search} onChange={setSearch} aria-label={t('box.filaments.search_label')} />
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          <button className={`choice ${vendor == null && !mine ? 'on' : ''}`} aria-pressed={vendor == null && !mine} onClick={() => (setVendor(null), setMine(false))}>
-            {t('common.all')}
-          </button>
-          {anyMine && (
-            <button className={`choice ${mine ? 'on' : ''}`} aria-pressed={mine} onClick={() => setMine(!mine)}>
-              {t('box.filaments.yours')}
-            </button>
-          )}
-          {vendors.map((v) => (
-            <button key={v} className={`choice ${vendor === v ? 'on' : ''}`} aria-pressed={vendor === v} onClick={() => setVendor(vendor === v ? null : v)}>
-              {v}
-            </button>
-          ))}
-        </div>
-      </div>
-      {!library ? (
-        loading || !unavailable ? <Loading size={22} /> : <Empty>{t('box.filaments.none')}</Empty>
-      ) : shown.length === 0 ? (
-        <Empty>{t('box.filaments.no_match')}</Empty>
-      ) : wide ? (
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t('box.filaments.edit.vendor')}</th>
-                <th>{t('common.filament')}</th>
-                <th>{t('box.filaments.edit.type')}</th>
-                <th>ID</th>
-                <th>{t('common.nozzle')}</th>
-                <th>{t('box.filaments.edit.box_max')}</th>
-                <th>{t('box.filaments.edit.box_dry_temp')}</th>
-                <th>{t('box.filaments.edit.bed_dry_temp')}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map(({ f, d }) => (
-                <tr key={f.id}>
-                  <td className="text-ink-2">{d.vendor}</td>
-                  <td>
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold">{d.name}</span>
-                      {tags(f)}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="chip">{d.type}</span>
-                  </td>
-                  <td className="code text-ink-2">{f.id}</td>
-                  <td className="num whitespace-nowrap">{nozzle(d)}</td>
-                  <td className="num whitespace-nowrap">{d.boxMax ? `${d.boxMax} °C` : <span className="text-ink-3">{t('box.filaments.no_heating')}</span>}</td>
-                  <td className="num whitespace-nowrap">{drying(d.boxDryTemp, d.boxDryHours)}</td>
-                  <td className="num whitespace-nowrap">{drying(d.bedDryTemp, d.bedDryHours)}</td>
-                  <td className="whitespace-nowrap text-right">{actions(f, d)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-          {shown.map(({ f, d }) => (
-            <div key={f.id} className="flex items-center gap-2 rounded-xl well px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="truncate font-semibold">{nameOf(d)}</span>
-                  {tags(f)}
-                </div>
-                <div className="truncate text-[12px] text-ink-3">
-                  {[d.type, f.id, nozzle(d), d.boxMax ? t('box.filaments.box_temp', { temp: d.boxMax }) : t('box.filaments.no_heating')].join(' · ')}
-                </div>
+      <div ref={body} className="@container">
+        {/* The brands stand beside the search when they all fit there, and under it otherwise. */}
+        {offered && (
+          <div className="mb-3 flex flex-wrap items-center gap-2.5">
+            <SearchField className="w-full sm:w-[240px]" placeholder={t('common.search')} spellCheck={false} value={search} onChange={setSearch} aria-label={t('box.filaments.search_label')} />
+            {library && (
+              <div className="flex min-w-0 flex-wrap gap-1.5">
+                <button className={`choice ${vendor == null && !mine ? 'on' : ''}`} aria-pressed={vendor == null && !mine} onClick={() => (setVendor(null), setMine(false))}>
+                  {t('common.all')}
+                </button>
+                {anyMine && (
+                  <button className={`choice ${mine ? 'on' : ''}`} aria-pressed={mine} onClick={() => setMine(!mine)}>
+                    {t('box.filaments.yours')}
+                  </button>
+                )}
+                {vendors.map((v) => (
+                  <button key={v} className={`choice ${vendor === v ? 'on' : ''}`} aria-pressed={vendor === v} onClick={() => setVendor(vendor === v ? null : v)}>
+                    {v}
+                  </button>
+                ))}
               </div>
-              {actions(f, d)}
-            </div>
-          ))}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+        {library?.report && (
+          <div className="mb-3">
+            <FilamentReport report={library.report} onDismiss={() => void dismissReport()} />
+          </div>
+        )}
+        {unavailable && <Notice tone="bad" className={library ? 'mb-3' : ''}>{t('box.slot.database_invalid')}</Notice>}
+        {!library ? (
+          !unavailable && <Loading size={22} />
+        ) : shown.length === 0 ? (
+          <Empty>{t('box.filaments.no_match')}</Empty>
+        ) : wide ? (
+          <div className="overflow-x-auto">
+            <table className="table [&_th]:whitespace-normal">
+              <thead>
+                <tr>
+                  <th>{t('box.picker.brand')}</th>
+                  <th>{t('common.filament')}</th>
+                  <th>{t('box.filaments.edit.type')}</th>
+                  <th>ID</th>
+                  <th>{t('common.nozzle')}</th>
+                  <th>{t('box.filaments.edit.box_max')}</th>
+                  <th>{t('box.filaments.edit.box_dry_temp')}</th>
+                  <th>{t('box.filaments.edit.bed_dry_temp')}</th>
+                  <th className="sticky right-0 bg-surface" />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(({ f, d }) => (
+                  <tr key={f.id}>
+                    <td className="text-ink-2">{d.vendor}</td>
+                    <td>
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold">{d.name}</span>
+                        {tags(f)}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="chip">{d.type}</span>
+                    </td>
+                    <td className="code text-ink-2">{f.id}</td>
+                    <td className="num whitespace-nowrap">{nozzle(d)}</td>
+                    <td className="num whitespace-nowrap">{d.boxMax ? `${d.boxMax} °C` : <span className="text-ink-3">{t('box.filaments.no_heating')}</span>}</td>
+                    <td className="num whitespace-nowrap">{drying(d.boxDryTemp, d.boxDryHours)}</td>
+                    <td className="num whitespace-nowrap">{drying(d.bedDryTemp, d.bedDryHours)}</td>
+                    <td className="sticky right-0 bg-surface whitespace-nowrap text-right">{actions(f, d)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+            {shown.map(({ f, d }) => (
+              <div key={f.id} className="flex items-center gap-2 rounded-xl well px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{nameOf(d)}</span>
+                    {tags(f)}
+                  </div>
+                  <div className="text-[12px] text-ink-3">
+                    {d.type}
+                    <span className="@max-[32rem]:hidden"> · {f.id}</span> · {nozzle(d)} · {d.boxMax ? t('box.filaments.box_temp', { temp: d.boxMax }) : t('box.filaments.no_heating')}
+                    {/* The drying columns of the table. */}
+                    <span className="@max-[52rem]:hidden">
+                      {[[t('box.filaments.edit.box_dry_temp'), d.boxDryTemp, d.boxDryHours] as const, [t('box.filaments.edit.bed_dry_temp'), d.bedDryTemp, d.bedDryHours] as const].map(([label, temp, hours]) => temp != null && hours != null && ` · ${label} ${drying(temp, hours)}`)}
+                    </span>
+                  </div>
+                </div>
+                {actions(f, d)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </Card>
   )
   const names = (except: VoFilament | null) => new Set(filaments.filter((f) => f !== except).map((f) => f.name))
-  const dialogs = (
+  return (
     <>
+      {page}
       <input ref={file} type="file" accept={/iPad|iPhone|iPod/.test(navigator.userAgent) ? undefined : '.json'} hidden onChange={(e) => (importFile(e.target.files?.[0]), (e.target.value = ''))} />
       {editor && (
         <FilamentEditDialog
@@ -321,6 +365,5 @@ export function useFilamentsRegions() {
       {imported && <FilamentImportDialog items={imported} busy={busy} onImport={doImport} onClose={() => setImported(null)} />}
     </>
   )
-  return { notices, library: library_, dialogs }
 }
 

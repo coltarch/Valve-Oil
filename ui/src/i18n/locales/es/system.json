@@ -1,5 +1,4 @@
 {
-  "title": "Sistema",
   "tabs": {
     "overview": "Resumen",
     "services": "Servicios",
@@ -30,12 +29,10 @@
       "distribution_like": "Distribución similar a",
       "codename": "Nombre en clave",
       "kernel": "Kernel",
-      "network": "Red",
       "virtualization": "Virtualización"
     },
     "disk": {
       "title": "Uso del disco",
-      "folder": "Carpeta",
       "used": "{{size}} <m>usados</m>",
       "free": "{{size}} <m>libres</m>",
       "of_total": "{{pct}}% de {{total}}"
@@ -97,12 +94,10 @@
     "klipper_load_hint_thread": "Uso de CPU de Klipper y de su hilo principal, el que tiene que seguir el ritmo de los finales de carrera y los calentadores, como fracción de un núcleo",
     "main_thread": "Hilo principal",
     "timers_title": "Temporizadores de Klipper",
-    "timers": "Temporizadores",
     "timers_hint": "Klipper recorre todos los temporizadores en cada pasada de su bucle principal, así que un número que no deja de subir lo ralentiza",
     "moonraker_load": "Carga de Moonraker"
   },
   "services": {
-    "title": "Servicios",
     "none": "Moonraker no mostró ningún servicio.",
     "locked": "Klipper, Moonraker y la pantalla táctil no se pueden reiniciar mientras Valve Oil actualiza la impresora.",
     "unchecked_title": "No se sabe si Valve Oil está actualizando",
@@ -163,13 +158,10 @@
     }
   },
   "logs": {
-    "title": "Registros",
     "no_folder": "Moonraker no tiene carpeta de registros.",
     "rollover_logs": "Rotar registros",
     "rollover_hint": "Empieza archivos klippy.log y moonraker.log nuevos",
     "none": "No hay registros.",
-    "size": "Tamaño",
-    "modified": "Modificado",
     "view": "Ver",
     "view_named": "Ver {{name}}",
     "download_named": "Descargar {{name}}",
@@ -245,9 +237,7 @@
       "run": "Comprobar los registros",
       "run_again": "Comprobar de nuevo",
       "download_report": "Descargar informe",
-      "download_bundle": "Descargar paquete de soporte",
       "bundle_hint": "El paquete de soporte es un zip con los registros de la impresora, la salida de las actualizaciones de Valve Oil y el último informe de aquí. Adjúntalo a una incidencia.",
-      "bundle_error": "No se pudo descargar el paquete de soporte: {{error}}",
       "running": "Comprobando los registros de la impresora. Puede tardar un minuto.",
       "failed": "La comprobación no pudo terminar.",
       "unreadable": "La respuesta de la impresora no es una que esta página pueda leer.",
@@ -273,6 +263,23 @@
         "repaired": "Valve Oil lo reparó",
         "info": "Para referencia"
       }
+    },
+    "stored": {
+      "title": "Fallos guardados de los drivers",
+      "about": "Fallos guardados en los drivers de los motores X e Y. El driver no registra cuándo ocurrieron.",
+      "none": "Sin fallos guardados",
+      "unread": "No se pudieron leer",
+      "undervoltage_normal": "Un subvoltaje es normal después de apagar la impresora.",
+      "fault": {
+        "overcurrent": "Sobrecorriente",
+        "phase_loss": "Pérdida de fase",
+        "overvoltage": "Sobrevoltaje",
+        "undervoltage": "Subvoltaje",
+        "out_of_tolerance": "Error de posición",
+        "encoder_alarm": "Fallo del encoder",
+        "high_temp_alarm": "Sobrecalentamiento",
+        "unknown": "Fallo desconocido {{n}}"
+      }
     }
   },
   "explorer": {
@@ -284,13 +291,11 @@
     "not_ready": "Klipper no está listo."
   },
   "screen": {
-    "title": "Pantalla de la impresora",
     "control_title": "Controlar la pantalla de la impresora",
     "control_body": "Los clics, toques y arrastres sobre la imagen pulsarán la pantalla táctil de la impresora, también durante una impresión. ¿Activar el control?",
     "control_confirm": "Activar el control",
     "control_on": "Control activado",
     "view_only": "Solo ver",
-    "full_screen": "Pantalla completa",
     "touch_unavailable": "entrada táctil no disponible",
     "unavailable": "Pantalla de la impresora no disponible: {{message}}",
     "disconnected": "Pantalla de la impresora desconectada. Reconectando…",
@@ -299,14 +304,10 @@
     "view_only_notice": "Solo ver: {{message}}"
   },
   "ssh": {
-    "title": "Consola SSH",
-    "copy": "Copiar",
     "paste": "Pegar",
-    "clear": "Limpiar",
     "smaller": "Texto más pequeño",
     "larger": "Texto más grande",
     "text_size": "Tamaño del texto",
-    "full_screen": "Pantalla completa",
     "disconnect": "Desconectar",
     "copied": "Copiado",
     "copy_failed": "No se pudo copiar.",
@@ -317,16 +318,13 @@
     },
     "sign_in": {
       "title": "Inicia sesión en la impresora",
-      "locked_title": "Bloqueada",
       "password": "Contraseña",
       "connect": "Conectar",
       "wrong": "Contraseña incorrecta.",
       "wait": "Espera {{seconds}} s.",
-      "full": "Ya hay cuatro consolas abiertas.",
-      "session_ended": "La sesión terminó."
+      "full": "Ya hay cuatro consolas abiertas."
     },
     "state": {
-      "connecting": "Conectando…",
       "elsewhere": "Abierta en otra pestaña.",
       "use_here": "Usar aquí",
       "exited": "El shell terminó.",
@@ -340,15 +338,11 @@
       "minimize": "Minimizar"
     },
     "menu": {
-      "copy": "Copiar",
-      "paste": "Pegar",
       "paste_run": "Pegar y ejecutar",
       "select_all": "Seleccionar todo",
-      "find": "Buscar",
-      "clear": "Limpiar"
+      "find": "Buscar"
     },
     "find": {
-      "placeholder": "Buscar",
       "label": "Buscar en la consola",
       "next": "Siguiente",
       "previous": "Anterior"
@@ -411,10 +405,8 @@
       "top": "Procesos activos",
       "network": "Red",
       "config": "Carpeta de configuración",
-      "add": "Añadir",
       "add_title": "Añadir un comando rápido",
       "edit_title": "Comando rápido",
-      "edit": "Editar {{name}}",
       "name": "Nombre",
       "command": "Comando",
       "at_prompt": "Se ejecuta cuando el shell espera en su prompt."
@@ -426,15 +418,11 @@
       "flagged_one": "La línea {{lines}} detiene la impresión.",
       "flagged_other": "Las líneas {{lines}} detienen la impresión.",
       "insert": "Pegar sin ejecutar",
-      "run": "Pegar y ejecutar",
       "no_bracketed": "El programa en marcha recibe cada línea en cuanto llega."
     },
     "paste_input": {
-      "title": "Pegar",
       "placeholder": "Pega aquí",
-      "label": "Texto para pegar",
-      "paste": "Pegar",
-      "paste_run": "Pegar y ejecutar"
+      "label": "Texto para pegar"
     },
     "stop": {
       "title": "Esto detiene la impresión",

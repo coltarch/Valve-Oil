@@ -1,5 +1,4 @@
 {
-  "title": "Console",
   "search": "Search output",
   "clear_search": "Clear search",
   "flip": "Flip layout",
@@ -40,11 +39,9 @@
     "add": "Add filter",
     "edit": "Edit filter",
     "use": "Use {{name}}",
-    "edit_named": "Edit {{name}}",
     "remove_named": "Remove {{name}}",
     "remove_title": "Remove filter",
     "remove_body": "Are you sure you want to remove the console filter {{name}}?",
-    "enable": "Enable",
     "name": "Name",
     "name_taken": "A filter with this name already exists.",
     "type": "Type",

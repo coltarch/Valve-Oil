@@ -130,13 +130,11 @@ function config(stream: StringStream, state: State): string | null {
 }
 
 const startState = (plain: boolean) => (): State => ({ gcode: plain, plain, jinja: null, depth: 0, command: false, value: false, header: null })
-const copyState = (s: State): State => ({ ...s })
 
 /** printer.cfg and other Klipper and Moonraker config files (ini-like). */
 export const klipperConfig: StreamParser<State> = {
   name: 'klipper',
   startState: startState(false),
-  copyState,
   token: config,
   blankLine: (state) => {
     state.command = false
@@ -148,7 +146,6 @@ export const klipperConfig: StreamParser<State> = {
 export const gcodeFile: StreamParser<State> = {
   name: 'gcode',
   startState: startState(true),
-  copyState,
   token: config,
   languageData: { commentTokens: { line: ';' } },
 }

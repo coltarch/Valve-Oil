@@ -227,6 +227,17 @@ export function mergeColumns(columns: Column[], saved: ConfiguredHeader[] | null
   return columns.map((c) => apply(c, saved.find((s) => s.value === c.value)))
 }
 
+/**
+ * The visible columns in the order the table shows them. Fluidd's own order ends with Modified, which the list is sorted
+ * by at first, so there it follows the status. An order the operator picked in Fluidd stays.
+ */
+export function tableColumns(columns: Column[], standard: Column[]): Column[] {
+  const shown = columns.filter((c) => c.visible)
+  if (!columns.every((c, i) => c.value === standard[i]?.value)) return shown
+  const early = (c: Column) => c.value === 'history.status' || c.value === 'modified'
+  return [...shown.filter(early), ...shown.filter((c) => !early(c))]
+}
+
 // ---- values and sorting ----
 
 /** A column's raw value for an entry; history.* columns read the file's last job. */

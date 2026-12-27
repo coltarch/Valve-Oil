@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleCheck, CircleX, ExternalLink, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
-import { Dialog, HoldButton, Notice } from '../ui'
+import { Dialog, ErrorNotice, HoldButton, Notice } from '../ui'
 import { CardRow } from './CardRow'
 import { LogoMark } from '../Logo'
 import { JobView, RunningBox } from '../settings/job-view'
@@ -62,11 +62,10 @@ export function UninstallRow({ s }: { s: ValveOilState }) {
         }
         note={!offer.allowed && blockedText(offer.blocked_by, OWN_BLOCKERS)}
       />
-      {u.error && (
-        <Notice tone="bad" onClose={clearUninstallError}>
-          {u.blockedBy.length > 0 ? t('updates.uninstall.blocked_now', { reasons: blockedText(u.blockedBy, OWN_BLOCKERS) }) : t('updates.uninstall.error', { error: u.error })}
-        </Notice>
-      )}
+      <ErrorNotice
+        error={u.error && (u.blockedBy.length > 0 ? t('updates.uninstall.blocked_now', { reasons: blockedText(u.blockedBy, OWN_BLOCKERS) }) : t('updates.uninstall.error', { error: u.error }))}
+        onClose={clearUninstallError}
+      />
 
       <Dialog
         open={confirm}
@@ -134,9 +133,10 @@ export function UninstallScreen() {
 
   return (
     <div className="h-full overflow-auto">
-      <div className="mx-auto mt-[8vh] grid w-full max-w-[620px] justify-items-center gap-3 p-6 text-center">
+      <div className="mx-auto mt-[8vh] grid w-full max-w-[620px] grid-cols-1 justify-items-center gap-3 p-6 text-center">
         <LogoMark height={84} />
-        <div className="mt-2 flex items-center gap-2.5 text-[22px] font-bold">
+        {/* The icon is part of the text, so it stays beside a title that wraps. */}
+        <div className="mt-2 text-[22px] leading-snug font-bold text-balance [&>svg]:mr-2.5 [&>svg]:inline [&>svg]:align-[-3px]">
           {phase === 'running' ? <LoaderCircle size={22} className="spin text-accent-ink" /> : phase === 'done' ? <CircleCheck size={22} className="text-good" /> : <CircleX size={22} className="text-bad" />}
           {phase === 'running' ? t('updates.uninstall.running_title') : phase === 'done' ? t('updates.uninstall.done_title') : t('updates.uninstall.failed_title')}
         </div>
@@ -158,7 +158,7 @@ export function UninstallScreen() {
         </div>
         {phase === 'done' && (
           <a className="btn btn-primary btn-lg" href={rootUrl()}>
-            <ExternalLink size={16} /> {t('updates.uninstall.open_fluidd')}
+            <ExternalLink size={16} /> {t('app.nav.open_fluidd')}
           </a>
         )}
         {phase === 'failed' && (

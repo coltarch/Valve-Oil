@@ -38,20 +38,23 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
       setSent(null)
     }
   }
+  // The external spool, and a slot with no other beside it, take a whole row.
+  const slots = runout.choices.filter((c) => c !== QIDI_BOX_EXTERNAL_SLOT)
+  const wholeRow = (index: number) => index === QIDI_BOX_EXTERNAL_SLOT || (slots.length % 2 === 1 && index === slots[slots.length - 1])
   const choice = (index: number) => {
     const s = slotByIndex(box, index)
     const suggestion = index === runout.suggested
     return (
       <button
         key={index}
-        className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${index === QIDI_BOX_EXTERNAL_SLOT ? '@min-[400px]:col-span-2' : ''}`}
+        className={`btn h-auto min-h-9 min-w-0 justify-start gap-2 py-1.5 text-left whitespace-normal ${suggestion ? 'btn-primary' : ''} ${wholeRow(index) ? '@min-[400px]:col-span-2' : ''}`}
         disabled={busy || !ready}
         onClick={() => go(index)}
       >
         <PlayIcon busy={loading === index} />
         {index === QIDI_BOX_EXTERNAL_SLOT ? (
           <span className="min-w-0">
-            <span className="font-semibold">{t('home.runout.external')}</span>
+            <span className="font-semibold">{t('box.external_spool')}</span>
             <span className="block text-[11.5px] font-medium opacity-80">{t('home.runout.external_sub')}</span>
           </span>
         ) : (
@@ -59,7 +62,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
             {s?.color ? <span className="swatch flex-none" style={{ background: s.color }} /> : null}
             <span className="min-w-0">
               <span className="font-semibold">{label(index)}</span>
-              <span className="opacity-80"> · {index === runout.slot ? t('home.runout.refilled') : (s?.name ?? s?.type ?? t('home.runout.unknown_filament'))}</span>
+              <span className="opacity-80"> · {index === runout.slot ? t('home.runout.refilled') : (s?.name ?? s?.type ?? t('box.unknown_filament'))}</span>
               {suggestion && <span className="block text-[11.5px] font-medium opacity-80">{t('home.runout.suggested')}</span>}
             </span>
           </>
@@ -106,7 +109,7 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
   const title = noSlot
     ? t('home.runout.title_no_slot', { tool: runout.tool })
     : external
-      ? t('home.runout.title_external')
+      ? t('home.pause_reason.external_runout.title')
       : tangled
         ? t('home.runout.title_tangled', { slot })
         : t('home.runout.title', { slot })
@@ -124,8 +127,8 @@ export function RunoutContinue({ runout, resuming }: { runout: RunoutStatus; res
           hint
         )
       }
-      note={external && runout.choices.some((c) => c !== QIDI_BOX_EXTERNAL_SLOT) && t('home.runout.hub_note')}
-      error={loading == null && runout.error}
+      note={external && slots.length > 0 && t('home.runout.hub_note')}
+      error={loading == null && (runout.error || box.pauseError)}
     >
       {runout.choices.length ? (
         <div className="grid gap-1.5 @min-[400px]:grid-cols-2">{runout.choices.map(choice)}</div>

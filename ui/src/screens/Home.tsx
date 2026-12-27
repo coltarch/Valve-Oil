@@ -1,9 +1,8 @@
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
-import { fmtLength } from '../lib/format'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'
@@ -11,14 +10,15 @@ import { RunoutContinue } from '../components/printing/RunoutContinue'
 import { PauseReason } from '../components/printing/PauseReason'
 import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
-import { DryRunning } from '../components/home-deck/BedDry'
+import { DryRunning, Stat } from '../components/home-deck/BedDry'
 import { attempt } from '../components/toast'
 import { client, useKlippyReady, usePrinter } from '../state/printer'
 import { jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, usePrintSchedule, useResuming, useRunout, useScheduleNotice, useStartSpoolChoice, useStartStages } from '../state/job'
 import { PRINT_SCHEDULE_CANCEL, PRINT_SCHEDULE_DISMISS, type PrintSchedule, type ScheduleNotice } from '../state/print-schedule'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
-import { displayName, fmtAgo, fmtDayTime, fmtDuration, fmtEta } from '../lib/format'
+import { useBusy } from '../lib/browser'
+import { displayName, fmtAgo, fmtDayTime, fmtDuration, fmtEta, fmtLength } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout, hasSpoolman } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
@@ -56,10 +56,13 @@ export function HomeScreen() {
     setHomeInteraction(hook.editing, hook.requestLeave)
     return () => setHomeInteraction(false, null)
   }, [hook.editing, hook.requestLeave])
-  return <>{hook.menu}<HomeLayout size={size} jobs={jobs} revision={hook.revision} view={hook.view} resolved={hook.resolved}
+  return <>{hook.menu}<HomeLayout size={size} jobs={jobs} view={hook.view} resolved={hook.resolved}
     activeView={hook.activeView} activeTabs={hook.activeTabs} editor={hook.editor} actions={hook.controls}
     onWidthChange={onWidthChange} onMeasure={hook.controller.setMeasurements} renderPrint={() => showJob ? <JobCard /> : <ReadyCard jobs={jobs} offer={offer} />} /></>
 }
+
+/** A file's name, which wraps after its separators, and inside a word only when the word is longer than the line. */
+const breakable = (name: string) => name.split(/([_.-]+)/).map((part, i) => (i % 2 ? <Fragment key={i}>{part}<wbr /></Fragment> : part))
 
 // ---- the current or last job ----
 const CHIP = 'chip cursor-pointer border-0 hover:bg-hover'
@@ -108,7 +111,7 @@ export function JobCard() {
   const finished = job.state === 'complete' || job.state === 'cancelled' || job.state === 'error'
   const statusText = {
     printing: stages ? t('home.job.starting') : t('home.job.now_printing'),
-    // In the status line, not a row of its own, so the card doesn't grow when Resume is pressed.
+    // In the status line, not a row of its own, so the card stays about as tall when Resume is pressed.
     paused: resuming ? (resuming.heating ? t('home.job.resuming_heating', { target: resuming.target }) : t('home.job.resuming_purging')) : t('common.paused'),
     complete: t('home.job.finished'),
     cancelled: t('home.job.cancelled'),
@@ -123,7 +126,7 @@ export function JobCard() {
   return (
     <section className="card grid content-start gap-3.5 @container">
       <div className="flex gap-3.5">
-        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center overflow-hidden rounded-xl well">
+        <div className="relative grid h-[104px] w-[104px] flex-none place-items-center @max-[300px]:h-18 @max-[300px]:w-18 overflow-hidden rounded-xl well">
           {thumb ? (
             <>
               <img src={thumb} alt="" className="max-h-[90%] max-w-[90%] object-contain opacity-35 grayscale" />
@@ -135,11 +138,11 @@ export function JobCard() {
           )}
         </div>
         <div className="grid min-w-0 content-start gap-1">
-          <div className={`lbl ${resuming ? 'shimmer truncate' : job.state === 'paused' ? 'text-warn!' : job.state === 'error' ? 'text-bad!' : ''}`} title={resuming ? statusText : undefined}>
+          <div className={`lbl ${resuming ? 'shimmer' : job.state === 'paused' ? 'text-warn!' : job.state === 'error' ? 'text-bad!' : ''}`}>
             {statusText}
           </div>
-          <div className="line-clamp-2 text-[15px] leading-snug font-semibold break-all" title={job.filename}>
-            {displayName(job.filename)}
+          <div className="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere" title={job.filename}>
+            {breakable(displayName(job.filename))}
           </div>
           <div className="mt-0.5 flex flex-wrap gap-1">
             {colors.map((c, i) =>
@@ -157,7 +160,7 @@ export function JobCard() {
       {(runout || pause || spoolChoice) && <div data-home-print-priority className="grid gap-3">
         {runout && <RunoutContinue runout={runout} resuming={!!resuming} />}
         {pause && <PauseReason pause={pause} resuming={!!resuming} onResume={resume} />}
-        {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} onCancel={confirmCancel} />}
+        {spoolChoice && <StartSpoolChoice resuming={!!resuming} onResume={resume} />}
       </div>}
       {!finished ? (
         <>
@@ -187,7 +190,7 @@ export function JobCard() {
               </div>
             </>
           )}
-          <div data-home-print-actions className="flex flex-wrap gap-2 [&>button]:flex-auto">
+          <div data-home-print-actions className="job-actions">
             {resuming ? (
               <button className="btn btn-primary btn-lg px-2!" disabled>
                 <Loader2 size={14} className="spin" /> {t('home.job.resuming_button')}
@@ -204,7 +207,7 @@ export function JobCard() {
               </button>
             )}
             <button className="btn btn-lg px-2!" disabled={!ready} onClick={() => setTune(true)}>
-              <SlidersHorizontal size={14} /> {t('home.job.tune')}
+              <SlidersHorizontal size={14} /> {t('home.tune.title')}
             </button>
             <HoldButton className="btn-lg px-2!" disabled={!ready} onHold={cancelPrint} onTap={confirmCancel}>
               <X size={14} /> {tr('home.job.cancel_hold', {}, { hint: (c) => <span className="hidden text-[11.5px] font-medium opacity-80 @min-[400px]:inline">{c}</span> })}
@@ -246,6 +249,10 @@ export function JobCard() {
 }
 
 // ---- between prints ----
+// A name with its button beside it, or under it, as wide as the card, where the name would get too little room.
+const BESIDE = 'flex flex-wrap items-center gap-2 [&>.btn]:flex-[1_0_auto]'
+const BESIDE_TEXT = 'min-w-0 flex-[999_1_160px]'
+
 export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null }) {
   const last = jobs?.[0]
   const autoCancelled = useAutoCancelled(last)
@@ -264,8 +271,8 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
         ) : offer ? (
           <PowerLossResume offer={offer} />
         ) : last ? (
-          <div className="mt-1 flex items-center gap-2">
-            <div className="min-w-0 flex-1">
+          <div className={`mt-1 ${BESIDE}`}>
+            <div className={BESIDE_TEXT}>
               <div className="truncate font-semibold" title={last.filename}>
                 {displayName(last.filename)}
               </div>
@@ -286,7 +293,10 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
           </div>
         ) : jobs === null ? (
           // Until history arrives, the room the last print takes, so the card doesn't grow as the page loads.
-          <div className="mt-1 h-[39px]" aria-hidden="true" />
+          <div className={`invisible mt-1 ${BESIDE}`} aria-hidden="true">
+            <div className={`h-[39px] ${BESIDE_TEXT}`} />
+            <span className="btn btn-sm">{t('home.job.print_again')}</span>
+          </div>
         ) : (
           <div className="mt-1 text-ink-2">{t('home.ready.empty')}</div>
         )}
@@ -299,18 +309,15 @@ export function ReadyCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
 
 // A print a power cut or a Klipper stop interrupted, offered for resuming as QIDI's touchscreen offers it.
 function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const needsFilament = useNeedsFilament()
   const ready = useKlippyReady()
   // Busy from the first click until the call ends, so a double click can't send two resumes.
   const run = async (ask: () => Promise<boolean>, action: () => Promise<unknown>) => {
     if (busy) return
-    setBusy(true)
-    try {
+    await whileBusy(async () => {
       if (await ask()) await attempt(action)
-    } finally {
-      setBusy(false)
-    }
+    })
   }
   const resume = () =>
     run(
@@ -352,24 +359,19 @@ function PowerLossResume({ offer }: { offer: PowerLossOffer }) {
 
 // The print scheduled to start later, with Cancel schedule, or why the printer dropped one, until dismissed.
 function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; notice: ScheduleNotice | null }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const ready = useKlippyReady()
   // Busy from the click until Klipper answers, so a double click sends one command.
   const run = async (command: string) => {
     if (busy) return
-    setBusy(true)
-    try {
-      await send(command)
-    } finally {
-      setBusy(false)
-    }
+    await whileBusy(() => send(command))
   }
   if (schedule) {
     return (
       <div>
         <div className="lbl">{t('home.schedule.title')}</div>
-        <div className="mt-1 flex items-center gap-2">
-          <div className="min-w-0 flex-1">
+        <div className={`mt-1 ${BESIDE}`}>
+          <div className={BESIDE_TEXT}>
             <div className="truncate font-semibold" title={schedule.file}>
               {displayName(schedule.file)}
             </div>
@@ -387,8 +389,8 @@ function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; 
   return (
     <div>
       <div className="lbl text-warn!">{t('home.schedule.title')}</div>
-      <div className="mt-1 flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+      <div className={`mt-1 ${BESIDE}`}>
+        <div className={BESIDE_TEXT}>
           <div className="font-semibold break-words" title={notice.file}>
             {t('home.schedule.not_started', { file: displayName(notice.file), time: fmtDayTime(notice.at) })}
           </div>
@@ -398,15 +400,6 @@ function ScheduledPrint({ schedule, notice }: { schedule: PrintSchedule | null; 
           {t('common.ok')}
         </button>
       </div>
-    </div>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="lbl">{label}</div>
-      <div className="num text-[15px] font-semibold">{value}</div>
     </div>
   )
 }

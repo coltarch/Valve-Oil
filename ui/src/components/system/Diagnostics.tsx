@@ -8,6 +8,7 @@ import type { SeriesBuffer } from './chart-data'
 import { DiagnosticsEditor } from './DiagnosticsEditor'
 import { StateExplorer } from './StateExplorer'
 import { FaultCheckCard } from './FaultCheck'
+import { StoredFaultsCard } from './StoredFaults'
 import { t } from '../../i18n'
 import { tr } from '../../i18n/rich'
 
@@ -20,34 +21,38 @@ export function Diagnostics() {
   }, [])
   const cards = allCards(containers).filter((c) => c.enabled)
   return (
-    <div className="grid grid-cols-1 gap-3.5">
-      <FaultCheckCard />
-      <Card
-        title={t('system.tabs.diagnostics')}
-        icon={<ChartLine size={15} />}
-        aside={
-          <button className="btn btn-sm btn-primary" onClick={() => setEditing({ ...defaultCard(), id: '' })}>
-            <Plus size={14} /> {t('system.diagnostics.add_chart')}
-          </button>
-        }
-      >
-        <p className="m-0 text-ink-2">
-          {/* i18n-ignore: a collector expression */}
-          {tr('system.diagnostics.about', { example: <span className="code">printer.motion_report.live_velocity</span> })}
-        </p>
-        {klippy !== 'ready' && <p className="mb-0 text-warn">{t('system.diagnostics.paused')}</p>}
-      </Card>
-      {!loaded ? (
-        <Loading className="p-6" />
-      ) : cards.length === 0 ? (
-        <Empty>{t('system.diagnostics.none')}</Empty>
-      ) : (
-        <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-2">
-          {cards.map((c) => (
-            <ChartCard key={c.id} config={c} onEdit={() => setEditing(structuredClone(c))} />
-          ))}
-        </div>
-      )}
+    // A wide screen has the state explorer beside the rest rather than under it.
+    <div className="grid grid-cols-1 items-start gap-3.5 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-1 gap-3.5">
+        <FaultCheckCard />
+        <StoredFaultsCard />
+        <Card
+          title={t('system.tabs.diagnostics')}
+          icon={<ChartLine size={15} />}
+          aside={
+            <button className="btn btn-sm btn-primary" onClick={() => setEditing({ ...defaultCard(), id: '' })}>
+              <Plus size={14} /> {t('system.diagnostics.add_chart')}
+            </button>
+          }
+        >
+          <p className="m-0 max-w-[80ch] text-ink-2">
+            {/* i18n-ignore: a collector expression */}
+            {tr('system.diagnostics.about', { example: <span className="code [overflow-wrap:anywhere]">printer.motion_report.live_velocity</span> })}
+          </p>
+          {klippy !== 'ready' && <p className="mb-0 text-warn">{t('system.diagnostics.paused')}</p>}
+        </Card>
+        {!loaded ? (
+          <Loading className="p-6" />
+        ) : cards.length === 0 ? (
+          <Empty>{t('system.diagnostics.none')}</Empty>
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,560px),1fr))] items-start gap-3.5">
+            {cards.map((c) => (
+              <ChartCard key={c.id} config={c} onEdit={() => setEditing(structuredClone(c))} />
+            ))}
+          </div>
+        )}
+      </div>
       <Card title={t('system.diagnostics.state_explorer')} icon={<ListTree size={15} />}>
         <StateExplorer />
       </Card>
@@ -96,7 +101,6 @@ function AxisChart({ axis, buf, height }: { axis: ChartAxis; buf: SeriesBuffer; 
     fill: m.style.fillOpacity / 100,
     hidden: !m.style.displayLegend,
   }))
-  const last = (v: number[]) => (v.length ? v[v.length - 1] : NaN)
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px]">
@@ -104,7 +108,7 @@ function AxisChart({ axis, buf, height }: { axis: ChartAxis; buf: SeriesBuffer; 
         {series
           .filter((s) => !s.hidden)
           .map((s) => {
-            const v = last(s.values)
+            const v = s.values.at(-1) ?? NaN
             return (
               <span key={s.key} className="flex items-center gap-1.5">
                 <span className="swatch" style={{ background: s.color }} />

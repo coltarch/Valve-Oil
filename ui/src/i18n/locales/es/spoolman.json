@@ -43,9 +43,6 @@
     "title": "Selección de bobina",
     "manage": "Gestionar bobinas",
     "search_label": "Buscar bobinas",
-    "sort_by": "Ordenar por",
-    "ascending": "Ascendente",
-    "descending": "Descendente",
     "sort_ascending": "Orden ascendente",
     "sort_descending": "Orden descendente",
     "all_materials": "Todos los materiales",
@@ -69,12 +66,8 @@
   },
   "sort": {
     "id": "ID",
-    "material": "Material",
     "remaining_weight": "Peso restante",
-    "used_weight": "Peso usado",
-    "location": "Ubicación",
-    "first_used": "Primer uso",
-    "last_used": "Último uso"
+    "used_weight": "Peso usado"
   },
   "check": {
     "no_spool": "No has seleccionado ninguna bobina. ¿Seguro que quieres imprimir sin seguimiento de filamento?",

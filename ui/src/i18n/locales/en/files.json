@@ -56,12 +56,6 @@
     "modified": "Modified",
     "size": "Size"
   },
-  "outcome": {
-    "completed": "Completed",
-    "cancelled": "Cancelled",
-    "interrupted": "Interrupted",
-    "failed": "Failed"
-  },
   "read_only": "Read only",
   "move": {
     "title_named": "Move {{name}}",
@@ -76,7 +70,6 @@
     "permissions": "Permissions",
     "read_write": "Read and write",
     "last_print": "Last print",
-    "colors": "Colors",
     "all_metadata": "All metadata"
   },
   "browser": {
@@ -104,8 +97,6 @@
     "preparing_zip": "Preparing the zip…",
     "created": "Created {{name}}",
     "queued_named": "Added {{name}} to the job queue",
-    "queued_files_one": "Added {{count}} file to the job queue",
-    "queued_files_other": "Added {{count}} files to the job queue",
     "refreshed_named": "Refreshed {{name}}’s metadata",
     "refreshed_files_one": "Refreshed the metadata of {{count}} file",
     "refreshed_files_other": "Refreshed the metadata of {{count}} files",
@@ -113,22 +104,19 @@
     "copied": "Copied {{name}} to the configuration",
     "add_file": "Add file",
     "add_dir": "Add directory",
-    "add_to_queue": "Add to queue",
     "move": "Move",
     "folder": "Folder",
     "sort_by": "Sort by",
+    "list_options": "Sort, view, and filters",
     "descending": "Descending",
     "ascending": "Ascending",
     "clear_selection": "Clear selection",
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected",
-    "more": "More",
     "search": "Search all folders",
-    "clear_search": "Clear search",
     "list": "List",
     "grid": "Grid",
     "filters": "Filters",
-    "columns": "Columns",
     "upload_files": "Upload files",
     "upload_folder": "Upload folder",
     "upload_and_print": "Upload and print",
@@ -146,8 +134,7 @@
     "disk_low": "Low on disk space: {{free}} free of {{total}}",
     "disk": "Disk: {{free}} free of {{total}}",
     "drop_title": "Drop files and folders to upload them",
-    "drop_to": "to {{path}}",
-    "printed": "Printed"
+    "drop_to": "to {{path}}"
   },
   "menu": {
     "print": "Print",
@@ -159,8 +146,7 @@
     "refresh_metadata": "Refresh metadata",
     "download_zip": "Download as zip",
     "create_zip": "Create zip archive",
-    "copy_to_config": "Copy to configuration",
-    "duplicate": "Duplicate"
+    "copy_to_config": "Copy to configuration"
   },
   "ops": {
     "locked": "fluidd.cfg is read-only. Valve Oil leaves it as QIDI ships it.",
@@ -174,7 +160,6 @@
     "upload_locked": "fluidd.cfg is read-only, so it wasn’t uploaded."
   },
   "screen": {
-    "title": "Files",
     "roots": "File roots"
   },
   "share": {

@@ -25,25 +25,39 @@ import { deriveBox, slotByIndex } from '../../state/box-model'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../../qidi/qidi-box'
 import { SlotPanel, TangledNotice } from './SlotPanel'
 
-// 2A (4) and 2B (5) hold filament at their inlets, and Valve Oil marked 2A Tangled.
-function panel(index: number, status: Record<string, unknown> = {}) {
+// The panel of the slot at `index` on a printer whose Klipper objects are `status`.
+function show(index: number, status: Record<string, unknown>, klippy = 'ready') {
   data.printer = {
-    conn: 'open', klippy: 'ready', objects: [], console: [], commands: [],
-    status: {
-      multi_color_controller: {},
-      save_variables: { variables: { box_count: 2, enable_box: 1, slot_sync: 'slot-1' } },
-      print_stats: { state: 'standby' },
-      'box_stepper slot4': { runout_button: 0 },
-      'box_stepper slot5': { runout_button: 0 },
-      vo_box_runout_continue: { mode: 'pause', tangled: [4] },
-      ...status,
-    },
+    conn: 'open', klippy, objects: [], console: [], commands: [],
+    status: { multi_color_controller: {}, print_stats: { state: 'standby' }, ...status },
   } as unknown as PrinterState
   const box = deriveBox(data.printer, { database: null, databaseError: false })
   return render(createElement(SlotPanel, { box, slot: slotByIndex(box, index)! })).container
 }
 
+// 2A (4) and 2B (5) hold filament at their inlets, and Valve Oil marked 2A Tangled.
+const panel = (index: number, status: Record<string, unknown> = {}) => show(index, {
+  save_variables: { variables: { box_count: 2, enable_box: 1, slot_sync: 'slot-1' } },
+  'box_stepper slot4': { runout_button: 0 },
+  'box_stepper slot5': { runout_button: 0 },
+  vo_box_runout_continue: { mode: 'pause', tangled: [4] },
+  ...status,
+})
+
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent!.trim()).filter(Boolean)
+
+describe('a slot on a Box left out until it has the Valve Oil Box firmware', () => {
+  const warning = { id: 'box_firmware_not_valve_oil_box2', level: 'warning', title: 'Box 2 is left out until it has the Valve Oil Box firmware.', message: '' }
+  const labels = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent!.trim())
+
+  it('offers Eject, and neither Load nor Read RFID', () => {
+    expect(labels(panel(5))).toEqual(expect.arrayContaining(['Load', 'Eject', 'Read RFID']))
+    const left = labels(panel(5, { vo_printer_warnings: { warnings: [warning] } }))
+    expect(left).toContain('Eject')
+    expect(left).not.toContain('Load')
+    expect(left).not.toContain('Read RFID')
+  })
+})
 
 describe('a Box slot marked Tangled', () => {
   it('says so and what to do, offers Clear Tangled and Eject, and hides Load', () => {
@@ -94,19 +108,10 @@ describe("the external spool's USB tag reader", () => {
   const READER = 'ACS ACR1552U (072f:2224)'
 
   // The external spool on a printer without a Box, with the reader's status (none when undefined).
-  function external(tagReader?: unknown, klippy = 'ready') {
-    data.printer = {
-      conn: 'open', klippy, objects: [], console: [], commands: [],
-      status: {
-        multi_color_controller: {},
-        save_variables: { variables: { box_count: 0, slot_sync: 'slot16' } },
-        print_stats: { state: 'standby' },
-        ...(tagReader === undefined ? {} : { vo_usb_tag_reader: tagReader }),
-      },
-    } as unknown as PrinterState
-    const box = deriveBox(data.printer, { database: null, databaseError: false })
-    return render(createElement(SlotPanel, { box, slot: slotByIndex(box, QIDI_BOX_EXTERNAL_SLOT)! })).container
-  }
+  const external = (tagReader?: unknown, klippy?: string) => show(QIDI_BOX_EXTERNAL_SLOT, {
+    save_variables: { variables: { box_count: 0, slot_sync: 'slot16' } },
+    ...(tagReader === undefined ? {} : { vo_usb_tag_reader: tagReader }),
+  }, klippy)
   const row = (el: Element) => el.querySelector(`[title="${READER}"]`)
   const MESSAGES = ['Tag reader ready', 'Tag read:', 'Tag not recognized', 'Tag ignored during a print', 'Tag moved away too soon']
   const noRow = (el: Element) => {

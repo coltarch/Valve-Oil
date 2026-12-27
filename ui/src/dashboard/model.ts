@@ -1,7 +1,7 @@
 import type { ComponentType, CSSProperties, ReactNode } from 'react'
 import type { Route } from '../lib/router'
 
-export type DashboardSize = 'desktop' | 'tablet' | 'phone'
+export type DashboardSize = 'desktop' | 'phone'
 export type Rectangle = { x: number; y: number; width: number; height: number }
 
 export type Block =
@@ -12,20 +12,21 @@ export type Placement = Pick<Rectangle, 'x' | 'y' | 'width'> & {
   id: string
   sizing: 'intrinsic' | 'fill' | 'cells'
   height?: number
-  minWidth?: number
-  maxWidth?: number
   sticky?: boolean
 }
 
 export type GridDefinition = {
-  mode: 'flow' | 'cells'
+  /**
+   * `flow` measures the blocks and stacks them, `cells` puts them on rows of equal height, and `placed` puts them at
+   * their own `y` and `height` in pixels, in the order given.
+   */
+  mode: 'flow' | 'cells' | 'placed'
   columns: number
   gap: number
   placements: readonly Placement[]
 }
 
 export type LayoutTemplate = {
-  id: string
   sizes: Record<DashboardSize, GridDefinition>
 }
 
@@ -55,7 +56,6 @@ type PageBase<R extends Route> = {
   route: R
   title?: ReactNode
   actions?: ReactNode
-  maxWidth?: number
   allowedKinds: readonly string[]
   blocks: readonly Block[]
   registry: WidgetRegistry

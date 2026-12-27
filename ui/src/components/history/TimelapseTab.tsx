@@ -2,10 +2,11 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Archive, Download, Ellipsis, Film, Image as ImageIcon, Pencil, Play, Settings2, Trash2, Video } from 'lucide-react'
 import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirmDelete } from '../ui'
 import { href } from '../../lib/router'
-import { saveUrl } from '../../lib/browser'
+import { useBusy } from '../../lib/browser'
 import { fmtDateTime, fmtSize } from '../../lib/format'
 import { attempt, toast } from '../toast'
 import { client } from '../../state/printer'
+import { downloadFile } from '../../state/files'
 import { postTimelapseSettings, renderTimelapse, saveTimelapseFrames, useTimelapse, useTimelapseFiles } from '../../state/history'
 import { frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
 import { usePageVisible } from '../visibility'
@@ -14,17 +15,28 @@ import { t } from '../../i18n'
 /** Fluidd's Timelapse page: the rendered videos, the current print's frames and render, and the settings. */
 export function TimelapseTab() {
   const [render, setRender] = useState<null | { renderable: boolean }>(null)
+  const active = useStatusShows()
   return (
-    <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
-      <div className="grid gap-3.5 lg:order-2">
-        <StatusCard onRender={() => setRender({ renderable: true })} />
-        <SettingsCard onRenderSettings={() => setRender({ renderable: false })} />
+    <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
+      {/* Beside the videos on a wide page. In one column the videos come first, unless this print has frames. */}
+      <div className="contents lg:order-2 lg:grid lg:gap-3.5">
+        <div className={active ? 'order-first' : 'max-lg:order-1'}>
+          <StatusCard onRender={() => setRender({ renderable: true })} />
+        </div>
+        <div className="max-lg:order-2">
+          <SettingsCard onRenderSettings={() => setRender({ renderable: false })} />
+        </div>
       </div>
       <FilesCard />
       {render && <RenderSettingsDialog renderable={render.renderable} onClose={() => setRender(null)} />}
     </div>
   )
 }
+
+const isRendering = (render: { status: string } | null) => !!render && render.status !== 'success'
+
+/** Whether the status card has frames, or a render under way, to show. */
+const useStatusShows = () => useTimelapse((s) => !!lastFrame(s.lastFrame)?.uniqueCount || isRendering(s.render))
 
 const settingsOrDefaults = (s: TimelapseSettings | null) => s ?? (TIMELAPSE_DEFAULTS as TimelapseSettings)
 
@@ -37,9 +49,10 @@ function StatusCard({ onRender }: { onRender: () => void }) {
   const frame = lastFrame(info)
   const count = frame?.uniqueCount ?? 0
   const [picked, setPicked] = useState(0)
-  const [saving, setSaving] = useState(false)
+  const [saving, whileSaving] = useBusy()
   const selected = picked && picked <= count ? picked : count
-  const rendering = !!render && render.status !== 'success'
+  const rendering = isRendering(render)
+  const shows = useStatusShows()
   const progress = render?.status === 'running' ? render.progress : 0
   const latest = frame?.file && selected ? client.fileUrl('timelapse_frames', frameFile(frame.file, selected)) : null
   // A hidden page keeps the frame it showed rather than downloading each new one; it catches up when shown.
@@ -49,52 +62,52 @@ function StatusCard({ onRender }: { onRender: () => void }) {
   const url = shown.current
 
   const save = async () => {
-    setSaving(true)
-    const r = await attempt(saveTimelapseFrames)
+    const r = await whileSaving(() => attempt(saveTimelapseFrames))
     if (r?.status === 'finished' && r.zipfile) toast(t('history.timelapse.saved_frames', { file: r.zipfile.split('/').pop() }))
     else if (r?.status === 'skipped') toast(t('history.timelapse.no_frames_to_save'), 'error')
-    setSaving(false)
   }
 
   return (
     <Card title={t('history.timelapse.status_title')} icon={<Film size={14} />} aside={count ? t('history.timelapse.frames', { count }) : undefined}>
-      <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl well">
-        {url ? (
-          <img src={url} alt={t('history.timelapse.frame_n', { n: selected })} className="h-full w-full object-contain" style={{ filter: rendering ? `saturate(${progress}%)` : undefined }} />
-        ) : (
-          <span className="px-6 text-center text-ink-3">{t('history.timelapse.no_frames')}</span>
-        )}
-        {rendering && (
-          <span className="absolute inset-0 grid place-items-center bg-black/35">
-            <Ring value={progress} />
-          </span>
-        )}
-      </div>
-      <div className="mt-3 flex items-center gap-3">
-        <span className="lbl w-[52px]">{t('history.timelapse.frame')}</span>
-        <input
-          type="range"
-          className="min-w-0 flex-1 accent-[var(--accent)]"
-          min={1}
-          max={Math.max(1, count)}
-          value={selected || 1}
-          disabled={!count || rendering}
-          onChange={(e) => setPicked(Number(e.target.value) === count ? 0 : Number(e.target.value))}
-          aria-label={t('history.timelapse.frame')}
-        />
-        <span className="num w-[78px] text-right text-[12.5px] font-semibold text-ink-2">
-          {selected || 0} / {count}
-        </span>
-      </div>
-      {render?.status === 'started' && <div className="mt-2 text-[12.5px] text-ink-3">{render.msg}</div>}
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <button className="btn" disabled={!count || saving} onClick={save}>
-          {saving ? <Spinner size={14} /> : <Archive size={15} />} {t('history.timelapse.save_frames')}
-        </button>
-        <button className="btn btn-primary" disabled={!count || rendering} onClick={onRender}>
-          <Play size={15} /> {t('history.timelapse.render')}
-        </button>
-      </div>
+      {!shows ? (
+        <div className="text-ink-3">{t('history.timelapse.no_frames')}</div>
+      ) : (
+        <>
+          <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl well">
+            {url && <img src={url} alt={t('history.timelapse.frame_n', { n: selected })} className="h-full w-full object-contain" style={{ filter: rendering ? `saturate(${progress}%)` : undefined }} />}
+            {rendering && (
+              <span className="absolute inset-0 grid place-items-center bg-black/35">
+                <Ring value={progress} />
+              </span>
+            )}
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <span className="lbl w-[52px]">{t('history.timelapse.frame')}</span>
+            <input
+              type="range"
+              className="min-w-0 flex-1 accent-[var(--accent)]"
+              min={1}
+              max={Math.max(1, count)}
+              value={selected || 1}
+              disabled={!count || rendering}
+              onChange={(e) => setPicked(Number(e.target.value) === count ? 0 : Number(e.target.value))}
+              aria-label={t('history.timelapse.frame')}
+            />
+            <span className="num w-[78px] text-right text-[12.5px] font-semibold text-ink-2">
+              {selected || 0} / {count}
+            </span>
+          </div>
+          {render?.status === 'started' && <div className="mt-2 text-[12.5px] text-ink-3">{render.msg}</div>}
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <button className="btn" disabled={!count || saving} onClick={save}>
+              {saving ? <Spinner size={14} /> : <Archive size={15} />} {t('history.timelapse.save_frames')}
+            </button>
+            <button className="btn btn-primary" disabled={!count || rendering} onClick={onRender}>
+              <Play size={15} /> {t('history.timelapse.render')}
+            </button>
+          </div>
+        </>
+      )}
     </Card>
   )
 }
@@ -251,9 +264,7 @@ function RenderSettingsDialog({ renderable, onClose }: { renderable: boolean; on
         sub={t('history.timelapse.crf_sub')}
         blocked={b('constant_rate_factor')}
       >
-        <span className="flex items-center gap-2.5">
-          <CrfSlider value={s.constant_rate_factor} disabled={b('constant_rate_factor')} />
-        </span>
+        <CrfSlider value={s.constant_rate_factor} disabled={b('constant_rate_factor')} />
       </Row>
       {toggle('previewimage', t('history.timelapse.thumbnail'))}
     </Dialog>
@@ -269,10 +280,10 @@ function CrfSlider({ value, disabled }: { value: number; disabled: boolean }) {
     setV(value)
   }
   return (
-    <>
+    <span className="flex items-center gap-2.5">
       <input type="range" min={0} max={51} value={v} disabled={disabled} className="w-[120px] accent-[var(--accent)] sm:w-[160px]" aria-label={t('history.timelapse.crf')} onChange={(e) => setV(Number(e.target.value))} onPointerUp={() => v !== value && post({ constant_rate_factor: v })} onKeyUp={() => v !== value && post({ constant_rate_factor: v })} />
       <span className="num w-6 text-right font-semibold">{v}</span>
-    </>
+    </span>
   )
 }
 
@@ -291,9 +302,9 @@ function FilesCard() {
       ) : items.length === 0 ? (
         <Empty>{t('history.timelapse.empty')}</Empty>
       ) : (
-        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3 wide:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
           {items.map((it) => (
-            <FileTile key={it.key} item={it} onOpen={() => (it.kind === 'archive' || it.kind === 'other' ? download(it.file.path) : setOpen(it))} />
+            <FileTile key={it.key} item={it} onOpen={() => (it.kind === 'archive' || it.kind === 'other' ? downloadFile('timelapse', it.file.path) : setOpen(it))} />
           ))}
         </div>
       )}
@@ -303,8 +314,6 @@ function FilesCard() {
 }
 
 const fileUrl = (path: string) => client.fileUrl('timelapse', path)
-
-const download = (path: string) => saveUrl(fileUrl(path), path.split('/').pop() ?? path)
 
 async function remove(item: TimelapseItem) {
   const paired = item.kind === 'video' && item.poster ? item.poster : null
@@ -322,7 +331,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
   const Icon = item.kind === 'archive' ? Archive : item.kind === 'image' ? ImageIcon : Film
   return (
     <div className="overflow-hidden rounded-xl well">
-      <button className="group relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'history.timelapse.open', { name: item.title })}>
+      <button className="group relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'tune.phase.open_named', { name: item.title })}>
         {item.poster && !broken ? <img src={fileUrl(item.poster.path)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} /> : <Icon size={30} />}
         {item.kind === 'video' && (
           <span className="absolute grid h-11 w-11 place-items-center rounded-full bg-black/55 text-white transition group-hover:scale-110 group-hover:bg-black/70">
@@ -336,7 +345,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
             {item.title}
           </div>
           <div className="text-[12px] text-ink-3">
-            {fmtDateTime((item.when ?? item.file.modified) * 1000)} · {fmtSize(item.file.size)}
+            {fmtDateTime((item.when ?? item.file.modified) * 1000)} · <span className="whitespace-nowrap">{fmtSize(item.file.size)}</span>
             {item.kind === 'archive' ? ` · ${t('history.timelapse.kind_frames')}` : item.kind === 'image' ? ` · ${t('history.timelapse.kind_image')}` : ''}
           </div>
         </div>
@@ -344,7 +353,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
           button={<Ellipsis size={16} />}
           label={t('history.timelapse.actions')}
           items={[
-            { label: t('common.download'), icon: <Download size={15} />, onSelect: () => download(item.file.path) },
+            { label: t('common.download'), icon: <Download size={15} />, onSelect: () => downloadFile('timelapse', item.file.path) },
             { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => remove(item) },
           ]}
         />
@@ -362,7 +371,7 @@ function PlayerDialog({ item, onClose }: { item: TimelapseItem; onClose: () => v
       title={item.title}
       footer={
         <>
-          <span className="mr-auto text-[12.5px] text-ink-3">
+          <span className="mr-auto text-[12.5px] text-ink-3 max-sm:w-full">
             {fmtDateTime((item.when ?? item.file.modified) * 1000)} · {fmtSize(item.file.size)}
           </span>
           <button className="btn btn-danger" onClick={() => remove(item).then((gone) => gone && onClose())}>

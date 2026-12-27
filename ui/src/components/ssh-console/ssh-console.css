@@ -82,10 +82,10 @@
 .ssh-panel .big-ic { width: 52px; height: 52px; border-radius: 15px; background: var(--accent-tint); color: var(--accent-ink); display: grid; place-items: center; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .ssh-panel h4 { margin: 0; font-size: 18px; font-weight: 700; }
 
-.ssh-find { position: absolute; z-index: 7; top: 8px; right: 14px; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 11px; background: var(--surface); box-shadow: var(--shadow-overlay); }
-.ssh-find input { width: 200px; }
+.ssh-find { position: absolute; z-index: 7; top: 8px; right: 14px; max-width: calc(100% - 28px); display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 11px; background: var(--surface); box-shadow: var(--shadow-overlay); }
+.ssh-find input { flex: 1 1 200px; width: 200px; min-width: 0; }
 
-.ssh-menu { position: absolute; z-index: 8; min-width: 230px; }
+.ssh-menu { min-width: 230px; }
 .ssh-menu .k { margin-left: auto; padding-left: 16px; font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); }
 .ssh-menu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 2px; }
 
@@ -112,7 +112,9 @@
 .ssh-window.docked-bottom { border-radius: 14px 14px 0 0; }
 .ssh-window.docked-right { border-radius: 14px 0 0 14px; }
 /* Below the top bar, so its emergency stop stays in reach. */
+.ssh-window.front { z-index: 46; }
 .ssh-window.sheet { left: 0; right: 0; bottom: 0; border-radius: 0; z-index: 55; }
+.ssh-window.sheet.front { z-index: 56; }
 .ssh-window.sheet .window-head { padding-top: max(6px, env(safe-area-inset-top)); }
 .ssh-window-resize { position: absolute; z-index: 9; touch-action: none; }
 .ssh-window-resize.se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
@@ -125,6 +127,15 @@
 @container (max-width: 560px) { .ssh-tool-text { display: none; } }
 .ssh-window .ssh-quick { flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 6px 10px; border-top: 1px solid var(--line); scrollbar-width: thin; }
 .ssh-window .ssh-quick > * { flex: none; }
-.ssh-window-min { position: fixed; z-index: 45; right: 18px; bottom: 18px; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; border: 0; background: var(--surface); color: var(--ink); font-weight: 650; box-shadow: 0 0 0 1px var(--line-strong), 0 12px 32px rgb(0 0 0 / 0.35); }
+.ssh-window-min { z-index: 45; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; border: 0; background: var(--surface); color: var(--ink); font-weight: 650; box-shadow: 0 0 0 1px var(--line-strong), 0 12px 32px rgb(0 0 0 / 0.35); }
 .ssh-window-min svg { color: var(--accent-ink); }
-.iconbtn.ssh-on { background: var(--accent-tint); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* A short window, such as a phone on its side or with its keyboard up, keeps its height for the terminal. */
+@media (height < 28rem) {
+  .ssh-strip, .ssh-window .ssh-quick { display: none; }
+  @container (min-width: 600px) {
+    .ssh-window-top { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+    .ssh-window-top > * { border-bottom: 0; padding-block: 3px; }
+    .ssh-window-top > .window-head { flex: 1; order: 1; }
+    .ssh-window-top .ssh-tool-text { display: none; }
+  }
+}

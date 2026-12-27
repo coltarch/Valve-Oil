@@ -2,14 +2,14 @@
 // motor harmonics' ridges along their diagonals, and the change in dB as a flat heat map beside it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { ChartTip, Segmented } from '../ui'
-import { useTheme } from '../../lib/theme'
+import { Segmented } from '../ui'
+import { useTheme, type Theme } from '../../lib/theme'
 import { useWidth } from './common'
-import { signed } from './chart'
-import { AxisText } from '../chart'
+import { XTicks, signed } from './chart'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { heatColor, heatInto } from './ShakeTuneCharts'
-import { dragTurn, sizeCanvas, orbitProject, seg, shape, useThemeChange, useWheelZoom, type OrbitView, type Projected } from './orbit'
-import { prefersReducedMotion } from './phase-anim'
+import { orbitProject, seg, shape, startCanvas, useOrbitPointer, useWheelZoom, type OrbitView, type Projected } from './orbit'
+import { animate, easeInOut, prefersReducedMotion } from './phase-anim'
 import { Caption, ChartHead, ScaleBar, divColor, divStops, fmtSpeed, fmtUm, logTicks } from './PhaseCharts'
 import { blendGrid, harmonicHz, type Landscape } from './phase-math'
 import { t } from '../../i18n'
@@ -38,7 +38,6 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
   const [arm, setArm] = useState<'off' | 'on'>(() => (prefersReducedMotion() ? 'on' : 'off'))
   const [blend, setBlend] = useState(arm === 'on' ? 1 : 0)
   const [hover, setHover] = useState<Hover | null>(null)
-  const drag = useRef<{ x: number; y: number } | null>(null)
   const cur = useRef(blend)
   // Whether any of the surface is on screen: the sink below the fold ends without drawing its frames.
   const seen = useRef(true)
@@ -64,19 +63,11 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       return
     }
     const from = cur.current
-    let start = 0
-    let frame = 0
-    const step = (now: number) => {
-      if (!start) start = now
-      const u = Math.min(1, (now - start) / 1600)
-      const e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
-      cur.current = from + (target - from) * e
+    return animate(1600, 0, (u) => {
+      cur.current = from + (target - from) * easeInOut(u)
       // Off screen nobody sees the frames between, so only the last is drawn; scrolled to midway, it carries on.
       if (seen.current || u >= 1) setBlend(cur.current)
-      if (u < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
+    })
   }, [arm])
 
   const grid = useMemo(() => blendGrid(land.off, land.on, blend), [land, blend])
@@ -90,19 +81,15 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
   const project = useCallback((f: number, s: number, d: number): Projected => orbitProject(xn(f), yn(s), zn(d), view, width, height), [xn, yn, zn, view, width, height])
 
   // The theme's colours, read once per theme rather than on every frame of a drag or the sink.
-  const colors = useRef<{ ink: string; ink2: string; line: string; ghostInk: string } | null>(null)
+  const [theme] = useTheme()
+  const colors = useRef<{ theme: Theme; ink: string; ink2: string; line: string; ghostInk: string } | null>(null)
   const draw = useCallback(() => {
-    const c = canvas.current
-    if (!c) return
-    const dpr = window.devicePixelRatio || 1
-    sizeCanvas(c, width, height, dpr)
-    const ctx = c.getContext('2d')
+    const ctx = startCanvas(canvas.current, width, height)?.ctx
     if (!ctx) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
-    if (!colors.current) {
-      const css = getComputedStyle(c)
+    if (colors.current?.theme !== theme) {
+      const css = getComputedStyle(ctx.canvas)
       colors.current = {
+        theme,
         ink: css.getPropertyValue('--ink-3').trim() || '#888',
         ink2: css.getPropertyValue('--ink-2').trim() || '#aaa',
         line: css.getPropertyValue('--line-strong').trim() || '#444',
@@ -158,7 +145,8 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       if (i !== speeds.length - 1 && (i % sideStep || speeds.length - 1 - i < sideStep)) return
       const p = project(frontF, s, lo)
       ctx.textAlign = frontF === f0 ? 'right' : 'left'
-      ctx.fillText(fmtSpeed(s), p.sx + (frontF === f0 ? -8 : 8), p.sy - 4)
+      const wide = ctx.measureText(fmtSpeed(s)).width
+      ctx.fillText(fmtSpeed(s), frontF === f0 ? Math.max(p.sx - 8, wide) : Math.min(p.sx + 8, width - wide), p.sy - 4)
     })
 
     // The surface, back to front.
@@ -232,19 +220,13 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       ctx.fillText(`H${h}`, end.sx + 5, y)
     })
     ctx.setLineDash([])
-  }, [land, grid, blend, project, width, height, harmonics, periodMm])
+  }, [land, grid, blend, project, width, height, harmonics, periodMm, theme])
 
   // One draw per animation frame however many drags, wheel turns or sink steps come in it.
-  const drawRef = useRef(draw)
-  drawRef.current = draw
   useEffect(() => {
     const id = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(id)
   }, [draw])
-  useThemeChange(() => {
-    colors.current = null
-    drawRef.current()
-  })
   useWheelZoom(canvas, setView)
 
   const pick = (sx: number, sy: number): Hover | null => {
@@ -257,6 +239,8 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       }
     return best
   }
+  const reset = () => setView(viewFor(width))
+  const { pointer } = useOrbitPointer(setView, pick, setHover, reset)
   const hv = hover ? { f: land.freqs[hover.j], s: land.speeds[hover.i], d: grid[hover.i][hover.j] } : null
   // The hovered point's dot sits over the surface on its own, so pointing doesn't redraw the surface.
   const dot = hover && hv ? project(hv.f, hv.s, hv.d) : null
@@ -276,7 +260,7 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
                 { value: 'on', label: t('tune.phase.on') },
               ]}
             />
-            <button type="button" className="iconbtn" title={t('tune.phase.reset_view')} aria-label={t('tune.phase.reset_view')} onClick={() => setView(viewFor(width))}>
+            <button type="button" className="iconbtn" title={t('tune.phase.reset_view')} aria-label={t('tune.phase.reset_view')} onClick={reset}>
               <RotateCcw size={14} />
             </button>
           </span>
@@ -285,40 +269,22 @@ export function LandscapeSurface({ land, periodMm, harmonics, height: tall = 380
       <div ref={wrap} className="relative w-full select-none" style={{ height }}>
         <canvas
           ref={canvas}
-          style={{ width: '100%', height, touchAction: 'none', cursor: 'grab', display: 'block' }}
+          style={{ width: '100%', height, touchAction: 'pan-y', cursor: 'grab', display: 'block' }}
           role="img"
           aria-label={t('tune.phase.landscape_label')}
-          onPointerDown={(e) => {
-            ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-            drag.current = { x: e.clientX, y: e.clientY }
-            setHover(null)
-          }}
-          onPointerMove={(e) => {
-            const d = drag.current
-            if (d) {
-              dragTurn(d, e, setView)
-              return
-            }
-            if (e.pointerType !== 'mouse') return
-            const r = (e.target as HTMLElement).getBoundingClientRect()
-            setHover(pick(e.clientX - r.left, e.clientY - r.top))
-          }}
-          onPointerUp={() => (drag.current = null)}
-          onPointerCancel={() => (drag.current = null)}
-          onPointerLeave={() => setHover(null)}
-          onDoubleClick={() => setView(viewFor(width))}
+          {...pointer}
         />
         {dot && (
           <span className="pointer-events-none absolute rounded-full" style={{ left: dot.sx - 5.5, top: dot.sy - 5.5, width: 11, height: 11, background: '#fff', border: '2px solid #0b0b0b' }} />
         )}
         {hover && hv && (
-          <ChartTip style={{ left: Math.min(hover.sx + 12, width - 180), top: Math.max(0, hover.sy - 56) }}>
+          <PlacedTip from={hover.sx} width={width} top={Math.max(0, hover.sy - 56)}>
             <div className="num text-ink-2">
               {Math.round(hv.f)} Hz · {fmtSpeed(hv.s)} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <div className="num font-bold">{`${fmtUm(10 ** (hv.d / 20))} µm`}</div>
-          </ChartTip>
+          </PlacedTip>
         )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -367,6 +333,12 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
   const sy = (i: number) => top + plotH - ((i + 0.5) / ns) * plotH
   const ticks = logTicks(land.freqs[0], land.freqs[nf - 1], plotW).filter((v) => [20, 50, 100, 200, 500, 1000].includes(v))
   const cell = hover ? land.change[hover.i]?.[hover.j] : null
+  const pointer = useChartPointer((at) => {
+    if (!at) return setHover(null)
+    const j = Math.floor(((at.x - left) / plotW) * nf)
+    const i = ns - 1 - Math.floor(((at.y - top) / plotH) * ns)
+    setHover(j >= 0 && j < nf && i >= 0 && i < ns ? { i, j, ...at } : null)
+  })
   return (
     <div className="min-w-0">
       <ChartHead title={t('tune.phase.change_map_title')} />
@@ -375,32 +347,22 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
         <svg
           width={width}
           height={height}
-          className="absolute inset-0 block"
+          className="absolute inset-0 block touch-pan-y"
           role="img"
           aria-label={t('tune.phase.change_map_title')}
-          onPointerMove={(e) => {
-            const r = (e.currentTarget as SVGElement).getBoundingClientRect()
-            const j = Math.floor(((e.clientX - r.left - left) / plotW) * nf)
-            const i = ns - 1 - Math.floor(((e.clientY - r.top - top) / plotH) * ns)
-            setHover(j >= 0 && j < nf && i >= 0 && i < ns ? { i, j, x: e.clientX - r.left, y: e.clientY - r.top } : null)
-          }}
-          onPointerLeave={() => setHover(null)}
+          {...pointer}
         >
           {land.speeds.map((s, i) => (
             <AxisText key={s} x={left - 6} y={sy(i) + 4} textAnchor="end">
               {fmtSpeed(s)}
             </AxisText>
           ))}
-          {ticks.map((f) => (
-            <AxisText key={f} x={fx(f)} y={top + plotH + 15} textAnchor="middle">
-              {f}
-            </AxisText>
-          ))}
+          <XTicks ticks={ticks} at={fx} y={top + plotH} label={(f) => f} />
           <AxisText x={left + plotW} y={height - 3} textAnchor="end">
             {t('tune.phase.axis_hz')}
           </AxisText>
           <AxisText x={2} y={height - 3}>
-            {t('tune.phase.axis_mms')}
+            {t('tune.phase.unit_mms')}
           </AxisText>
           {harmonics.map((h) => {
             const pts = land.speeds.map((s, i) => [harmonicHz(h, s, periodMm), i] as const).filter(([f]) => f >= land.freqs[0] && f <= land.freqs[nf - 1])
@@ -416,13 +378,13 @@ export function ChangeHeatmap({ land, periodMm, harmonics, height = 380 }: { lan
           })}
         </svg>
         {hover && (
-          <ChartTip className="whitespace-nowrap" style={{ left: Math.min(hover.x + 12, width - 170), top: Math.max(0, hover.y - 50) }}>
+          <PlacedTip from={hover.x} width={width} top={Math.max(0, hover.y - 50)}>
             <div className="num text-ink-3">
               {Math.round(land.freqs[hover.j])} Hz · {fmtSpeed(land.speeds[hover.i])} {t('tune.phase.unit_mms')}
             </div>
             {/* i18n-ignore: a number and its unit */}
             <b className="num">{cell != null && Number.isFinite(cell) ? `${signed(cell, 1)} dB` : t('tune.phase.too_small')}</b>
-          </ChartTip>
+          </PlacedTip>
         )}
       </div>
       <div className="mt-1">

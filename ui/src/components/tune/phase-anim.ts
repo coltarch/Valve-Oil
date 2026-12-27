@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 /**
  * A value going from 0 to 1 over `ms` after `delayMs`, eased, run once on mount and again whenever `key` changes or
@@ -13,7 +13,6 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 
 export function useTween(ms: number, key: unknown = null, delayMs = 0, ease: (t: number) => number = easeInOut): [number, () => void] {
   const [t, setT] = useState(() => (prefersReducedMotion() ? 1 : 0))
   const [run, setRun] = useState(0)
-  const frame = useRef(0)
   const easing = useRef(ease)
   easing.current = ease
   useEffect(() => {
@@ -22,31 +21,28 @@ export function useTween(ms: number, key: unknown = null, delayMs = 0, ease: (t:
       return
     }
     setT(0)
-    let start = 0
-    const step = (now: number) => {
-      if (!start) start = now
-      const u = Math.min(1, Math.max(0, (now - start) / ms))
-      setT(easing.current(u))
-      if (u < 1) frame.current = requestAnimationFrame(step)
-    }
-    // Nothing moves during the delay, so no frame is asked for until it ends.
-    const wait = afterDelay(delayMs, () => (frame.current = requestAnimationFrame(step)))
-    return () => {
-      wait()
-      cancelAnimationFrame(frame.current)
-    }
+    return animate(ms, delayMs, (u) => setT(easing.current(u)))
   }, [ms, delayMs, key, run])
   const replay = useCallback(() => setRun((r) => r + 1), [])
   return [t, replay]
 }
 
-/** Runs `fn` after `ms` (at once for none); returns what cancels it. */
-export function afterDelay(ms: number, fn: () => void): () => void {
-  if (ms <= 0) {
-    fn()
-    return () => {}
+/** Calls `draw` each frame with 0 to 1 over `ms`, starting after `delayMs`; returns what cancels it. */
+export function animate(ms: number, delayMs: number, draw: (u: number) => void): () => void {
+  let start = 0
+  let frame = 0
+  const step = (now: number) => {
+    if (!start) start = now
+    const u = Math.min(1, Math.max(0, (now - start) / ms))
+    draw(u)
+    if (u < 1) frame = requestAnimationFrame(step)
   }
-  const id = setTimeout(fn, ms)
-  return () => clearTimeout(id)
+  const begin = () => (frame = requestAnimationFrame(step))
+  // Nothing moves during the delay, so no frame is asked for until it ends.
+  const wait = delayMs > 0 ? setTimeout(begin, delayMs) : void begin()
+  return () => {
+    clearTimeout(wait)
+    cancelAnimationFrame(frame)
+  }
 }
 

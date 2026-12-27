@@ -1,15 +1,12 @@
 {
   "screen": {
-    "title": "コントロール",
     "tab_move": "移動",
-    "tab_temps": "温度",
     "tab_outputs": "ファンとライト",
     "tab_macros": "マクロ",
     "tab_limits": "制限"
   },
   "end_of_travel": "{{axis}} は可動範囲の端にあります。",
   "toolhead": {
-    "title": "ツールヘッド",
     "not_homed": "未ホーミング",
     "axes_not_homed": "{{axes}} 未ホーミング",
     "homed": "ホーミング済み",
@@ -43,6 +40,7 @@
   },
   "tools": {
     "title": "ツール",
+    "calibrate": "キャリブレーション",
     "clean_nozzle": "ノズルを清掃",
     "park_toolhead": "ツールヘッドを退避"
   },
@@ -66,21 +64,17 @@
     "smooth_time_label": "プレッシャーアドバンスのスムーズタイム"
   },
   "z_offset": {
-    "title": "Z オフセット",
     "step": "ステップ",
     "closer": "− ベッドに近づける",
     "farther": "+ ベッドから離す",
     "clear": "クリア",
     "save_label": "Z オフセットを保存",
-    "save_config_title": "設定を保存して Klipper を再起動しますか？",
     "save_config_body": "SAVE_CONFIG は保存した変更を printer.cfg に書き込み、Klipper を再起動します。",
-    "save_config": "設定を保存",
     "note_probe": "このオフセットは Klipper を再起動するまで有効です。保存するとプローブのオフセットに反映され、SAVE_CONFIG で保持されます。",
     "note_endstop": "このオフセットは Klipper を再起動するまで有効です。保存するとエンドストップのオフセットに反映され、SAVE_CONFIG で保持されます。"
   },
   "speed_flow": {
-    "title": "速度とフロー",
-    "flow": "フロー"
+    "title": "速度とフロー"
   },
   "limits": {
     "back_to_configured": "設定値 {{value}} {{unit}} に戻す",
@@ -105,7 +99,6 @@
     "unretract_speed": "復帰速度"
   },
   "temps": {
-    "box_heater": "Box {{n}} ヒーター",
     "presets": "プリセット",
     "no_presets": "まだプリセットはありません。設定で追加してください。",
     "cool_down_title": "ヒーターをオフにしますか？",
@@ -115,7 +108,6 @@
     "heaters_note": "目標温度は各ヒーターの制限内に収まります。Box のヒーターは、その Box にロードされたフィラメントによって制限されます。",
     "heater_power": "ヒーター出力",
     "actions": "{{name}}の操作",
-    "turn_off": "オフにする",
     "box_locked": "この Box にロードされたフィラメントは加熱できません。",
     "target_positive": "0 °C より大きい目標温度を入力してください。",
     "breakpoints_error": "2～11 の整数を入力するか、空欄のままにしてください。",
@@ -169,7 +161,6 @@
     "organize": "整理",
     "with_parameters": "パラメーター付きで {{name}}",
     "parameters": "パラメーター",
-    "send": "送信",
     "organize_title": "マクロを整理",
     "categories": "カテゴリー",
     "add_category": "カテゴリーを追加",
@@ -177,7 +168,6 @@
     "all": "すべて",
     "rename_named": "{{name}}の名前を変更",
     "rename_category": "カテゴリー名を変更",
-    "remove_named": "{{name}}を削除",
     "remove_title": "{{name}}を削除しますか？",
     "remove_body": "このカテゴリーのマクロは「未分類」に移動します。",
     "find": "マクロを検索",
@@ -193,13 +183,9 @@
     "disable_while_printing": "印刷中は{{name}}を無効にする",
     "disabled_while_printing": "印刷中は無効",
     "new": "新しいマクロ",
-    "edit": "編集",
-    "edit_named": "{{name}}を編集",
     "not_loaded": "は読み込まれませんでした。{{message}}"
   },
   "macro_editor": {
-    "title_new": "新しいマクロ",
-    "back": "マクロ",
     "unavailable": "このプリンターの Valve Oil ではまだマクロを追加できません。追加するには Valve Oil をアップデートしてください。",
     "not_found": "{{name}} という名前のマクロはありません。",
     "unsaved_body": "このマクロへの変更は保存されていません。保存せずに移動しますか？",
@@ -207,15 +193,12 @@
     "steps": "ステップ",
     "gcode": "G-code",
     "about": "マクロ",
-    "name": "名前",
     "description": "説明",
     "category": "カテゴリー",
     "name_empty": "マクロに名前を付けてください。",
     "name_invalid": "英字、数字、アンダースコアだけを使ってください。",
     "name_taken": "{{name}} はすでにプリンターのコマンドです。",
     "name_yours": "{{name}} という名前のマクロはすでにあります。",
-    "parameters": "パラメーター",
-    "preview": "G-code",
     "preview_empty": "ステップが送信する G-code がここに表示されます。",
     "edit_gcode": "G-code として編集",
     "to_steps_title": "ステップに戻しますか？",
@@ -224,7 +207,6 @@
     "variables": "変数",
     "add_variable": "変数を追加",
     "no_variables": "なし",
-    "variable_name": "名前",
     "gcode_placeholder": "G-code を入力するか、既存のマクロを [gcode_macro] 行ごと貼り付けてください。",
     "pasted": "貼り付けた内容から {{name}} を取り込みました。",
     "pasted_others_other": "貼り付けた内容から {{name}} を取り込みました。残りの {{count}} 個のマクロは、それぞれ新しいマクロに貼り付けてください。",
@@ -241,7 +223,6 @@
     "name_digit_start": "名前を数字で始めたり、1文字目の英字の直後に数字を置いたりすることはできません。",
     "name_digit_middle": "数字は名前の末尾にだけ使ってください。",
     "pasted_ignored": "ここで追加するマクロでは使えない {{options}} を除外しました。",
-    "delete_named": "{{name}}を削除",
     "printing": "マクロの保存と実行は印刷が終わってから行ってください。",
     "variable_name_n": "変数 {{n}} の名前",
     "variable_value_n": "変数 {{n}} の値",
@@ -265,16 +246,12 @@
     "from": "開始",
     "to": "終了",
     "times": "回数",
-    "speed": "速度",
     "stays": "保持",
     "seconds": "時間",
-    "nozzle": "ノズル",
-    "bed": "ベッド",
     "target": "目標",
     "wait_heat": "到達するまで待つ",
     "message_placeholder": "このステップの実行時にコンソールに表示されます",
     "command": "マクロまたはコマンド",
-    "params": "パラメーター",
     "kind": {
       "home": "ホーミング",
       "move": "移動",

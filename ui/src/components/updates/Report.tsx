@@ -16,11 +16,11 @@ function Step({ n, icon, children }: { n: number; icon?: ReactNode; children: Re
 }
 
 /** Downloads the support bundle on its own. */
-export function DownloadBundleButton({ disabled }: { disabled?: boolean }) {
+export function DownloadBundleButton() {
   const pending = useValveOil().supportPending
   return (
-    <button className="btn btn-sm" disabled={disabled || pending} onClick={() => void downloadSupportBundle()}>
-      {pending ? <LoaderCircle size={13} className="spin" /> : <Package size={13} />}
+    <button className="btn btn-sm max-w-full whitespace-normal" disabled={pending} onClick={() => void downloadSupportBundle()}>
+      {pending ? <LoaderCircle size={13} className="spin flex-none" /> : <Package size={13} className="flex-none" />}
       {t('updates.report.download')}
     </button>
   )
@@ -69,7 +69,7 @@ export function OpenIssueButton({ disabled, className = 'btn btn-sm' }: { disabl
           </button>
         }
       >
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           <Notice tone="warn" icon={<Paperclip size={16} />}>
             <span className="font-medium">{t('updates.report.needed')}</span>
           </Notice>
@@ -78,14 +78,14 @@ export function OpenIssueButton({ disabled, className = 'btn btn-sm' }: { disabl
               n={1}
               icon={asked && s.supportPending ? <LoaderCircle size={14} className="spin" /> : asked && s.supportError ? <CircleX size={15} className="text-bad" /> : saved ? <CircleCheck size={15} className="text-good" /> : undefined}
             >
-              <div className="grid justify-items-start gap-2">
+              <div className="grid grid-cols-1 justify-items-start gap-2">
                 <span>
                   {asked && s.supportPending
                     ? t('updates.report.downloading')
                     : asked && s.supportError
                       ? t('updates.card.support_error', { error: s.supportError })
                       : saved
-                        ? tr('updates.report.saved', { name: <code className="break-all">{name}</code> })
+                        ? tr('updates.report.saved', { name: <code className="[overflow-wrap:anywhere]">{name}</code> })
                         : t('updates.report.download_step')}
                 </span>
                 {!saved && (
@@ -112,7 +112,7 @@ export function OpenIssueButton({ disabled, className = 'btn btn-sm' }: { disabl
 export function ReportRow() {
   return (
     <CardRow
-      title={t('updates.card.report')}
+      title={t('updates.report.title')}
       action={
         <div className="flex flex-wrap justify-end gap-2">
           <DownloadBundleButton />

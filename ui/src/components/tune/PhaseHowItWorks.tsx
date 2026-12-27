@@ -85,13 +85,13 @@ function MotorHow({ m, harmonics }: { m: ProfileMotor; harmonics: number[] }) {
           </label>
         </div>
       </Panel>
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-4">
         <Figure label={t('tune.phase.how_largest')} value={`±${fmtUm(peak)} µm`} sub={t('tune.phase.how_microsteps', { n: (peak / (stepDist * 1000)).toFixed(2), um: fmtUm(stepDist * 1000) })} />
         <Figure label={t('tune.phase.how_timing')} value={`±${peakUs < 10 ? peakUs.toFixed(1) : Math.round(peakUs)} µs`} sub={t('tune.phase.how_timing_sub', { us: ((stepDist / speed) * 1e6).toFixed(1) })} />
         <Figure label={t('tune.phase.how_strength')} value={`${Math.round(gain * 100)} %`} sub={state} />
         <Figure label={t('tune.phase.how_tables')} value={tablesUsed} sub={t('tune.phase.how_blend', { speed: fmtV(model.vband) })} />
       </div>
-      <div className="grid gap-3.5 xl:grid-cols-2">
+      <div className="grid gap-3.5 @2xl:grid-cols-2">
         <Panel>
           <CommandedChart fullSteps={fullSteps} sum={cyc.sum} period={period} />
         </Panel>
@@ -134,10 +134,7 @@ function CommandedChart({ fullSteps, sum, period }: { fullSteps: number[]; sum: 
     <>
       <ChartHead
         title={t('tune.phase.how_motor_title')}
-        legend={[
-          { name: t('tune.phase.how_commanded'), color: 'var(--ink-3)', dash: DASH },
-          { name: t('tune.phase.how_estimated'), color: 'var(--series-2)' },
-        ]}
+        legend={series}
         aside={<span className="pill tone-muted">{t('tune.phase.estimate')}</span>}
       />
       <XYChart x={fullSteps} series={series} yMin={-0.25} yMax={4.25} xFmt={(v) => String(v)} yFmt={(v) => String(Number(v.toFixed(1)))} xTitle={t('tune.phase.how_axis_steps', { mm: period.toFixed(2) })} yTitle={t('tune.phase.how_axis_full')} height={240} label={t('tune.phase.how_motor_title')} />

@@ -1,6 +1,7 @@
 // What the windows over any page share, the SSH console's pop-out and the Printer screen: their buttons,
 // and dragging them by the title bar or a grip, which a phone, where each is a sheet, doesn't.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { createStore, useStore } from '../../lib/store'
 import './floating-window.css'
 
 /** A button with an icon, its label shown beside it with `text` where the SSH console's toolbar has room. */
@@ -42,4 +43,30 @@ export function useWindowDrag<K extends string, G>(selector: string, phone: bool
     drag.current = null
   }
   return (kind: K) => ({ onPointerDown: begin(kind), onPointerMove: onMove, onPointerUp: stop, onPointerCancel: stop })
+}
+
+const edge = (selector: string, side: 'bottom' | 'right') => Math.ceil(document.querySelector(selector)?.getBoundingClientRect()[side] ?? 0)
+
+/** Where the top bar ends and the rail ends, which these windows keep clear of, so the emergency stop stays in reach. */
+export function usePageEdges() {
+  const [bar, setBar] = useState(() => edge('.topbar', 'bottom'))
+  const [rail, setRail] = useState(() => edge('.rail', 'right'))
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      setBar(edge('.topbar', 'bottom'))
+      setRail(edge('.rail', 'right'))
+    })
+    for (const el of document.querySelectorAll('.topbar, .rail')) observer.observe(el, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [])
+  return { bar, rail }
+}
+
+const front = createStore('')
+
+/** Whether this window is over the other, as the last one opened or pressed is. */
+export function useFront(name: string) {
+  const isFront = useStore(front, (f) => f === name)
+  useEffect(() => front.set(name), [name])
+  return { isFront, raise: () => front.set(name) }
 }

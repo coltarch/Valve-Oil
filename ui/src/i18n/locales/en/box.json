@@ -22,6 +22,7 @@
     "stop": "Stop",
     "working": "Box is working",
     "retry_hint_no_box": "Retry runs the step again; Stop ends the operation.",
+    "waiting_printer": "Waiting for the printer",
     "waiting_filament": "Waiting for filament at the toolhead",
     "waiting_filament_hint": "Push the external spool's filament into the toolhead until the extruder grips it. Loading carries on by itself once the toolhead sensor detects it.",
     "nozzle_reading": "{{temp}} / {{target}} °C",
@@ -102,41 +103,35 @@
   "motion": {
     "title": "Load/unload motion",
     "labels": {
-      "approach_speed": "Approach speed",
       "hub_speed": "Hub push speed",
+      "hub_accel": "Hub push accel",
       "fast_length": "Fast length",
       "fast_speed": "Fast speed",
-      "fast_speed_1": "Fast speed 1",
-      "fast_speed_2": "Fast speed 2",
+      "approach_speed": "Approach speed",
       "load_accel": "Load accel",
-      "park_speed": "Park speed",
-      "unload_accel": "Unload accel",
       "unload_extruder_length": "Extruder retract",
       "unload_speed": "Unload speed",
-      "unload_speed_1": "Unload speed 1",
-      "unload_speed_2": "Unload speed 2"
+      "unload_accel": "Unload accel",
+      "park_length": "Park length",
+      "park_speed": "Park speed",
+      "park_accel": "Park accel",
+      "feed_speed": "Feed speed",
+      "feed_length": "Feed length"
     },
-    "vendor_keys": "Vendor motion keys change the baseline: {{keys}}",
-    "reset_all_confirm": "Reset all Box motion settings and every slot override to vendor values?",
+    "reset_all_confirm": "Reset all Box motion settings and every slot override to the defaults?",
     "reset_slot": "Reset slot",
     "reset_slot_confirm": "Clear every override for slot {{slot}}?",
+    "slot_same": "Same as all slots",
     "saved_invalid": "Saved value {{value}} is invalid; Apply clears it",
     "whole_number": "Whole number {{range}}",
-    "slot_override": "Slot override",
-    "summary": "Load {{fast_length}} mm @ {{fast_speed_1}}/{{fast_speed_2}} → {{approach_speed}} mm/s, accel {{load_accel}}; Unload {{unload_speed_1}}/{{unload_speed_2}} mm/s, accel {{unload_accel}}",
-    "load_error": "Load: {{error}}",
-    "unload_error": "Unload: {{error}}",
-    "unavailable": "Box motion settings unavailable",
     "locked": "Editing is unavailable while printing.",
-    "global_hint": "All slots. Blank fields use the vendor value.",
+    "global_hint": "All slots. Blank fields use the default.",
     "slot_hint": "Blank fields follow the global setting."
   },
   "tools": {
-    "title": "Tools",
-    "unavailable_printing": "Unavailable while printing"
+    "title": "Tools"
   },
   "picker": {
-    "material": "Material",
     "brand": "Brand",
     "custom_color": "Custom color",
     "same_as": "Same as",
@@ -205,7 +200,6 @@
     "no_toolhead_sensor": "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting.",
     "at_toolhead": "Loaded to the toolhead",
     "not_at_toolhead": "Not loaded",
-    "tangled": "Tangled",
     "tangled_hint": "Free its filament, then clear Tangled.",
     "clear_tangled": "Clear Tangled",
     "tag_reader": {
@@ -218,7 +212,6 @@
   },
   "tool_map": {
     "default": "Default",
-    "intro": "Choose the slot each tool loads, for tool changes and prints that do not set their own mapping. The print dialog sets the mapping again for the print it starts.",
     "locked": "Tool mapping can be changed while the printer is idle.",
     "slot_for": "Slot for {{tool}}",
     "not_mapped": "Not mapped"
@@ -241,12 +234,10 @@
   },
   "filaments": {
     "title": "Filaments",
-    "unavailable": "The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.",
     "import_button": "Import",
     "export": "Export",
     "search_label": "Search filaments",
     "yours": "Yours",
-    "none": "No filament library to show.",
     "no_match": "No filaments match.",
     "no_heating": "No heating",
     "box_temp": "Box {{temp}} °C",
@@ -278,7 +269,6 @@
       "at_least": "At least {{n}}",
       "range": "From {{min}} to {{max}}",
       "whole": "Whole numbers only",
-      "vendor": "Brand",
       "type": "Type",
       "nozzle_min": "Nozzle min",
       "nozzle_max": "Nozzle max",

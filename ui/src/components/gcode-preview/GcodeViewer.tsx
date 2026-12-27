@@ -3,7 +3,7 @@ import { Check, Minus, Plus, Scan, ScanSearch, Settings2 } from 'lucide-react'
 import { Card, Choices, MenuButton, SectionLabel, Toggle, confirm } from '../ui'
 import { PreviewCanvas, type PreviewCanvasHandle } from './PreviewCanvas'
 import { usePreviewModel, usePrintFollow } from './hooks'
-import { fanStops, layerByFilePosition, moveIndexByFilePosition, roleName, speedStops } from './model'
+import { fanStops, layerByFilePosition, layerHeight, moveIndexByFilePosition, roleName, speedStops } from './model'
 import { ExtrusionRole, type ColorMode, type ParsedGcode } from './types'
 import { COLOR_MODES, type PreviewSettings } from './preview-settings'
 import type { FileMeta } from '../../state/files'
@@ -117,21 +117,23 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
   }
 
   const exclude = useCallback(
-    (name: string) => confirmExclude(name, () => confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('preview.viewer.exclude'), danger: true })),
+    (name: string) => confirmExclude(name, () => confirm({ title: t('preview.viewer.exclude_title'), body: tr('preview.viewer.exclude_body', { name }, { b: (c) => <b>{c}</b> }), confirm: t('home.exclude.exclude'), danger: true })),
     [],
   )
 
   // Fluidd hides a lone part's outline when asked to.
+  const partCount = print.objects?.length ?? data.parts.length
   const effective = useMemo(
-    () => (settings.hideSinglePartBoundingBox && data.parts.length <= 1 && settings.showParts ? { ...settings, showParts: false } : settings),
-    [settings, data.parts.length],
+    () => (settings.hideSinglePartBoundingBox && partCount <= 1 && settings.showParts ? { ...settings, showParts: false } : settings),
+    [settings, partCount],
   )
   const toolhead = useMemo(() => (follow && print.x != null && print.y != null ? { x: print.x, y: print.y } : null), [follow, print.x, print.y])
   const z = layers[layer]?.z ?? 0
+  const height = layerHeight(layers, layer)
   const currentTool = moves.length ? `T${moves.tool[Math.min(moveEnd, moves.length - 1)]}` : 'T0'
 
   return (
-    <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="gp-layout">
       <div className="gp-view" tabIndex={0} onKeyDown={onKey} aria-label={t('preview.viewer.view_label')}>
         <PreviewCanvas
           ref={view}
@@ -173,25 +175,25 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
         )}
       </div>
 
-      <div className="grid min-w-0 content-start gap-3.5">
+      <div className="gp-side">
         <Card>
           <div className="flex items-end justify-between gap-3">
             <div>
-              <SectionLabel>{t('preview.viewer.layer')}</SectionLabel>
+              <SectionLabel>{t('home.pause_layer.layer')}</SectionLabel>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="big num">{layers.length ? layer + 1 : 0}</span>
                 <span className="font-semibold text-ink-3">/ {layers.length}</span>
               </div>
             </div>
             <div className="text-right">
-              <SectionLabel>{t('preview.viewer.layer_height')}</SectionLabel>
+              <SectionLabel>{t('files.columns.layer_height')}</SectionLabel>
               <div className="mt-1 text-[18px] font-bold num">
-                {z.toFixed(2)} <small className="text-[12px] text-ink-3">mm</small>
+                {height.toFixed(2)} <small className="text-[12px] text-ink-3">mm</small>
               </div>
             </div>
           </div>
           <div className="mt-3">
-            <RangeStepper label={t('preview.viewer.layer')} previous={t('preview.viewer.previous_layer')} next={t('preview.viewer.next_layer')} value={layer} min={0} max={Math.max(0, layers.length - 1)} onChange={pickLayer} disabled={!layers.length} />
+            <RangeStepper label={t('home.pause_layer.layer')} previous={t('preview.viewer.previous_layer')} next={t('preview.viewer.next_layer')} value={layer} min={0} max={Math.max(0, layers.length - 1)} onChange={pickLayer} disabled={!layers.length} />
           </div>
           <SectionLabel className="mt-3">{t('preview.viewer.progress')}</SectionLabel>
           <div className="mt-1">
@@ -209,24 +211,26 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
           {data.truncated && <div className="mt-3 rounded-lg bg-warn-tint px-3 py-2 text-[12.5px] text-warn">{t('preview.viewer.truncated')}</div>}
         </Card>
 
-        <Card title={t('preview.viewer.show')}>
-          <div className="flex flex-wrap gap-1.5">
-            {SHOWN.map(([key, label]) => (
-              <button key={key} type="button" className={`choice ${settings[key] ? 'on' : ''}`} aria-pressed={settings[key]} onClick={() => set(key, !settings[key])}>
-                {t(`preview.viewer.${label}`)}
-              </button>
-            ))}
-          </div>
-        </Card>
+        <div className="gp-look">
+          <Card title={t('preview.viewer.show')}>
+            <div className="flex flex-wrap gap-1.5">
+              {SHOWN.map(([key, label]) => (
+                <button key={key} type="button" className={`choice ${settings[key] ? 'on' : ''}`} aria-pressed={settings[key]} onClick={() => set(key, !settings[key])}>
+                  {t(`preview.viewer.${label}`)}
+                </button>
+              ))}
+            </div>
+          </Card>
 
-        <Card title={t('preview.viewer.color_by')}>
-          <Choices value={settings.colorMode} options={colorModes()} onChange={(v) => set('colorMode', v)} />
-          <Legend mode={settings.colorMode} data={data} colors={colors} toolColors={toolColors} currentTool={currentTool} />
-        </Card>
+          <Card title={t('preview.viewer.color_by')}>
+            <Choices value={settings.colorMode} options={colorModes()} onChange={(v) => set('colorMode', v)} />
+            <Legend mode={settings.colorMode} data={data} colors={colors} toolColors={toolColors} currentTool={currentTool} />
+          </Card>
+        </div>
 
         {print.objects && (
-          <Card title={t('preview.viewer.objects')} aside={t('preview.viewer.excluded_count', { count: print.objects.filter((o) => o.excluded).length })}>
-            <div className="grid min-w-0 gap-1">
+          <Card title={t('home.exclude.objects')} aside={t('preview.viewer.excluded_count', { count: print.objects.filter((o) => o.excluded).length })}>
+            <div className="grid grid-cols-1 gap-1">
               {print.objects.map((o) => (
                 <div key={o.name} className="flex min-w-0 items-center gap-2.5 py-1">
                   <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: o.excluded ? 'var(--red)' : o.current ? 'var(--blue)' : 'var(--green)' }} />
@@ -238,7 +242,7 @@ export function GcodeViewer({ path, meta, data, settings, set }: Props) {
                     <span className="pill tone-bad">{t('preview.viewer.excluded')}</span>
                   ) : (
                     <button className="btn btn-sm btn-danger" onClick={() => exclude(o.name)}>
-                      {t('preview.viewer.exclude')}
+                      {t('home.exclude.exclude')}
                     </button>
                   )}
                 </div>

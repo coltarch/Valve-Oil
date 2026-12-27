@@ -8,16 +8,17 @@ vi.mock('../camera/CameraView', () => ({
   CameraView: ({ cam }: { cam: Webcam }) => createElement('div', { 'data-camera': cam.name }),
   cameraRatio: () => 16 / 9,
   camMaxWidth: () => '100px',
+  savedShape: () => null,
 }))
 vi.mock('../../state/job', () => ({ useJobActive: () => data.printing }))
 vi.mock('../gcode-preview/LivePreview', () => ({ LivePreview: () => createElement('div', { 'data-layers': true }) }))
 vi.mock('../../lib/browser', () => ({
-  readLocal: () => data.names,
   saveLocal: () => {},
   useStored: () => [data.view, () => {}],
 }))
 vi.mock('../ui', () => ({ Segmented: () => createElement('div'), MenuButton: () => createElement('button') }))
 vi.mock('../../i18n', () => ({ t: (key: string) => key }))
+vi.stubGlobal('localStorage', { getItem: () => data.names })
 
 import { CameraDeck } from './CameraDeck'
 

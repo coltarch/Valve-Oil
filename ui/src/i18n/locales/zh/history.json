@@ -1,7 +1,6 @@
 {
-  "title": "历史记录",
+  "tab_jobs": "任务",
   "tab_queue": "队列",
-  "tab_timelapse": "延时摄影",
   "sections": "历史记录分区",
   "no_component": "Moonraker 的历史记录组件未加载，因此不会记录打印历史。",
   "status": {
@@ -21,7 +20,6 @@
     "render_minutes_seconds": "{{m}} 分钟 {{s}} 秒"
   },
   "columns": {
-    "name": "名称",
     "status": "状态",
     "start_time": "开始时间",
     "end_time": "结束时间",
@@ -29,34 +27,11 @@
     "total_duration": "总时长",
     "filament_used": "已用耗材",
     "user": "用户",
-    "object_height": "高度",
-    "first_layer_height": "首层高度",
-    "layer_height": "层高",
-    "filament_name": "耗材名称",
-    "filament_colors": "耗材颜色",
-    "extruder_colors": "挤出机颜色",
-    "filament_temps": "耗材温度",
-    "filament_type": "耗材类型",
-    "filament_total": "耗材",
-    "filament_change_count": "换料次数",
-    "filament_weight_total": "耗材重量",
-    "filament_weights": "耗材重量",
     "mmu_print": "MMU 打印",
-    "referenced_tools": "引用的工具",
-    "nozzle_diameter": "喷嘴直径",
-    "slicer": "切片软件",
-    "slicer_version": "切片软件版本",
-    "printer_vendor": "打印机厂商",
     "printer_model": "打印机型号",
     "printer_variant": "打印机变体",
-    "profile_version": "配置版本",
-    "estimated_time": "预计时间",
     "first_layer_bed_temp": "首层热床温度",
-    "first_layer_extr_temp": "首层挤出机温度",
-    "chamber_temp": "腔室温度",
-    "file_processors": "文件处理器",
-    "modified": "修改时间",
-    "size": "大小"
+    "first_layer_extr_temp": "首层挤出机温度"
   },
   "jobs": {
     "columns": "列",
@@ -83,7 +58,6 @@
   "job": {
     "add_to_queue": "添加到队列",
     "added_to_queue": "已将 {{name}} 添加到打印队列",
-    "print_again": "再次打印",
     "printer_busy": "打印机正忙",
     "file_deleted": "文件已删除",
     "file": "文件",
@@ -136,6 +110,8 @@
     "added": "添加于 {{time}}",
     "in_queue": "排队中 {{time}}",
     "jump": "移到最前",
+    "move_up": "上移",
+    "move_down": "下移",
     "unknown_jobs": "未知任务：{{n}}",
     "filament": "耗材：{{length}} / {{weight}}",
     "print_time": "打印时间：{{time}}",
@@ -190,7 +166,6 @@
     "delete_body": "{{file}} 将被删除。",
     "delete_body_paired": "{{file}} 及其缩略图将被删除。",
     "play": "播放 {{name}}",
-    "open": "打开 {{name}}",
     "kind_frames": "帧",
     "kind_image": "图片",
     "actions": "延时摄影操作"

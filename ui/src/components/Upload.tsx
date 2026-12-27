@@ -64,19 +64,19 @@ export function UploadsPanel() {
   if (!list.length) return null
   const active = list.filter(isPending).length
   return (
-    <div className="fixed right-3 bottom-20 z-50 w-[min(360px,calc(100vw-24px))] rounded-xl bg-surface p-3 md:right-5 md:bottom-5" style={{ boxShadow: 'var(--shadow-overlay)' }}>
+    <div className="z-50 w-[min(360px,100%)] rounded-xl bg-surface p-3" style={{ boxShadow: 'var(--shadow-overlay)' }}>
       <div className="mb-2 flex items-center gap-2">
         <UploadIcon size={15} className="text-accent-ink" />
-        <b className="flex-1">{active ? t('app.upload.uploading', { count: active }) : t('app.upload.title')}</b>
+        <b className="min-w-0 flex-1">{active ? t('app.upload.uploading', { count: active }) : t('app.upload.title')}</b>
         {!active && (
           <button className="iconbtn h-7 w-7" onClick={clearUploads} aria-label={t('common.dismiss')}>
             <X size={15} />
           </button>
         )}
       </div>
-      <div className="grid max-h-[40vh] gap-1.5 overflow-auto">
+      <div className="grid max-h-[40vh] grid-cols-1 gap-1.5 overflow-auto">
         {list.map((u) => (
-          <div key={u.id} className="grid gap-1">
+          <div key={u.id} className="grid grid-cols-1 gap-1">
             <div className="flex items-center gap-2 text-[12.5px]">
               {u.state === 'done' ? <CircleCheck size={14} className="flex-none text-good" /> : u.state === 'failed' ? <CircleAlert size={14} className="flex-none text-bad" /> : u.state === 'sending' ? <Spinner size={13} /> : <span className="w-[14px] flex-none" />}
               <span className="min-w-0 flex-1 truncate" title={u.name}>
@@ -94,7 +94,7 @@ export function UploadsPanel() {
                 <i style={{ width: `${(u.loaded / Math.max(1, u.size)) * 100}%` }} />
               </div>
             )}
-            {u.error && <span className="pl-[22px] text-[12px] text-bad">{u.error}</span>}
+            {u.error && <span className="pl-[22px] text-[12px] text-bad [overflow-wrap:anywhere]">{u.error}</span>}
           </div>
         ))}
       </div>

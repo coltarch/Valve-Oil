@@ -65,7 +65,6 @@ export class HomeEditorController {
   snapshot = () => this.revision
   notify = () => { this.revision++; this.listeners.forEach((listener) => listener()) }
   get editing() { return this.session.editing }
-  get blocked() { return this.editing }
   get canEdit() { const s = this.options.safety; return s.ready && !s.attention && !s.busy && this.options.width > 0 }
   get pendingCommand() {
     if (typeof document === 'undefined') return false
@@ -248,7 +247,9 @@ export class HomeEditorController {
     this.prepareSpatial()
     const panel = this.resolved.panels.find((panel) => panel.id === this.selection[0])
     if (!this.actions.resize || !panel) return false
-    return this.edit({ kind: 'resize', size: this.options.size, id: panel.id, width: panel.rect.width + dw, height: panel.rect.height + dh, availableWidth: this.options.width })
+    // Making a folded card taller starts from the least its open content needs.
+    const height = dh > 0 ? Math.max(minHeight(panel), panel.rect.height + dh) : panel.rect.height + dh
+    return this.edit({ kind: 'resize', size: this.options.size, id: panel.id, width: panel.rect.width + dw, height, availableWidth: this.options.width })
   }
   undo = () => { this.cancelTransient(); this.session.undo(); this.selection = []; this.message = null; this.notify() }
   redo = () => { this.cancelTransient(); this.session.redo(); this.selection = []; this.message = null; this.notify() }
@@ -382,13 +383,13 @@ export class HomeEditorController {
       ? clamp(rawX, (minSpan(panel, source.grid, g.width) - rect.width) * unit, (source.grid.tracks - rect.x - rect.width) * unit)
       : clamp(rawX, -Math.min(...selected.map((p) => p.rect.x)) * unit, (source.grid.tracks - Math.max(...selected.map((p) => p.rect.x + p.rect.width))) * unit)
     g.dy = g.resize
-      ? clamp(rawY, (minHeight(panel) - rect.height) * step, (Math.min(MAX_PANEL_HEIGHT, MAX_ROWS - rect.y) - rect.height) * step)
+      ? clamp(rawY, Math.min(0, minHeight(panel) - rect.height) * step, (Math.min(MAX_PANEL_HEIGHT, MAX_ROWS - rect.y) - rect.height) * step)
       : clamp(rawY, -Math.min(...selected.map((p) => p.rect.y)) * step, (MAX_ROWS - Math.max(...selected.map((p) => p.rect.y + p.rect.height))) * step)
     const dx = Math.round(g.dx / unit), dy = Math.round(g.dy / step)
     const command: HomeEdit = g.resize
       ? { kind: 'resize', size: g.size, id: g.id, availableWidth: g.width,
           width: Math.min(source.grid.tracks - rect.x, Math.max(minSpan(panel, source.grid, g.width), rect.width + dx)),
-          height: Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel), rect.height + dy)) }
+          height: dy ? Math.min(MAX_PANEL_HEIGHT, Math.max(minHeight(panel), rect.height + dy)) : rect.height }
       : { kind: 'move', size: g.size, ids: g.ids, dx, dy, width: g.width }
     const result = editHome(g.base, this.session.active, command)
     this.proposal = result.ok ? result.view : null

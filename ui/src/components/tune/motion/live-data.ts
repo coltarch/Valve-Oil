@@ -204,18 +204,4 @@ export class LiveData {
     this.response = null
     this.onChange?.()
   }
-
-  /** Forgets everything, as after a reconnect to a different stream. */
-  reset() {
-    this.spectrum = null
-    this.rows.fill(null)
-    this.rowCount = 0
-    this.written = 0
-    this.response = null
-    for (const a of ['x', 'y', 'z'] as const) {
-      this.traces[a].fill(0)
-      this.rms[a] = this.rmsPeak[a] = 0
-    }
-    this.onChange?.()
-  }
 }

@@ -2,7 +2,7 @@
 // each value that differs from Valve Oil's shows Valve Oil's beside it, and Reset puts Valve Oil's back. A nozzle
 // maximum above the printer's limit, its [extruder] max_temp, is kept; the pickers leave such a filament out.
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import { CancelButton, Dialog, Notice, SectionLabel, Toggle } from '../../ui'
+import { Dialog, DialogActions, Notice, SectionLabel, ToggleLabel } from '../../ui'
 import { draftDifferences, draftOf, draftProblems, fullName, type DraftField, type FilamentDraft, type ValueProblem, type VoFilament } from '../../../state/filament-library-model'
 import { t } from '../../../i18n'
 
@@ -65,10 +65,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
               {t('common.reset')}
             </button>
           )}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid || busy} onClick={save}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={!valid || busy} label={t('common.save')} />
         </>
       }
     >
@@ -78,9 +75,9 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         </Notice>
       )}
       <form className="grid grid-cols-2 gap-x-3 gap-y-3" onSubmit={(e) => (e.preventDefault(), save())}>
-        {field('vendor', t('box.filaments.edit.vendor'), (id) => <ListInput id={id} value={d.vendor} options={vendors} onChange={(v) => set('vendor', v)} />, undefined, 'col-span-2 sm:col-span-1')}
+        {field('vendor', t('box.picker.brand'), (id) => <ListInput id={id} value={d.vendor} options={vendors} onChange={(v) => set('vendor', v)} />, undefined, 'col-span-2 sm:col-span-1')}
         {field('name', t('common.filament'), (id) => <input id={id} className="field" spellCheck={false} value={d.name} onChange={(e) => set('name', e.target.value)} />, undefined, 'col-span-2 sm:col-span-1')}
-        {field('type', t('box.filaments.edit.type'), (id) => <ListInput id={id} value={d.type} options={types} onChange={(v) => set('type', v)} />, undefined, 'col-span-2 sm:col-span-1')}
+        {field('type', t('box.filaments.edit.type'), (id) => <ListInput id={id} value={d.type} options={types} onChange={(v) => set('type', v)} />, undefined, filament ? 'col-span-2 sm:col-span-1' : 'col-span-2')}
         {filament && (
           <Field label="ID" error={null} className="col-span-2 sm:col-span-1">
             {(id) => <input id={id} className="field code" disabled value={filament.id} />}
@@ -91,10 +88,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         {field('boxMax', t('box.filaments.edit.box_max'), (id) => <Unit id={id} value={d.boxMax} unit="°C" onChange={(v) => set('boxMax', num(v))} />, t('box.filaments.edit.box_max_hint'))}
         {field('chamber', t('common.chamber'), (id) => <Unit id={id} value={d.chamber} unit="°C" onChange={(v) => set('chamber', num(v))} />)}
         <div className="col-span-2 grid gap-1">
-          <label className="flex items-center gap-3">
-            <Toggle checked={d.support} onChange={(v) => set('support', v)} label={t('box.filaments.edit.support')} />
-            <span className="font-medium">{t('box.filaments.edit.support')}</span>
-          </label>
+          <ToggleLabel className="gap-3 font-medium" checked={d.support} onChange={(v) => set('support', v)} label={t('box.filaments.edit.support')} />
           {was('support') && <span className="text-[11.5px] text-accent">{was('support')}</span>}
         </div>
         <SectionLabel className="col-span-2 mt-1">{t('box.filaments.edit.drying')}</SectionLabel>

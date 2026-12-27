@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Circle, CircleCheck, CircleX, Eye, LoaderCircle, RefreshCw, ScrollText } from 'lucide-react'
+import { Circle, CircleCheck, CircleX, Eye, LoaderCircle, ScrollText } from 'lucide-react'
 import { Card, Empty, Notice } from '../ui'
-import { LogButtons, useLogFiles, type LogFile } from '../system/bits'
-import { fmtDateTime, fmtSize } from '../../lib/format'
+import { LogButtons, RefreshButton, useLogFiles, type LogFile } from '../system/bits'
+import { fmtClock, fmtDateTime, fmtSize } from '../../lib/format'
 import { useConnected } from '../../state/printer'
 import { readLocal, saveLocal } from '../../lib/browser'
 import { VO_RUN_LOG_NAME, type VoProgressOrigin, type VoStatusProgress } from '../../qidi/vo-status'
@@ -30,14 +30,6 @@ export function visibleInstall(progress: VoStatusProgress | null, dismissed = di
 }
 
 const parseTime = (iso: string | null) => (iso ? Date.parse(iso) : NaN)
-
-function fmtElapsed(ms: number) {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = String(total % 60).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
-}
 
 export function installTitle(p: VoStatusProgress) {
   if (p.from_version && p.to_version && p.from_version !== p.to_version) return t('updates.install.updating_title', { from: p.from_version, to: p.to_version })
@@ -68,7 +60,7 @@ function useNow(running: boolean) {
  * The install running now, step by step, as the touchscreen shows it, whether it was started over SSH, from a USB drive,
  * or by automatic updates. An install that stopped stays here for a day, with its log, until it's closed.
  */
-export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusProgress | null; onDismiss?: (started: string | null) => void }) {
+export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusProgress | null; onDismiss: (started: string | null) => void }) {
   const [viewing, setViewing] = useState(false)
   const running = progress?.state === 'running'
   const now = useNow(running)
@@ -77,27 +69,27 @@ export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusPr
   const finished = parseTime(progress.finished_at)
 
   const close = () => {
-    onDismiss?.(progress.started_at)
+    onDismiss(progress.started_at)
     if (progress.started_at) saveLocal(DISMISSED_KEY, progress.started_at)
   }
-  const elapsed = !Number.isNaN(started) ? (running ? now : Number.isNaN(finished) ? now : finished) - started : null
+  const end = running || Number.isNaN(finished) ? now : finished
+  const elapsed = Number.isNaN(started) ? null : fmtClock(Math.floor((end - started) / 1000))
   const current = progress.index
 
   return (
     <Card>
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <div className="section-label">{progress.origin ? origin(progress.origin) : t('updates.install.installer')}</div>
-          <div className="mt-1 flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.01em]">
-            {running ? <LoaderCircle size={20} className="spin flex-none text-accent-ink" /> : <CircleX size={20} className="flex-none text-bad" />}
-            <span className="min-w-0">{running ? installTitle(progress) : progress.state === 'interrupted' ? t('updates.install.interrupted_title') : t('updates.install.failed_title')}</span>
-          </div>
-        </div>
-        <div className="grid justify-items-end gap-0.5 text-right">
+      {/* On a phone the title has the card's full width, under the step count. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1">
+        <div className="section-label">{progress.origin ? origin(progress.origin) : t('updates.install.installer')}</div>
+        <div className="grid justify-items-end gap-0.5 text-right sm:row-span-2">
           {current > 0 && (
             <span className="num text-[13px] font-semibold text-ink-2">{t('updates.install.step', { n: current, total: progress.steps.length })}</span>
           )}
-          {elapsed != null && <span className="num text-[12.5px] text-ink-3">{running ? fmtElapsed(elapsed) : t('updates.install.ran', { time: fmtElapsed(elapsed) })}</span>}
+          {elapsed && <span className="num text-[12.5px] text-ink-3">{running ? elapsed : t('updates.install.ran', { time: elapsed })}</span>}
+        </div>
+        <div className="col-span-2 flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.01em] sm:col-span-1">
+          {running ? <LoaderCircle size={20} className="spin flex-none text-accent-ink" /> : <CircleX size={20} className="flex-none text-bad" />}
+          <span className="min-w-0">{running ? installTitle(progress) : progress.state === 'interrupted' ? t('updates.install.interrupted_title') : t('updates.install.failed_title')}</span>
         </div>
       </div>
 
@@ -129,9 +121,9 @@ export function InstallStepsCard({ progress, onDismiss }: { progress: VoStatusPr
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         {running ? (
-          <span className="flex-1 font-medium text-warn">{t('updates.install.dont_turn_off')}</span>
+          <span className="min-w-[min(100%,260px)] flex-1 font-medium text-warn">{t('updates.install.dont_turn_off')}</span>
         ) : (
-          <span className="flex-1 text-ink-2">
+          <span className="min-w-[min(100%,260px)] flex-1 text-ink-2">
             {progress.state !== 'interrupted'
               ? t('updates.install.failed_body')
               : progress.origin === 'ssh' ? t('updates.install.interrupted_body') : t('updates.install.interrupted_finish')}
@@ -183,19 +175,11 @@ export function InstallerLogsCard({ progress }: { progress: VoStatusProgress | n
     <Card
       title={t('updates.logs.title')}
       icon={<ScrollText size={15} />}
-      aside={
-        <button className="iconbtn h-7 w-7" onClick={load} disabled={loading || !open} aria-label={t('common.refresh')} title={t('common.refresh')}>
-          <RefreshCw size={14} className={loading ? 'spin' : ''} />
-        </button>
-      }
+      aside={<RefreshButton onClick={load} loading={loading} disabled={!open} />}
     >
       <LastInstall progress={progress} />
-      {error ? (
-        <Empty>{error}</Empty>
-      ) : files == null ? (
-        <Empty>{t('common.loading')}</Empty>
-      ) : logs.length === 0 ? (
-        <Empty>{t('updates.logs.none')}</Empty>
+      {error || logs.length === 0 ? (
+        <Empty>{error || t(files ? 'updates.logs.none' : 'common.loading')}</Empty>
       ) : (
         <div className="grid">
           {logs.map((f) => (

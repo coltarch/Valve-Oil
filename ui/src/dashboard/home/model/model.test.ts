@@ -20,11 +20,35 @@ afterEach(() => vi.unstubAllGlobals())
 describe('templates and geometry', () => {
   it('keeps the approved Compact desktop lanes populated', () => {
     const rects = templateRects('compact', 'desktop')
-    expect(['print', 'filament', 'recent'].map((id) => rects[id].x)).toEqual([0, 0, 0])
+    expect(['print', 'filament', 'spoolman'].map((id) => rects[id].x)).toEqual([0, 0, 0])
     expect(['temperatures', 'toolhead', 'tools'].map((id) => rects[id].x)).toEqual([3, 3, 3])
     expect(rects.camera).toMatchObject({ x: 6, width: 6 })
     expect(rects.outputs.x).toBe(6)
-    expect(rects.spoolman.x).toBe(9)
+    expect(rects.recent.x).toBe(9)
+  })
+
+  it('keeps Print beside the camera, at the top of a column, or right after the camera', () => {
+    const [laptop, tablet, phone] = (['laptop', 'tablet', 'phone'] as const).map((size) => templateRects('normal', size))
+    expect(laptop.camera).toMatchObject({ x: 0, y: 0, width: 8 })
+    expect(laptop.print).toMatchObject({ x: 8, y: 0, width: 4 })
+    expect(['filament', 'outputs'].map((id) => laptop[id])).toMatchObject([{ x: 0, y: laptop.camera.height }, { x: 4, y: laptop.camera.height }])
+    expect(tablet.print).toMatchObject({ x: 0, y: tablet.camera.height })
+    expect(phone.print.y).toBe(phone.camera.height)
+  })
+
+  it('takes a three-column arrangement from a saved wide one and edits it on its own', () => {
+    const wide = accepted(editHome(builtIn('normal'), 'normal', { kind: 'move', size: 'desktop', ids: ['print'], dx: 0, dy: 20 }))
+    const { panels } = resolveHome(wide, 'normal', 'laptop', 1240)
+    expect(wide.sizes.laptop).toBeUndefined()
+    expect(Object.fromEntries(panels.map(({ id, rect }) => [id, rect]))).toEqual(wide.sizes.desktop!.rects)
+    const both = accepted(editHome(wide, 'normal', { kind: 'move', size: 'laptop', ids: ['recent'], dx: 0, dy: 20, width: 1240 }))
+    expect(both.sizes.desktop).toEqual(wide.sizes.desktop)
+    expect(resolveHome(both, 'normal', 'desktop')).toEqual(resolveHome(wide, 'normal', 'desktop'))
+    // Two columns follow the nearest wider arrangement.
+    const only = { ...both, sizes: { laptop: both.sizes.laptop } }
+    expect(resolveHome(both, 'normal', 'tablet')).toEqual(resolveHome(only, 'normal', 'tablet'))
+    expect(saveHome({ version: 1, active: 'normal', views: { normal: both, compact: null } }, null).status).toBe('saved')
+    expect(loadHome()).toMatchObject({ invalid: [], record: { views: { normal: both } } })
   })
 
   it('persists wide valid spans and adapts them on a narrower window without changing the saved geometry', () => {
@@ -64,7 +88,7 @@ describe('templates and geometry', () => {
       }
     }
     expect(resolveHome(builtIn('normal'), 'normal', 'phone').panels.map((p) => p.id)).toEqual(
-      ['camera', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'print', 'recent', 'macros', 'console'])
+      ['camera', 'print', 'filament', 'spoolman', 'outputs', 'toolhead', 'temperatures', 'recent', 'macros', 'console'])
     expect(resolveHome(builtIn('compact'), 'compact', 'phone').panels.at(-1)?.tabs).toEqual(['macros', 'console'])
   })
 
@@ -113,10 +137,10 @@ describe('templates and geometry', () => {
 
   it('uses the container width and the same cell pitch in both views', () => {
     for (const name of ['normal', 'compact'] as const) {
-      for (const [width, tracks] of [[599.9, 1], [600, 6], [1099.9, 6], [1100, 12]]) {
+      for (const [width, tracks, span] of [[599.9, 1, 1], [600, 6, 3], [1099.9, 6, 3], [1100, 12, 4], [1475.9, 12, 4], [1476, 12, 3]]) {
         const home = resolveHome(builtIn(name), name, homeSize(width), width)
         expect(home.grid).toEqual({ tracks, gap: 16 })
-        if (width === 1100) expect(home.panels.find((panel) => panel.id === 'toolhead')?.rect.width).toBe(3)
+        expect(home.panels.find((panel) => panel.id === 'toolhead')?.rect.width).toBe(span)
       }
     }
     const camera = builtIn('normal').panels[0]
@@ -406,7 +430,7 @@ describe('browser-local saves and drafts', () => {
     expect(session.save().status).toBe('saved')
     const view = new HomeSession().view
     const live = (height: number) => resolveHome(view, 'normal', size, 390, { camera: { height, folded: false } })
-    expect(live(210)).toEqual(live(290))
+    expect(live(210).panels).toEqual(live(290).panels)
     expect(live(420).panels.find(p => p.id === 'camera')!.rect.height).toBe(6)
   })
 
@@ -422,7 +446,7 @@ describe('browser-local saves and drafts', () => {
       filament: { height, folded: height < 100 }, console: { height: 50, folded: true },
     })
     const folded = live(50)
-    expect(folded.panels.find(p => p.id === 'filament')!.rect.height).toBe(3)
+    expect(folded.panels.find(p => p.id === 'filament')!.rect.height).toBe(1)
     expect(store.getItem(HOME_KEY)).toBe(raw)
     session.begin()
     session.materialize({ size: 'phone', width: 390, grid: folded.grid,
@@ -459,25 +483,38 @@ describe('browser-local saves and drafts', () => {
     expect(live.panels.find(p => p.id === 'recent')).toMatchObject({ heightMode: 'intrinsic', rect: { height: 3 } })
   })
 
-  it('ends the wide Normal columns together with Macros and Console at the bottom', () => {
-    const heights: Record<string, number> = { camera: 400, filament: 500, outputs: 1500, toolhead: 450, temperatures: 300, print: 300, macros: 150, console: 300 }
-    const measure = (recent: number) => Object.fromEntries(Object.entries({ ...heights, recent }).map(([id, height]) => [id, { height, folded: false }]))
-    for (const recent of [1700, 200]) {
-      const live = resolveHome(builtIn('normal'), 'normal', 'desktop', 1600, measure(recent))
-      const rect = (id: string) => live.panels.find(p => p.id === id)!.rect
-      const fit = (id: string) => fitRows(heights[id], live.panels.find(p => p.id === id)!)!
-      const end = (id: string) => rect(id).y + rect(id).height
-      const bottom = Math.max(...live.panels.filter(p => p.id !== 'spoolman').map(p => p.rect.y + p.rect.height))
-      // The tallest column without Recent files sets the bottom, and Recent files takes what Print, Macros, and Console leave.
-      expect(bottom).toBe(fit('camera') + fit('outputs'))
-      for (const id of ['filament', 'outputs', 'temperatures', 'console']) expect(end(id)).toBe(bottom)
-      expect(rect('console').height).toBe(fit('console'))
-      expect(rect('macros').y).toBe(end('recent'))
-      expect(rect('recent').height).toBe(bottom - fit('print') - fit('macros') - fit('console'))
+  it('ends cards where their content ends and gives Recent files and an open Console the rest of their column', () => {
+    const heights: Record<string, number> = { camera: 400, filament: 500, outputs: 1500, toolhead: 450, temperatures: 300, print: 300, recent: 1700, macros: 50, console: 300 }
+    const home = (changes: Record<string, number>, folded: string[] = []) => {
+      const measured = Object.fromEntries(Object.entries({ ...heights, ...changes }).map(([id, height]) => [id, { height, folded: folded.includes(id) }]))
+      const { live } = resolveHome(builtIn('normal'), 'normal', 'desktop', 1600, measured)
+      return Object.fromEntries(live.map(({ id, y, height }) => [id, { y, height, end: y + height }]))
     }
-    const folded = resolveHome(builtIn('normal'), 'normal', 'desktop', 1600, { ...measure(1100), recent: { height: 40, folded: true } })
-    const recent = folded.panels.find(p => p.id === 'recent')!
-    expect(recent.rect.height).toBe(fitRows(40, recent))
+    const long = home({}, ['macros', 'console'])
+    for (const id of ['camera', 'filament', 'outputs', 'toolhead', 'temperatures', 'print', 'macros', 'console']) expect(long[id].height).toBe(heights[id])
+    expect(long.outputs).toMatchObject({ y: 416, end: 1916 })
+    expect(long.console.end).toBe(long.outputs.end)
+    expect(long.macros.y).toBe(long.recent.end + 16)
+    const short = home({ recent: 200 }, ['macros'])
+    expect(short.recent.height).toBe(200)
+    expect(short.console.end).toBe(short.outputs.end)
+    // With no room left, Recent files still shows its first files.
+    expect(home({ outputs: 100 }).recent.height).toBe(344)
+  })
+
+  it('keeps the height of a card sized by hand and the empty rows above a card', () => {
+    const sized = accepted(editHome(builtIn('normal'), 'normal', { kind: 'resize', size: 'phone', id: 'print', width: 1, height: 9 }))
+    const measured = Object.fromEntries(sized.panels.map(p => [p.id, { height: 300, folded: p.id === 'macros' }]))
+    const { live } = resolveHome(sized, 'normal', 'phone', 390, measured)
+    expect(live.slice(0, 3)).toEqual([{ id: 'camera', y: 0, height: 300 }, { id: 'print', y: 316, height: 704 }, { id: 'filament', y: 1036, height: 300 }])
+    const spaced = structuredClone(sized)
+    spaced.sizes.phone!.rects.console.y += 2
+    const below = (view: HomeView) => {
+      const cards = resolveHome(view, 'normal', 'phone', 390, measured).live
+      const [macros, console] = ['macros', 'console'].map(id => cards.find(card => card.id === id)!)
+      return console.y - macros.y - macros.height
+    }
+    expect(below(spaced) - below(sized)).toBe(160)
   })
 
   it('keeps the room Recent files was given in a saved wide Normal layout', () => {
@@ -495,14 +532,14 @@ describe('browser-local saves and drafts', () => {
     const measured = Object.fromEntries(view.panels.filter(p => p.id !== 'camera').map(p => [p.id, { height: 300, folded: false }]))
     const live = resolveHome(view, 'normal', 'phone', 390, measured)
     const rect = (id: string) => live.panels.find(p => p.id === id)!.rect
-    expect(rect('filament').y).toBe(0)
-    expect(rect('spoolman').y).toBe(rect('filament').height)
+    expect(rect('print').y).toBe(0)
+    expect(rect('filament').y).toBe(rect('print').height)
     const visible = live.panels.filter(p => p.id !== 'camera')
     const bottom = Math.max(...visible.map(p => p.rect.y + p.rect.height))
     expect(rect('camera').y).toBeGreaterThanOrEqual(bottom)
     const withCamera = resolveHome(view, 'normal', 'phone', 390, { ...measured, camera: { height: 300, folded: false } })
     expect(withCamera.panels[0].id).toBe('camera')
-    expect(withCamera.panels.find(p => p.id === 'filament')!.rect.y).toBe(saved.filament.y)
+    expect(withCamera.panels.find(p => p.id === 'print')!.rect.y).toBe(saved.print.y)
   })
 
   it('saves only the Console resize in the visible phone stack without Spoolman', () => {

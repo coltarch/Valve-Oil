@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
-import { ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Field, Loading, MenuButton, confirm, SearchField } from '../ui'
+import { ArrowDown, ArrowUp, ArrowUpToLine, Copy, Ellipsis, GripVertical, ListOrdered, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Card, Dialog, DialogActions, Empty, Field, Loading, MenuButton, confirm, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
 import { fetchMeta, useFileMeta, useFiles, useGcodesFile, type FileMeta } from '../../state/files'
 import { loadQueue, queueActions, useQueue } from '../../state/history'
@@ -116,7 +116,8 @@ export function QueueTab() {
         )}
       </div>
       <div className="mb-3 text-[12.5px] text-ink-3">
-        {state === 'paused' ? t('history.queue.paused_hint') : busy ? t('history.queue.busy_hint') : t('history.queue.ready_hint')} {t('history.queue.drag_hint')}
+        {state === 'paused' ? t('history.queue.paused_hint') : busy ? t('history.queue.busy_hint') : t('history.queue.ready_hint')}
+        {jobs.length > 1 && <span className="max-sm:hidden"> {t('history.queue.drag_hint')}</span>}
       </div>
 
       {!loaded ? (
@@ -124,14 +125,14 @@ export function QueueTab() {
       ) : jobs.length === 0 ? (
         <Empty>{t('history.queue.empty')}</Empty>
       ) : (
-        <div className="grid gap-1.5">
+        <div className="grid grid-cols-1 gap-1.5">
           {jobs.map((j, i) => {
             const m = meta[j.filename]
             const on = selected.has(j.job_id)
             return (
               <div
                 key={j.job_id}
-                draggable
+                draggable={jobs.length > 1}
                 onDragStart={(e) => (setDrag({ from: i, over: i }), (e.dataTransfer.effectAllowed = 'move'), e.dataTransfer.setData('text/plain', j.job_id))}
                 onDragOver={(e) => (e.preventDefault(), drag && drag.over !== i && setDrag({ ...drag, over: i }))}
                 onDragEnd={() => setDrag(null)}
@@ -142,9 +143,11 @@ export function QueueTab() {
                   boxShadow: drag && drag.over === i && drag.from !== i ? 'inset 0 0 0 2px var(--accent)' : on ? 'inset 0 0 0 1px var(--accent)' : 'inset 0 0 0 1px var(--line)',
                 }}
               >
-                <span className="hidden cursor-grab text-ink-3 sm:block" aria-hidden>
-                  <GripVertical size={16} />
-                </span>
+                {jobs.length > 1 && (
+                  <span className="hidden cursor-grab text-ink-3 sm:block" aria-hidden>
+                    <GripVertical size={16} />
+                  </span>
+                )}
                 <input
                   type="checkbox"
                   className="h-6 w-6 flex-none accent-[var(--accent)]"
@@ -153,9 +156,9 @@ export function QueueTab() {
                   onChange={() => setSelected((s) => (s.has(j.job_id) ? new Set([...s].filter((x) => x !== j.job_id)) : new Set([...s, j.job_id])))}
                 />
                 <span className="num w-5 flex-none text-center text-[12px] font-bold text-ink-3">{i + 1}</span>
-                <Thumb filename={j.filename} meta={m} exists={m !== null} size={40} />
+                <Thumb filename={j.filename} meta={m} exists={m !== null} size={40} className="max-[359px]:hidden" />
                 <span className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="truncate font-semibold" title={j.filename}>
+                  <span className="line-clamp-2 font-semibold [overflow-wrap:anywhere]" title={j.filename}>
                     {displayName(j.filename)}
                   </span>
                   <span className="flex flex-wrap gap-x-2.5 text-[12px] text-ink-3">
@@ -177,6 +180,8 @@ export function QueueTab() {
                   label={t('history.jobs.job_actions_named', { name: displayName(j.filename) })}
                   items={[
                     i > 0 && { label: t('history.queue.jump'), icon: <ArrowUpToLine size={15} />, onSelect: () => attempt(() => queueActions.jump(j.job_id)) },
+                    i > 1 && { label: t('history.queue.move_up'), icon: <ArrowUp size={15} />, onSelect: () => reorder(i, i - 1) },
+                    i < jobs.length - 1 && { label: t('history.queue.move_down'), icon: <ArrowDown size={15} />, onSelect: () => reorder(i, i + 1) },
                     { label: t('history.queue.multiply'), icon: <Copy size={15} />, onSelect: () => setMultiply([j]) },
                     { label: t('common.remove'), icon: <Trash2 size={15} />, danger: true, onSelect: () => attempt(() => queueActions.remove([j.job_id])) },
                   ]}
@@ -217,14 +222,7 @@ function MultiplyDialog({ jobs, onClose }: { jobs: QueuedJob[]; onClose: () => v
       open
       onClose={onClose}
       title={t('history.queue.multiply_title', { count: jobs.length })}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!ok} onClick={save}>
-            {ok ? t('history.queue.add_n', { n: n * jobs.length }) : t('history.job.add_to_queue')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={!ok} label={ok ? t('history.queue.add_n', { n: n * jobs.length }) : t('history.job.add_to_queue')} />}
     >
       <div className="mb-3 text-ink-2">{jobs.length > 1 ? t('history.queue.multiply_body', { count: jobs.length }) : t('history.queue.multiply_body_file', { name: displayName(jobs[0].filename) })}</div>
       <Field label={t('history.queue.copies')}>
@@ -244,13 +242,12 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
     return (files ?? []).filter((f) => !q || f.path.toLowerCase().includes(q)).sort((a, b) => b.modified - a.modified)
   }, [files, query])
   const toggle = (p: string) => setPicked((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]))
-  const add = async () => {
-    await attempt(async () => {
+  const add = () =>
+    attempt(async () => {
       await queueActions.post(picked)
       toast(t('history.queue.added_files', { count: picked.length }))
       onClose()
     })
-  }
   return (
     <Dialog
       open
@@ -258,12 +255,16 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
       size="wide"
       title={t('history.queue.add_title')}
       footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!picked.length} onClick={add}>
-            <Plus size={15} /> {picked.length ? t('history.queue.add_n', { n: picked.length }) : t('history.job.add_to_queue')}
-          </button>
-        </>
+        <DialogActions
+          onCancel={onClose}
+          onConfirm={add}
+          disabled={!picked.length}
+          label={
+            <>
+              <Plus size={15} /> {picked.length ? t('history.queue.add_n', { n: picked.length }) : t('history.job.add_to_queue')}
+            </>
+          }
+        />
       }
     >
       <SearchField className="mb-3 block" placeholder={t('history.queue.search_files')} aria-label={t('history.queue.search_files')} value={query} onChange={setQuery} autoFocus />
@@ -272,7 +273,7 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
       ) : list.length === 0 ? (
         <Empty>{query ? t('history.queue.no_files_match') : t('history.queue.no_files')}</Empty>
       ) : (
-        <div className="grid max-h-[52dvh] gap-1 overflow-auto">
+        <div className="grid max-h-[52dvh] grid-cols-1 gap-1 overflow-auto">
           {list.map((f) => {
             const n = picked.indexOf(f.path)
             return (
@@ -281,8 +282,8 @@ function AddFilesDialog({ onClose }: { onClose: () => void }) {
                   {n >= 0 ? n + 1 : ''}
                 </span>
                 <FileThumb path={f.path} />
-                <span className="min-w-0 flex-1 truncate font-semibold">{displayName(f.path)}</span>
-                <span className="hidden text-[12px] text-ink-3 sm:inline">{fmtDateTime(f.modified * 1000)}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{displayName(f.path)}</span>
+                <span className="hidden flex-none text-[12px] text-ink-3 sm:inline">{fmtDateTime(f.modified * 1000)}</span>
               </button>
             )
           })}

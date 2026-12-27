@@ -36,7 +36,7 @@ export function resolveLayout(definition: PageDefinition, size: DashboardSize): 
   }
 
   const grid = definition.template.sizes[size]
-  if (!grid || !positive(grid.columns) || grid.columns > 12 || !nonnegative(grid.gap) || grid.gap > 32 || !Array.isArray(grid.placements) || (grid.mode !== 'flow' && grid.mode !== 'cells')) {
+  if (!grid || !positive(grid.columns) || grid.columns > 12 || !nonnegative(grid.gap) || grid.gap > 32 || !Array.isArray(grid.placements) || !['flow', 'cells', 'placed'].includes(grid.mode)) {
     invalid('invalid-placement', size)
   }
   const placed = new Set<string>()
@@ -52,12 +52,10 @@ export function resolveLayout(definition: PageDefinition, size: DashboardSize): 
     if (placed.has(placement.id) || groupedHere.has(placement.id)) invalid('duplicate-id', placement.id)
     placed.add(placement.id)
     const cell = grid.mode === 'cells'
+    const own = cell || grid.mode === 'placed'
     const rows = placement.height
     if (!nonnegative(placement.x) || !nonnegative(placement.y) || !positive(placement.width) || placement.x + placement.width > grid.columns ||
-      (cell ? placement.sizing !== 'cells' || rows === undefined || !positive(rows) || rows > 40 : (placement.sizing !== 'intrinsic' && placement.sizing !== 'fill') || rows !== undefined) ||
-      (placement.minWidth !== undefined && (!positive(placement.minWidth) || placement.minWidth > 2000)) ||
-      (placement.maxWidth !== undefined && (!positive(placement.maxWidth) || placement.maxWidth > 2000)) ||
-      (placement.minWidth !== undefined && placement.maxWidth !== undefined && placement.minWidth > placement.maxWidth)) {
+      (own ? (cell && placement.sizing !== 'cells') || rows === undefined || !positive(rows) || (cell && rows > 40) : (placement.sizing !== 'intrinsic' && placement.sizing !== 'fill') || rows !== undefined)) {
       invalid('invalid-placement', placement.id)
     }
     if (cell) {
@@ -76,19 +74,20 @@ export function resolveLayout(definition: PageDefinition, size: DashboardSize): 
     })
     if (visible) resolved.push({ ...placement, block })
   }
-  return { mode: grid.mode, columns: grid.columns, gap: grid.gap, size, blocks: resolved.sort(readingOrder) }
+  return { mode: grid.mode, columns: grid.columns, gap: grid.gap, size, blocks: grid.mode === 'placed' ? resolved : resolved.sort(readingOrder) }
 }
 
 export type FlowPosition = { id: string; top: number; height: number }
 
-// Each track has its own vertical cursor; a camera spanning two tracks advances both.
+// Each track has its own vertical cursor; a camera spanning two tracks advances both. A block with nothing in it takes
+// no room, not even its gap.
 export function positionFlow<T extends { columns: number; gap: number; blocks: readonly Pick<Placement, 'id' | 'x' | 'width'>[] }>(layout: T, heights: Readonly<Record<string, number>>, fallback = 240): { positions: FlowPosition[]; height: number } {
   const ends = Array(layout.columns).fill(0) as number[]
   const positions = layout.blocks.map((placement) => {
     const top = Math.max(...ends.slice(placement.x, placement.x + placement.width))
     const measured = heights[placement.id]
-    const height = Math.max(1, Math.ceil(Number.isFinite(measured) && measured > 0 ? measured : fallback))
-    for (let x = placement.x; x < placement.x + placement.width; x++) ends[x] = top + height + layout.gap
+    const height = Math.ceil(Number.isFinite(measured) ? measured : fallback)
+    for (let x = placement.x; x < placement.x + placement.width; x++) ends[x] = height > 0 ? top + height + layout.gap : top
     return { id: placement.id, top, height }
   })
   return { positions, height: Math.max(0, ...ends) - (positions.length ? layout.gap : 0) }

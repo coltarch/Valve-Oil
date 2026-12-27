@@ -5,26 +5,18 @@ import { Check, ChevronDown, Columns2, X } from 'lucide-react'
 import { MenuButton, Segmented } from '../ui'
 import { LivePreview } from '../gcode-preview/LivePreview'
 import { useJobActive } from '../../state/job'
-import { readLocal, saveLocal, useStored } from '../../lib/browser'
+import { saveLocal, useStored } from '../../lib/browser'
+import { readIdList } from '../../lib/storage'
 import { t } from '../../i18n'
-import { CameraView, camMaxWidth, cameraRatio } from '../camera/CameraView'
+import { CameraView, camMaxWidth, cameraRatio, savedShape } from '../camera/CameraView'
 import type { Webcam } from '../camera/webcams'
 
 const KEY = 'vo-home-cams'
 
-function saved(): string[] {
-  try {
-    const v = JSON.parse(readLocal(KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
   const cams = list ?? []
   const printing = useJobActive()
-  const [names, setNames] = useState<string[]>(saved)
+  const [names, setNames] = useState(() => readIdList(KEY))
   const [stored, pickView] = useStored<'camera' | 'layers'>('vo-home-view', 'camera')
   const view = stored === 'layers' ? 'layers' : 'camera'
   const save = (n: string[]) => {
@@ -55,7 +47,7 @@ export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
       />
     </div>
   )
-  const layersRatio = shown[0] ? cameraRatio(shown[0]) : 16 / 9
+  const layersRatio = shown[0] ? cameraRatio(shown[0], savedShape(shown[0])) : 16 / 9
   if (layers)
     return (
       <section className="card relative p-2.5!">
@@ -95,8 +87,9 @@ export function CameraDeck({ cameras: list }: { cameras: Webcam[] | null }) {
     ) : undefined
 
   return (
-    <section className="card p-2.5!">
-      <div className="flex justify-center gap-2.5">
+    <section className="card @container p-2.5!">
+      {/* Two cameras in a narrow card go one above the other. */}
+      <div className="flex justify-center gap-2.5 @max-[480px]:flex-col @max-[480px]:items-center">
         {shown.map((cam, i) => (
           <CameraView key={cam.name} cam={cam} fit name={picker(i)} toggle={i === shown.length - 1 ? toggle : undefined} />
         ))}

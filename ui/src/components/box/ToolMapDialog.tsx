@@ -2,7 +2,7 @@
 // format the print dialog uses.
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { CancelButton, Dialog, MenuButton, Notice } from '../ui'
+import { Dialog, DialogActions, MenuButton, Notice } from '../ui'
 import { boxCommands, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
 import { slotText } from './BoxTools'
 import { t } from '../../i18n'
@@ -17,13 +17,8 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
   // Tools for every Box slot, plus any mapped beyond them.
   const mapped = Object.keys(box.toolMap).reduce((most, t) => Math.max(most, Number(t) + 1), 0)
   const count = Math.min(16, Math.max(boxSlots, mapped, 1))
-  const [draft, setDraft] = useState<Record<number, number>>({})
-  // Opening starts from the printer's map.
-  const [wasOpen, setWasOpen] = useState(false)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) setDraft({ ...box.toolMap })
-  }
+  // Opening starts from the printer's map. The dialog is mounted only while open.
+  const [draft, setDraft] = useState<Record<number, number>>({ ...box.toolMap })
   const changed = Object.entries(draft).filter(([t, s]) => box.toolMap[Number(t)] !== s && box.slots.some((x) => x.index === s))
   const save = async () => {
     if (box.mappingLocked) return
@@ -42,14 +37,10 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
           <button className="btn btn-ghost mr-auto" onClick={setDefault}>
             {t('box.tool_map.default')}
           </button>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={box.mappingLocked} onClick={save}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={box.mappingLocked} label={t('common.save')} />
         </>
       }
     >
-      <p className="mt-0 mb-3.5 text-ink-2">{t('box.tool_map.intro')}</p>
       {box.mappingLocked && <Notice tone="warn" icon={false} className="mb-3">{t('box.tool_map.locked')}</Notice>}
       <div className="grid gap-2 sm:grid-cols-2">
         {Array.from({ length: count }, (_, tool) => {
@@ -57,9 +48,10 @@ export function ToolMapDialog({ box, open, onClose }: { box: BoxState; open: boo
           return (
             <div key={tool} className="flex items-center gap-2.5">
               <span className="w-8 flex-none text-right font-bold">T{tool}</span>
-              <div className="min-w-0 flex-1 [&>div]:w-full">
+              <div className="min-w-0 flex-1 @container [&>div]:w-full">
                 <MenuButton
                   align="left"
+                  menuClassName="min-w-[max(180px,100cqi)]"
                   label={t('box.tool_map.slot_for', { tool: `T${tool}` })}
                   className="field flex items-center gap-2 text-left disabled:opacity-50"
                   button={

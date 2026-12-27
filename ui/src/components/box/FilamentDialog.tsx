@@ -5,7 +5,7 @@
 // filament choices go on the left, and colors on the right.
 import { useMemo, useState } from 'react'
 import { Nfc } from 'lucide-react'
-import { CancelButton, Dialog, SectionLabel } from '../ui'
+import { Dialog, DialogActions, SectionLabel } from '../ui'
 import { Spool } from '../Spool'
 import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
@@ -52,15 +52,12 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
         <>
           {a.rfidHint ? (
             <span role="status" className="basis-full text-[12.5px] text-ink-2">{a.rfidHint}</span>
-          ) : slot.index !== QIDI_BOX_EXTERNAL_SLOT && slot.present && (
+          ) : slot.index !== QIDI_BOX_EXTERNAL_SLOT && slot.present && !a.leftOut && (
             <button className="btn mr-auto" disabled={!a.rfid} title={t('box.filament_dialog.read_tag_title')} onClick={() => (send(boxCommands.rfid(box, slot.index)), onClose())}>
               <Nfc size={15} /> {t('box.filament_dialog.read_tag')}
             </button>
           )}
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={busy || filament == null} onClick={save}>
-            {t('common.save')}
-          </button>
+          <DialogActions onCancel={onClose} onConfirm={save} disabled={busy || filament == null} label={t('common.save')} />
         </>
       }
     >

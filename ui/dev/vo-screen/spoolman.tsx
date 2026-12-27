@@ -2,12 +2,12 @@
 // open a page that chooses the slot's spool from Spoolman's list, as VO UI's Spoolman card and Spool selection do.
 // Proposed, not approved.
 import type { ReactNode } from 'react'
-import { ArrowDownToLine, ArrowDownWideNarrow, ArrowUpFromLine, ChevronRight, Delete, Droplets, Eject, Flame, Nfc, Pencil, RefreshCw, Scissors, Search, SlidersHorizontal, X } from 'lucide-react'
-import { Frame, Spool } from './main'
-import { Act, FansStrip, HeatTile, HeaterTile, LastPrint } from './home-box-files'
+import { ArrowDownWideNarrow, ArrowUpFromLine, ChevronRight, Eject, Pencil, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Frame } from './main'
+import { BoxScreen, Home } from './home-box-files'
 import { Dim, Toggle } from './flow'
 import { Back, Row, chosen } from './system'
-import { BED, CHAMBER, NOZZLE, Bar, cool, hold } from './parts'
+import { Bar, Keypad, LoadedSpool, SLOTS } from './parts'
 import { SpoolIcon } from '../../src/components/spoolman/SpoolIcon'
 import type { Spool as SpoolmanSpool } from '../../src/components/spoolman/spoolman'
 
@@ -45,13 +45,7 @@ function Loaded({ none }: { none?: boolean }) {
             <ChevronRight size={16} />
           </span>
         </div>
-        <div className="flex items-center gap-3">
-          <Spool color="#f2f2f2" size={48} />
-          <div className="min-w-0">
-            <div className="line-clamp-2 text-[16px] leading-tight font-bold">QIDI PLA Matte</div>
-            <div className="text-[13px] text-ink-2">Box 1 · 1B · T1</div>
-          </div>
-        </div>
+        <LoadedSpool />
         {none ? (
           <div className="mt-1 flex h-[32px] items-center justify-center rounded-lg border border-dashed border-line-strong text-[14px] font-semibold text-ink-2">
             Choose spool
@@ -71,34 +65,9 @@ function Loaded({ none }: { none?: boolean }) {
   )
 }
 
-function Home({ none }: { none?: boolean }) {
-  return (
-    <Frame tab="home" sub="Ready">
-      <div className="grid h-full grid-rows-[auto_1fr_auto] gap-3">
-        <div className="grid grid-cols-[1fr_1fr_1fr_104px] gap-3">
-          <HeaterTile h={NOZZLE} now={41} line="−4°/min" vals={cool(130, 30, 160)} />
-          <HeaterTile h={BED} now={33} line="−1°/min" vals={cool(58, 27, 300)} />
-          <HeaterTile h={CHAMBER} now={26} line="Steady" vals={hold(26, 0.15)} />
-          <HeatTile />
-        </div>
-        <div className="grid min-h-0 grid-cols-[1fr_223px] gap-3">
-          <LastPrint />
-          <Loaded none={none} />
-        </div>
-        <FansStrip />
-      </div>
-    </Frame>
-  )
-}
-
 // ---- Box: each slot's spool, and the selected slot's spool button --------------------------------------------------
 
-const SLOTS = [
-  { label: '1A', type: 'PLA', brand: 'QIDI', name: 'QIDI PLA Matte', color: '#2b2f36', tool: 'T0', rfid: true, spool: SPOOLS[1] },
-  { label: '1B', type: 'PLA', brand: 'QIDI', name: 'QIDI PLA Matte', color: '#f2f2f2', tool: 'T1', loaded: true, rfid: true, spool: SPOOLS[0] },
-  { label: '1C', type: 'PETG', brand: 'Polymaker', name: 'Polymaker PolyLite PETG', color: '#f2803a', tool: 'T2', spool: SPOOLS[2] as S | undefined },
-  { label: '1D', type: '', brand: '', name: '', color: '', tool: 'T3' },
-]
+const SLOT_SPOOLS = [SPOOLS[1], SPOOLS[0], SPOOLS[2]]
 
 /** The slot's spool, what's left, and the way to choose another. A tag read with no spool yet asks for one. */
 function SpoolButton({ spool, newTag }: { spool?: S; newTag?: boolean }) {
@@ -125,72 +94,16 @@ function SpoolButton({ spool, newTag }: { spool?: S; newTag?: boolean }) {
   )
 }
 
-function BoxScreen({ sel, newTag }: { sel: number; newTag?: boolean }) {
-  const slots = SLOTS.map((x, i) => (newTag && i === sel ? { ...x, rfid: true, spool: undefined } : x))
-  const s = slots[sel]
-  const acts = s.loaded
-    ? [
-        <Act key="u" icon={<ArrowUpFromLine size={18} />}>Unload</Act>,
-        <Act key="e" icon={<Eject size={18} />}>Eject</Act>,
-        <Act key="c" icon={<Scissors size={18} />}>Cut</Act>,
-      ]
-    : [
-        <Act key="l" icon={<ArrowDownToLine size={18} />} primary>Load</Act>,
-        <Act key="e" icon={<Eject size={18} />}>Eject</Act>,
-      ]
-  acts.push(<Act key="r" icon={<Nfc size={18} />}>Read tag</Act>, <Act key="f" icon={<Pencil size={18} />}>Filament</Act>)
+/** The Box tab with what's left on each slot's spool after its brand, and the selected slot's spool button. */
+function BoxSpools({ sel, newTag }: { sel: number; newTag?: boolean }) {
+  const isNew = (slot: number) => newTag && slot === sel
   return (
-    <Frame tab="box" sub="Ready">
-      <div className="flex h-full flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <div className="seg">
-            <button className={`h-[40px]! px-4! text-[15px]! ${chosen}`}>Box 1</button>
-            <button className="h-[40px]! px-4! text-[15px]!">Box 2</button>
-          </div>
-          <span className="num flex items-center gap-1.5 text-[15px] text-ink-2"><Droplets size={17} /> 14% · 26 °C</span>
-          <div className="card flex h-[46px] flex-1 items-center gap-2.5 px-2.5! py-0!">
-            <Spool size={30} empty />
-            <div className="leading-tight">
-              <div className="section-label text-[10px]!">External spool</div>
-              <div className="text-[14px] text-ink-2">Not set</div>
-            </div>
-          </div>
-          <button className="btn h-[46px] px-4! text-[15px]!"><Flame size={18} /> Heat</button>
-        </div>
-        <div className="grid grid-cols-4 gap-3">
-          {slots.map((x, i) => (
-            <div key={x.label} className={`card flex flex-col items-center gap-1 px-2! py-2.5! ${i === sel ? 'shadow-[inset_0_0_0_2px_var(--accent)]!' : ''}`}>
-              <Spool color={x.color} size={62} empty={!x.type} label={x.label} />
-              <div className="flex items-center gap-1 text-[16px] font-bold">
-                {x.type || 'Empty'}
-                {x.rfid && <Nfc size={14} className="text-ink-3" />}
-              </div>
-              {/* With Spoolman, what's left on the slot's spool follows the brand. */}
-              <div className="num h-[18px] truncate text-[13px] text-ink-2">
-                {x.brand}
-                {x.spool && ` · ${g(x.spool.left)}`}
-                {newTag && i === sel && <span className="text-warn"> · New spool</span>}
-              </div>
-              <div className="flex gap-1">
-                <span className="pill text-[12px]!">{x.tool}</span>
-                {x.loaded && <span className="pill tone-accent text-[12px]!">Loaded</span>}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="card flex min-h-0 flex-1 flex-col gap-2 p-3!">
-          <div className="flex items-start gap-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="section-label">Box 1 · {s.label} · {s.tool}{s.loaded ? ' · loaded' : ''}</div>
-              <button className="-mt-1 flex min-w-0 items-center gap-2 text-[19px] font-bold"><span className="truncate">{s.name}</span> <Pencil size={16} className="flex-none text-ink-3" /></button>
-              <div className="-mt-1 truncate text-[14px] text-ink-2">{s.loaded ? 'Nozzle 190–230 °C · Heat up to 50 °C · Set from the spool’s tag' : 'Nozzle 230–260 °C · Heat up to 65 °C · Set from the spool’s tag'}</div>
-            </div>
-            {s.type && <SpoolButton spool={s.spool} newTag={newTag} />}
-          </div>
-          <div className={`mt-auto grid gap-2 ${acts.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>{acts}</div>
-        </div>
-      </div>
-    </Frame>
+    <BoxScreen
+      sel={sel}
+      slots={SLOTS.map((x, i) => (isNew(i) ? { ...x, rfid: true } : x))}
+      after={(i) => (isNew(i) ? <span className="text-warn"> · New spool</span> : SLOT_SPOOLS[i] && ` · ${g(SLOT_SPOOLS[i].left)}`)}
+      side={<SpoolButton spool={SLOT_SPOOLS[sel]} newTag={newTag} />}
+    />
   )
 }
 
@@ -322,34 +235,14 @@ function Mismatch() {
 
 /** Not in VO UI yet: set what's left on the spool in Spoolman, after weighing it. */
 function WeightKeypad() {
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
-  return (
-    <Dim>
-      <div className="card flex w-[400px] flex-col gap-3 p-4!">
-        <div className="flex items-baseline justify-between">
-          <span className="text-[18px] font-bold">Spool #3 left</span>
-          <span className="text-[14px] text-ink-3">0 to 1000 g</span>
-        </div>
-        <div className="num rounded-xl bg-inset px-4 py-2 text-right text-[34px] font-bold">
-          38<span className="text-accent-ink">▏</span><span className="text-[20px] text-ink-3"> g</span>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {keys.map((k, i) => (k ? <button key={i} className="btn h-[48px] text-[20px]!">{k === '⌫' ? <Delete size={22} /> : k}</button> : <span key={i} />))}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button className="btn h-[52px] text-[16px]!">Cancel</button>
-          <button className="btn btn-primary h-[52px] text-[16px]!">Set</button>
-        </div>
-      </div>
-    </Dim>
-  )
+  return <Dim><Keypad title="Spool #3 left" range="0 to 1000 g" value="38" unit=" g" corner="" keyH="h-[48px]" /></Dim>
 }
 
 export const SPOOLMAN: Record<string, () => ReactNode> = {
-  'spoolman-home': () => <Home />,
-  'spoolman-home-none': () => <Home none />,
-  'spoolman-box': () => <BoxScreen sel={1} />,
-  'spoolman-box-new-tag': () => <BoxScreen sel={2} newTag />,
+  'spoolman-home': () => <Home loaded={<Loaded />} />,
+  'spoolman-home-none': () => <Home loaded={<Loaded none />} />,
+  'spoolman-box': () => <BoxSpools sel={1} />,
+  'spoolman-box-new-tag': () => <BoxSpools sel={2} newTag />,
   'spoolman-pick': () => <Pick />,
   'spoolman-pick-rfid': () => <Pick overlay={<TagSettings />} />,
   'spoolman-pick-empty': () => (

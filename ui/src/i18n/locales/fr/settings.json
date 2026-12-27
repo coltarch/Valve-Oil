@@ -1,6 +1,5 @@
 {
   "general": {
-    "title": "Général",
     "printer_name": "Nom de l’imprimante",
     "printer_name_sub": "Affiché dans la barre du haut et sur les onglets du navigateur de cette imprimante, pour distinguer les imprimantes.",
     "time_zone": "Fuseau horaire",
@@ -39,7 +38,6 @@
     "theme_dark": "Sombre",
     "theme_light": "Clair",
     "confirm_estop": "Demander confirmation pour l’arrêt d’urgence",
-    "warnings": "Avertissements",
     "warn_cpu": "Avertir si le processeur est bridé",
     "warn_cpu_sub": "Un processeur bridé peut faire échouer les impressions.",
     "warn_drivers": "Avertir si un pilote moteur surchauffe",
@@ -109,7 +107,6 @@
     }
   },
   "screen": {
-    "title": "Paramètres",
     "back": "Retour aux Paramètres",
     "sections": "Sections des paramètres",
     "waiting": "En attente de Moonraker…",
@@ -139,10 +136,8 @@
     "invert_x": "Inverser la commande X",
     "invert_y": "Inverser la commande Y",
     "invert_z": "Inverser la commande Z",
-    "extruder": "Extrudeur",
     "extrude_length": "Longueur d’extrusion par défaut",
     "extrude_speed": "Vitesse d’extrusion par défaut",
-    "z_offset": "Offset Z",
     "z_adjust": "Pas de réglage Z",
     "z_adjust_sub": "Les pas de réglage de l’offset Z, en mm. Six au plus.",
     "confirmations": "Confirmations et assistants",
@@ -184,7 +179,6 @@
     "hide_bounding_box": "Masquer le cadre de la pièce quand une seule pièce est imprimée"
   },
   "cameras": {
-    "title": "Caméras",
     "add": "Ajouter une caméra",
     "edit": "Modifier la caméra",
     "remove": "Retirer la caméra",
@@ -223,7 +217,6 @@
     }
   },
   "presets": {
-    "title": "Préréglages de température",
     "aux_fan": "Ventilateur auxiliaire",
     "box_heater": "Chauffage de la Box {{n}}",
     "add": "Ajouter un préréglage",
@@ -245,10 +238,8 @@
     "at_most": "Entrez {{max}} °C au plus."
   },
   "timelapse": {
-    "title": "Timelapse",
     "read_failed": "Les réglages du timelapse n’ont pas pu être lus.",
     "enabled": "Activé",
-    "camera": "Caméra",
     "default_camera": "Caméra par défaut",
     "mode": "Mode",
     "mode_sub": "Layer Macro prend une image à chaque couche ; Hyperlapse en prend une toutes les quelques secondes.",
@@ -301,15 +292,12 @@
     "title": "Informations de version",
     "dev_build": "Version de développement",
     "dev_build_n": "Version de développement {{n}}",
-    "qidi_firmware": "Firmware QIDI",
     "qidi_klipper": "Klipper de QIDI",
     "host_name": "Nom d’hôte",
     "updates": "Mises à jour de Valve Oil",
-    "github": "Valve Oil sur GitHub",
-    "open_fluidd": "Ouvrir Fluidd"
+    "github": "Valve Oil sur GitHub"
   },
   "notifications": {
-    "title": "Notifications",
     "add": "Ajouter un service",
     "empty": "Ajoutez un service, comme ntfy, Discord ou Telegram, pour recevoir des messages sur vos impressions.",
     "choose": "Choisir un service",
@@ -342,12 +330,9 @@
     }
   },
   "addons": {
-    "title": "Modules complémentaires",
     "unavailable": "Les modules complémentaires ne sont pas disponibles sur cette imprimante.",
     "loading": "Chargement des modules complémentaires…",
     "none": "Aucun module complémentaire n’est proposé pour cette imprimante.",
-    "not_connected": "Pas connecté à cette imprimante",
-    "invalid_response": "Réponse invalide",
     "state": {
       "installed": "Installé",
       "update_available": "Mise à jour disponible",
@@ -387,10 +372,8 @@
     "remove_confirm": "Retirer {{name}} de l’imprimante ?",
     "website": "Site de {{name}}",
     "blocked": "Retirez d’abord {{names}}. Un seul module d’accès à distance peut être installé.",
-    "printer_busy": "Disponible quand l’imprimante n’imprime pas et ne calibre pas",
+    "printer_busy": "Les modules complémentaires peuvent être modifiés quand l’imprimante n’imprime pas et ne calibre pas.",
     "foreign_notice": "{{name}} a été installé hors de Valve Oil, donc il ne peut pas être mis à jour ni retiré ici.",
-    "show_log": "Afficher le journal",
-    "hide_log": "Masquer le journal",
     "panel": {
       "service": "Service",
       "service_state": {
@@ -486,7 +469,6 @@
     }
   },
   "touchscreen": {
-    "title": "Écran tactile",
     "loading": "Interrogation de l’imprimante sur ce qu’affiche l’écran tactile…",
     "unavailable": "Le service d’état de Valve Oil ne répond pas, donc on ne sait pas ce qu’affiche l’écran tactile.",
     "not_reported": "Le Valve Oil de cette imprimante n’a pas le VO screen. Mettre à jour Valve Oil l’installe.",
@@ -520,7 +502,6 @@
       "title": "Réessayer le VO screen ?",
       "body": "Le VO screen redémarre. S’il s’arrête à nouveau, l’écran tactile indiquera de nouveau qu’il s’est arrêté."
     },
-    "brightness": "Luminosité",
     "sleep": "Veille au repos",
     "sleep_during_print": "Veille pendant les impressions",
     "sleep_minutes": "{{minutes}} min",
@@ -553,12 +534,10 @@
     "display_failed": "Le réglage du VO screen n’a pas été enregistré : {{error}}"
   },
   "network": {
-    "title": "Réseau",
     "needs_newer": "Le Valve Oil de cette imprimante ne liste pas les réseaux. Mettez Valve Oil à jour pour les voir ici.",
     "connection": "Connexion",
     "wifi": "Wi-Fi",
     "ethernet": "Ethernet",
-    "no_adapter": "Cette imprimante n’a pas d’adaptateur Wi-Fi.",
     "not_present": "Absent de cette imprimante",
     "not_connected": "Non connecté",
     "connected": "Connecté",
@@ -566,7 +545,6 @@
     "connected_to": "Connecté à {{ssid}}",
     "connected_to_at": "Connecté à {{ssid}}, à {{address}}",
     "off": "Désactivé",
-    "connecting": "Connexion…",
     "networks": "Réseaux Wi-Fi",
     "scan": "Rechercher",
     "scanning": "Recherche de réseaux…",
@@ -585,7 +563,6 @@
     },
     "join": {
       "action": "Rejoindre",
-      "join_named": "Rejoindre {{ssid}}",
       "password_for": "Mot de passe de {{ssid}}",
       "open": "{{ssid}} est un réseau ouvert, sans mot de passe.",
       "stays": "L’imprimante reste sur son réseau jusqu’à ce que {{ssid}} soit connecté, et y revient si {{ssid}} ne marche pas.",
@@ -657,9 +634,6 @@
     "mesh_load": "Charger {{name}}",
     "mesh_missing": "Charger {{name}} (non enregistré)",
     "play": "Écouter",
-    "window_start": "Heure de début",
-    "window_to": "à",
-    "window_end": "Heure de fin",
     "window_invalid": "Choisissez des heures de début et de fin différentes.",
     "vo_start_bed_mesh_profile": "Maillage au début de l’impression",
     "vo_start_bed_mesh_profile_sub": "Mesurer un maillage de la zone imprimée à chaque début d’impression, ou charger plutôt un maillage enregistré.",
@@ -708,6 +682,7 @@
     "vo_box_runout_pause": "Pause",
     "vo_box_runout_type": "Même type",
     "vo_box_runout_type_color": "Même type et même couleur",
+    "vo_box_humidity_all_types": "Alerter pour tous les types de filament",
     "vo_box_humidity_threshold": "Alerter à",
     "vo_box_humidity_threshold_sub": "L’humidité de la Box à partir de laquelle l’alerte se déclenche.",
     "vo_box_fan_threshold": "Ventilateurs de brassage au-dessus de",
@@ -742,14 +717,11 @@
     "vo_box_link_monitor": "Surveillance de la liaison de la Box",
     "vo_box_link_monitor_sub": "Enregistre dans vo_box_link.log pourquoi une Box se déconnecte, pour un rapport de bug.",
     "more_named": "À quoi sert {{name}}",
-    "unit_s": "s",
-    "unit_h": "h"
+    "unit_s": "s"
   },
   "share": {
-    "title": "Partage réseau",
     "kind": "Type",
     "server": "Serveur",
-    "folder": "Dossier",
     "user": "Nom d’utilisateur",
     "password": "Mot de passe",
     "saved": "Le partage réseau est configuré",

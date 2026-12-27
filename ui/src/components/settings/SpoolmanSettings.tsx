@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
+import { isRecord } from '../../lib/json'
 import { VoAddonsRequestError } from '../../qidi/vo-addons'
 import { addonsRequest } from '../../state/addons'
 import { client, printer } from '../../state/printer'
@@ -20,10 +21,8 @@ const EXAMPLE_ADDRESS = 'http://spoolman.local:7912'
 type SpoolmanStatus = { server: string | null; connected: boolean; printer_busy: boolean }
 
 function isStatus(value: unknown): value is SpoolmanStatus {
-  return value !== null && typeof value === 'object' && 'server' in value &&
-    (value.server === null || typeof value.server === 'string') &&
-    'connected' in value && typeof value.connected === 'boolean' &&
-    'printer_busy' in value && typeof value.printer_busy === 'boolean'
+  return isRecord(value) && (value.server === null || typeof value.server === 'string') &&
+    typeof value.connected === 'boolean' && typeof value.printer_busy === 'boolean'
 }
 
 export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
@@ -131,7 +130,7 @@ export function SpoolmanSettings({ addonBusy }: { addonBusy: boolean }) {
             autoComplete="off" spellCheck={false} placeholder={EXAMPLE_ADDRESS}
             value={address} disabled={!status || saving}
             onChange={(event) => { setDraft({ value: event.target.value, previous: status?.server ?? null }); setError('') }} />
-          <button type="submit" className="btn btn-primary" disabled={disabled || stale || !address.trim() || address.trim() === status?.server}>
+          <button type="submit" className="btn btn-primary ml-auto" disabled={disabled || stale || !address.trim() || address.trim() === status?.server}>
             {t('spoolman.setup.save')}
           </button>
         </div>

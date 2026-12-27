@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { ExternalLink, Puzzle } from 'lucide-react'
 import { confirm, Spinner, Notice } from '../ui'
-import { voAddonActions, type VoAddon, type VoAddonAction, type VoAddonJob } from '../../qidi/vo-addons'
+import { voAddonActions, type VoAddon, type VoAddonAction, type VoAddonJob, type VoAddonsList } from '../../qidi/vo-addons'
 import { actionsDisabled, dismissJob, hasStatusPanel, installBlocked, jobFor, runAddonAction, useAddons, watchAddons } from '../../state/addons'
 import { ObicoPanel, OctoEverywherePanel, TailscalePanel, ZerotierPanel } from './AddonPanels'
 import { SpoolmanSettings } from './SpoolmanSettings'
@@ -32,14 +32,18 @@ export function AddonsSettings() {
   return (
     <>
       <SpoolmanSettings addonBusy={s.list?.busy === true || s.pendingAction !== null} />
+      {addons.length > 0 && heldByPrinter(s.list) && <p className="m-0 text-ink-2">{t('settings.addons.printer_busy')}</p>}
       {addons.length > 0 ? addons.map((addon) => <AddonCard key={addon.id} addon={addon} />) : (
-        <WaitingCard title={t('settings.addons.title')} icon={<Puzzle size={14} />} waiting={!s.list && !s.unavailable}>
+        <WaitingCard title={t('settings.sections.addons.label')} icon={<Puzzle size={14} />} waiting={!s.list && !s.unavailable}>
           {!s.list ? (s.unavailable ? t('settings.addons.unavailable') : t('settings.addons.loading')) : t('settings.addons.none')}
         </WaitingCard>
       )}
     </>
   )
 }
+
+/** Whether a print or calibration keeps add-ons from being changed. A running add-on change explains itself. */
+const heldByPrinter = (list: VoAddonsList | null) => list != null && list.printer_busy && !list.busy
 
 function AddonCard({ addon }: { addon: VoAddon }) {
   const s = useAddons()
@@ -49,8 +53,8 @@ function AddonCard({ addon }: { addon: VoAddon }) {
   const job = jobFor(s, addon)
   const error = s.actionErrors[addon.id]
   const version = versionText(addon)
-  // A running job explains itself; the idle hint is only for a printer that's printing.
-  const printerBusyHint = s.list != null && s.list.printer_busy && !s.list.busy
+  const held = heldByPrinter(s.list)
+  const primary = blocked ? null : actions.primary
   const pending = s.pendingAction?.addon === addon.id
 
   const run = async (action: VoAddonAction | null, body?: Record<string, unknown>) => {
@@ -74,35 +78,31 @@ function AddonCard({ addon }: { addon: VoAddon }) {
           </div>
           {addon.description && <div className="mt-1 text-ink-2">{addon.description}</div>}
           {version && <div className="mt-0.5 text-[12.5px] text-ink-3">{version}</div>}
+          {blocked && <div className="mt-1 text-[12.5px] text-ink-3">{t('settings.addons.blocked', { names: addon.blocked_by.join(', ') })}</div>}
         </div>
-        <div className="ml-auto grid max-w-full justify-items-end gap-1">
-          <div className="flex flex-wrap justify-end gap-2">
+        {!held && (actions.remove || primary) && (
+          <div className="ml-auto flex max-w-full flex-wrap justify-end gap-2">
             {actions.remove && (
               <button className="btn btn-sm btn-danger" disabled={disabled} onClick={() => run('remove')}>
                 {t('common.remove')}
               </button>
             )}
-            {actions.primary && (
-              <button className={`btn btn-sm ${actions.primary === 'remove' ? 'btn-danger' : 'btn-primary'}`} disabled={disabled || blocked} onClick={() => run(actions.primary)}>
+            {primary && (
+              <button className={`btn btn-sm ${primary === 'remove' ? 'btn-danger' : 'btn-primary'}`} disabled={disabled} onClick={() => run(primary)}>
                 {pending && <Spinner size={12} />}
-                {buttonLabel(actions.primary)}
+                {buttonLabel(primary)}
               </button>
             )}
           </div>
-          {blocked ? (
-            <div className="max-w-[300px] text-right text-[12px] text-ink-3">{t('settings.addons.blocked', { names: addon.blocked_by.join(', ') })}</div>
-          ) : (
-            actions.primary && printerBusyHint && <div className="text-right text-[12px] text-ink-3">{t('settings.addons.printer_busy')}</div>
-          )}
-        </div>
+        )}
       </div>
 
       {(addon.state === 'foreign' || error || job || hasStatusPanel(addon)) && (
-        <div className="mt-3 grid gap-2">
+        <div className="mt-3 grid grid-cols-1 gap-2">
           {addon.state === 'foreign' && <Notice tone="info">{t('settings.addons.foreign_notice', { name: addon.name })}</Notice>}
           {error && <Notice tone="bad">{error}</Notice>}
           {job && (
-            <JobView id={job.id} failed={job.state === 'failed'} log={job.log} show={t('settings.addons.show_log')} hide={t('settings.addons.hide_log')}>
+            <JobView id={job.id} failed={job.state === 'failed'} log={job.log} show={t('updates.progress.show_log')} hide={t('updates.progress.hide_log')}>
               {job.state === 'running' ? (
                 <RunningBox title={jobText(job.action, 'running', addon.name)}>{job.message && <div className="text-[12.5px] text-ink-2 [overflow-wrap:anywhere]">{job.message}</div>}</RunningBox>
               ) : (

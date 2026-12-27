@@ -22,6 +22,7 @@
     "stop": "Leállítás",
     "working": "A Box dolgozik",
     "retry_hint_no_box": "Az Újra megismétli a lépést, a Leállítás befejezi a műveletet.",
+    "waiting_printer": "Várakozás a nyomtatóra",
     "waiting_filament": "Várakozás a szálra a fejben",
     "waiting_filament_hint": "Told a külső tekercs szálát a fejbe, amíg az extruder megfogja. Ha a fej érzékeli a szálat, a betöltés magától folytatódik.",
     "nozzle_reading": "{{temp}} / {{target}} °C",
@@ -102,41 +103,35 @@
   "motion": {
     "title": "Betöltés és visszahúzás",
     "labels": {
-      "approach_speed": "Megközelítési sebesség",
       "hub_speed": "Elosztóba tolás sebessége",
+      "hub_accel": "Elosztóba tolás gyorsulása",
       "fast_length": "Gyors szakasz hossza",
       "fast_speed": "Gyors szakasz sebessége",
-      "fast_speed_1": "1. gyors szakasz sebessége",
-      "fast_speed_2": "2. gyors szakasz sebessége",
+      "approach_speed": "Megközelítési sebesség",
       "load_accel": "Betöltési gyorsulás",
-      "park_speed": "Parkolási sebesség",
-      "unload_accel": "Visszahúzási gyorsulás",
       "unload_extruder_length": "Extruder visszahúzása",
       "unload_speed": "Visszahúzási sebesség",
-      "unload_speed_1": "1. visszahúzási sebesség",
-      "unload_speed_2": "2. visszahúzási sebesség"
+      "unload_accel": "Visszahúzási gyorsulás",
+      "park_length": "Parkolási hossz",
+      "park_speed": "Parkolási sebesség",
+      "park_accel": "Parkolási gyorsulás",
+      "feed_speed": "Adagolási sebesség",
+      "feed_length": "Adagolási hossz"
     },
-    "vendor_keys": "Az alapértékeket módosító gyári mozgásparaméterek: {{keys}}",
-    "reset_all_confirm": "Visszaállítod a Box összes mozgásbeállítását és az egyes rekeszek felülírásait a gyári értékekre?",
+    "reset_all_confirm": "Visszaállítod a Box összes mozgásbeállítását és az egyes rekeszek felülírásait az alapértékekre?",
     "reset_slot": "Hely visszaállítása",
     "reset_slot_confirm": "Törlöd a(z) {{slot}} rekesz összes egyedi beállítását?",
+    "slot_same": "Ugyanaz, mint minden rekeszre",
     "saved_invalid": "A mentett érték ({{value}}) hibás. Az Alkalmaz gomb törli.",
     "whole_number": "Egész szám ({{range}})",
-    "slot_override": "Helyenkénti felülbírálás",
-    "summary": "Betöltés {{fast_length}} mm, {{fast_speed_1}}/{{fast_speed_2}} → {{approach_speed}} mm/s, gyorsulás {{load_accel}}. Visszahúzás {{unload_speed_1}}/{{unload_speed_2}} mm/s, gyorsulás {{unload_accel}}",
-    "load_error": "Betöltés · {{error}}",
-    "unload_error": "Visszahúzás · {{error}}",
-    "unavailable": "A Box mozgásbeállításai nem elérhetők",
     "locked": "Nyomtatás közben nem szerkeszthető.",
-    "global_hint": "Minden rekeszre érvényes. Az üres mezők a gyári értéket használják.",
+    "global_hint": "Minden rekeszre érvényes. Az üres mezők az alapértéket használják.",
     "slot_hint": "Az üres mezők az általános beállítást követik."
   },
   "tools": {
-    "title": "Eszközök",
-    "unavailable_printing": "Nyomtatás közben nem érhető el"
+    "title": "Eszközök"
   },
   "picker": {
-    "material": "Anyag",
     "brand": "Gyártó",
     "custom_color": "Egyéni szín",
     "same_as": "Egyezik ezzel",
@@ -205,7 +200,6 @@
     "no_toolhead_sensor": "Betöltéshez és visszahúzáshoz kell a fej szálérzékelője, de a Klipper nem látja.",
     "at_toolhead": "Fejbe töltve",
     "not_at_toolhead": "Nincs betöltve",
-    "tangled": "Összegabalyodott",
     "tangled_hint": "Szabadítsd ki a szálat, majd töröld az elakadást.",
     "clear_tangled": "Elakadás törlése",
     "tag_reader": {
@@ -218,7 +212,6 @@
   },
   "tool_map": {
     "default": "Alapértelmezett",
-    "intro": "Rendelj rekeszt minden szerszámhoz. Ez a szerszámváltásra és a saját kiosztás nélküli nyomtatásokra érvényes. A nyomtatási ablakban az adott munkához újra megadhatod a kiosztást.",
     "locked": "A szerszámkiosztás üresjáratban módosítható.",
     "slot_for": "Hely · {{tool}}",
     "not_mapped": "Nincs hozzárendelve"
@@ -241,12 +234,10 @@
   },
   "filaments": {
     "title": "Filamentek",
-    "unavailable": "Az anyagtár nem olvasható. Indítsd újra a gépet. Ha a hiba megmarad, telepítsd újra a Valve Oilt.",
     "import_button": "Importálás",
     "export": "Exportálás",
     "search_label": "Filament keresése",
     "yours": "Saját",
-    "none": "Nincs megjeleníthető anyagtár.",
     "no_match": "Nincs megfelelő filament.",
     "no_heating": "Nincs fűtés",
     "box_temp": "Box {{temp}} °C",
@@ -278,7 +269,6 @@
       "at_least": "Legalább {{n}}",
       "range": "{{min}}–{{max}}",
       "whole": "Csak egész számok",
-      "vendor": "Gyártó",
       "type": "Típus",
       "nozzle_min": "Fúvóka min.",
       "nozzle_max": "Fúvóka max.",

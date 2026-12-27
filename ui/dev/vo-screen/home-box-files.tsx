@@ -21,13 +21,13 @@ import {
   Nfc,
   Pencil,
   Plus,
-  RotateCcw,
   Scissors,
   Snowflake,
   Thermometer,
 } from 'lucide-react'
 import { Frame, Segments, Spool } from './main'
-import { BED, CHAMBER, NOZZLE, PLANTER, STAND, Bar, Spark, Swatch, cool, hold, rise } from './parts'
+import { Dim } from './flow'
+import { BED, CHAMBER, LastPrint, LoadedSpool, NOZZLE, PLANTER, SLOTS, STAND, Bar, SparkTile, cool, hold, rise } from './parts'
 import { Back, chosen } from './system'
 import { WriteTagIcon } from '../../src/components/WriteTagIcon'
 import { FILAMENT_PALETTE } from '../../src/components/box/filament-palette'
@@ -37,25 +37,8 @@ import DATABASE from '../../src/qidi/__tests__/fixtures/filament-0.4.json'
 
 // ---- Home ---------------------------------------------------------------------------------------------------------------
 
-export function HeaterTile({ h, now, target, line, vals }: { h: typeof NOZZLE; now: number; target?: number; line: string; vals: number[] }) {
-  return (
-    <div className={`card flex flex-col gap-1.5 p-3! ${target ? 'shadow-[inset_0_0_0_1.5px_var(--accent)]!' : ''}`}>
-      <div className="flex items-center gap-2 text-[14px] font-semibold text-ink-2">
-        <Swatch c={h.c} />
-        {h.name}
-        <span className={`ml-auto text-[13px] ${target ? 'font-semibold text-accent-ink' : 'text-ink-3'}`}>{target ? `→ ${target}°` : 'Off'}</span>
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="num text-[30px] leading-none font-bold">{now}°</span>
-        <span className="truncate text-[13px] text-ink-2">{line}</span>
-      </div>
-      <Spark vals={vals} w={166} h={28} color={h.c} />
-    </div>
-  )
-}
-
 /** Preheat while every heater is off; Cool down once any has a target. */
-export function HeatTile({ heating }: { heating?: boolean }) {
+function HeatTile({ heating }: { heating?: boolean }) {
   return (
     <button className={`btn h-full w-full flex-col gap-1.5! p-0! text-[15px]! ${heating ? '' : 'btn-primary'}`}>
       {heating ? <Snowflake size={26} /> : <Flame size={26} />}
@@ -68,13 +51,7 @@ function Loaded() {
   return (
     <div className="card flex h-full flex-col gap-2 p-4!">
       <div className="section-label">Loaded</div>
-      <div className="flex items-center gap-3">
-        <Spool color="#f2f2f2" size={48} />
-        <div className="min-w-0">
-          <div className="line-clamp-2 text-[16px] leading-tight font-bold">QIDI PLA Matte</div>
-          <div className="text-[13px] text-ink-2">Box 1 · 1B · T1</div>
-        </div>
-      </div>
+      <LoadedSpool />
       <div className="mt-1 flex flex-col gap-1">
         <div className="flex justify-between text-[13px]"><span className="num font-bold">412 g left</span><span className="text-ink-3">of 1 kg</span></div>
         <Bar pct={41} h={8} />
@@ -82,28 +59,6 @@ function Loaded() {
       <div className="mt-auto grid grid-cols-2 gap-2">
         <button className="btn h-[44px] gap-1.5! px-0! text-[15px]!"><ArrowUpFromLine size={17} /> Unload</button>
         <button className="btn h-[44px] gap-1.5! px-0! text-[15px]!"><Eject size={17} /> Eject</button>
-      </div>
-    </div>
-  )
-}
-
-export function LastPrint() {
-  return (
-    <div className="card flex h-full gap-4 p-4!">
-      <div className="h-full w-[150px] flex-none overflow-hidden rounded-xl bg-inset">
-        <img src={PLANTER} alt="" className="mt-4 h-[150px] w-[150px]" />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2">
-          <span className="section-label">Last print</span>
-          <span className="pill tone-good ml-auto">Completed</span>
-        </div>
-        <div className="mt-1 truncate text-[20px] font-bold">planter_ribbed</div>
-        <div className="num text-[14px] text-ink-2">4 h 12 m · 38 g PLA · 0.20 mm</div>
-        <div className="text-[14px] text-ink-3">2 days ago</div>
-        <div className="mt-auto">
-          <button className="btn btn-primary h-[52px] w-full text-[16px]!"><RotateCcw size={18} /> Print again</button>
-        </div>
       </div>
     </div>
   )
@@ -120,7 +75,7 @@ function FanRead({ name, pct }: { name: string; pct: number }) {
 }
 
 /** Fans, and a Box's heat while one heats, with the time left on a timed heat. The whole strip opens Control → Fans. */
-export function FansStrip({ boxHeat }: { boxHeat?: boolean }) {
+function FansStrip({ boxHeat }: { boxHeat?: boolean }) {
   return (
     <div className="card flex h-[58px] items-center gap-4 px-4!">
       <span className="section-label">Fans</span>
@@ -142,27 +97,28 @@ export function FansStrip({ boxHeat }: { boxHeat?: boolean }) {
   )
 }
 
-function Home({ heating, boxHeat }: { heating?: boolean; boxHeat?: boolean }) {
+/** `loaded` is the card beside the last print. */
+export function Home({ heating, boxHeat, loaded = <Loaded /> }: { heating?: boolean; boxHeat?: boolean; loaded?: ReactNode }) {
   return (
     <Frame tab="home" sub={heating ? 'Heating' : 'Ready'}>
       <div className="grid h-full grid-rows-[auto_1fr_auto] gap-3">
         <div className="grid grid-cols-[1fr_1fr_1fr_104px] gap-3">
           {heating ? (
-            <HeaterTile h={NOZZLE} now={146} target={220} line="+38°/min" vals={rise(30, 146)} />
+            <SparkTile h={NOZZLE} now={146} target={220} line="+38°/min" vals={rise(30, 146)} />
           ) : (
-            <HeaterTile h={NOZZLE} now={41} line="−4°/min" vals={cool(130, 30, 160)} />
+            <SparkTile h={NOZZLE} now={41} line="−4°/min" vals={cool(130, 30, 160)} />
           )}
           {heating ? (
-            <HeaterTile h={BED} now={52} target={60} line="+6°/min" vals={rise(26, 52)} />
+            <SparkTile h={BED} now={52} target={60} line="+6°/min" vals={rise(26, 52)} />
           ) : (
-            <HeaterTile h={BED} now={33} line="−1°/min" vals={cool(58, 27, 300)} />
+            <SparkTile h={BED} now={33} line="−1°/min" vals={cool(58, 27, 300)} />
           )}
-          <HeaterTile h={CHAMBER} now={26} line="Steady" vals={hold(26, 0.15)} />
+          <SparkTile h={CHAMBER} now={26} line="Steady" vals={hold(26, 0.15)} />
           <HeatTile heating={heating} />
         </div>
         <div className="grid min-h-0 grid-cols-[1fr_223px] gap-3">
           <LastPrint />
-          <Loaded />
+          {loaded}
         </div>
         <FansStrip boxHeat={boxHeat} />
       </div>
@@ -226,20 +182,14 @@ function Preheat() {
 
 // ---- Box ----------------------------------------------------------------------------------------------------------------
 
-const SLOTS = [
-  { label: '1A', type: 'PLA', brand: 'QIDI', name: 'QIDI PLA Matte', color: '#2b2f36', tool: 'T0', rfid: true },
-  { label: '1B', type: 'PLA', brand: 'QIDI', name: 'QIDI PLA Matte', color: '#f2f2f2', tool: 'T1', loaded: true, rfid: true },
-  { label: '1C', type: 'PETG', brand: 'Polymaker', name: 'Polymaker PolyLite PETG', color: '#f2803a', tool: 'T2' },
-  { label: '1D', type: '', brand: '', name: '', color: '', tool: 'T3' },
-]
-
-export function Act({ icon, children, primary }: { icon: ReactNode; children: ReactNode; primary?: boolean }) {
+function Act({ icon, children, primary }: { icon: ReactNode; children: ReactNode; primary?: boolean }) {
   return <button className={`btn h-[52px] gap-1.5! px-0! text-[15px]! ${primary ? 'btn-primary' : ''}`}>{icon} {children}</button>
 }
 
-/** At the toolhead: Unload or Eject. In the Box: Load or Eject. Cut only for the filament at the toolhead. */
-function BoxScreen({ sel }: { sel: number }) {
-  const s = SLOTS[sel]
+/** At the toolhead: Unload or Eject. In the Box: Load or Eject. Cut only for the filament at the toolhead. Spoolman adds
+ * `after` behind a slot's brand and `side` beside the selected slot's name. */
+export function BoxScreen({ sel, slots = SLOTS, after, side }: { sel: number; slots?: typeof SLOTS; after?: (slot: number) => ReactNode; side?: ReactNode }) {
+  const s = slots[sel]
   const acts = s.loaded
     ? [
         <Act key="u" icon={<ArrowUpFromLine size={18} />}>Unload</Act>,
@@ -270,14 +220,14 @@ function BoxScreen({ sel }: { sel: number }) {
           <button className="btn h-[46px] px-4! text-[15px]!"><Flame size={18} /> Heat</button>
         </div>
         <div className="grid grid-cols-4 gap-3">
-          {SLOTS.map((x, i) => (
+          {slots.map((x, i) => (
             <div key={x.label} className={`card flex flex-col items-center gap-1 px-2! py-2.5! ${i === sel ? 'shadow-[inset_0_0_0_2px_var(--accent)]!' : ''}`}>
               <Spool color={x.color} size={62} empty={!x.type} label={x.label} />
               <div className="flex items-center gap-1 text-[16px] font-bold">
                 {x.type || 'Empty'}
                 {x.rfid && <Nfc size={14} className="text-ink-3" />}
               </div>
-              <div className="h-[18px] truncate text-[13px] text-ink-2">{x.brand}</div>
+              <div className="num h-[18px] truncate text-[13px] text-ink-2">{x.brand}{after?.(i)}</div>
               <div className="flex gap-1">
                 <span className="pill text-[12px]!">{x.tool}</span>
                 {x.loaded && <span className="pill tone-accent text-[12px]!">Loaded</span>}
@@ -286,9 +236,14 @@ function BoxScreen({ sel }: { sel: number }) {
           ))}
         </div>
         <div className="card flex min-h-0 flex-1 flex-col gap-2 p-3!">
-          <div className="section-label">Box 1 · {s.label} · {s.tool}{s.loaded ? ' · loaded' : ''}</div>
-          <button className="-mt-1 flex items-center gap-2 text-[19px] font-bold">{s.name} <Pencil size={16} className="text-ink-3" /></button>
-          <div className="-mt-1 text-[14px] text-ink-2">{s.loaded ? 'Nozzle 190–230 °C · Heat up to 50 °C · Set from the spool’s tag' : 'Nozzle 230–260 °C · Heat up to 65 °C · Set by hand'}</div>
+          <div className="flex items-start gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <div className="section-label">Box 1 · {s.label} · {s.tool}{s.loaded ? ' · loaded' : ''}</div>
+              <button className="-mt-1 flex min-w-0 items-center gap-2 text-[19px] font-bold"><span className="truncate">{s.name}</span> <Pencil size={16} className="flex-none text-ink-3" /></button>
+              <div className="-mt-1 truncate text-[14px] text-ink-2">{`${s.loaded ? 'Nozzle 190–230 °C · Heat up to 50 °C' : 'Nozzle 230–260 °C · Heat up to 65 °C'} · Set ${s.rfid ? 'from the spool’s tag' : 'by hand'}`}</div>
+            </div>
+            {side}
+          </div>
           <div className={`mt-auto grid gap-2 ${acts.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>{acts}</div>
         </div>
       </div>
@@ -515,8 +470,8 @@ function SlotEdit({ slots = TWO_BOXES, start = null, from, scrolled = 0, writing
           <button className="btn btn-primary h-[52px] w-[140px] flex-none text-[16px]!">Save</button>
         </div>
       </div>
-      {ready && (
-        <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
+      {(ready || writing) && (
+        <Dim>
           <div className="card flex w-[500px] flex-col gap-3 p-5!">
             <div className="flex items-center gap-3">
               <Spool color={color ?? undefined} size={48} />
@@ -525,40 +480,34 @@ function SlotEdit({ slots = TWO_BOXES, start = null, from, scrolled = 0, writing
                 <div className="text-[19px] font-bold">{f.name} · {colorName(color)}</div>
               </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="section-label">Tag format</div>
-              <div className="grid grid-cols-2 gap-2">
-                {(['qidi', 'openspool'] as const).map((k) => (
-                  <ScreenChip key={k} on={tagFormat === k} onClick={() => setTagFormat(k)} h={52}>{TAG_FORMATS[k]}</ScreenChip>
-                ))}
-              </div>
-              {tagFormat === 'openspool' && <div className="text-[14px] text-ink-3">OpenSpool needs an NTAG215 or NTAG216 tag.</div>}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <button className="btn h-[52px] text-[16px]!">Cancel</button>
-              <button className="btn btn-primary h-[52px] text-[16px]!"><WriteTagIcon size={18} /> Write</button>
-            </div>
+            {ready ? (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <div className="section-label">Tag format</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['qidi', 'openspool'] as const).map((k) => (
+                      <ScreenChip key={k} on={tagFormat === k} onClick={() => setTagFormat(k)} h={52}>{TAG_FORMATS[k]}</ScreenChip>
+                    ))}
+                  </div>
+                  {tagFormat === 'openspool' && <div className="text-[14px] text-ink-3">OpenSpool needs an NTAG215 or NTAG216 tag.</div>}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button className="btn h-[52px] text-[16px]!">Cancel</button>
+                  <button className="btn btn-primary h-[52px] text-[16px]!"><WriteTagIcon size={18} /> Write</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-[15px] text-ink-2">Filament is fed from this slot, so the Box can’t turn the spool. Turn it slowly backward by hand for up to a minute.</div>
+                <div className="flex flex-col gap-1">
+                  <div className="flex justify-between text-[13px]"><span className="font-semibold text-accent-ink">Turn the spool slowly backward by hand…</span><span className="num text-ink-3">38 s left</span></div>
+                  <Bar pct={37} h={8} />
+                </div>
+                <button className="btn h-[52px] text-[16px]!">Hide</button>
+              </>
+            )}
           </div>
-        </div>
-      )}
-      {writing && (
-        <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
-          <div className="card flex w-[500px] flex-col gap-3 p-5!">
-            <div className="flex items-center gap-3">
-              <Spool color={color ?? undefined} size={48} />
-              <div className="min-w-0">
-                <div className="section-label">Write tag · Box 1 · {edited.label}</div>
-                <div className="text-[19px] font-bold">{f.name} · {colorName(color)}</div>
-              </div>
-            </div>
-            <div className="text-[15px] text-ink-2">Filament is fed from this slot, so the Box can’t turn the spool. Turn it slowly backward by hand for up to a minute.</div>
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between text-[13px]"><span className="font-semibold text-accent-ink">Turn the spool slowly backward by hand…</span><span className="num text-ink-3">38 s left</span></div>
-              <Bar pct={37} h={8} />
-            </div>
-            <button className="btn h-[52px] text-[16px]!">Hide</button>
-          </div>
-        </div>
+        </Dim>
       )}
     </Frame>
   )

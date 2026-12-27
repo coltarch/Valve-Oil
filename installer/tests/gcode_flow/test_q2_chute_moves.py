@@ -65,7 +65,7 @@ class Q2ChuteMoveTests(checks.FlowTestCase):
             self.assertLessEqual(abs(position - (km["print_min"][i] + km["print_max"][i]) / 2), radius, homes)
 
     def test_a_full_home_finds_y_then_x_then_each_again_then_z_on_the_bed(self):
-        """QIDI's Q2 full home, Y, X, Y again, with a second X touch as on every printer, then Z on the bed."""
+        """QIDI's Q2 full home, Y, X, Y again, with a second X touch as on the Plus 5, then Z on the bed."""
         printer = FlowPrinter("q2", box=BoxSetup())
         homes = self.homes(printer)
         printer.command("G28")
@@ -135,6 +135,8 @@ class Q2ChuteMoveTests(checks.FlowTestCase):
                 printer.lookup_object("gcode_macro _vo_printer").variables["homing_positions_unknown"] = unknown
                 homes = self.homes(printer)
                 since = len(printer.toolhead.moves)
+                # Something is running, as a pause does nothing on an idle printer.
+                printer.lookup_object("idle_timeout").state = "Printing"
                 printer.command(before)
                 printer.command("PAUSE W=1")
                 checks.assert_no_errors(self, printer)
@@ -295,7 +297,7 @@ class Q2ChuteMoveTests(checks.FlowTestCase):
         stayed = {}
 
         def change(gcmd):
-            # As QIDI's flow leaves it when its tool change returned without moving.
+            # As a tool change that returned without moving leaves it.
             x, y = printer.toolhead.get_position()[:2]
             when = printer.status("toolhead")["estimated_print_time"]
             printer.gcode.run_script_from_command(

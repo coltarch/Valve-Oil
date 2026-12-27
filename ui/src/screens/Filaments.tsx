@@ -1,13 +1,12 @@
 import { ChevronLeft } from 'lucide-react'
-import { useFilamentsRegions } from '../components/box/filaments/FilamentsRegions'
+import { FilamentLibrary } from '../components/box/filaments/FilamentsRegions'
 import { DashboardPage, regionPage, stack } from '../dashboard'
 import { href } from '../lib/router'
 import { t } from '../i18n'
 
-const layout = stack(['notices', 'library'])
+const layout = stack(['library'])
 
 export function FilamentsScreen() {
-  const { notices, library, dialogs } = useFilamentsRegions()
   const definition = regionPage({
     route: 'filaments',
     title: <span className="flex items-center gap-1.5">
@@ -15,11 +14,9 @@ export function FilamentsScreen() {
       {t('box.filaments.library_title')}
     </span>,
     regions: {
-      notices: () => notices,
-      library: () => <>{library}{dialogs}</>,
+      library: () => <FilamentLibrary />,
     },
     grid: layout,
-    layout: 'library',
   })
   return <DashboardPage definition={definition} />
 }

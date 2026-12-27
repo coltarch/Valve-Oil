@@ -2,7 +2,7 @@
 import type { ChopperStage, ChopperStatus, MotorState } from '../chopper-tuning'
 import { t, type MessageKey } from '../../../i18n'
 
-export const stageText = (stage: ChopperStage | null) => (stage ? t(`tune.chopper.stage.${stage}` as MessageKey) : t('tune.chopper.measuring'))
+export const stageText = (stage: ChopperStage | null) => (stage ? t(`tune.chopper.stage.${stage}` as MessageKey) : t('tune.phase.phase_moving'))
 export const stateText = (state: MotorState | null) => (state ? t(`tune.chopper.state.${state}` as MessageKey) : '—')
 
 /** stepper_x as the rail's X. */
@@ -10,7 +10,7 @@ export const motorShort = (name: string) => name.replace(/^stepper_/, '').toUppe
 
 /** A running session's motor, stage and progress: "stepper_x · Searching · 48 / 260", the VO screen's words. */
 export function progressLine(s: ChopperStatus, motor: string | null = s.motor): string {
-  const stage = s.phase === 'analyzing' ? t('tune.chopper.analyzing') : stageText(s.stage)
+  const stage = s.phase === 'analyzing' ? t('tune.phase.phase_analyzing') : stageText(s.stage)
   const parts = [motor, stage, s.progress ? t('tune.chopper.progress_count', { done: s.progress.done, total: s.progress.total }) : null]
   return parts.filter(Boolean).join(' · ')
 }

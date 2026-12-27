@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MoveFlags, type MoveStore } from '../types'
-import { getLayers, getToolColors, layerByFilePosition, moveIndexByFilePosition } from '../model'
+import { getLayers, getToolColors, layerByFilePosition, layerHeight, moveIndexByFilePosition } from '../model'
 import { mergePreviewSettings, PREVIEW_DEFAULTS } from '../preview-settings'
 
 const store = (moves: { x: number; y: number; z: number; e?: boolean }[]): MoveStore => ({
@@ -91,5 +91,23 @@ describe('mergePreviewSettings', () => {
     expect(s.showMoves).toBe(PREVIEW_DEFAULTS.showMoves)
     expect(s.flip).toEqual({ horizontal: true, vertical: true })
     expect(mergePreviewSettings({ colorMode: 'rainbow' }).colorMode).toBe('tool')
+  })
+})
+
+describe('layerHeight', () => {
+  const layers = (...zs: number[]) => zs.map((z, move) => ({ z, move, filePosition: move * 10 }))
+  const heights = (list: ReturnType<typeof layers>) => list.map((_, i) => layerHeight(list, i))
+
+  it('is what each layer adds to the one under it', () => {
+    expect(heights(layers(0.25, 0.45, 0.6, 0.9))).toEqual([0.25, 0.2, 0.15, 0.3])
+  })
+  it('starts again from the bed for objects printed one after another', () => {
+    expect(heights(layers(0.2, 0.4, 0.6, 0.2, 0.4))).toEqual([0.2, 0.2, 0.2, 0.2, 0.2])
+  })
+  it('counts two layers marked at one height as the same layer', () => {
+    expect(heights(layers(0.2, 0.4, 0.4))).toEqual([0.2, 0.2, 0.2])
+  })
+  it('is 0 with no layers', () => {
+    expect(layerHeight([], 0)).toBe(0)
   })
 })

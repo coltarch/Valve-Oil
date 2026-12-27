@@ -6,7 +6,6 @@ import {
   parseVoTailscaleStatus,
   parseVoZerotierStatus,
   voAddonActions,
-  voAddonsApiBase,
   voAddonsPollInterval,
   voAddonsRequest,
   VoAddonsRequestError,
@@ -36,25 +35,6 @@ const runningJob = {
   message: 'Downloading',
   log: ['Starting', 'Downloading']
 }
-
-describe('voAddonsApiBase', () => {
-  const location = { origin: 'http://192.168.1.166', hostname: '192.168.1.166' }
-
-  it.each([
-    ['the page', 'http://192.168.1.166'],
-    ["Moonraker's own port", 'http://192.168.1.166:7125']
-  ])('uses the nginx that served Fluidd when Fluidd talks to %s', (_, apiUrl) => {
-    expect(voAddonsApiBase(apiUrl, location)).toBe('http://192.168.1.166/vo-addons/api')
-  })
-
-  it.each([
-    ['another printer', 'http://192.168.1.200'],
-    ['no printer', ''],
-    ['an invalid address', 'not a url']
-  ])('is unavailable when Fluidd talks to %s', (_, apiUrl) => {
-    expect(voAddonsApiBase(apiUrl, location)).toBeNull()
-  })
-})
 
 describe('parseVoAddonsList', () => {
   it.each([
@@ -161,7 +141,7 @@ describe('voAddonsRequest', () => {
   it('sends the headers and body the service requires of a POST', async () => {
     respond(202, JSON.stringify({ job: runningJob }))
 
-    await voAddonsRequest('http://printer/vo-addons/api', '/addons/octoeverywhere/install', { method: 'POST', token: 'abc' })
+    await voAddonsRequest('http://printer/vo-addons/api', '/addons/octoeverywhere/install', { method: 'POST' })
 
     const [url, init] = fetchMock.mock.calls[0]
 
@@ -170,7 +150,6 @@ describe('voAddonsRequest', () => {
       method: 'POST',
       body: '{}',
       headers: {
-        Authorization: 'Bearer abc',
         'X-Valve-Oil': 'addons',
         'Content-Type': 'application/json'
       }
@@ -183,14 +162,6 @@ describe('voAddonsRequest', () => {
     await voAddonsRequest('http://printer/vo-addons/api', '/addons/obico/relink', { method: 'POST', body: { server: 'http://192.168.1.10:3334' } })
 
     expect(fetchMock.mock.calls[0][1].body).toBe('{"server":"http://192.168.1.10:3334"}')
-  })
-
-  it('sends no token when Fluidd has none', async () => {
-    respond(200, JSON.stringify({ addons: [] }))
-
-    await voAddonsRequest('http://printer/vo-addons/api', '/addons', { token: null })
-
-    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('Authorization')
   })
 
   it("reports the server's error text with its status", async () => {

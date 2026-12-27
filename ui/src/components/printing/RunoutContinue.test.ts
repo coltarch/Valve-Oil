@@ -14,6 +14,9 @@ vi.mock('../../state/box', async () => {
 
 import { deriveBox } from '../../state/box-model'
 import { runoutStatus } from '../../state/runout'
+import { pauseReason } from '../../state/pause-reason'
+import { PauseError } from '../box/Operation'
+import { PauseReason } from './PauseReason'
 import { RunoutContinue } from './RunoutContinue'
 
 // T2 prints from 1C (2) unless a test moves it; 2B (5) and 2D (7) hold filament at their inlets.
@@ -57,6 +60,17 @@ describe('the runout card after the Box couldn’t feed a slot', () => {
     expect(render({ ...TANGLED, family: '', choices: [5, 7] }, box({}))).toContain("1C's filament has no material set, so every loaded slot is offered.")
   })
 
+  it('gives the external spool and an odd last slot a whole row', () => {
+    const rows = (choices: number[]) => {
+      data.box = box({})
+      const html = renderToStaticMarkup(createElement(RunoutContinue, { runout: runoutStatus({ ...RUNOUT, choices }, 'paused')!, resuming: false }))
+      return html.match(/<button[^>]*>/g)!.map((b) => b.includes('col-span-2'))
+    }
+    expect(rows([7, 16])).toEqual([true, true])
+    expect(rows([5, 7, 16])).toEqual([false, false, true])
+    expect(rows([2, 5, 7])).toEqual([false, false, true])
+  })
+
   it('says Resume carries on from the slot a Box load during the pause moved the tool to', () => {
     // The operator loaded 2B from the Box card, which saved value_t2 = slot5 with 2B at the toolhead.
     const moved = box({ value_t2: 'slot5', last_load_slot: 'slot5', slot_sync: 'slot5' }, { box_extras: { b_endstop_state: 0 }, 'filament_switch_sensor filament_switch_sensor': { filament_detected: true } })
@@ -82,6 +96,29 @@ describe('the runout card after a slot ran out', () => {
     const shown = render(RUNOUT, moved)
     expect(shown).toContain('Resume carries on from 2B.')
     expect(shown).not.toContain('Resume tries')
+  })
+})
+
+describe('a print the Box paused with no failed step to retry', () => {
+  const message = 'Pull it out of the toolhead, then resume.'
+  const motion = { vo_box_motion: { task: { current_queue: [], current_step: null, is_paused: false, error: null, pause_error: { code: 'QDE_004_017', message } } } }
+
+  it('shows why on the print card, with Resume and no Retry or Stop', () => {
+    data.box = box({}, motion)
+    const pause = pauseReason({ print_stats: { state: 'paused' }, vo_load_alert: { pause: { reason: 'paused_by_print', step: '' } }, ...motion })!
+    const shown = text(renderToStaticMarkup(createElement(PauseReason, { pause, resuming: false, onResume: () => {} })))
+    expect(shown).toBe(`The QIDI Box stopped ${message} (QDE_004_017) Resume`)
+  })
+
+  it('shows why on the Box card, with no buttons of its own', () => {
+    const html = renderToStaticMarkup(createElement(PauseError, { error: box({}, motion).pauseError! }))
+    expect(text(html)).toBe(`The QIDI Box stopped ${message} (QDE_004_017)`)
+    expect(html).not.toContain('<button')
+  })
+
+  it("shows why on the runout card when the printer's last continue gave no error", () => {
+    expect(render(RUNOUT, box({}, motion))).toContain(message)
+    expect(render({ ...RUNOUT, error: "2D didn't load." }, box({}, motion))).not.toContain(message)
   })
 })
 

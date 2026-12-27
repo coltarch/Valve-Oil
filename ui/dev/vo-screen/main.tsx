@@ -23,7 +23,7 @@ import './mockups.css'
 import { accentCss } from '../../src/lib/identity'
 import { Spool as VoSpool } from '../../src/components/Spool'
 import { BoxHeat, BoxHeating, KlipperStopped, SettingsNetwork, SettingsScreen, SettingsUpdates, Standby, WifiJoin, NameEdit, chosen } from './system'
-import { CancelAsk, Objects, Finished, PrintSetup, PrintStart, Runout, TempsChart, Toggle, Tune } from './flow'
+import { CancelAsk, Dim, Objects, Finished, PrintSetup, PrintStart, Runout, TempsChart, Toggle, Tune } from './flow'
 import { HOME_BOX_FILES } from './home-box-files'
 import { SCREENSAVER } from './screensaver'
 import { TIME_ZONE } from './time-zone'
@@ -32,7 +32,8 @@ import { EXTRUDE } from './extrude'
 import { USB_INSTALL } from './usb-install'
 import { SPOOLMAN } from './spoolman'
 import { BED_SCREWS } from './bed-screws'
-import { ChoiceSheet, ColSpark, Keypad, PARTS, PrintCard } from './parts'
+import { SKEW } from './skew'
+import { ChoiceSheet, ColSpark, Keypad, PrintCard } from './parts'
 
 const params = new URLSearchParams(location.search)
 const accent = params.get('accent')
@@ -150,7 +151,7 @@ function Printing({ overlay }: { overlay?: ReactNode } = {}) {
 // ---- Control ---------------------------------------------------------------------------------------------------------
 
 type ControlTab = 'move' | 'heat' | 'fans'
-function ControlFrame({ tab, children }: { tab: ControlTab; children: ReactNode }) {
+export function ControlFrame({ tab, children }: { tab: ControlTab; children: ReactNode }) {
   return (
     <Frame
       tab="control"
@@ -200,11 +201,7 @@ function ControlHeat({ keypad }: { keypad?: boolean } = {}) {
           ))}
         </div>
       </div>
-      {keypad && (
-        <div className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.6)]">
-          <Keypad />
-        </div>
-      )}
+      {keypad && <Dim><Keypad /></Dim>}
     </ControlFrame>
   )
 }
@@ -285,6 +282,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   ...USB_INSTALL,
   ...SPOOLMAN,
   ...BED_SCREWS,
+  ...SKEW,
 }
 
 function Index() {
@@ -297,18 +295,7 @@ function Index() {
   )
 }
 
-// Single pieces for choosing between options: #part/<id> draws one piece at its real size on the page color.
-
-function PartView({ id }: { id: string }) {
-  const Part = PARTS[id]
-  return (
-    <div className="inline-block bg-page p-3 text-ink" style={{ fontSize: 15 }} id="part">
-      {Part ? <Part /> : `no part ${id}`}
-    </div>
-  )
-}
-
 const hash = location.hash.slice(1)
 if (hash.startsWith('choice/')) document.documentElement.style.background = '#000'
-const Screen = hash.startsWith('choice/') ? () => <ChoiceSheet id={hash.slice(7)} /> : hash.startsWith('part/') ? () => <PartView id={hash.slice(5)} /> : (SCREENS[hash] ?? Index)
+const Screen = hash.startsWith('choice/') ? () => <ChoiceSheet id={hash.slice(7)} /> : (SCREENS[hash] ?? Index)
 createRoot(document.getElementById('root')!).render(<Screen />)

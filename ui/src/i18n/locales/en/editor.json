@@ -5,7 +5,6 @@
   "saved": "Saved {{name}}",
   "saved_restarting_firmware": "Saved {{name}}. Restarting the firmware…",
   "saved_restarting": "Saved {{name}}. Restarting {{service}}…",
-  "read_only": "Read only",
   "search": "Search and replace",
   "search_shortcut": "Search and replace (Ctrl+F)",
   "reference": "Configuration reference",
@@ -13,7 +12,6 @@
   "not_while_printing": "Not while printing",
   "save_then_firmware_restart": "Save, then FIRMWARE_RESTART",
   "save_then_restart": "Save, then restart {{service}}",
-  "restart": "Restart",
   "locked": "fluidd.cfg is read-only on the printer. Valve Oil leaves it as QIDI ships it.",
   "phrases": {
     "find": "Find",

@@ -5,7 +5,7 @@ import { gcode } from '../control/gcode'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { useBoxPresent } from '../../state/box'
 import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type Pair, type VoChoice, type VoHourWindow, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
-import { Row, SettingsCard } from './common'
+import { HourSelect, Row, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
 import { send } from '../control/common'
 import { record } from '../../lib/json'
@@ -78,12 +78,14 @@ export function PrinterSettings() {
 
 function SettingTitle({ name, doc }: { name: string; doc: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <>
       {name}
-      <a className="inline-flex text-ink-3 hover:text-accent-ink" href={voDocUrl(doc)} target="_blank" rel="noreferrer" aria-label={t('settings.printer.more_named', { name })} title={t('settings.printer.more')}>
+      {/* The space doesn't break, so the ? stays with the name's last word. */}
+      {'\u00a0'}
+      <a className="relative inline-flex align-[-2px] text-ink-3 hover:text-accent-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5" href={voDocUrl(doc)} target="_blank" rel="noreferrer" aria-label={t('settings.printer.more_named', { name })} title={t('settings.printer.more')}>
         <CircleHelp size={13} />
       </a>
-    </span>
+    </>
   )
 }
 
@@ -109,7 +111,7 @@ function SettingRow({ setting, value, disabled, inactive, locked }: { setting: V
   const className = inactive ? 'opacity-55' : ''
   if (setting.kind === 'switch')
     return (
-      <Row title={title} sub={sub} className={className}>
+      <Row title={title} sub={sub} beside className={className}>
         <Toggle checked={value as boolean} disabled={disabled || locked} label={name} onChange={save} />
       </Row>
     )
@@ -164,8 +166,6 @@ function MeshGridRow({ setting, status, variables, disabled }: { setting: VoMesh
   )
 }
 
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
-
 /** A start and an end hour, saved together. Equal hours make no window, so they're kept here, unsaved, until one
  * changes. */
 function WindowRow({ setting, variables, disabled, inactive }: { setting: VoHourWindow; variables: Record<string, unknown>; disabled: boolean; inactive: boolean }) {
@@ -177,21 +177,12 @@ function WindowRow({ setting, variables, disabled, inactive }: { setting: VoHour
     setDraft(valid ? null : hours)
     if (valid) send(voWindowCommand(setting, hours))
   }
-  const hourSelect = (value: number, label: string, onChange: (hour: number) => void) => (
-    <select className="field w-auto" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
-      {HOURS.map((hour) => (
-        <option key={hour} value={hour}>
-          {fmtHour(hour)}
-        </option>
-      ))}
-    </select>
-  )
   return (
     <Row title={<SettingTitle name={name} doc={setting.doc} />} wide className={inactive ? 'opacity-55' : ''}>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {hourSelect(start, t('settings.printer.window_start'), (hour) => change([hour, end]))}
-        <span className="text-ink-2">{t('settings.printer.window_to')}</span>
-        {hourSelect(end, t('settings.printer.window_end'), (hour) => change([start, hour]))}
+        <HourSelect value={start} label={t('updates.window.start_hour')} disabled={disabled} format={fmtHour} onChange={(hour) => change([hour, end])} />
+        <span className="text-ink-2">{t('updates.window.to')}</span>
+        <HourSelect value={end} label={t('updates.window.end_hour')} disabled={disabled} format={fmtHour} onChange={(hour) => change([start, hour])} />
       </div>
       {!voWindowValid([start, end]) && <div className="mt-1 text-right text-[12px] text-bad">{t('settings.printer.window_invalid')}</div>}
     </Row>
@@ -236,4 +227,4 @@ function MeshProfile({ value, disabled, onChange, label }: { value: string; disa
 }
 
 /** Seconds and hours are words in some languages; °C and % stay as they are. */
-const unitLabel = (unit: string) => (unit === 's' ? t('settings.printer.unit_s') : unit === 'h' ? t('settings.printer.unit_h') : unit)
+const unitLabel = (unit: string) => (unit === 's' ? t('settings.printer.unit_s') : unit === 'h' ? t('common.hours_unit') : unit)

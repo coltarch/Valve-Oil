@@ -412,19 +412,14 @@ export function answerPaste(choice: 'run' | 'insert' | 'cancel') {
 
 export const canReadClipboard = () => typeof navigator !== 'undefined' && !!navigator.clipboard?.readText && window.isSecureContext
 
-/** Paste from the clipboard; false when the browser can't read it here, as on a printer served over plain http. */
-export async function pasteFromClipboard(run = false): Promise<boolean> {
-  if (!canReadClipboard()) {
-    pasteInputRequests.set({ run })
-    return false
-  }
+/** Paste from the clipboard, or ask for the text where the browser can't read it, as on a printer served over plain http. */
+export async function pasteFromClipboard(run = false) {
   try {
-    requestPaste(await navigator.clipboard.readText(), run)
-    return true
+    if (canReadClipboard()) return requestPaste(await navigator.clipboard.readText(), run)
   } catch {
-    pasteInputRequests.set({ run })
-    return false
+    // The browser refused to read it, so ask for the text as well.
   }
+  pasteInputRequests.set({ run })
 }
 
 /** A request to show the box the operator pastes into, where the clipboard can't be read. */

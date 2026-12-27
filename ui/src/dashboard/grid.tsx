@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useMedia, useWide } from '../lib/browser'
+import { useWide } from '../lib/browser'
 import { PageHeader } from '../components/ui'
 import type { Block, DashboardEditor, DashboardSize, PageDefinition, ResolvedBlock, ResolvedLayout, WidgetRegistry } from './model'
 import { positionFlow, resolveLayout } from './resolve'
@@ -9,17 +9,11 @@ import './grid.css'
 export const tabKeyTarget = (key: string, index: number, count: number) =>
   key === 'Home' ? 0 : key === 'End' ? count - 1 : key === 'ArrowRight' ? (index + 1) % count : key === 'ArrowLeft' ? (index + count - 1) % count : null
 
-export function useDashboardSize(): DashboardSize {
-  const desktop = useMedia('(min-width: 100rem)')
-  const tablet = useWide()
-  return desktop ? 'desktop' : tablet ? 'tablet' : 'phone'
-}
-
 export function DashboardPage({ definition, size }: { definition: PageDefinition; size?: DashboardSize }) {
-  const viewportSize = useDashboardSize()
-  const layout = resolveLayout(definition, size ?? viewportSize)
+  const wide = useWide()
+  const layout = resolveLayout(definition, size ?? (wide ? 'desktop' : 'phone'))
   return (
-    <div className="dashboard-page" data-route={definition.route} style={definition.maxWidth ? { maxWidth: definition.maxWidth } : undefined}>
+    <div className="dashboard-page" data-route={definition.route}>
       {(definition.title != null || definition.actions != null) && <PageHeader title={definition.title}>{definition.actions}</PageHeader>}
       {definition.editor?.toolbar}
       <DashboardGrid layout={layout} blocks={definition.blocks} registry={definition.registry} editor={definition.editor} />
@@ -55,8 +49,10 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
         for (const entry of entries) {
           const id = (entry.target as HTMLElement).dataset.dashboardId
           if (!id) continue
+          // A hidden block has no boxes and keeps its last height. One with nothing in it has a height of 0.
+          if (!entry.target.getClientRects().length) continue
           const height = Math.ceil(entry.target.getBoundingClientRect().height)
-          if (height > 0 && previous[id] !== height) next = { ...next, [id]: height }
+          if (previous[id] !== height) next = { ...next, [id]: height }
         }
         return next
       })
@@ -107,9 +103,7 @@ export function DashboardGrid({ layout, blocks, registry, editor }: { layout: Re
         const pos = flowPositions.get(placement.id)
         const style: CSSProperties = {
           gridColumn: `${placement.x + 1} / span ${placement.width}`,
-          gridRow: layout.mode === 'cells' ? `${placement.y + 1} / span ${placement.height}` : `${(pos?.top ?? 0) + 1} / span ${pos?.height ?? 240}`,
-          minWidth: placement.minWidth ? `min(100%, ${placement.minWidth}px)` : undefined,
-          maxWidth: placement.maxWidth ? `min(100%, ${placement.maxWidth}px)` : undefined,
+          gridRow: layout.mode !== 'flow' ? `${placement.y + 1} / span ${placement.height}` : `${(pos?.top ?? 0) + 1} / span ${Math.max(1, pos?.height ?? 240)}`,
           ...(placement.sizing === 'fill' ? { height: measured[placement.id] } : {}),
         }
         return <DashboardPanel key={placement.id} placement={placement} byId={byId} registry={registry} editor={editor} style={style} />
@@ -161,7 +155,7 @@ function DashboardGroup({ block, byId, registry, controlled }: { block: Extract<
         {available.map((id) => {
           const item = byId.get(id)
           if (!item || item.kind === 'group') return null
-          return <button key={id} id={`${tabId}-${id}`} type="button" role="tab" aria-controls={`${tabId}-panel`} aria-selected={id === active} tabIndex={id === active ? 0 : -1} onClick={() => { if (!controlled) setSelected(id) }} onKeyDown={(event) => {
+          return <button key={id} id={`${tabId}-${id}`} type="button" role="tab" aria-controls={`${tabId}-panel`} aria-selected={id === active} className={id === active ? 'on' : ''} tabIndex={id === active ? 0 : -1} onClick={() => { if (!controlled) setSelected(id) }} onKeyDown={(event) => {
             const next = tabKeyTarget(event.key, available.indexOf(active), available.length)
             if (next == null) return
             event.preventDefault()

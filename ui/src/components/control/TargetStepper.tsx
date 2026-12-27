@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { toast } from '../toast'
 import { targetError, targetSteps, type TargetRange } from './heaters'
-import { draftField } from '../ui'
+import { useDraftField } from '../ui'
 import { useStepBurst } from './step-burst'
 import { t } from '../../i18n'
 
@@ -26,7 +25,6 @@ export function TargetStepper({
   label: string
   disabled?: boolean
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
   // Quick clicks each count, and go to the printer as one target once they stop.
   const { burst, shown: cur, waiting } = useStepBurst(Math.round(target), onSet)
   const { down, up } = targetSteps(burst.base(Math.round(target)), range, 5, start)
@@ -36,15 +34,11 @@ export function TargetStepper({
     return !err
   }
   const click = (v: number | null) => v != null && check(v) && burst.click(v)
-  const commit = () => {
-    if (draft == null) return
-    const v = Number(draft)
-    setDraft(null)
-    if (draft.trim() === '' || v === cur) return
-    if (!check(Math.round(v))) return
+  const { draft, field } = useDraftField(cur > 0 ? String(cur) : t('common.off'), String(cur), (v) => {
+    if (v === cur || !check(Math.round(v))) return
     burst.cancel()
     onSet(Math.round(v))
-  }
+  })
   return (
     <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
       <button type="button" className="pm" disabled={disabled || down == null} onClick={() => click(down)} aria-label={t('common.lower_named', { name: label })}>
@@ -56,10 +50,7 @@ export function TargetStepper({
           inputMode="numeric"
           aria-label={t('control.target_stepper.target', { name: label })}
           disabled={disabled || (range.locked && cur === 0)}
-          value={draft ?? (cur > 0 ? String(cur) : t('common.off'))}
-          onFocus={(e) => (setDraft(String(cur)), e.target.select())}
-          onChange={(e) => setDraft(e.target.value)}
-          {...draftField(cur > 0 ? String(cur) : t('common.off'), setDraft, commit)}
+          {...field}
         />
         {cur > 0 && draft == null && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">°C</span>}
       </div>

@@ -33,13 +33,16 @@ export function StateExplorer({ onPick }: { onPick?: (path: string) => void }) {
       )
     })
   return (
-    <div className="grid gap-3">
-      <SearchField placeholder={t('system.explorer.search')} value={query} onChange={setQuery} aria-label={t('system.explorer.search')} />
+    <div className="grid grid-cols-1 gap-3">
+      {/* In a dialog the search stays over the list as it scrolls. */}
+      <div className={onPick ? 'sticky -top-4 z-[1] -mt-4 -mb-2 bg-surface pt-4 pb-2' : ''}>
+        <SearchField placeholder={t('system.explorer.search')} value={query} onChange={setQuery} aria-label={t('system.explorer.search')} />
+      </div>
       <p className="m-0 text-[12.5px] text-ink-3">{onPick ? t('system.explorer.pick_hint') : t('system.explorer.copy_hint')}</p>
       {shown.length === 0 ? (
         <Empty>{objects.length ? t('system.explorer.no_match') : t('system.explorer.not_ready')}</Empty>
       ) : (
-        <div className="vo-tree">
+        <div className={`vo-tree [overflow-wrap:anywhere] ${onPick ? '' : '2xl:max-h-[70dvh] 2xl:overflow-y-auto'}`}>
           {shown.map((o) => (
             <ObjectNode key={o} name={o} open={open.has(o)} polled={polled[o]} onToggle={() => toggle(o)} query={q} onPick={pick} />
           ))}
@@ -95,7 +98,7 @@ function ObjectNode({ name, open, polled, onToggle, query, onPick }: { name: str
   return (
     <div>
       <button className="vo-key flex items-center gap-1 font-semibold" onClick={onToggle} aria-expanded={open}>
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        {open ? <ChevronDown size={14} className="flex-none" /> : <ChevronRight size={14} className="flex-none" />}
         {name}
       </button>
       {open && (value ? <Fields value={value} path={[name]} query={query} onPick={onPick} depth={1} /> : <div className="pl-5 text-ink-3">{t('common.loading')}</div>)}
@@ -157,5 +160,5 @@ function Value({ v }: { v: unknown }) {
   if (typeof v === 'number') return <span className="vo-num">{Number.isInteger(v) ? v : Number(v.toFixed(6))}</span>
   if (typeof v === 'boolean') return <span className="vo-bool">{String(v)}</span>
   const s = String(v)
-  return <span className="vo-str break-all">"{s.length > 400 ? `${s.slice(0, 400)}…` : s}"</span>
+  return <span className="vo-str [overflow-wrap:anywhere]">"{s.length > 400 ? `${s.slice(0, 400)}…` : s}"</span>
 }

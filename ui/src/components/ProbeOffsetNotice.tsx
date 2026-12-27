@@ -2,21 +2,20 @@
 // changes how high the nozzle prints. Klipper's vo_probe_offset_notice holds prints until the operator acknowledges
 // it, so this covers every screen until someone does, here, on the VO screen, or in Fluidd. Only
 // VO_PROBE_OFFSET_ACKNOWLEDGE closes it.
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Modal, Spinner } from './ui'
 import { usePrinter } from '../state/printer'
-import { num } from '../lib/json'
+import { useBusy } from '../lib/browser'
+import { num, record } from '../lib/json'
 import { t } from '../i18n'
 import { send } from './control/common'
 
 export type ProbeOffsetNotice = { pending: boolean; from: number | null; to: number | null; adjust: number | null }
 
-
 /** vo_probe_offset_notice's status, or null when there's nothing to acknowledge. */
 export function probeOffsetNotice(status: unknown): ProbeOffsetNotice | null {
-  if (!status || typeof status !== 'object') return null
-  const s = status as Record<string, unknown>
+  const s = record(status)
   if (s.pending !== true) return null
   return { pending: true, from: num(s.from), to: num(s.to), adjust: num(s.adjust) }
 }
@@ -25,14 +24,10 @@ const mm = (v: number, sign = false) => `${sign && v > 0 ? '+' : ''}${v.toFixed(
 
 export function ProbeOffsetNoticeDialog() {
   const notice = usePrinter((s) => (s.conn === 'open' && s.klippy === 'ready' ? probeOffsetNotice(s.status.vo_probe_offset_notice) : null))
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const titleId = useId()
   if (!notice) return null
-  const acknowledge = async () => {
-    setBusy(true)
-    await send('VO_PROBE_OFFSET_ACKNOWLEDGE')
-    setBusy(false)
-  }
+  const acknowledge = () => whileBusy(() => send('VO_PROBE_OFFSET_ACKNOWLEDGE'))
   const { from, to, adjust } = notice
   // Escape and clicks outside do nothing, and only the button closes it.
   return (

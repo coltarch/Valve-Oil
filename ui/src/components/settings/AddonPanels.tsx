@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { CancelButton, confirm, Dialog, Spinner, Notice } from '../ui'
+import { confirm, Dialog, DialogActions, Spinner, Notice } from '../ui'
 import {
   parseVoAddonLinkCode,
   parseVoTailscaleStatus,
@@ -55,8 +55,12 @@ function Actions({ children }: { children: ReactNode }) {
 
 function Ext({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1 break-all font-semibold text-accent-ink hover:underline">
-      {children} <ExternalLink size={12} />
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink [overflow-wrap:anywhere] hover:underline">
+      {children}
+      <span className="whitespace-nowrap">
+        {'\u00a0'}
+        <ExternalLink size={12} className="inline" />
+      </span>
     </a>
   )
 }
@@ -260,14 +264,7 @@ function ObicoServerDialog({ cloud, server, onClose, onSave }: { cloud: boolean;
       open
       onClose={onClose}
       title={t('settings.addons.panel.obico.server_title')}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!valid} onClick={() => onSave(choice === 'cloud' ? VO_OBICO_CLOUD : input.trim())}>
-            {t('settings.addons.panel.obico.use_server')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={() => onSave(choice === 'cloud' ? VO_OBICO_CLOUD : input.trim())} disabled={!valid} label={t('settings.addons.panel.obico.use_server')} />}
     >
       <p className="m-0 mb-3 text-ink-2">{t('settings.addons.panel.obico.change_note')}</p>
       <div className="grid gap-2">
@@ -467,7 +464,7 @@ export function ZerotierPanel({ addon }: { addon: VoAddon }) {
           {status.networks.map((n) => {
             const message = networkMessage(n.state, status.nodeId)
             return (
-              <div key={n.id} className="mt-2 grid gap-0.5 rounded-[9px] bg-surface px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+              <div key={n.id} className="mt-2 grid grid-cols-1 gap-0.5 rounded-[9px] bg-surface px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
                 <KV k={t('settings.addons.panel.zerotier.network')}>
                   <span>
                     {n.name ? `${n.name} ` : ''}
@@ -496,7 +493,7 @@ export function ZerotierPanel({ addon }: { addon: VoAddon }) {
             <span className="lbl">{t('settings.addons.panel.zerotier.network_id')}</span>
             <div className="flex gap-2">
               <input
-                className="field code"
+                className="field code max-w-[280px]"
                 placeholder="8056c2e21c000001"
                 maxLength={16}
                 autoComplete="off"

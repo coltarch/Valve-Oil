@@ -28,7 +28,6 @@
     "resuming_button": "Folytatás…",
     "resuming_heating": "Fúvóka felfűtése {{target}}°-ra",
     "resuming_purging": "Fúvóka öblítése és törlése",
-    "tune": "Finomhangolás",
     "cancel_hold": "Megszakítás <hint>nyomva tartva</hint>",
     "cancel_confirm_title": "Megszakítod a nyomtatást?",
     "cancel_confirm_body": "A nyomtató megáll és végrehajtja a megszakítás lépéseit. A nyomtatás nem folytatható. A kérdés átugrásához tartsd nyomva a megszakítás gombját.",
@@ -42,7 +41,6 @@
   },
   "runout": {
     "title": "{{slot}} kifogyott",
-    "title_external": "Elfogyott a külső szál",
     "title_tangled": "A Box nem tudott adagolni innen: {{slot}}",
     "title_no_slot": "T{{tool}}: nincs hozzá Box-hely",
     "hint": "Folytathatod bármilyen színű {{family}} szállal, a külső tekercsről vagy új tekerccsel innen: {{slot}}.",
@@ -59,11 +57,9 @@
     "tangled_note": "Folytatás előtt a gép visszahúzza a szálat innen: {{slot}}.",
     "continuing": "Betöltés innen: {{slot}}. Nyomtatás folytatása…",
     "continuing_external": "A fúvóka melegszik. Told a külső tekercs szálát a fejbe. Betöltés után folytatódik a nyomtatás.",
-    "external": "Külső tekercs",
     "external_sub": "Forró fúvókánál told be a szálat",
     "suggested": "Javasolt",
     "refilled": "Új tekercs",
-    "unknown_filament": "Ismeretlen szál",
     "none_family": "Nincs betöltve {{family}}. A folytatáshoz tölts be egy tekercset.",
     "none_loaded": "A Box üres. A folytatáshoz tölts be egy tekercset.",
     "none_external": "A Boxban nincs {{family}}. Töltsd be a külső tekercset és folytasd.",
@@ -99,8 +95,7 @@
   "spool_choice": {
     "title": "A szál a külső tekercsről érkezik",
     "body": "A fejben van szál, a Box elosztója üres. Használd minden anyaghoz a külső tekercset, vagy szakítsd meg a nyomtatást.",
-    "external": "Nyomtatás külső tekercsről",
-    "cancel": "Megszakítás"
+    "external": "Nyomtatás külső tekercsről"
   },
   "ready": {
     "title": "Nyomtatásra kész",
@@ -131,7 +126,6 @@
     "missed": "A nyomtató ki volt kapcsolva, vagy a Klipper le volt állítva abban az időpontban."
   },
   "recent": {
-    "title": "Legutóbbi fájlok",
     "all": "Összes fájl",
     "none": "Még nincs fájl."
   },
@@ -146,13 +140,11 @@
   },
   "box": {
     "tools_locked": "A szerszámkiosztás üresjáratban módosítható",
-    "use_box_locked": "A QIDI Box használata üresjáratban módosítható",
-    "filament_library": "Anyagtár"
+    "use_box_locked": "A QIDI Box használata üresjáratban módosítható"
   },
   "exclude": {
     "confirm_title": "Kihagyod? {{name}}",
     "confirm_body": "Kizárod ezt a tárgyat? A hátralévő nyomtatásból kimarad, és nem adható vissza.",
-    "confirm": "Kihagyás",
     "title": "Tárgyak kihagyása",
     "objects": "Tárgyak",
     "count": "{{left}} / {{total}}",
@@ -163,7 +155,6 @@
     "map": "Tárgyak az asztalon"
   },
   "pause_layer": {
-    "button": "Szünet rétegnél",
     "armed_next": "Szünet a következő rétegnél",
     "armed_layer": "Szünet a(z) {{layer}}. rétegnél",
     "layer_error": "Adj meg egy {{current}} utáni réteget, legfeljebb {{total}}-ig.",
@@ -180,7 +171,6 @@
     "z_step": "Z-eltolás lépése",
     "flow": "Anyagáram",
     "z_offset": "Z-eltolás",
-    "part_fan": "Tárgyhűtő",
     "aux_fan": "Segédhűtő",
     "exhaust_fan": "Elszívó",
     "quiet_hours": "A csendes órák {{speed}}%-ra lassítják ezt a nyomtatást."
@@ -240,7 +230,6 @@
     "col_trend": "Alakulás",
     "power": "Teljesítmény",
     "window": "Időtartam",
-    "heaters": "Fűtőelemek",
     "printer": "Nyomtató",
     "humidity": "Páratartalom",
     "humidity_note": "Páratartalom {{pct}}%",
@@ -256,7 +245,6 @@
     "legend_hint": "Érintsd meg a vonalat a megjelenítéshez, még egyszer a kiemeléshez, kétszer gyorsan az elrejtéshez."
   },
   "outputs": {
-    "tab_fans": "Ventilátorok",
     "tab_lights": "Világítás vezérlése",
     "fans_off": "Ventilátorok ki",
     "klipper_runs": "A Klipper vezérli",
@@ -370,11 +358,13 @@
     },
     "sizes": {
       "desktop": "Széles elrendezés",
+      "laptop": "Nagy elrendezés",
       "tablet": "Közepes elrendezés",
       "phone": "Keskeny elrendezés"
     },
     "sizes_hint": {
-      "desktop": "Legalább 1100 px széles kezdőlaphoz",
+      "desktop": "Legalább 1476 px széles kezdőlaphoz",
+      "laptop": "1100–1475 px széles kezdőlaphoz",
       "tablet": "600–1099 px széles kezdőlaphoz",
       "phone": "600 px-nél keskenyebb kezdőlaphoz"
     }

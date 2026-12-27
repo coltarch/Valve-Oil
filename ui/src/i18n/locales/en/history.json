@@ -1,7 +1,6 @@
 {
-  "title": "History",
+  "tab_jobs": "Jobs",
   "tab_queue": "Queue",
-  "tab_timelapse": "Timelapse",
   "sections": "History sections",
   "no_component": "Moonraker’s history component isn’t loaded, so print history isn’t recorded.",
   "status": {
@@ -21,7 +20,6 @@
     "render_minutes_seconds": "{{m}}m {{s}}s"
   },
   "columns": {
-    "name": "Name",
     "status": "Status",
     "start_time": "Started",
     "end_time": "Ended",
@@ -29,34 +27,11 @@
     "total_duration": "Total duration",
     "filament_used": "Used filament",
     "user": "User",
-    "object_height": "Height",
-    "first_layer_height": "First layer height",
-    "layer_height": "Layer height",
-    "filament_name": "Filament name",
-    "filament_colors": "Filament colors",
-    "extruder_colors": "Extruder colors",
-    "filament_temps": "Filament temps",
-    "filament_type": "Filament type",
-    "filament_total": "Filament",
-    "filament_change_count": "Filament changes",
-    "filament_weight_total": "Filament weight",
-    "filament_weights": "Filament weights",
     "mmu_print": "MMU print",
-    "referenced_tools": "Referenced tools",
-    "nozzle_diameter": "Nozzle diameter",
-    "slicer": "Slicer",
-    "slicer_version": "Slicer version",
-    "printer_vendor": "Printer vendor",
     "printer_model": "Printer model",
     "printer_variant": "Printer variant",
-    "profile_version": "Profile version",
-    "estimated_time": "Estimated time",
     "first_layer_bed_temp": "First layer bed temp",
-    "first_layer_extr_temp": "First layer extruder temp",
-    "chamber_temp": "Chamber temp",
-    "file_processors": "File processors",
-    "modified": "Modified",
-    "size": "Size"
+    "first_layer_extr_temp": "First layer extruder temp"
   },
   "jobs": {
     "columns": "Columns",
@@ -83,7 +58,6 @@
   "job": {
     "add_to_queue": "Add to queue",
     "added_to_queue": "Added {{name}} to the job queue",
-    "print_again": "Print again",
     "printer_busy": "The printer is busy",
     "file_deleted": "File deleted",
     "file": "File",
@@ -139,6 +113,8 @@
     "added": "Added {{time}}",
     "in_queue": "in queue {{time}}",
     "jump": "Jump to front",
+    "move_up": "Move up",
+    "move_down": "Move down",
     "unknown_jobs": "Unknown jobs: {{n}}",
     "filament": "Filament: {{length}} / {{weight}}",
     "print_time": "Print time: {{time}}",
@@ -199,7 +175,6 @@
     "delete_body": "{{file}} will be deleted.",
     "delete_body_paired": "{{file}} and its thumbnail will be deleted.",
     "play": "Play {{name}}",
-    "open": "Open {{name}}",
     "kind_frames": "frames",
     "kind_image": "image",
     "actions": "Timelapse actions"

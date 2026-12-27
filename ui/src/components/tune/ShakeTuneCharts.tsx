@@ -3,10 +3,10 @@
 // profile's speed and angle charts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme'
+import { nearestIndex } from '../../lib/nearest'
 import { useWidth } from './common'
-import { Legend, TipRow, fmtValue, niceStep } from './chart'
-import { AxisText, beside, pointerX } from '../chart'
-import { ChartTip } from '../ui'
+import { Legend, TipRow, XTicks, YTicks, fmtValue, niceStep } from './chart'
+import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { t } from '../../i18n'
 
 const LEFT = 52
@@ -75,13 +75,14 @@ export function LineChart({
   marks?: ChartMark[]
   bands?: { from: number; to: number; color: string }[]
   vlines?: { x: number; color: string; label?: string }[]
-  hlines?: { y: number; color: string; label?: string }[]
+  hlines?: { y: number; color: string }[]
   xLabel: (v: number) => string
   xMax?: number
   height?: number
 }) {
   const [wrap, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const pointer = useChartPointer((at) => setHover(at && at.x >= LEFT && at.x <= LEFT + plotW ? xLo + ((at.x - LEFT) / plotW) * (xHi - xLo) : null))
   const hasRight = series.some((s) => s.right)
   const plotW = Math.max(100, width - LEFT - (hasRight ? RIGHT_AXIS : RIGHT))
   const plotH = height - TOP - BOTTOM
@@ -130,14 +131,7 @@ export function LineChart({
         {bands.map((b, i) => (
           <rect key={`b${i}`} x={sx(Math.max(xLo, b.from))} width={Math.max(0, sx(Math.min(xHi, b.to)) - sx(Math.max(xLo, b.from)))} y={TOP} height={plotH} fill={b.color} />
         ))}
-        {yTicks.map((v) => (
-          <g key={`y${v}`}>
-            <line x1={LEFT} x2={LEFT + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--line)" />
-            <AxisText x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
-              {fmtValue(v)}
-            </AxisText>
-          </g>
-        ))}
+        <YTicks ticks={yTicks} at={sy} x={LEFT} to={LEFT + plotW} label={fmtValue} />
         {hasRight &&
           [0, rhi / 2, rhi].map((v) => (
             <AxisText key={`r${v}`} x={LEFT + plotW + 6} y={sr(v) + 4}>
@@ -145,20 +139,9 @@ export function LineChart({
             </AxisText>
           ))}
         <line x1={LEFT} x2={LEFT + plotW} y1={TOP + plotH} y2={TOP + plotH} stroke="var(--line-strong)" />
-        {xTicks.map((v) => (
-          <AxisText key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle">
-            {xLabel(v)}
-          </AxisText>
-        ))}
+        <XTicks ticks={xTicks} at={sx} y={TOP + plotH} label={xLabel} />
         {hlines.map((h, i) => (
-          <g key={`h${i}`}>
-            <line x1={LEFT} x2={LEFT + plotW} y1={sy(h.y)} y2={sy(h.y)} stroke={h.color} strokeDasharray="4 4" />
-            {h.label && (
-              <text x={LEFT + plotW - 4} y={sy(h.y) - 4} textAnchor="end" fontSize={10.5} fill={h.color}>
-                {h.label}
-              </text>
-            )}
-          </g>
+          <line key={`h${i}`} x1={LEFT} x2={LEFT + plotW} y1={sy(h.y)} y2={sy(h.y)} stroke={h.color} strokeDasharray="4 4" />
         ))}
         {vlines.map((l, i) =>
           l.x >= xLo && l.x <= xHi ? (
@@ -198,35 +181,16 @@ export function LineChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x, series, marks, bands, vlines, hlines, xLabel, xHi, xLo, plotW, plotH, hasRight, n])
 
-  const nearestIndex = (v: number) => {
-    let lo = 0
-    let hiI = n - 1
-    while (hiI - lo > 1) {
-      const mid = (lo + hiI) >> 1
-      if (x[mid] <= v) lo = mid
-      else hiI = mid
-    }
-    return Math.abs(x[lo] - v) <= Math.abs(x[hiI] - v) ? lo : hiI
-  }
-  const hi_ = hover != null && n ? nearestIndex(hover) : null
+  const hi_ = hover != null && n ? nearestIndex(x, hover) : null
 
   return (
     <div ref={wrap} className="relative" style={{ height }}>
-      <svg
-        width={width}
-        height={height}
-        className="block"
-        onPointerMove={(e) => {
-          const px = pointerX(e)
-          setHover(px >= LEFT && px <= LEFT + plotW ? xLo + ((px - LEFT) / plotW) * (xHi - xLo) : null)
-        }}
-        onPointerLeave={() => setHover(null)}
-      >
+      <svg width={width} height={height} className="block touch-pan-y" {...pointer}>
         {body}
         {hi_ != null && <line x1={sx(x[hi_])} x2={sx(x[hi_])} y1={TOP} y2={TOP + plotH} stroke="var(--ink-2)" strokeOpacity={0.6} />}
       </svg>
       {hi_ != null && (
-        <ChartTip className="whitespace-nowrap" style={{ ...beside(sx(x[hi_]), width), top: TOP }}>
+        <PlacedTip from={sx(x[hi_])} width={width} top={TOP}>
           <div className="mb-0.5 text-ink-3">{xLabel(x[hi_])}</div>
           {series.map((s) =>
             Number.isFinite(s.y[hi_]) ? (
@@ -235,7 +199,7 @@ export function LineChart({
               </TipRow>
             ) : null,
           )}
-        </ChartTip>
+        </PlacedTip>
       )}
     </div>
   )
@@ -340,16 +304,8 @@ export function Heatmap({
     <div ref={wrap} className="relative" style={{ height }}>
       <canvas ref={canvas} className="absolute" style={{ left: LEFT, top: TOP, width: plotW, height: plotH, imageRendering: 'pixelated' }} />
       <svg width={width} height={height} className="absolute inset-0 block">
-        {ticks(y0, y1, plotH).map((v) => (
-          <AxisText key={`y${v}`} x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
-            {yLabel(v)}
-          </AxisText>
-        ))}
-        {ticks(x0, x1, plotW).map((v) => (
-          <AxisText key={`x${v}`} x={sx(v)} y={TOP + plotH + 15} textAnchor="middle">
-            {xLabel(v)}
-          </AxisText>
-        ))}
+        <YTicks ticks={ticks(y0, y1, plotH)} at={sy} x={LEFT} label={yLabel} />
+        <XTicks ticks={ticks(x0, x1, plotW)} at={sx} y={TOP + plotH} label={xLabel} />
       </svg>
     </div>
   )
@@ -469,11 +425,7 @@ export function TraceChart({ t: time, lines, height = 120 }: { t: number[]; line
     <div ref={wrap} style={{ height }}>
       <svg width={width} height={height} className="block">
         <line x1={LEFT} x2={LEFT + plotW} y1={sy(0)} y2={sy(0)} stroke="var(--line-strong)" />
-        {[lo, hi].map((v) => (
-          <AxisText key={v} x={LEFT - 6} y={sy(v) + 4} textAnchor="end">
-            {fmtValue(v)}
-          </AxisText>
-        ))}
+        <YTicks ticks={[lo, hi]} at={sy} x={LEFT} label={fmtValue} />
         <AxisText x={LEFT + plotW} y={TOP + plotH + 15} textAnchor="end">
           {t('tune.shaketune.seconds', { value: xHi.toFixed(1) })}
         </AxisText>

@@ -1,7 +1,8 @@
 // A card that folds to its title. The choice is kept in the browser, per card.
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { useStored, useWide } from '../../lib/browser'
+import { useStored } from '../../lib/browser'
+import type { Size } from '../../dashboard/home/model'
 
 export function useFold(key: string, openByDefault = false) {
   const [v, set] = useStored(key, openByDefault ? '1' : '0')
@@ -18,6 +19,9 @@ export function FoldTitle({ open, onToggle, children }: { open: boolean; onToggl
   )
 }
 
+/** The size Home lays its cards out for. */
+export const HomeSize = createContext<Size>('desktop')
+
 export type PhoneFold = { foldable: boolean; open: boolean; toggle: () => void }
 
 /**
@@ -26,8 +30,7 @@ export type PhoneFold = { foldable: boolean; open: boolean; toggle: () => void }
  * browser, per card. In wider layouts the card is always open.
  */
 export function usePhoneFold(card: string): PhoneFold {
-  // Home is one column, as on a phone, below 768px.
-  const foldable = !useWide()
+  const foldable = useContext(HomeSize) === 'phone'
   const [open, toggle] = useFold(`vo-home-${card}-open`, true)
   return { foldable, open: open || !foldable, toggle }
 }

@@ -67,7 +67,8 @@
   },
   "warnings": {
     "calibrate": "Calibrer l’imprimante",
-    "support_issue": "Signaler un problème"
+    "support_issue": "Signaler un problème",
+    "more": "Afficher {{n}} de plus"
   },
   "klippy": {
     "starting": "Klipper démarre…",
@@ -126,7 +127,6 @@
     "aria": "Historique des températures"
   },
   "mini_console": {
-    "title": "Console",
     "open": "Ouvrir la console"
   },
   "file": {
@@ -145,9 +145,7 @@
     "modified": "modifié {{ago}}",
     "busy": "Une impression est en cours. Lancez celle-ci quand elle sera terminée.",
     "box_off": "La QIDI Box est désactivée. Activez-la depuis la carte de la Box.",
-    "choose_slots": "Choisissez l’emplacement de la Box pour chaque filament du fichier, ou la bobine externe pour tous. Seuls les emplacements chargés avec le même type de filament sont listés ; ils sont associés par couleur la plus proche.",
     "unnamed": "Ce fichier n’indique pas les filaments qu’il utilise, donc tous les filaments de son projet de tranchage sont listés. Ceux laissés sans emplacement gardent le dernier emplacement attribué.",
-    "external_spool": "Bobine externe",
     "none_of_type": "Aucun filament {{type}} n’est chargé dans la Box.",
     "none_matching": "Aucun filament correspondant n’est chargé dans la Box.",
     "map_all": "Choisissez un emplacement de la Box ou la bobine externe pour chaque filament.",

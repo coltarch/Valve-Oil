@@ -1,5 +1,4 @@
 {
-  "title": "コンソール",
   "search": "出力を検索",
   "clear_search": "検索をクリア",
   "flip": "レイアウトを反転",
@@ -39,11 +38,9 @@
     "add": "フィルターを追加",
     "edit": "フィルターを編集",
     "use": "{{name}}を使用",
-    "edit_named": "{{name}}を編集",
     "remove_named": "{{name}}を削除",
     "remove_title": "フィルターを削除",
     "remove_body": "コンソールフィルター {{name}} を削除してもよろしいですか？",
-    "enable": "有効",
     "name": "名前",
     "name_taken": "この名前のフィルターはすでに存在します。",
     "type": "種類",
