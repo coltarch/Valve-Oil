@@ -234,6 +234,7 @@
   },
   "filaments": {
     "title": "Filaments",
+    "sections": "Library sections",
     "import_button": "Import",
     "export": "Export",
     "search_label": "Search filaments",
@@ -308,8 +309,7 @@
       "item": "{{name}} ({{reason}})",
       "backup": "QIDI's files as they were are kept in {{path}}."
     },
-    "library_title": "Filament library",
-    "back_home": "Back to Home"
+    "library_title": "Filament library"
   },
   "tag": {
     "title": "Write {{slot}}’s spool tag",

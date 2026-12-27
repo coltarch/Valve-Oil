@@ -70,15 +70,15 @@
     "used_other": "已用 {{count}} g",
     "left_other": "剩余 {{count}} g",
     "spool": "料盘",
-    "nothing": "尚未计量",
     "starting_weight": "初始重量",
     "left_label": "剩余",
-    "earlier": "以前的料盘",
-    "delete_title": "删除料盘 #{{id}}？",
+    "choose": "选择料盘",
+    "delete_title": "删除料盘 {{number}}？",
     "deleted": "此料盘已被删除。",
     "no_answer": "料盘库没有响应。请重试。",
     "unavailable": "料盘库不可用。",
-    "none": "没有以前的料盘"
+    "none": "还没有料盘",
+    "no_others": "没有其他料盘"
   },
   "sort": {
     "id": "ID",

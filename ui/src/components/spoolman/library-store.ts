@@ -1,7 +1,7 @@
 // The spools the Box's slots and the external spool have from the printer's library, for the Box and External spool
 // cards. Only these are read, by number, and Moonraker sends their changes. The library can hold any number of spools,
-// so nothing here reads the rest (EarlierSpools.tsx reads a page at a time).
-import { useEffect } from 'react'
+// so nothing here reads the rest (SpoolList.tsx reads a page at a time).
+import { useEffect, useMemo, useState } from 'react'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { record } from '../../lib/json'
 import { client, printer, runGcode, usePrinter, type PrinterState } from '../../state/printer'
@@ -16,6 +16,9 @@ type LibraryState = {
   /** By number. Null is one the library has deleted. */
   spools: ReadonlyMap<number, Spool | null>
 }
+
+/** Whether this printer keeps its own spools, which the Spools page shows. */
+export const useSpoolsKept = () => usePrinter(inLibrary)
 
 const store = createStore<LibraryState>({ down: false, spools: new Map() })
 const patch = patcher(store)
@@ -127,13 +130,32 @@ function start() {
 /** `spool` is undefined until it has been read, and null without one or once it's deleted. */
 export type SlotSpoolState = { id: number | null; spool: Spool | null | undefined }
 
-/** A slot's spool in the printer's library, or null while spools aren't kept there or the library doesn't answer. */
-export function useSlotSpool(slot: number): SlotSpoolState | null {
+/** A slot's spool in the printer's library, or null while spools aren't kept there, the library doesn't answer, or there's no slot. */
+export function useSlotSpool(slot: number | null): SlotSpoolState | null {
   useEffect(start, [])
-  const id = usePrinter((s) => slotSpoolId(s, slot))
+  const id = usePrinter((s) => (slot == null ? undefined : slotSpoolId(s, slot)))
   const down = useStore(store, (s) => s.down)
   const spool = useStore(store, (s) => (id == null ? null : s.spools.get(id)))
   return id === undefined || down ? null : { id, spool }
+}
+
+/** The slot each spool of the library is in, by the spool's number. */
+export function useSpoolSlots(): ReadonlyMap<number, number> {
+  const status = usePrinter((s) => s.status.vo_spool_library)
+  return useMemo(() => new Map([...(slotSpools(status, 'library')?.spools ?? [])].map(([slot, id]) => [id, slot])), [status])
+}
+
+/** A spool opened from the list of them, as it changes. One deleted meanwhile stays as it was, and its next change is refused. */
+export function useOpenSpool(spool: Spool | null): Spool | null {
+  const [latest, setLatest] = useState(spool)
+  useEffect(() => {
+    const off = client.on('notify_vo_spool_library_changed', ([event]) => {
+      const change = spoolChange(event)
+      if (change?.spool) setLatest((s) => (s?.id === change.id ? toSpool(change.spool) : s))
+    })
+    return () => void off()
+  }, [])
+  return latest
 }
 
 const ANSWER_MS = 10_000

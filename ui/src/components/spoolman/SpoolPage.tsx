@@ -1,30 +1,37 @@
-// A slot's spool in the printer's library: its weights, starting a new one, giving the slot an earlier one, and
-// deleting it. Nothing here asks for a weight. The starting weight is offered, and saved only with Save.
+// A spool of the printer's library, opened from its slot or from the Spools page: its weights and deleting it, and for a
+// slot starting a new one and choosing another. Nothing here asks for a weight.
 import { useState } from 'react'
-import { History, Plus, Trash2 } from 'lucide-react'
+import { Disc3, Plus, Trash2 } from 'lucide-react'
 import { CancelButton, Dialog, Field, Loading, Notice, confirmDelete } from '../ui'
 import { attempt } from '../toast'
 import { Spool as SlotIcon } from '../Spool'
 import { useBusy } from '../../lib/browser'
+import { usePrinterNames } from '../../state/peers'
 import { useKlippyReady } from '../../state/printer'
-import type { QidiBoxSlot } from '../../state/box'
+import { qidiBoxSlotLabel, type QidiBoxSlot } from '../../state/box'
 import { brandedName, slotTitle } from '../box/filament-choices'
 import { t } from '../../i18n'
-import { EarlierSpools } from './EarlierSpools'
+import { ChooseSpool } from './SpoolList'
 import { SpoolIcon } from './SpoolIcon'
 import { newSpoolCommand, spoolCounts, spoolName, weightFields, type WeightEntry } from './library'
-import { changeSlotSpool, deleteSpool, saveWeights, useSlotSpool } from './library-store'
-import type { Spool } from './spoolman'
+import { changeSlotSpool, deleteSpool, saveWeights, useOpenSpool, useSlotSpool, useSpoolSlots } from './library-store'
+import { spoolNumber, type Spool } from './spoolman'
 
-export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () => void }) {
-  const held = useSlotSpool(slot.index)
-  // The new and earlier spools go through Klipper, and the rest only through Moonraker.
+type Opened = { slot: QidiBoxSlot; spool?: undefined } | { slot?: undefined; spool: Spool }
+
+export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: () => void }) {
+  const held = useSlotSpool(slot?.index ?? null)
+  const opened = useOpenSpool(picked ?? null)
+  const slots = useSpoolSlots()
+  // A new spool and another one go through Klipper, and the rest only through Moonraker.
   const ready = useKlippyReady()
   // What's typed, and the spool it's for, which stays on the page until it's saved even if the slot loses the spool.
   const [entry, setEntry] = useState<({ spool: Spool } & WeightEntry) | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [busy, whileBusy] = useBusy()
-  const spool = !entry || held?.spool?.id === entry.spool.id ? held?.spool : entry.spool
+  const nameOf = usePrinterNames()
+  const now = slot ? held?.spool : opened
+  const spool = !entry || now?.id === entry.spool.id ? now : entry.spool
   const fields = spool && weightFields(spool, entry ?? {})
 
   const type = (typed: WeightEntry) => spool && setEntry((e) => ({ ...e, spool, ...typed }))
@@ -34,20 +41,22 @@ export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () =>
     if (!spool || !body || busy) return
     if (await run(() => saveWeights(spool.id, body))) onClose()
   }
-  const startNew = async () => {
-    if (await run(() => changeSlotSpool(slot.index, newSpoolCommand(slot.index)))) setEntry(null)
+  const startNew = async (at: number) => {
+    if (await run(() => changeSlotSpool(at, newSpoolCommand(at)))) setEntry(null)
   }
   const remove = async () => {
-    if (!spool || !(await confirmDelete(t('spoolman.library.delete_title', { id: spool.id }), spoolName(spool)))) return
+    if (!spool || !(await confirmDelete(t('spoolman.library.delete_title', { number: spoolNumber(spool, nameOf) }), spoolName(spool)))) return
     if (await run(() => deleteSpool(spool.id))) onClose()
   }
 
-  const name = slot.name ?? slot.type
+  const name = slot && (slot.name ?? slot.type)
+  // The slot's own page says which slot it is in its title.
+  const at = slot || !spool ? undefined : slots.get(spool.id)
   return (
     <Dialog
       open
       onClose={onClose}
-      title={slotTitle(slot)}
+      title={slot ? slotTitle(slot) : t('spoolman.library.spool')}
       footer={
         spool && (
           <>
@@ -69,35 +78,38 @@ export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () =>
       ) : (
         <div className="grid gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            {spool ? <SpoolIcon spool={spool} size={56} /> : <SlotIcon slot={slot} size={56} label={false} />}
+            {spool ? <SpoolIcon spool={spool} size={56} /> : slot && <SlotIcon slot={slot} size={56} label={false} />}
             <div className="min-w-0">
-              <div className="text-[17px] font-bold [overflow-wrap:anywhere]">{spool ? spoolName(spool) : name ? brandedName(slot.vendor, name) : t('box.unknown_filament')}</div>
-              {spool && <div className="text-ink-3">{[`#${spool.id}`, spool.filament.material].filter(Boolean).join(' · ')}</div>}
-              <div className="num text-ink-2">{spool ? spoolCounts(spool).join(' · ') : t('spoolman.library.nothing')}</div>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 text-[17px] font-bold [overflow-wrap:anywhere]">{spool ? spoolName(spool) : slot && name ? brandedName(slot.vendor, name) : t('box.unknown_filament')}</span>
+                {at != null && <span className="pill pill-xs border border-line">{qidiBoxSlotLabel(at)}</span>}
+              </div>
+              {spool && <div className="text-ink-3">{[spoolNumber(spool, nameOf), spool.filament.material].filter(Boolean).join(' · ')}</div>}
+              <div className="num text-ink-2">{spoolCounts(spool).join(' · ')}</div>
             </div>
           </div>
           {spool && fields && (
             <form className="grid grid-cols-2 items-start gap-3" onSubmit={(e) => (e.preventDefault(), void save())}>
-              <Grams label={t('spoolman.library.starting_weight')} value={fields.start} range={{ min: 1, max: fields.mostStart }} bad={fields.startBad} onChange={(start) => type({ start })} />
-              <Grams label={t('spoolman.library.left_label')} value={fields.left} range={{ min: 0, max: fields.most }} bad={fields.leftBad} onChange={(left) => type({ left })} />
+              <Grams label={t('spoolman.library.starting_weight')} value={fields.start} hint={fields.hints.start} range={{ min: 1, max: fields.mostStart }} bad={fields.startBad} onChange={(start) => type({ start })} />
+              <Grams label={t('spoolman.library.left_label')} value={fields.left} hint={fields.hints.left} range={{ min: 0, max: fields.most }} bad={fields.leftBad} onChange={(left) => type({ left })} />
               {/* Enter saves from either field. */}
               <button type="submit" hidden />
             </form>
           )}
-          {ready && held && (
+          {slot && ready && held && (
             <div className="flex flex-wrap gap-2">
-              <button className="btn" disabled={busy} onClick={startNew}>
+              <button className="btn" disabled={busy} onClick={() => void startNew(slot.index)}>
                 <Plus size={15} /> {t('spoolman.new_spool')}
               </button>
               <button className="btn" disabled={busy} onClick={() => setChoosing(true)}>
-                <History size={15} /> {t('spoolman.library.earlier')}
+                <Disc3 size={15} /> {t('spoolman.library.choose')}
               </button>
             </div>
           )}
         </div>
       )}
-      {choosing && (
-        <EarlierSpools
+      {slot && choosing && (
+        <ChooseSpool
           slot={slot.index}
           onClose={() => setChoosing(false)}
           onGiven={() => {
@@ -110,11 +122,11 @@ export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () =>
   )
 }
 
-function Grams({ label, value, range, bad, onChange }: { label: string; value: string; range: { min: number; max: number }; bad: boolean; onChange: (text: string) => void }) {
+function Grams({ label, value, hint, range, bad, onChange }: { label: string; value: string; hint: string; range: { min: number; max: number }; bad: boolean; onChange: (text: string) => void }) {
   return (
     <Field label={label}>
       <span className="relative">
-        <input className="field num pr-8!" inputMode="numeric" maxLength={6} autoComplete="off" aria-invalid={bad} value={value} onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.target.select()} />
+        <input className="field num pr-8! placeholder:text-ink-3" inputMode="numeric" maxLength={6} autoComplete="off" aria-invalid={bad} value={value} placeholder={hint} onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.target.select()} />
         <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-3">g</span>
       </span>
       {bad && <span className="text-[12px] text-bad">{t('spoolman.weight.range', range)}</span>}

@@ -16,16 +16,19 @@ it("shows what's used until a spool has a weight, then what's left, in whole gra
   expect(spoolCount(spool(1))).toBe('12 g used')
   expect(spoolCount(weighed(1000, 12.4))).toBe('988 g left')
   expect(spoolCount(weighed(1000, 1031))).toBe('0 g left')
+  expect(spoolCount(null)).toBe('0 g used')
 })
 
 describe('the weight fields', () => {
-  it('offer 1000 g for a spool without a weight, and send it only as it is saved', () => {
-    expect(weightFields(spool(1), {})).toMatchObject({ start: '1000', left: '988', body: { initial_weight: 1000 } })
-    expect(weightFields(spool(1), { start: '750' })).toMatchObject({ left: '738', body: { initial_weight: 750 } })
+  it('are empty for a spool without a weight, with 1000 g suggested and nothing sent until something is typed', () => {
+    expect(weightFields(spool(1), {})).toMatchObject({ start: '', left: '', hints: { start: '1000', left: '988' }, body: null })
+    expect(weightFields(spool(1), { start: '750' })).toMatchObject({ left: '', hints: { left: '738' }, body: { initial_weight: 750 } })
+    expect(weightFields(spool(1), { start: '1000' }).body).toEqual({ initial_weight: 1000 })
+    expect(weightFields(spool(1), { start: ' ' }).body).toBeNull()
   })
 
   it("make the starting weight what's left plus what's used, as the library does", () => {
-    expect(weightFields(spool(1), { left: '500' })).toMatchObject({ start: '512', body: { remaining_weight: 500 } })
+    expect(weightFields(spool(1), { left: '500' })).toMatchObject({ hints: { start: '512' }, body: { remaining_weight: 500 } })
   })
 
   it('send only what changed, and nothing when nothing did', () => {
@@ -43,7 +46,7 @@ describe('the weight fields', () => {
   })
 })
 
-describe('earlier spools', () => {
+describe('the list of spools', () => {
   it('ask for one page, with the search as text', () => {
     expect(pageQuery('', null, null)).toBe(`limit=${PAGE_SPOOLS}`)
     expect(pageQuery('PLA+ & co', 'PA6-CF', '17-3')).toBe(`limit=${PAGE_SPOOLS}&before=17-3&search=PLA%2B%20%26%20co&material=PA6-CF`)

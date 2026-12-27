@@ -10,6 +10,7 @@ mod bed_screws;
 mod blank_tag;
 mod dry;
 mod pace;
+mod peers;
 mod power_loss;
 mod print_flow;
 mod probe;
@@ -86,6 +87,10 @@ pub enum Event {
     Saver(saver::Loaded),
     /// The network share's service answered.
     Share(shares::Reply),
+    /// The pairing service's state, or None once it can't be reached.
+    Peers(Option<Value>),
+    /// The pairing service answered.
+    PeersReply(peers::Reply),
 }
 
 /// What a request was for, so its reply goes to the right place.
@@ -194,6 +199,7 @@ pub fn run() -> ExitCode {
     if let Some(path) = std::env::var_os("VO_SCREEN_CONTROL") {
         control_reader(PathBuf::from(path), tx.clone());
     }
+    peers::follow(tx.clone());
     // The printer's model name comes with the first status-service answer (`system_tick`).
     let mr = Moonraker::start_for(moonraker::default_socket(), tx.clone(), Event::Moonraker, App::handles);
     let scale = fb.scale;
@@ -316,13 +322,14 @@ pub struct App {
     log: Option<std::fs::File>,
     files: files::Work,
     shares: shares::Work,
+    peers: peers::Work,
     /// Settings', Klipper stopped's, and standby's timers and requests.
     sys: system::Local,
     /// The objects their outlines were last asked for, while the Objects page shows.
     outlines_for: Option<Value>,
     /// The spools `vo_spool_library` last said the slots have, to notice when that changes.
     slot_spool_ids: std::collections::BTreeSet<u64>,
-    /// The last list of the library's earlier spools read.
+    /// The last list of the library's spools read.
     library_run: u64,
 }
 
@@ -381,6 +388,7 @@ impl App {
             log,
             files: files::Work::default(),
             shares: shares::Work::default(),
+            peers: peers::Work::default(),
             sys: system::Local::new(),
             outlines_for: None,
             slot_spool_ids: Default::default(),
@@ -572,7 +580,7 @@ impl App {
 
     fn draw(&mut self, now: Instant) {
         self.files_fetch();
-        self.earlier_fetch();
+        self.pages_fetch();
         self.dirty = false;
         // The frame shows Klipper's status as it is now, whatever it's drawn for.
         self.pace.drew(now);
@@ -753,6 +761,8 @@ impl App {
             Event::Status(reply) => self.status_reply(reply),
             Event::Saver(loaded) => self.saver_loaded(loaded),
             Event::Share(reply) => self.share_reply(reply),
+            Event::Peers(state) => self.peers_state(state),
+            Event::PeersReply(reply) => self.peers_reply(reply),
             Event::Control(line) => {
                 let words: Vec<&str> = line.split_whitespace().collect();
                 if words[..] == ["standby"] {
@@ -819,7 +829,7 @@ impl App {
         if self.probe_notice_shown() {
             return self.probe_notice_gesture(g);
         }
-        if self.blank_tag_gesture(&g) {
+        if self.blank_tag_gesture(&g) || self.peers_gesture(&g) {
             return;
         }
         let hit = |hits: &[(Rect, Action)], x: f32, y: f32| {
@@ -832,6 +842,7 @@ impl App {
                 self.print_press();
                 self.time_zone_press();
                 self.timelapse_press();
+                self.peers_press();
                 self.screen_press();
                 qbox::press(&mut self.view, &self.state, x, y);
                 self.dry_press(x, y);
@@ -862,6 +873,7 @@ impl App {
                 self.print_drag(from, to);
                 self.time_zone_drag(from, to);
                 self.timelapse_drag(from, to);
+                self.peers_drag(from, to);
                 self.screen_drag(from, to);
                 self.box_drag(from, to);
                 self.dry_drag(from, to);
@@ -909,6 +921,10 @@ impl App {
                 self.view.dry = None;
                 self.files_tab();
                 self.leave_print_pages();
+                if tab == Tab::Spools {
+                    self.view.qbox.page = qbox::Page::Spool(qbox::spool::SpoolPage::library());
+                    self.pages_read();
+                }
                 if tab == Tab::Box {
                     // The rail opens the Box tab on its slots, never on a page left open earlier.
                     self.view.qbox.page = qbox::Page::Slots;
@@ -1025,6 +1041,7 @@ impl App {
             Action::Settings(a) => self.settings_act(a),
             Action::ProbeNotice(a) => self.probe_notice_act(a),
             Action::BlankTag(a) => self.blank_tag_act(a),
+            Action::Peers(a) => self.peers_act(a),
             Action::PowerLoss(a) => self.power_loss_act(a),
             // As VO UI's `attempt`: a refusal shows as a toast.
             Action::Schedule(a) => self.send(Call::gcode(
@@ -1137,7 +1154,7 @@ impl App {
                 }
                 Effect::GiveSpool(slot, spool) => self.give_spool(slot, spool),
                 Effect::DeleteSpool(id) => self.delete_spool(id),
-                Effect::EarlierSpools => self.earlier_read(),
+                Effect::LibraryPages => self.pages_read(),
                 Effect::Sort(order) => {
                     self.send(commands::spool_sort(&order));
                     self.state.spool_sort = order;
@@ -1188,8 +1205,8 @@ impl App {
         }
         self.state.library.gone.remove(&spool.id);
         self.state.library.error = None;
-        if let Some(earlier) = &mut self.state.library.earlier {
-            earlier.update(&spool);
+        if let Some(pages) = &mut self.state.library.pages {
+            pages.update(&spool);
         }
         if let SpoolList::Loaded(list) = &mut self.state.spool_list {
             if let Some(row) = list.iter_mut().find(|r| r.id == spool.id) {
@@ -1205,7 +1222,10 @@ impl App {
         if !showing && self.state.spool_list != SpoolList::Closed {
             self.state.spool_list = SpoolList::Closed;
         }
-        self.earlier_left();
+        if self.view.tab != Tab::Spools && matches!(&self.view.qbox.page, qbox::Page::Spool(p) if p.slot.is_none()) {
+            self.view.qbox.page = qbox::Page::Slots;
+        }
+        self.pages_left();
     }
 
     /// A tag write's command ended: its card says how, or a toast does when the card was closed.
@@ -1410,6 +1430,11 @@ impl App {
                 if matches!(&self.view.qbox.page, qbox::Page::Spool(p) if !p.shows(&self.state)) {
                     self.view.qbox.page = qbox::Page::Slots;
                 }
+                // The Spools tab goes with the library.
+                if self.view.tab == Tab::Spools && !self.state.own_spools() {
+                    self.view.tab = Tab::Home;
+                }
+                self.spool_page_left();
                 if self.state.own_spools() {
                     self.state.spool = None;
                     self.library_status_ask();

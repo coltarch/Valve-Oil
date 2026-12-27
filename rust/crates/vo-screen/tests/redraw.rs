@@ -443,7 +443,7 @@ fn scrolling_redraws_exactly() {
         "files-grid",
         "files-list",
         "spoolman-pick",
-        "spool-library-earlier",
+        "spool-library-choose",
         "settings-printer",
         "settings-updates-notes",
     ];

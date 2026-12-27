@@ -72,15 +72,15 @@
     "left_one": "{{count}} g restante",
     "left_other": "{{count}} g restantes",
     "spool": "Bobina",
-    "nothing": "Aún no se ha contado nada",
     "starting_weight": "Peso inicial",
     "left_label": "Restante",
-    "earlier": "Bobinas anteriores",
-    "delete_title": "¿Eliminar la bobina #{{id}}?",
+    "choose": "Elegir una bobina",
+    "delete_title": "¿Eliminar la bobina {{number}}?",
     "deleted": "Esta bobina se eliminó.",
     "no_answer": "La biblioteca de bobinas no respondió. Vuelve a intentarlo.",
     "unavailable": "La biblioteca de bobinas no está disponible.",
-    "none": "No hay bobinas anteriores"
+    "none": "Aún no hay bobinas",
+    "no_others": "No hay otras bobinas"
   },
   "sort": {
     "id": "ID",

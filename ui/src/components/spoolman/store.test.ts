@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fake, notify, reconnect, resetFake, sent } from '../../state/test-moonraker'
-import { getSpoolman, refreshAssignments, setActiveSpool, setSpoolWeight, startSpoolman, watchCatalog } from './store'
+import { getSpoolman, refreshAssignments, setActiveSpool, setSpoolWeight, startSlotSpools, startSpoolman, watchCatalog } from './store'
 
 vi.mock('../../state/printer', async () => (await import('../../state/test-moonraker')).printerMock)
 
@@ -56,6 +56,39 @@ it('merges the last change per spool into a pending snapshot and ignores incompl
   expect(getSpoolman().spools).toEqual([spool(2, true), spool(4)])
   expect(fetch).not.toHaveBeenCalled()
   expect(WebSocket).not.toHaveBeenCalled()
+})
+
+it("reads only the slots' spools until a card needs the whole list", async () => {
+  fake.printer.status.vo_spool_library = { place: 'spoolman', spools: {} }
+  replies.set('server.spoolman.status', { spoolman_connected: true, vo_spool_changes: true })
+  for (const id of [1, 7]) replies.set(`/v1/spool/${id}`, spool(id))
+  cleanup.push(startSlotSpools())
+  await tick()
+  fake.printer.status.vo_spool_library = { place: 'spoolman', spools: { slot0: 1, slot3: 7 } }
+  refreshAssignments()
+  await tick()
+  expect(getSpoolman().spools).toEqual([spool(1), spool(7)])
+  change('updated', { ...spool(1), remaining_weight: 100 })
+  expect(getSpoolman().spools[0].remaining_weight).toBe(100)
+  for (const path of ['/v1/spool', '/v1/info']) expect(requests(path)).toHaveLength(0)
+  expect(sent('server.spoolman.get_spool_id')).toHaveLength(0)
+
+  // The slots keep their spools while the card's list is read.
+  replies.delete('/v1/spool')
+  const stop = startSpoolman()
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: false, spools: [{ id: 1 }, { id: 7 }] })
+  requests('/v1/spool')[0].resolve([spool(1), spool(2)])
+  await tick()
+  expect(getSpoolman()).toMatchObject({ connected: true, spools: [{ id: 1 }, { id: 2 }, { id: 7 }] })
+  expect(sent('server.spoolman.get_spool_id')).toHaveLength(1)
+
+  // A card that comes back finds the list as it is kept.
+  stop()
+  cleanup.push(startSpoolman())
+  await tick()
+  expect(requests('/v1/spool')).toHaveLength(1)
+  expect(getSpoolman().connected).toBe(true)
 })
 
 it('refreshes current assignments without downloading a catalog until the picker needs it', async () => {

@@ -45,6 +45,16 @@ pub struct Spool {
     pub first_used: Option<f64>,
     pub last_used: Option<f64>,
     pub archived: bool,
+    /// The paired printer it was started on, when that's another one (`Spool::of_library`).
+    pub started_on: Option<Box<StartedOn>>,
+}
+
+/// Where a spool shared by a paired printer was started, and its number there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartedOn {
+    pub printer: String,
+    pub name: String,
+    pub spool: u64,
 }
 
 /// Grams to millimetres of filament (`weightToLength`).
@@ -91,6 +101,7 @@ impl Spool {
             first_used: v["first_used"].as_str().and_then(parse_time),
             last_used: v["last_used"].as_str().and_then(parse_time),
             archived: v["archived"].as_bool().unwrap_or(false),
+            started_on: None,
         })
     }
 
@@ -175,6 +186,13 @@ pub struct SlotSpools {
     pub loaded: Option<usize>,
     pub spools: BTreeMap<usize, u64>,
     pub needs_spool: BTreeSet<usize>,
+}
+
+impl SlotSpools {
+    /// The slot the spool is in.
+    pub fn of(&self, id: u64) -> Option<usize> {
+        self.spools.iter().find(|(_, spool)| **spool == id).map(|(slot, _)| *slot)
+    }
 }
 
 fn slot_number(v: &Value) -> Option<usize> {

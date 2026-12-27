@@ -83,9 +83,11 @@ A slot's **Filament** button on the VO screen's **Box** tab opens a page with th
 
 **Same as** along the top copies another slot's filament and color in one tap, for a spool that will run out into the next slot. **Color** shows **In use**, the colors the slots already hold, above the palette. Drag either row sideways when it runs past the edge. Nothing is saved until you tap **Save**.
 
-## A Box slot's spool
+## Spools
 
-Each slot's card on the **Box** tab shows at its top right how much its spool has used, or has left once it has a weight. Tap it to set the weights, start a new spool, or pick an earlier one, as in [the spool library](qidi-box.md#the-spool-library).
+Each slot's card on the **Box** tab shows at its top right how much its spool has used, or has left once it has a weight. Tap it to set the weights, start a new spool, or choose another one, as in [the spool library](qidi-box.md#the-spool-library).
+
+The **Spools** tab lists every spool the printer knows, in a slot or not. Tap one to set its weights or delete it. To give a slot a spool, start from the slot's card. The tab shows only while [spools are kept on the printer](spoolman.md#where-spools-are-kept).
 
 With [Spoolman](spoolman.md) set up, each slot's card on the **Box** tab has a spool button at its top right with the slot's spool and how much is left on it. It opens Spoolman's spools, with the slot's own spool marked. Filter them by material, sort them, or search with the magnifier at the top. Tap a spool to make it the slot's spool, or **Unassign spool** below the list to clear it. During a print, a change to the loaded slot's spool asks first when the spool's material doesn't match the print's or it hasn't enough left, as Valve Oil UI does. The pencil on the slot's own spool [sets the filament left](spoolman.md#setting-the-filament-left) on it.
 

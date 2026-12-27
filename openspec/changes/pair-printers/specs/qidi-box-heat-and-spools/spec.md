@@ -49,12 +49,12 @@ The library SHALL take at most 100 bytes of storage for each spool, averaged ove
 
 #### Scenario: A million spools
 - **WHEN** the library holds a million tagged spools
-- **THEN** it takes at most 100 MB, and reading a tag, charging a spool, and opening or searching the earlier spools show no wait the operator would notice
+- **THEN** it takes at most 100 MB, and reading a tag, charging a spool, and opening or searching the list of spools show no wait the operator would notice
 
 #### Scenario: What a UI reads
 - **WHEN** Valve Oil UI or the VO screen shows the slots
 - **THEN** it reads only the slots' and the external spool's own spools
-- **AND** the earlier spools are read a page at a time, only while they are open, and searched and sorted on the printer
+- **AND** the list of spools is read a page at a time, only while it is open, and searched and sorted on the printer
 
 #### Scenario: Printing
 - **WHEN** a print uses the library's spools
@@ -64,3 +64,61 @@ The library SHALL take at most 100 bytes of storage for each spool, averaged ove
 #### Scenario: Sharing a large library
 - **WHEN** a paired printer has the library already and one spool changes
 - **THEN** only that spool is sent, whatever the library holds
+
+### Requirement: A slot shows its spool's use
+While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each show the use of a slot's spool where they show the slot's filament, and of the external spool where they show that. Where a card draws the slot's spool, the filament on the drawing SHALL shrink toward the hub as the spool is used. Neither SHALL add a warning or question for it, and Fluidd SHALL show and ask nothing about it.
+
+#### Scenario: No weight entered
+- **WHEN** a slot's spool has no starting weight
+- **THEN** both UIs show the grams used from it, and the drawn spool is full
+
+#### Scenario: Weight entered
+- **WHEN** a slot's spool has a starting weight
+- **THEN** both UIs show the grams left on it, never below 0
+- **AND** the drawn filament covers the share that's left of a full spool's, so half of it on a half-used spool
+- **AND** it never goes below a fifth of a full spool's, even with nothing left, so the filament's color can always be told
+
+#### Scenario: Nothing counted yet
+- **WHEN** a slot has filament whose spool hasn't been loaded or known before
+- **THEN** both UIs show 0 g used and a full spool, and the slot's spool can be opened
+
+### Requirement: Changing the library's spools
+From a slot or the external spool, Valve Oil UI and the VO screen SHALL each let an operator set the starting weight and the filament left of its spool, start a new spool, give it another spool the library has, and delete a spool. Each SHALL also have a Spools page in its main navigation while spools are kept on the printer, where an operator can set the weights of any spool in the library and delete it.
+
+#### Scenario: Setting a weight
+- **WHEN** an operator enters what's left on a spool, its starting weight, or both, including while a print uses it
+- **THEN** both UIs show what's left without a reload, and later use is taken off it
+- **AND** with only what's left entered, the starting weight is that plus what was used
+
+#### Scenario: Starting a new spool
+- **WHEN** an operator starts a new spool for a slot or the external spool
+- **THEN** its use starts from 0 on a new spool, which takes over the slot's tag when it has one
+
+#### Scenario: Giving a slot an earlier spool
+- **WHEN** an operator picks a spool from the library for a slot
+- **THEN** the slot has that spool and its filament, any other slot loses it, and a tag read in the slot becomes that spool's
+
+#### Scenario: The spool's filament was changed since
+- **WHEN** an operator picks a spool whose filament was renamed in the filament library
+- **THEN** the slot gets that filament under its new name
+- **AND** when the filament was deleted, the slot gets one as for a Spoolman spool, and never a later filament that was given the same ID
+
+#### Scenario: Finding an earlier spool
+- **WHEN** an operator opens the Spools page, or the list to choose a slot's spool from
+- **THEN** the most recently used come first, more follow as the operator scrolls, and a search by number, brand, name, or material covers all of them
+
+#### Scenario: Deleting a spool
+- **WHEN** an operator deletes a spool and confirms
+- **THEN** it is gone from both UIs, and its number is never given to another spool
+
+#### Scenario: A change can't be saved
+- **WHEN** the library can't save a change, or the spool was deleted meanwhile
+- **THEN** the UI says why and keeps what the operator entered
+
+#### Scenario: A spool in no slot
+- **WHEN** an operator opens a spool that is in no slot on the Spools page
+- **THEN** its weights can be changed and it can be deleted, without putting it in a slot
+
+#### Scenario: Spools kept elsewhere
+- **WHEN** spools are kept on a Spoolman server or nowhere
+- **THEN** neither UI has the Spools page, and the filament library is still in Valve Oil UI's main navigation

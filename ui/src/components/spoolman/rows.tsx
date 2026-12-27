@@ -4,9 +4,10 @@ import { Choices } from '../ui'
 import { useScrollEdges } from '../../lib/browser'
 import { fmtAgo } from '../../lib/format'
 import { qidiBoxSlotLabel } from '../../state/box'
+import { usePrinterNames } from '../../state/peers'
 import { t } from '../../i18n'
 import { SpoolIcon } from './SpoolIcon'
-import type { Spool } from './spoolman'
+import { spoolNumber, type Spool } from './spoolman'
 
 /**
  * Shown when there are no rows to choose from. Each case has its own next step, as on the VO screen's spool page.
@@ -40,7 +41,8 @@ export function MaterialChips({ materials, value, onChange }: { materials: strin
 
 /** A spool, with the slot that has it and what's left on it (`amount`), as on the VO screen. */
 export function SpoolRow({ spool, name = spool.filament_name, amount, current = false, slot, disabled, onClick }: { spool: Spool; name?: string; amount: ReactNode; current?: boolean; slot: number | null; disabled: boolean; onClick: () => void }) {
-  const details = [`#${spool.id}`, spool.filament.material, spool.location, spool.last_used ? t('spoolman.select.last_used', { ago: fmtAgo(spool.last_used / 1000) }) : t('spoolman.select.never_used')].filter(Boolean)
+  const nameOf = usePrinterNames()
+  const details = [spoolNumber(spool, nameOf), spool.filament.material, spool.location, spool.last_used ? t('spoolman.select.last_used', { ago: fmtAgo(spool.last_used / 1000) }) : t('spoolman.select.never_used')].filter(Boolean)
   return (
     <button
       type="button"

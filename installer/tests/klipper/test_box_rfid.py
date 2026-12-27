@@ -488,9 +488,13 @@ class Library:
 
     def __init__(self, entries):
         self.data = entries
+        self.tag_names = {}  # {(a tag's ID, its name): the filament's ID here}
 
     def entries(self):
         return self.data
+
+    def tag_filament(self, tag_id, tag_name):
+        return self.tag_names.get((tag_id, tag_name))
 
     def by_id(self, filament_id):
         return next(({"id": filament_id, "name": name, "entry": value} for name, value in (self.data or {}).items()
@@ -615,6 +619,25 @@ class BoxRfidTests(unittest.TestCase):
         self.assertEqual(self.qidi_read()["data"][:2], b"A" + bytes([90]))  # QIDI's list has Generic PLA
         self.assertEqual(before, {path: path.read_bytes() for path in self.database.iterdir()})
         self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["boot_id", "filament_config"])
+
+    def test_a_written_tag_is_the_filament_that_had_its_id_and_name(self):
+        """Two printers each gave QFJ00 to a filament of its own, and one was renamed after its tag was written. Each
+        tag sets the filament it was written for, under the ID that one has here."""
+        self.add_to_library(**{"Shop PETG blue": entry("QFJ00", "Shop"), "Attic PLA": entry("QFJ04", "Attic"),
+                               "Shop PETG": entry("QFJ05", "Shop")})
+        self.library.tag_names = {("QFJ00", "Shop PETG"): "QFJ00", ("QFJ00", "Shop PETG blue"): "QFJ00",
+                                  ("QFJ00", "Attic PLA"): "QFJ04", ("QFJ00", "Attic"): "QFJ04"}
+        for held, name, read in ((0, "Shop PETG", 0),  # before the rename, though another has the name now
+                                 (0, "Attic PLA", 4), (0, "Attic", 4),  # written on the other printer
+                                 (9, "Shop PETG", 5),  # known by its name alone, as before
+                                 (0, "Never heard of", 0), (0, None, 0)):  # by its ID, as before
+            with self.subTest(held=held, name=name):
+                area = box_rfid.qidi_block("QFJ%02d" % held, ["FF0000"]) \
+                    + (box_rfid.name_field(name) if name else bytes(32))
+                self.module(Tag("ntag", BLANK_NTAG[:16] + area + BLANK_NTAG[64:]))
+                data = self.qidi_read()["data"]
+                self.assertEqual(data[:2], b"J" + bytes([read]))
+                self.assertEqual(data[2:], area[2:16])
 
     def test_tag_decode_leaves_out_filaments_beyond_the_nozzle(self):
         """Issue #414: the Smart 5's nozzle stops at 315 C, and QIDI's Box loads heat to a filament's maximum, so a

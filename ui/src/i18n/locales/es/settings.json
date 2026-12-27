@@ -93,6 +93,10 @@
       "label": "Red",
       "sub": "Wi-Fi y Ethernet"
     },
+    "printers": {
+      "label": "Impresoras emparejadas",
+      "sub": "Filamentos, bobinas y actualizaciones compartidos"
+    },
     "touchscreen": {
       "label": "Pantalla táctil",
       "sub": "Brillo, reposo y salvapantallas"

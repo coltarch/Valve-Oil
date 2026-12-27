@@ -1,8 +1,10 @@
-//! A slot's spool in the printer's own spool library: its count, its starting weight and what's left, and New spool,
-//! Earlier spools, and Delete. The earlier spools' list, its search, and the keypad are the spool page's
+//! A spool in the printer's own spool library: its count, its starting weight and what's left, and Delete, with New spool
+//! and Choose a spool for a slot's. The list of spools, its search, and the keypad are the spool page's
 //! ([`super::spool`]). VO UI's spool page (`components/spoolman/`) does the same.
 
+use super::parts::{pill, pill_width};
 use super::spool::{self, SpoolAct, SpoolPage};
+use crate::data::qbox::slot_label;
 use crate::data::spool_library::{count, used};
 use crate::data::spoolman::Spool;
 use crate::data::state::State;
@@ -18,8 +20,10 @@ use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, REGULAR, SEMIBOLD};
 /// What the spool page keeps for the printer's own library.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Own {
-    /// The earlier spools show, over the slot's spool.
-    pub earlier: bool,
+    /// The spools to choose the slot's from show, over its spool.
+    pub choosing: bool,
+    /// On the Spools page, the spool opened from the list.
+    pub opened: Option<u64>,
     /// The spool Delete asks about.
     pub delete: Option<u64>,
     /// The keypad's weight is on its way. It stays open until the library has it.
@@ -31,13 +35,13 @@ const HEAD_H: f32 = 104.0;
 const ROW_H: f32 = 68.0;
 const BUTTON_H: f32 = 56.0;
 
-/// The slot's spool, None when nothing has been counted for it, or why it can't be shown.
+/// The page's spool, None when nothing has been counted for its slot, or why it can't be shown.
 fn spool_of<'a>(s: &'a State, p: &SpoolPage) -> Result<Option<&'a Spool>, Option<&'a str>> {
-    if !s.connected || !s.library.up || s.slots().is_none() {
+    if !s.connected || !s.library.up || (p.slot.is_some() && s.slots().is_none()) {
         return Err(Some(""));
     }
     let Some(id) = p.current(s).filter(|id| !s.library.gone.contains(id)) else { return Ok(None) };
-    match (s.slot_spools.get(&id), &s.library.error) {
+    match (spool::known(s, id), &s.library.error) {
         (Some(spool), _) => Ok(Some(spool)),
         (None, Some(error)) => Err(Some(error)),
         (None, None) => Err(None),
@@ -61,14 +65,18 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     }
     let mut buttons = Vec::new();
     // Both go through Klipper.
-    if s.printer.ready() {
+    if p.slot.is_some() && s.printer.ready() {
         buttons.push(("New spool", Icon::Plus, ButtonKind::Plain, SpoolAct::New));
-        buttons.push(("Earlier spools", Icon::List, ButtonKind::Plain, SpoolAct::Earlier));
+        buttons.push(("Choose a spool", Icon::Disc3, ButtonKind::Plain, SpoolAct::ChooseAnother));
     }
     if let Some(sp) = spool {
         buttons.push(("Delete", Icon::Trash, ButtonKind::Danger, SpoolAct::Delete(sp.id)));
     }
-    let row = rest.split_bottom(BUTTON_H, 0.0).1;
+    let mut row = rest.split_bottom(BUTTON_H, 0.0).1;
+    // Delete alone keeps the place and size it has beside the others.
+    if buttons.len() == 1 {
+        row = row.split_right((row.w - 2.0 * GAP) / 3.0, 0.0).1;
+    }
     let n = buttons.len() as f32;
     let w = (row.w - (n - 1.0) * GAP) / n;
     for (i, (name, icon, kind, act)) in buttons.into_iter().enumerate() {
@@ -84,29 +92,30 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
     let inner = r.inset(16.0);
     let icon = Rect::new(inner.x, inner.y, inner.h, inner.h);
     let b = crate::data::box_model::derive(s);
-    let slot = b.slot(p.slot);
+    let slot = p.slot.and_then(|slot| b.slot(slot));
     let x = icon.right() + 16.0;
+    // Nothing counted yet is a full spool with nothing used.
+    let uncounted = slot.filter(|sl| sl.present).map(|sl| Spool { color: sl.color, ..Spool::default() });
+    let counted = spool.or(uncounted.as_ref());
+    spool::ring_spool(ui, icon.center_x(), icon.center_y(), icon.h, counted);
     let (name, sub) = match spool {
         Some(sp) => {
-            spool::ring_spool(ui, icon.center_x(), icon.center_y(), icon.h, Some(sp));
-            let mut parts = vec![format!("#{}", sp.id)];
+            let mut parts = vec![s.spool_number(sp)];
             parts.extend(sp.material.clone());
             (sp.name.clone(), parts.join(" · "))
         }
         None => {
-            let present = slot.is_some_and(|sl| sl.present);
-            widgets::spool(ui, icon.center_x(), icon.center_y(), 62.0, slot.and_then(|sl| sl.color), present, false);
             let name = slot.and_then(|sl| crate::data::box_model::filament_name(sl, ui.locale()));
-            (name.unwrap_or_else(|| ui.tr("Unknown filament").into()), ui.tr("Nothing counted yet").to_string())
+            (name.unwrap_or_else(|| ui.tr("Unknown filament").into()), String::new())
         }
     };
     let mut right = inner.right();
-    if s.library.waiting.as_ref().is_some_and(|w| w.slot == p.slot) {
+    if s.library.waiting.as_ref().is_some_and(|w| Some(w.slot) == p.slot) {
         let size = 24.0;
         let y = inner.center_y() - size / 2.0;
         ui.push(Step::Icon { icon: Icon::LoaderCircle, x: right - size, y, size, color: t.accent_ink });
         right -= size + 16.0;
-    } else if let Some(sp) = spool {
+    } else if let Some(sp) = counted {
         // With a weight, what's used goes under what's left.
         let (style, small) = (TextStyle::new(22.0, BOLD), TextStyle::new(14.0, REGULAR));
         let below = if sp.remaining_weight.is_some() { lh(14.0) } else { 0.0 };
@@ -118,8 +127,15 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
         }
         right = left - 16.0;
     }
-    let y = inner.center_y() - (lh(19.0) + lh(14.0)) / 2.0;
-    widgets::text_fit(ui, x, y, lh(19.0), &name, TextStyle::new(19.0, BOLD), t.ink, right - x);
+    // The slot's own page has the slot in its title.
+    let at = spool.filter(|_| p.slot.is_none()).and_then(|sp| s.slots()?.of(sp.id)).map(slot_label);
+    let chip = at.as_ref().map_or(0.0, |at| pill_width(ui, at, 13.0) + 10.0);
+    let below = if sub.is_empty() { 0.0 } else { lh(14.0) };
+    let y = inner.center_y() - (lh(19.0) + below) / 2.0;
+    let w = widgets::text_fit(ui, x, y, lh(19.0), &name, TextStyle::new(19.0, BOLD), t.ink, right - x - chip);
+    if let Some(at) = &at {
+        pill(ui, x + w + 10.0, y + (lh(19.0) - lh(13.0) - 8.0) / 2.0, at, 13.0, t.inset, t.ink);
+    }
     widgets::text_fit(ui, x, y + lh(19.0), lh(14.0), &sub, TextStyle::new(14.0, REGULAR), t.ink_2, right - x);
 }
 
@@ -156,18 +172,22 @@ fn unavailable(ui: &mut Ui<Action>, s: &State, why: Option<&str>) {
 /// Delete's question, with the spool's name under it.
 pub fn ask_delete(ui: &mut Ui<Action>, s: &State, id: u64) {
     use crate::data::i18n::Language;
+    let spool = spool::known(s, id);
+    let shared = spool.filter(|sp| sp.started_on.is_some()).map(|sp| s.spool_number(sp));
+    let number = shared.clone().unwrap_or_else(|| format!("#{id}"));
     let question = match s.language() {
-        Language::English => format!("Delete spool #{id}?"),
+        Language::English => format!("Delete spool {number}?"),
+        Language::French if shared.is_some() => format!("Supprimer la bobine {number} ?"),
         Language::French => format!("Supprimer la bobine n° {id} ?"),
-        Language::Hungarian => format!("Törlöd a(z) #{id} tekercset?"),
-        Language::Russian => format!("Удалить катушку #{id}?"),
-        Language::Chinese => format!("删除料盘 #{id}？"),
-        Language::Japanese => format!("スプール #{id} を削除しますか？"),
+        Language::Hungarian => format!("Törlöd a(z) {number} tekercset?"),
+        Language::Russian => format!("Удалить катушку {number}?"),
+        Language::Chinese => format!("删除料盘 {number}？"),
+        Language::Japanese => format!("スプール {number} を削除しますか？"),
     };
     let (keep, act) = (Label::new(ui.tr("Cancel"), 16.0), Label::new(ui.tr("Delete"), 16.0));
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     let act = (act, ButtonKind::Danger);
     let (on_keep, on_act) = (SpoolAct::DeleteAnswer(false).into(), SpoolAct::DeleteAnswer(true).into());
-    let name = s.slot_spools.get(&id).map_or("", |sp| sp.name.as_str());
+    let name = spool.map_or("", |sp| sp.name.as_str());
     widgets::confirm_body(ui, screen, &question, name, keep, act, on_keep, on_act);
 }

@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
-// A slot's spool in the printer's library: on its tile and in its details, its page, and the earlier spools.
+// A slot's spool in the printer's library: on its tile and in its details, its page, the list to choose one from, and
+// the Spools page.
 import { afterEach, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { act, button, click, render, typeInto } from '../../test/dom'
 import { PAGE_SPOOLS } from './library'
 
 const at = '2026-12-27T10:00:00Z'
-type Row = { id: number; used: number; start?: number; filament?: Record<string, unknown> }
-const view = ({ id, used, start, filament = {} }: Row) => ({
+type Row = { id: number; used: number; start?: number; filament?: Record<string, unknown>; from?: { id: string; name?: string; spool: number } }
+const view = ({ id, used, start, filament = {}, from }: Row) => ({
+  ...(from ? { started_on: from } : {}),
   id, archived: false, registered: at, first_used: at, last_used: at, used_weight: used,
   ...(start == null ? {} : { initial_weight: start, remaining_weight: Math.max(0, start - used) }),
   filament: { id, registered: at, density: 1.24, diameter: 1.75, name: 'QIDI PLA Basic', material: 'PLA', color_hex: 'FF0000', external_id: 'QFA01', vendor: { id: 1, registered: at, name: 'QIDI' }, ...filament },
@@ -20,11 +22,13 @@ const LISTS = {
   databaseError: false,
 }
 
+type What = 'tiles' | 'panel' | 'page' | 'screen'
+
 // A printer with one Box whose slots 1A, 1B, and 1C hold filament, and `slots` their spools.
-async function start(rows: Row[], slots: Record<string, number>, place: string | null = 'library') {
+async function start(rows: Row[], slots: Record<string, number>, place: string | null = 'library', hash = '') {
   vi.resetModules()
   vi.useFakeTimers()
-  vi.stubGlobal('location', new URL('http://printer.test/valve-oil/'))
+  vi.stubGlobal('location', new URL(`http://printer.test/valve-oil/${hash}`))
   // The filament library's service doesn't answer, so the lists set below stay.
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
   const { client, printer } = await import('../../state/printer')
@@ -32,6 +36,7 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
   const { SlotPanel } = await import('../box/SlotPanel')
   const { BoxUnits } = await import('../box/BoxUnits')
   const { SpoolPage } = await import('./SpoolPage')
+  const { FilamentsScreen } = await import('../../screens/Filaments')
   const { Toasts } = await import('../toast')
   const { AskHost } = await import('../ui')
   const { useBox, slotByIndex } = await import('../../state/box')
@@ -50,6 +55,8 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
     const refuse = (status_code: number, message: string) => ({ response: null, error: { status_code, message } })
     if (!over.connected) return refuse(503, 'Spoolman server not reachable')
     if (path === '/v1/material') return { response: ['PETG', 'PLA'], error: null }
+    // A Spoolman server gives the whole list.
+    if (path === '/v1/spool' && !query) return { response: [...library.values()].map(view), error: null }
     if (path === '/v1/spool') {
       const q = new URLSearchParams(query)
       const from = Number(q.get('before') ?? 0)
@@ -70,6 +77,7 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
   }
   vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: Record<string, unknown>) => {
     if (method === 'server.spoolman.status') return { spoolman_connected: over.connected, vo_spool_changes: true } as never
+    if (method === 'server.spoolman.get_spool_id') return { spool_id: null } as never
     if (method === 'server.spoolman.proxy') return proxy(params as never) as never
     return {} as never
   })
@@ -85,21 +93,22 @@ async function start(rows: Row[], slots: Record<string, number>, place: string |
     ...s, conn: 'open', klippy: 'ready', server: { components: place === 'library' ? ['vo_spool_library'] : place ? ['spoolman'] : [] } as never,
     status: {
       multi_color_controller: {}, print_stats: { state: 'standby' },
-      save_variables: { variables: { box_count: 1, enable_box: 1, slot_sync: 'slot-1', filament_slot0: 'QFA01', filament_slot1: 'QFA01', filament_slot2: 'QFA01', color_slot0: ['00FF00'] } },
+      save_variables: { variables: { box_count: 1, enable_box: 1, slot_sync: 'slot-1', filament_slot0: 'QFA01', filament_slot1: 'QFA01', filament_slot2: 'QFA01', color_slot0: ['00FF00'], color_slot1: ['2F6BFF'], color_slot2: ['2F6BFF'] } },
       'box_stepper slot0': { runout_button: 0 }, 'box_stepper slot1': { runout_button: 0 }, 'box_stepper slot2': { runout_button: 0 }, 'box_stepper slot3': { runout_button: 1 },
     },
   }))
   setSlots(slots)
 
   const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
-  function Shown({ what, index }: { what: 'tiles' | 'panel' | 'page'; index: number }) {
+  function Shown({ what, index }: { what: What; index: number }) {
     const box = useBox()
     const slot = slotByIndex(box, index)!
+    if (what === 'screen') return createElement(FilamentsScreen)
     if (what === 'tiles') return createElement(BoxUnits, { box, selected: null, onSelect() {}, onTool() {}, onHeater() {} })
     return what === 'panel' ? createElement(SlotPanel, { box, slot }) : createElement(SpoolPage, { slot, onClose })
   }
   const onClose = vi.fn()
-  const show = async (what: 'tiles' | 'panel' | 'page', index = 0) => {
+  const show = async (what: What, index = 0) => {
     const el = render(createElement('div', null, createElement(Shown, { what, index }), createElement(Toasts), createElement(AskHost))).container
     await settle()
     return el
@@ -161,28 +170,43 @@ it.each([['spoolman'], [null]])('shows and reads nothing of the library while sp
   const p = await start(FULL, { slot0: 1 }, place)
   const el = await p.show('panel')
   expect(el.textContent).not.toContain('g used')
-  expect(button(el, 'Spool')).toBeUndefined()
-  expect(p.requests).toEqual([])
+  expect(button(el, '0 g used')).toBeUndefined()
+  // A Spoolman server is asked only for the slot's spool, to draw what's left on it.
+  expect(p.requests.map((r) => r.path)).toEqual(place ? ['/v1/spool/1'] : [])
 })
 
-it('opens the page of a slot with nothing counted yet, which offers a new or an earlier spool', async () => {
+it.each([['library'], ['spoolman']])("draws each slot's spool with the filament that is left on it (%s)", async (place) => {
+  const p = await start([{ id: 1, used: 500, start: 1000 }, { id: 2, used: 1000, start: 1000 }, { id: 9, used: 300 }], { slot0: 1, slot1: 2, slot2: 9 }, place)
+  const el = await p.show('tiles')
+  await p.settle()
+  // How far out each slot's filament reaches: half its area, a fifth when empty, and all of it while its weight isn't known.
+  const drawn = ['1A', '1B', '1C'].map((slot) => {
+    const tile = [...el.querySelectorAll<HTMLElement>('.tile')].find((x) => x.textContent!.startsWith(slot))!
+    return Number(tile.querySelector('circle[fill^="url"]')?.getAttribute('r') ?? 0)
+  })
+  expect(drawn[0]).toBeCloseTo(12.41)
+  expect(drawn[1]).toBeCloseTo(9.64)
+  expect(drawn[2]).toBe(16)
+})
+
+it('opens the page of a slot with nothing counted yet, which offers a new spool or one from the library', async () => {
   const p = await start(FULL, { slot0: 1 })
   const el = await p.show('panel', 2)
-  await click(button(el, 'Spool')!)
+  await click(button(el, '0 g used')!)
   await vi.dynamicImportSettled()
   await p.settle()
-  expect(p.text()).toContain('Nothing counted yet')
   expect(button(document.body, 'New spool')).toBeDefined()
-  expect(button(document.body, 'Earlier spools')).toBeDefined()
+  expect(button(document.body, 'Choose a spool')).toBeDefined()
   expect(button(document.body, 'Delete')).toBeUndefined()
   expect(fields()).toEqual([])
 })
 
-it('offers a starting weight and saves it only with Save', async () => {
+it('suggests a starting weight, and saves only one that is typed', async () => {
   const p = await start(FULL, { slot0: 1 })
   await p.show('page')
-  expect(fields().map((f) => f.value)).toEqual(['1000', '988'])
-  expect(p.requests.some((r) => r.method === 'PATCH')).toBe(false)
+  expect(fields().map((f) => [f.value, f.placeholder])).toEqual([['', '1000'], ['', '988']])
+  expect(button(document.body, 'Save')!.disabled).toBe(true)
+  typeInto(fields()[0], '1000')
   await click(button(document.body, 'Save')!)
   expect(p.requests.at(-1)).toMatchObject({ method: 'PATCH', path: '/v1/spool/1', body: { initial_weight: 1000 } })
   expect(p.onClose).toHaveBeenCalled()
@@ -242,6 +266,26 @@ it('asks before it deletes a spool', async () => {
   expect(p.onClose).toHaveBeenCalled()
 })
 
+it('names a spool started on another printer by that printer and its number there, and finds it by either number', async () => {
+  layout()
+  const from = { id: 'p5', name: 'Plus 5', spool: 17 }
+  const p = await start([{ id: 1, used: 5 }, { id: 4, used: 200, start: 1000, from }, { id: 6, used: 30, from: { id: 'gone', spool: 3 } }], { slot0: 4 })
+  await p.show('page')
+  expect(p.text()).toContain('Plus 5 #17')
+  expect(p.text()).not.toContain('#4')
+  await click(button(document.body, 'Delete')!)
+  expect(p.text()).toContain('Delete spool Plus 5 #17?')
+  await click([...document.querySelectorAll('button')].filter((b) => b.textContent === 'Cancel').at(-1)!)
+  await click(button(document.body, 'Choose a spool')!)
+  await p.settle()
+  // One whose printer was never known has only its number here.
+  expect(listed()).toEqual([1, 6])
+  typeInto(document.querySelector<HTMLInputElement>('input[type="search"]')!, '#17')
+  await p.settle(300)
+  // The library searches by the number on either printer.
+  expect(new URLSearchParams(p.requests.at(-1)!.query).get('search')).toBe('#17')
+})
+
 // Rows 60 px tall in a window 800 px tall, scrolled by `scroll`.
 function layout() {
   const view = { scroll: 0 }
@@ -253,11 +297,11 @@ function layout() {
   return view
 }
 
-it('gives a slot an earlier spool, then its filament with every color, whatever the filament is called now', async () => {
+it('gives a slot a spool it is chosen, then its filament with every color, whatever the filament is called now', async () => {
   layout()
   const p = await start([...FULL, { id: 5, used: 40, filament: { name: 'Fennec PETG', material: 'PETG', external_id: 'QFB02', color_hex: undefined, multi_color_hexes: 'AA0000,0000AA' } }], { slot0: 1 })
   await p.show('page')
-  await click(button(document.body, 'Earlier spools')!)
+  await click(button(document.body, 'Choose a spool')!)
   await p.settle()
   // The slot's own spool isn't offered.
   expect(listed()).toEqual([2, 9, 5])
@@ -275,7 +319,7 @@ it('gives a spool whose filament was deleted since by its material, and none of 
   const p = await start([{ id: 1, used: 5 }, { id: 5, used: 40, filament: { name: 'Prusament Galaxy', material: 'PETG', vendor: undefined, external_id: undefined, color_hex: '26262B' } }], { slot0: 1 })
   p.over.answers = false
   await p.show('page')
-  await click(button(document.body, 'Earlier spools')!)
+  await click(button(document.body, 'Choose a spool')!)
   await p.settle()
   const row = () => document.querySelector<HTMLElement>('[data-page] button')!
   await click(row())
@@ -288,12 +332,12 @@ it('gives a spool whose filament was deleted since by its material, and none of 
   expect(p.scripts.at(-1)).toBe(`SAVE_VARIABLE VARIABLE=filament_slot0 VALUE='"QFB02"'\nSAVE_VARIABLE VARIABLE=color_slot0 VALUE="['26262B']"`)
 })
 
-it('reads thousands of earlier spools a page at a time and holds only those near the view, and the library searches', async () => {
+it('reads thousands of spools a page at a time and holds only those near the view, and the library searches', async () => {
   const at = layout()
   const many = Array.from({ length: 3000 }, (_, i): Row => ({ id: i + 1, used: 1, filament: i % 100 ? {} : { name: 'Fennec PETG', material: 'PETG' } }))
   const p = await start(many, { slot0: 3000 })
   await p.show('page')
-  await click(button(document.body, 'Earlier spools')!)
+  await click(button(document.body, 'Choose a spool')!)
   await p.settle()
   const pagesRead = () => p.requests.filter((r) => r.path === '/v1/spool')
   expect(pagesRead()).toHaveLength(1)
@@ -318,4 +362,41 @@ it('reads thousands of earlier spools a page at a time and holds only those near
   await click(button(document.body, 'Clear filters')!)
   await p.settle()
   expect(listed()[0]).toBe(1)
+})
+
+it('lists every spool on the Spools page, with its slot, and opens one with no way to put it in a slot', async () => {
+  layout()
+  const p = await start(FULL, { slot0: 1 }, 'library', '#/filaments/spools')
+  const el = await p.show('screen')
+  expect(listed()).toEqual([1, 2, 9])
+  const rows = [...el.querySelectorAll<HTMLElement>('[data-page] button')]
+  expect(rows.map((r) => r.querySelector('.pill')?.textContent)).toEqual(['1A', undefined, undefined])
+  await click(rows[1])
+  const page = () => document.querySelector('[role="dialog"]')
+  expect(page()!.textContent).toContain('988 g left')
+  expect(button(page()!, 'New spool')).toBeUndefined()
+  expect(button(page()!, 'Choose a spool')).toBeUndefined()
+  // It follows a print that uses it.
+  p.event('updated', view({ id: 2, used: 100, start: 1000 }))
+  expect(fields().map((f) => f.value)).toEqual(['1000', '900'])
+  typeInto(fields()[1], '700')
+  await click(button(page()!, 'Save')!)
+  expect(p.requests.at(-1)).toMatchObject({ method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 700 } })
+  expect(page()).toBeNull()
+  // One in a slot says which.
+  await click(rows[0])
+  expect(page()!.textContent).toContain('1A')
+})
+
+it.each([
+  ['library', '#/filaments/spools', ['Spools', 'Filaments'], true],
+  ['library', '#/filaments', ['Spools', 'Filaments'], false],
+  ['spoolman', '#/filaments/spools', [], false],
+  [null, '#/filaments/spools', [], false],
+])('has the Spools tab only while the printer keeps spools (%s at %s)', async (place, hash, tabs, spools) => {
+  const p = await start(FULL, { slot0: 1 }, place, hash)
+  const el = await p.show('screen')
+  expect([...el.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(tabs)
+  expect([...el.querySelectorAll('h3')].some((h) => h.textContent!.startsWith('Filaments'))).toBe(!spools)
+  expect(p.requests.some((r) => r.path === '/v1/material')).toBe(spools)
 })

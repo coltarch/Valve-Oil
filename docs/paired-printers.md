@@ -29,7 +29,7 @@ With printers paired, Valve Oil UI has a menu of them, with what each is doing. 
 
 ## Choose what to share
 
-**Settings → Paired printers** has a switch for each kind, on every printer. Two printers share something only while it's on for both.
+The question to pair names what the printers will share. To change that, before or after pairing, use the switches in **Settings → Paired printers** on each printer. Two printers share something only while it's on for both.
 
 | Switch | What is shared |
 |---|---|

@@ -59,11 +59,15 @@
 //! Settings → Calibration → Bed screws goes in `view.bed_screws` (see `screens::bed_screws::from_fixture`), and its
 //! questions are `view.dialog` `bed_screws_check` and `bed_screws_by_hand`.
 //!
+//! The pairing service's state goes in `peers`, as it answers `state`, `false` or nothing for one that's stopped, and
+//! `view.peers` opens Settings → Network's Paired printers page (see `screens::peers::from_fixture`), with the items that
+//! look the same in `peer_questions`, by kind, as the service answers `questions`.
+//!
 //! Thumbnail paths are relative to the file; an `.svg` thumbnail is drawn as a PNG one would be. The screensavers'
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
 
 use crate::data::job::{FileMeta, PastJob};
-use crate::data::spool_library::{Earlier, Place, Waiting};
+use crate::data::spool_library::{Place, SpoolPages, Waiting};
 use crate::data::state::{BoxSent, Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
 use crate::screens::files::{FilesView, Layout};
@@ -140,6 +144,11 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     s.spool = v["spool"].as_object().map(|o| Spool {
         id: o.get("id").and_then(Value::as_u64).unwrap_or(0),
         remaining_weight: o.get("remaining_weight").and_then(Value::as_f64),
+        used_weight: o
+            .get("initial_weight")
+            .and_then(Value::as_f64)
+            .zip(o.get("remaining_weight").and_then(Value::as_f64))
+            .map(|(start, left)| start - left),
         initial_weight: o.get("initial_weight").and_then(Value::as_f64),
         ..Spool::default()
     });
@@ -154,21 +163,21 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         }
     }
     let page = &v["view"]["box"];
-    if s.own_spools() && page["earlier"] == true {
+    if s.own_spools() && (page["choosing"] == true || v["view"]["tab"] == "spools") {
         let (search, material) = (page["search"].as_str().unwrap_or(""), page["material"].as_str());
         let mut materials: Vec<String> = own.iter().filter_map(|sp| sp.material.clone()).collect();
         materials.sort();
         materials.dedup();
-        let mut earlier = Earlier::new(search, material, Some(materials), 0);
+        let mut pages = SpoolPages::new(search, material, Some(materials), 0);
         // `library_next` is a token for a next page that hasn't come.
         let shown = own.iter().filter(|sp| crate::data::spoolman::matches(sp, search));
         let current = page["slot"].as_u64().and_then(|i| Some(*s.slots()?.spools.get(&(i as usize))?));
         let shown = shown
             .filter(|sp| Some(sp.id) != current)
             .filter(|sp| material.is_none_or(|m| sp.material.as_deref() == Some(m)));
-        earlier.take(0, shown.cloned().collect(), v["library_next"].as_str().map(String::from));
-        earlier.failed = v["earlier_error"].as_str().map(String::from);
-        s.library.earlier = Some(earlier);
+        pages.take(0, shown.cloned().collect(), v["library_next"].as_str().map(String::from));
+        pages.failed = v["pages_error"].as_str().map(String::from);
+        s.library.pages = Some(pages);
     }
     if v["library_waiting"] == true {
         let slot = page["slot"].as_u64().unwrap_or(0) as usize;
@@ -197,6 +206,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     let tab = match v["view"]["tab"].as_str().unwrap_or("home") {
         "files" => Tab::Files,
         "box" => Tab::Box,
+        "spools" => Tab::Spools,
         "control" => Tab::Control,
         "settings" => Tab::Settings,
         _ => Tab::Home,
@@ -226,6 +236,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         }
         settings.motion.tick(now, true);
     }
+    s.peers = v["peers"].is_object().then(|| crate::data::peers::Peers::parse(&v["peers"]));
+    settings.peers = crate::screens::peers::from_fixture(&v["view"]["peers"], &v["peer_questions"], s.peers.as_ref());
     let standby = v["view"]["standby"].as_bool().unwrap_or(false);
     // `view.toast`: `{"text": "...", "tone": "ok" | "error"}`.
     let toast = v["view"]["toast"]["text"].as_str().map(|text| {
@@ -268,6 +280,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             toast,
             probe_notice,
             blank_tag,
+            peers: Default::default(),
         },
     )
 }

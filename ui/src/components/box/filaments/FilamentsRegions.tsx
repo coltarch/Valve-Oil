@@ -27,6 +27,7 @@ import {
   type VoFilamentEntry,
 } from '../../../state/filament-library-model'
 import { deleteFilament, dismissReport, loadLibrary, resetFilament, saveFilament, saveFilaments, useFilamentLibrary, useNozzleLimit } from '../../../state/filament-library'
+import { printerHost } from '../../../state/peers'
 import { useUiSetting } from '../../settings/fluidd'
 import { FilamentEditDialog } from './FilamentEditDialog'
 import { FilamentImportDialog } from './FilamentImportDialog'
@@ -141,7 +142,7 @@ export function FilamentLibrary() {
   const exportList = () => {
     if (!library) return toast(t('box.filaments.export_failed'), 'error')
     const text = `${JSON.stringify(libraryQidiShape(library), null, 2)}\n`
-    saveBlob(new Blob([text], { type: 'application/json' }), `valve-oil-filaments-${instanceName || location.hostname}.json`)
+    saveBlob(new Blob([text], { type: 'application/json' }), `valve-oil-filaments-${instanceName || printerHost() || 'printer'}.json`)
   }
   const importFile = async (picked: File | undefined) => {
     if (!picked || !library) return
