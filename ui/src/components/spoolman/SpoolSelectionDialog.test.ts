@@ -45,7 +45,7 @@ async function page({ fail = false, rows }: { fail?: boolean; rows?: ReturnType<
     await act(() => vi.advanceTimersByTimeAsync(0))
     return container
   }
-  const slots = (status: Record<string, unknown>) => act(() => printer.set((s) => ({ ...s, conn: 'open', status: { ...s.status, vo_spoolman: status } })))
+  const slots = (status: Record<string, unknown>) => act(() => printer.set((s) => ({ ...s, conn: 'open', status: { ...s.status, vo_spool_library: { place: 'spoolman', ...status } } })))
   return { sent, list, store, selection, slots, SpoolmanCard, SpoolWeightDialog, toSpool, t }
 }
 
@@ -92,7 +92,7 @@ it('sets the filament left with Set, and Spool selection shows the new weight', 
   const field = dialog.querySelector<HTMLInputElement>(`input[aria-label="${title}"]`)!
   expect(field.value).toBe('612')
   expect(field.max).toBe('1000')
-  expect(text(dialog)).toContain(p.t('spoolman.weight.range', { max: 1000 }))
+  expect(text(dialog)).toContain(p.t('spoolman.weight.range', { min: 0, max: 1000 }))
 
   await click(button(dialog, p.t('spoolman.weight.set'))!)
   expect(p.sent).toEqual([{ request_method: 'PATCH', path: '/v1/spool/3', body: { remaining_weight: 612 }, use_v2_response: true }])

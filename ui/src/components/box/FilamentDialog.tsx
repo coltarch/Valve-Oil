@@ -11,7 +11,7 @@ import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
 import { useNozzleFilaments } from '../../state/filament-library'
 import { ColorSwatches, FilamentPicker } from './FilamentPicker'
-import { colorLabel, inUseColors, libraryFilament, sameAsSlots, sameColor, slotSaveLines } from './filament-choices'
+import { colorLabel, inUseColors, libraryFilament, sameAsSlots, sameColor, slotSaveLines, slotTitle } from './filament-choices'
 import { send } from '../control/common'
 import { t } from '../../i18n'
 
@@ -40,14 +40,12 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
     onClose()
   }
 
-  const boxNumber = Math.floor(slot.index / 4) + 1
-  const title = slot.index === QIDI_BOX_EXTERNAL_SLOT ? t('box.external_spool') : t('box.box_slot', { box: boxNumber, slot: slot.label })
   return (
     <Dialog
       open
       onClose={onClose}
       size="wide"
-      title={title}
+      title={slotTitle(slot)}
       footer={
         <>
           {a.rfidHint ? (

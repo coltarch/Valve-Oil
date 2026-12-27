@@ -5,10 +5,10 @@ it('uses the printer registration settings and keeps catalog weight separate fro
   expect(registration({ spools: {} })).toBeNull()
   expect(registration({ auto_create: false, starting_weight: 0 })).toEqual({ on: false, grams: 0 })
   expect(registration({ auto_create: true, starting_weight: 750 })).toEqual({ on: true, grams: 750 })
-  expect(registrationCommand(false)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=0')
-  expect(registrationCommand(true)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1')
-  expect(registrationCommand(true, '750')).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=750')
-  for (const entry of ['', '0']) expect(registrationCommand(true, entry)).toBe('VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=0')
+  expect(registrationCommand(false)).toBe('VO_SPOOL_LIBRARY AUTO_CREATE=0')
+  expect(registrationCommand(true)).toBe('VO_SPOOL_LIBRARY AUTO_CREATE=1')
+  expect(registrationCommand(true, '750')).toBe('VO_SPOOL_LIBRARY AUTO_CREATE=1 WEIGHT=750')
+  for (const entry of ['', '0']) expect(registrationCommand(true, entry)).toBe('VO_SPOOL_LIBRARY AUTO_CREATE=1 WEIGHT=0')
   for (const entry of ['-1', '1.5', '100001', '5 SLOT=1']) expect(registrationCommand(true, entry)).toBeNull()
 })
 
@@ -99,8 +99,8 @@ describe('spoolChecks', () => {
 })
 
 describe('slotSpools', () => {
-  it("reads vo_spoolman's spools and loaded slot, ignoring anything malformed", () => {
-    const s = slotSpools({ loaded_slot: 'slot1', spools: { slot5: 12, slot0: 1, slot16: 3, slot17: 4, slotx: 5, slot2: 0 }, needs_spool: ['slot3', 'slot5', 'slot20', 7] })!
+  it("reads vo_spool_library's spools and loaded slot, ignoring anything malformed", () => {
+    const s = slotSpools({ place: 'spoolman', loaded_slot: 'slot1', spools: { slot5: 12, slot0: 1, slot16: 3, slot17: 4, slotx: 5, slot2: 0 }, needs_spool: ['slot3', 'slot5', 'slot20', 7] }, 'spoolman')!
     expect(s.loadedSlot).toBe(1)
     expect([...s.spools]).toEqual([
       [0, 1],
@@ -108,14 +108,21 @@ describe('slotSpools', () => {
       [16, 3],
     ])
     expect([...s.needsSpool]).toEqual([3])
-    expect(slotSpools({ loaded_slot: null, spools: {} })).toEqual({ loadedSlot: null, spools: new Map(), needsSpool: new Set() })
-    expect(slotSpools(undefined)).toBeNull()
+    expect(slotSpools({ place: 'library', loaded_slot: null, spools: {} }, 'library')).toEqual({ loadedSlot: null, spools: new Map(), needsSpool: new Set() })
+    expect(slotSpools(undefined, 'spoolman')).toBeNull()
+  })
+
+  it('gives no spools from another place, whose numbers mean other spools', () => {
+    const spools = { slot0: 1 }
+    expect(slotSpools({ place: 'library', spools }, 'spoolman')).toBeNull()
+    expect(slotSpools({ place: 'spoolman', spools }, 'library')).toBeNull()
+    expect(slotSpools({ place: null, spools }, 'library')).toBeNull()
   })
 })
 
 describe('assignmentKey', () => {
-  const status = { loaded_slot: 'slot1', spools: { slot0: 1, slot1: 2 }, needs_spool: ['slot3'], auto_create: false, starting_weight: 0 }
-  const key = (over: Record<string, unknown> = {}) => assignmentKey(slotSpools({ ...status, ...over }))
+  const status = { place: 'spoolman', loaded_slot: 'slot1', spools: { slot0: 1, slot1: 2 }, needs_spool: ['slot3'], auto_create: false, starting_weight: 0 }
+  const key = (over: Record<string, unknown> = {}) => assignmentKey(slotSpools({ ...status, ...over }, 'spoolman'))
 
   it('ignores registration settings', () => {
     expect(key({ auto_create: true, starting_weight: 750 })).toBe(key())
