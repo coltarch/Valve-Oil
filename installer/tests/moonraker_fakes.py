@@ -57,7 +57,8 @@ class Server:
         return {"instance_uuid": "printer"}
 
     def get_event_loop(self):
-        return types.SimpleNamespace(register_timer=lambda callback: None, create_task=self.loop.create_task)
+        return types.SimpleNamespace(register_timer=lambda callback: None, create_task=self.loop.create_task,
+                                     get_loop_time=self.loop.time)
 
     def lookup_component(self, name):
         if name == "http_client":

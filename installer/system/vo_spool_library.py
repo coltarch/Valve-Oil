@@ -14,6 +14,8 @@
 #   Spoolman server is never charged here, nor the other way round.
 # - Klipper reaches it through its own remote methods, and one request finds,
 #   starts, or changes a slot's spool.
+# - A spool the library turns out not to have leaves its slot, since Klipper
+#   may have been down when it was deleted.
 
 import logging
 import re
@@ -93,6 +95,30 @@ class _Server:
         apart by the methods that are there."""
 
 
+class _HttpClient:
+    """Moonraker's HTTP client. SpoolManager looks up its active spool with
+    get and charges spools with PUT. GONE is told of each one the library
+    says it doesn't have, whose use SpoolManager then drops."""
+
+    def __init__(self, client, gone):
+        self._client = client
+        self._gone = gone
+
+    async def get(self, url, **options):
+        return self._seen(url, await self._client.get(url, **options))
+
+    async def request(self, method, url, **options):
+        response = await self._client.request(method=method, url=url,
+                                              **options)
+        return self._seen(url, response) if method == "PUT" else response
+
+    def _seen(self, url, response):
+        spool = re.search(r"/v1/spool/(\d+)(?:/use)?$", url)
+        if spool and response.status_code == 404:
+            self._gone({"id": int(spool.group(1))})
+        return response
+
+
 def _is_filament(value):
     if not isinstance(value, dict):
         return False
@@ -112,6 +138,7 @@ class SpoolLibrary(SpoolManager):
         server = config.get_server()
         super().__init__(_Settings(_Server(server)))
         self.server = server
+        self.http_client = _HttpClient(self.http_client, self._vo_forget)
         server.register_remote_method("vo_spool_library_slot", self._slot)
         server.register_remote_method("vo_spool_library_set_active",
                                       self.set_active_spool)
