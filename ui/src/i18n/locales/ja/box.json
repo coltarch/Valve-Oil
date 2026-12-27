@@ -119,6 +119,7 @@
       "feed_length": "送り出し距離"
     },
     "reset_all_confirm": "Box の動作設定とスロットごとの上書きをすべて既定値にリセットしますか？",
+    "reset_field": "{{name}}を {{value}} にリセット",
     "reset_slot": "スロットをリセット",
     "reset_slot_confirm": "スロット {{slot}} の上書きをすべてクリアしますか？",
     "slot_same": "全スロットと同じ",

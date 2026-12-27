@@ -119,6 +119,7 @@
       "feed_length": "Adagolási hossz"
     },
     "reset_all_confirm": "Visszaállítod a Box összes mozgásbeállítását és az egyes rekeszek felülírásait az alapértékekre?",
+    "reset_field": "{{name}} visszaállítása · {{value}}",
     "reset_slot": "Hely visszaállítása",
     "reset_slot_confirm": "Törlöd a(z) {{slot}} rekesz összes egyedi beállítását?",
     "slot_same": "Ugyanaz, mint minden rekeszre",
