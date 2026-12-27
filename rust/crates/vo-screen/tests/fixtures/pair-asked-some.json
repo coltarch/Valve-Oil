@@ -52,10 +52,10 @@
   "release": "26.12.27.1",
   "state": "idle",
   "progress": null,
-  "share": {"filaments": true, "spools": true, "presets": false, "notifications": true, "alerts": true, "downloads": false},
+  "share": {"filaments": true, "spools": true, "presets": true, "notifications": true, "alerts": true, "downloads": true},
   "printers": [],
   "found": [],
-  "pairing": {"side": "asked", "printer": {"id": "5c1f7a52-0a51-4a47-9a3e-111111111111", "name": "Plus 5", "model": "plus5", "address": "192.168.1.52"}, "group": [], "digits": "482913", "until": 1796900120},
+  "pairing": {"side": "asked", "printer": {"id": "5c1f7a52-0a51-4a47-9a3e-111111111111", "name": "Plus 5", "model": "plus5", "address": "192.168.1.52"}, "group": [], "digits": "482913", "share": ["filaments", "spools", "notifications", "alerts"], "until": 1796900120},
   "ended": null,
   "questions": {},
   "not_shared": []

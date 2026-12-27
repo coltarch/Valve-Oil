@@ -29,7 +29,7 @@
   "share": {"filaments": true, "spools": true, "presets": true, "notifications": true, "alerts": true, "downloads": true},
   "printers": [],
   "found": [],
-  "pairing": {"side": "asking", "printer": {"id": "5c1f7a52-0a51-4a47-9a3e-111111111111", "name": "Plus 5", "model": "plus5", "address": "192.168.1.52"}, "group": [], "digits": "482913", "until": 1796900120},
+  "pairing": {"side": "asking", "printer": {"id": "5c1f7a52-0a51-4a47-9a3e-111111111111", "name": "Plus 5", "model": "plus5", "address": "192.168.1.52"}, "group": [], "digits": "482913", "share": ["filaments", "spools", "presets", "notifications", "alerts", "downloads"], "until": 1796900120},
   "ended": null,
   "questions": {},
   "not_shared": []
