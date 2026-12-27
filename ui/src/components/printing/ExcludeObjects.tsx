@@ -6,6 +6,7 @@ import { excludeObjectGcode } from '../control/gcode'
 import { printer, useKlippyReady, usePrinter } from '../../state/printer'
 import { at, num } from '../../lib/json'
 import { printIdentity, samePrint } from '../../state/job'
+import { useOutlines } from '../../state/object-outlines'
 import { t } from '../../i18n'
 
 type Part = { name: string; center?: [number, number]; polygon?: [number, number][] }
@@ -59,7 +60,8 @@ export function ExcludeObjectsButton({ className = 'btn btn-sm' }: { className?:
 }
 
 export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
-  const eo = useExcludeObject()
+  const reported = useExcludeObject()
+  const eo = { ...reported, objects: useOutlines(reported.objects) }
   const [hover, setHover] = useState<string | null>(null)
   return (
     <Dialog open onClose={onClose} title={t('home.exclude.title')} size="wide">
@@ -88,7 +90,7 @@ export function ExcludeObjectsDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** The bed from above, with each object's outline, as Fluidd draws them over the G-code preview, or a dot at its centre when the file gives no outline. */
+/** The bed from above, with each object's outline, as Fluidd draws them over the G-code preview, or a dot at its centre when Klipper has no outline for it. */
 function ObjectMap({ eo, hover, onHover, onPick }: { eo: ExcludeObjectState; hover: string | null; onHover: (n: string | null) => void; onPick: (n: string) => void }) {
   const bed = usePrinter((s) => {
     const th = s.status.toolhead

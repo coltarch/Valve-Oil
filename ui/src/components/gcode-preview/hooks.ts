@@ -4,6 +4,7 @@ import { at, num, strings, text } from '../../lib/json'
 import { useTheme } from '../../lib/theme'
 import { isActive, type JobState } from '../../state/job'
 import { useGcodesFile, type FileMeta } from '../../state/files'
+import { useOutlines } from '../../state/object-outlines'
 import { getBounds, getExtrusionColors, getLayers, getToolColors } from './model'
 import type { BBox, Layer, ParsedGcode } from './types'
 import type { PreviewSettings } from './settings'
@@ -47,6 +48,9 @@ export function usePreviewModel(meta: FileMeta | null | undefined, data: ParsedG
   return { isDark, layers, bounds, toolColors, colors, bed }
 }
 
+type Defined = { name: string; center?: number[]; polygon?: number[][] }
+const NONE_DEFINED: Defined[] = []
+
 /** The printer's job as the preview needs it: which file, where in it, and its exclude_object objects. */
 export function usePrintFollow(path: string | null) {
   const job = usePrinter((s) => {
@@ -64,15 +68,16 @@ export function usePrintFollow(path: string | null) {
   const active = isActive(job.state)
   const printing = useGcodesFile(active ? job.filename : null)
   const isPrinterFile = !!path && active && printing === path
+  // As in Fluidd: Klipper's objects replace the file's parts only while this file is the one printing.
+  const defined = useOutlines(isPrinterFile && klippyReady && Array.isArray(exclude?.objects) ? (exclude.objects as Defined[]) : NONE_DEFINED)
   const objects = useMemo<ExcludeObject[] | null>(() => {
-    // As in Fluidd: Klipper's objects replace the file's parts only while this file is the one printing.
-    if (!isPrinterFile || !klippyReady || !Array.isArray(exclude?.objects) || !exclude.objects.length) return null
-    const excluded = strings(exclude.excluded_objects)
-    return (exclude.objects as { name: string; center?: number[]; polygon?: number[][] }[]).map((o) => ({
+    if (!defined.length) return null
+    const excluded = strings(exclude?.excluded_objects)
+    return defined.map((o) => ({
       ...o,
       excluded: excluded.includes(o.name),
-      current: exclude.current_object === o.name,
+      current: exclude?.current_object === o.name,
     }))
-  }, [isPrinterFile, klippyReady, exclude])
+  }, [defined, exclude])
   return { ...job, active, isPrinterFile, objects }
 }
