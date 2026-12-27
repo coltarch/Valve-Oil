@@ -80,6 +80,8 @@ async function connect() {
 function changed(event: unknown) {
   const change = spoolChange(event)
   if (!change) return
+  // It answers again.
+  if (store.get().down) return void connect()
   const { id, spool } = change
   if (!store.get().spools.has(id) && !reads.has(id)) return
   reads.delete(id)

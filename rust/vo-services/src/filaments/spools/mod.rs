@@ -73,6 +73,10 @@ impl Spools {
             return request.respond(refusal(404, "Not found."));
         };
         if (request.method(), route) == ("GET", &["spool"]) && request.header("Upgrade").is_some() {
+            // Moonraker then sees a library whose file can't be read as one that's away, and Fluidd asks it for nothing.
+            if let Err(Failed::Storage(error)) = self.store.spool(0) {
+                return request.respond(unsaved(&error));
+            }
             if let Some(connection) = request.websocket() {
                 self.store.hub.serve(connection);
             }
@@ -103,9 +107,7 @@ impl Spools {
             Ok(None) => refusal(404, "Not found."),
             Err(Failed::Bad(message)) => refusal(400, &message),
             Err(Failed::Unknown(id)) => refusal(404, &format!("Spool {id} isn't in the library.")),
-            Err(Failed::Storage(error)) => {
-                refusal(503, &format!("The spool library couldn't be read or saved: {error}"))
-            }
+            Err(Failed::Storage(error)) => unsaved(&error),
         });
     }
 
@@ -239,6 +241,10 @@ fn bad(message: &str) -> Failed {
 
 fn refusal(status: u16, message: &str) -> Reply {
     Reply::json(status, &json!({ "message": message }))
+}
+
+fn unsaved(error: &impl std::fmt::Display) -> Reply {
+    refusal(500, &format!("The spool library couldn't be read or saved: {error}"))
 }
 
 fn now() -> i64 {
@@ -667,6 +673,8 @@ mod tests {
             served.slot(0, "start", None, Some(&format!("{tag:08X}")));
         }
         let length = |page: &Value| page["spools"].as_array().unwrap().len();
+        // Fluidd asks for a spool at a print's start when this answer is a list, as Spoolman's is.
+        assert!(served.get("spool").is_object());
         assert_eq!(length(&served.get("spool")), 50);
         let page = served.get("spool?limit=1000");
         assert_eq!(length(&page), 200);
@@ -685,7 +693,7 @@ mod tests {
     }
 
     #[test]
-    fn a_library_that_cant_be_read_answers_503() {
+    fn a_library_that_cant_be_read_says_so() {
         let served = Served::new("spools-unreadable");
         std::fs::write(&served.database, vec![b'x'; 9000]).unwrap();
         for (method, path, body) in [
@@ -695,9 +703,16 @@ mod tests {
             ("POST", "spool/slot", slot_call(0, "start", None, None)),
         ] {
             let (status, body) = served.call(method, path, body);
-            assert_eq!(status, 503, "{method} {path} {body}");
+            assert_eq!(status, 500, "{method} {path} {body}");
             assert!(body["message"].is_string());
         }
+        // Moonraker's connection is refused too, so it says the library is away and Fluidd asks it for nothing.
+        let upgrade = format!(
+            "Host: 127.0.0.1:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n",
+            served.port
+        );
+        assert_eq!(served.sent("GET", "/spools/api/v1/spool", &upgrade, "").0, 500);
     }
 
     /// A WebSocket client as Moonraker's.
