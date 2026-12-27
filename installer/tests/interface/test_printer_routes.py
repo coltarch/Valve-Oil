@@ -362,11 +362,11 @@ class PrinterRouteTests(unittest.TestCase):
         self.assertEqual((self.peers.seen, self.other.seen), ([], []))
 
     def test_a_printer_that_doesnt_answer_has_a_page_that_says_so(self):
-        for printer, status in ((OFF, 502), (NO_ANSWER, 500), (UNPROVEN, 504)):
+        for printer, status in ((OFF, 502), (NO_ANSWER, 500), (UNPROVEN, 502)):
             answer = self.ask(f"/printer/{printer}/files", PAGE)
             self.assertEqual((answer[0], answer[2]), (status, b"isn't answering"))
             self.assertEqual((answer[1]["content-type"], answer[1]["cache-control"]), ("text/html", "no-store"))
-        self.assertEqual(self.ask(f"/printer/{UNPROVEN}/server/info")[0], 504)
+        self.assertEqual(self.ask(f"/printer/{UNPROVEN}/server/info")[0], 502)
         self.assertEqual(self.other.seen, [])
         # A browser without access isn't told which printers are off.
         self.peers.trusts = False

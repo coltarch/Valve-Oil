@@ -1,7 +1,7 @@
 """An update takes a release from a paired printer that has it, through vo-peers, and otherwise from GitHub in the same
 run (openspec/changes/pair-printers, install-and-update and "A release is downloaded once"). What a paired printer sends
-is installed only with the checksum GitHub gave, so it can cost an update time but never its outcome. A run asks, and
-waits for a printer that is still downloading, without the installer lock, which would stop prints from starting; the
+is installed only with the checksum GitHub gave, so it can cost an update time but never its outcome. A run waits for a
+printer that is still downloading, and copies, without the installer lock, which would stop prints from starting; the
 hourly check's side of that is in test_source_patch_lifecycle_matrix.
 
 vo-peers and GitHub are servers on the loopback, and the updater's clock is a fake one."""
@@ -44,6 +44,7 @@ def archive() -> bytes:
 
 ARCHIVE = archive()
 CHECKSUM = hashlib.sha256(ARCHIVE).hexdigest()
+NEWER = archive()  # published while the other is copied
 
 
 class Clock:
@@ -75,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
             answers = self.server.answers
             self.send(*(answers.pop(0) if len(answers) > 1 else answers[0]))
         elif self.path == "/github.tar.gz.sha256":
-            self.send(200, f"{CHECKSUM}  valve-oil.tar.gz\n".encode())
+            self.send(200, f"{hashlib.sha256(self.server.github).hexdigest()}  valve-oil.tar.gz\n".encode())
         elif self.path == "/printer/info":
             self.send(200, b'{"result": {"state": "ready"}}')
         elif self.path.startswith("/printer/objects/query"):
@@ -94,7 +95,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-VO-Keep", "1")
         self.end_headers()
         with contextlib.suppress(ConnectionError):
-            self.wfile.write(body)
+            half = len(body) // 2 if self.path.startswith("/release/") else 0
+            self.wfile.write(body[:half])
+            if half:
+                self.server.midway()
+            self.wfile.write(body[half:])
 
 
 class InstallDuringTheWaitTests(unittest.TestCase):
@@ -148,7 +153,7 @@ class ReleaseCopyTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.server.asked, self.server.answers, self.server.keep, self.server.github = [], [(404,)], True, ARCHIVE
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.server.printing = "standby"
+        self.server.printing, self.server.midway = "standby", lambda: None
         self.address = f"http://127.0.0.1:{self.server.server_port}"
         self.home = temp_path("vo-release-copies-")
         self.paths = resolve_runtime_paths(bundle_root=self.home / "valve-oil",
@@ -158,6 +163,7 @@ class ReleaseCopyTests(unittest.TestCase):
         self.group.parent.mkdir(parents=True)
         self.group.write_text("{}", encoding="utf-8")
         self.kept = self.home / auto_update.RELEASE_DIRECTORY
+        self.copy = self.home / auto_update.PEER_COPY
         self.free = 5 * 10**9
         self.old_bundle()
 
@@ -168,13 +174,14 @@ class ReleaseCopyTests(unittest.TestCase):
     def update(self, *, clock: Clock | None = None, peers: str | None = None, installer_exit: int = 0) -> Clock:
         clock = clock or Clock()
         with self.seams(clock, peers):
-            copy = (auto_update.ask_paired_printers(self.paths, CHECKSUM, held=lambda: None)
-                    if auto_update.paired(self.paths) else None)
-            auto_update.run_latest_installer(
-                copy=copy,
-                paths=self.paths, archive_url=self.address + "/github.tar.gz", expected_checksum=CHECKSUM,
-                urlopen=auto_update.urllib.request.urlopen, environ={},
-                run=lambda *_args, **_kwargs: subprocess.CompletedProcess([], installer_exit))
+            with auto_update.release_wait(self.paths):
+                copy = (auto_update.copy_from_paired_printer(self.paths, CHECKSUM, held=lambda: None)
+                        if auto_update.paired(self.paths) else None)
+                auto_update.run_latest_installer(
+                    copy=copy,
+                    paths=self.paths, archive_url=self.address + "/github.tar.gz", expected_checksum=CHECKSUM,
+                    urlopen=auto_update.urllib.request.urlopen, environ={},
+                    run=lambda *_args, **_kwargs: subprocess.CompletedProcess([], installer_exit))
         return clock
 
     @contextlib.contextmanager
@@ -210,6 +217,7 @@ class ReleaseCopyTests(unittest.TestCase):
     def assert_installed(self) -> None:
         self.assertEqual((self.paths.bundle_root / "release").read_text(encoding="utf-8"), "new")
         self.assertEqual(list(auto_update.staging_root(self.paths).iterdir()), [])
+        self.assertFalse(self.copy.exists())
 
     def kept_files(self) -> list[str]:
         return sorted(path.name for path in self.kept.iterdir()) if self.kept.is_dir() else []
@@ -218,23 +226,23 @@ class ReleaseCopyTests(unittest.TestCase):
         self.server.answers = [(200, ARCHIVE)]
         self.update()
         self.assert_installed()
-        self.assertEqual(self.server.asked, [f"/release/{CHECKSUM}"] * 2)  # whether it's there, and then for it
+        self.assertEqual(self.server.asked, [f"/release/{CHECKSUM}"])
         self.assertEqual(self.kept_files(), [f"{CHECKSUM}.tar.gz"])
         self.assertEqual((self.kept / f"{CHECKSUM}.tar.gz").read_bytes(), ARCHIVE)
 
     def test_a_copy_that_cant_be_had_ends_with_githubs_in_the_same_run(self):
         other = ARCHIVE[:-1] + bytes([ARCHIVE[-1] ^ 1])
         # vo-peers also answers 404 while the printer that has it prints.
-        for name, answer, step, asks in (("none has it", (404,), 0, 1), ("another checksum", (200, other), 0, 2),
-                                         ("cut off", (200, ARCHIVE[: 1 << 20], len(ARCHIVE)), 0, 2),
-                                         ("too slow", (200, ARCHIVE), 5, 2), ("vo-peers fails", (500, b"{}"), 0, 1)):
+        for name, answer, step in (("none has it", (404,), 0), ("another checksum", (200, other), 0),
+                                   ("cut off", (200, ARCHIVE[: 1 << 20], len(ARCHIVE)), 0),
+                                   ("too slow", (200, ARCHIVE), 5), ("vo-peers fails", (500, b"{}"), 0)):
             with self.subTest(name):
                 self.old_bundle()
                 self.server.asked.clear()
                 self.server.answers = [answer]
                 self.update(clock=Clock(step))
                 self.assert_installed()
-                self.assertEqual(self.server.asked, [*[f"/release/{CHECKSUM}"] * asks, "/github.tar.gz"])
+                self.assertEqual(self.server.asked, [f"/release/{CHECKSUM}", "/github.tar.gz"])
                 self.assertEqual((self.kept / f"{CHECKSUM}.tar.gz").read_bytes(), ARCHIVE)
 
     def test_a_copy_larger_than_any_release_is_given_up(self):
@@ -243,6 +251,27 @@ class ReleaseCopyTests(unittest.TestCase):
             self.update()
         self.assert_installed()
         self.assertIn("/github.tar.gz", self.server.asked)
+
+    def test_a_copy_that_goes_silent_is_given_up(self):
+        silent = threading.Event()
+        self.addCleanup(silent.set)
+        self.server.answers, self.server.midway = [(200, ARCHIVE)], silent.wait
+        with mock.patch.object(auto_update, "PEER_LOOK_SECONDS", 0.05), \
+                mock.patch.object(auto_update, "PEER_SILENT_SECONDS", 0.2):
+            self.update()
+        self.assert_installed()
+        self.assertIn("/github.tar.gz", self.server.asked)
+
+    def test_a_copy_needs_room_for_itself_beside_the_free_gigabyte(self):
+        self.server.answers = [(200, ARCHIVE)]
+        self.free = 10**9 + len(ARCHIVE) - 1
+        with mock.patch.object(auto_update.select, "select", side_effect=AssertionError("it copies")):
+            self.update()
+            self.assert_installed()
+            self.assertIn("/github.tar.gz", self.server.asked)
+            self.free += 1
+            with self.assertRaisesRegex(AssertionError, "it copies"):
+                self.update()
 
     def test_a_stopped_vo_peers_costs_nothing(self):
         self.update(peers="http://127.0.0.1:1")
@@ -286,6 +315,60 @@ class ReleaseCopyTests(unittest.TestCase):
         self.assertEqual((clock.slept, free, steps), ([10, 10], [True, True], ["running"] * 2))
         self.assertNotIn("/github.tar.gz", self.server.asked)
         self.assertEqual(self.last_run().state, "succeeded")
+
+    def during_the_copy(self, happens) -> tuple[bool, list[bool]]:
+        """Update now, with `happens` halfway through the copy, and whether the copy was there and the lock free then."""
+        found = []
+
+        def midway() -> None:
+            deadline = auto_update.time.monotonic() + 10
+            while not self.copy.exists() and auto_update.time.monotonic() < deadline:
+                threading.Event().wait(0.01)
+            with acquire(self.paths.lock_path):
+                found.append(self.copy.exists())
+            happens()
+
+        self.server.answers, self.server.midway = [(200, ARCHIVE)], midway
+        with mock.patch.object(auto_update, "PEER_PIECE_BYTES", 1 << 18):
+            done, _clock = self.update_now()
+        self.assertFalse(self.copy.exists())
+        return done, found
+
+    def test_a_print_started_during_the_copy_ends_it_and_nothing_is_installed(self):
+        done, found = self.during_the_copy(lambda: setattr(self.server, "printing", "printing"))
+        self.assertEqual((done, found), (False, [True]))
+        self.assertEqual((self.paths.bundle_root / "release").read_text(encoding="utf-8"), "old")
+        self.assertNotIn("/github.tar.gz", self.server.asked)
+        self.assertEqual(self.kept_files(), [])
+
+    def test_an_install_by_hand_during_the_copy_ends_it(self):
+        done, found = self.during_the_copy(
+            lambda: (self.paths.bundle_root / "release").rename(self.paths.bundle_root / "by-hand"))
+        self.assertEqual((done, found), (False, [True]))
+        self.assertIn(update_now.CHANGED, self.output.getvalue())
+        self.assertNotIn("/github.tar.gz", self.server.asked)
+
+    def test_a_copy_of_a_release_github_no_longer_names_isnt_installed(self):
+        """Another release came out during the copy, so its checksum differs from the one read with the lock."""
+        done, found = self.during_the_copy(lambda: setattr(self.server, "github", NEWER))
+        self.assertEqual((done, found), (True, [True]), self.output.getvalue())
+        self.assert_installed()
+        self.assertIn("/github.tar.gz", self.server.asked)
+        newer = hashlib.sha256(NEWER).hexdigest()
+        self.assertEqual(self.kept_files(), [f"{newer}.tar.gz"])
+        self.assertEqual(json.loads(auto_update.state_path(self.paths).read_text())["installed_checksum"], newer)
+
+    def test_a_copy_a_power_cut_left_is_cleared_but_not_one_under_way(self):
+        self.copy.parent.mkdir(parents=True)
+        self.copy.write_bytes(b"half")
+        with auto_update.release_wait(self.paths) as alone:
+            self.assertTrue(alone)
+            self.assertFalse(self.copy.exists())
+            self.copy.write_bytes(b"under way")
+            with auto_update.release_wait(self.paths) as second:
+                self.assertFalse(second)
+            self.assertTrue(self.copy.exists())
+        self.assertFalse(self.copy.exists())
 
     def test_a_print_started_while_update_now_waits_goes_on_and_nothing_is_installed(self):
         def meanwhile() -> None:

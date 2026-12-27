@@ -362,12 +362,15 @@ def _dispatch(args, *, env, bundle_root, reporter, paths, input_stream, front_en
                 release_notes.prefetch(paths, installed=manifest.package.version, latest=latest[1])
             with ExitStack() as held, ExitStack() as waiting:
                 before = copy = None
-                if not checking_only:
+                if checking_only:
+                    with release_wait(paths):
+                        pass  # clears the copy of a run that stopped
+                else:
                     before = installation(paths)
                     if not waiting.enter_context(release_wait(paths)):
                         reporter.line(messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN)
                         return 0
-                    # The paired printers too, with the wait for one that is still downloading the release.
+                    # The copy from a paired printer too, with the wait for one that is still downloading the release.
                     copy = copy_before_update(paths, channel, latest)
                 waited = copy is not None and copy.waited
                 if waited and installation(paths) != before:
@@ -390,7 +393,8 @@ def _dispatch(args, *, env, bundle_root, reporter, paths, input_stream, front_en
                     reporter.line(messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN)
                     reporter.debug(event="cli.complete", mode=args.mode, return_code=0, action="skipped-locked")
                     return 0
-                waiting.close()
+                if copy is None or copy.file is None:
+                    waiting.close()
                 if waited and installation(paths) != before:
                     reporter.line(messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN)
                     return 0

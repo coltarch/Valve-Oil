@@ -26,7 +26,7 @@ from .models import RuntimePaths
 from .reporter import create_reporter
 
 STOPPED = "The update stopped before it finished."
-CHANGED = "Another installer run changed Valve Oil while this update waited for a paired printer."
+CHANGED = "Another installer run changed Valve Oil while this update waited for a paired printer or copied from it."
 DOWNLOADING = "Downloading the latest Valve Oil release"
 CHECK_ENDS_SECONDS = 60
 # The vo-status service's id for this run's job; the status file's run carries it, so the job names its run.
@@ -74,23 +74,22 @@ def run_update_now(*, paths: RuntimePaths, reporter, environ: dict[str, str], ur
                 record = valve_oil_status.begin_run(
                     paths, kind="update_now", step="check", step_label="Checking that the printer is idle", job=job)
                 _ensure_free(paths, urlopen)
-                # An automatic run that waits for a paired printer keeps on waiting, and this one downloads the release.
+                # An automatic run that waits for a paired printer or copies goes on, and this one downloads the release.
                 asks = auto_update.paired(paths) and waiting.enter_context(auto_update.release_wait(paths))
                 if asks:
                     before = auto_update.installation(paths)
                 else:
                     _install_latest(paths, record, reporter=reporter, environ=environ, urlopen=urlopen, run=run)
             if asks:
-                # Without the lock, so a print can start and an install run while a paired printer is asked and waited for.
+                # Without the lock, so a print can start and an install run during the wait for a paired printer and the copy.
                 valve_oil_status.set_run_step(paths, record.id, step="download", step_label=DOWNLOADING)
                 channel = selected_update_channel(paths)
                 checksum, _version = fetch_latest_release(release_checksum_url(environ, channel), urlopen=urlopen)
-                copy = auto_update.ask_paired_printers(paths, checksum, urlopen=urlopen,
-                                                       held=lambda: auto_update.printer_held(paths, urlopen=urlopen))
+                copy = auto_update.copy_from_paired_printer(
+                    paths, checksum, urlopen=urlopen, held=lambda: auto_update.printer_held(paths, urlopen=urlopen))
                 _ensure_same(paths, before)
                 with ExitStack() as held:
                     _enter_after_check(held, paths.lock_path)
-                    waiting.close()
                     _ensure_same(paths, before)
                     _ensure_free(paths, urlopen)
                     _install_latest(paths, record, reporter=reporter, environ=environ, urlopen=urlopen, run=run, copy=copy)
