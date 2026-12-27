@@ -27,6 +27,8 @@ png = "0.17"
 resvg = { version = "0.45", default-features = false }
 rustybuzz = "0.20"
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+# The sealing of what paired printers send each other (`vo-services peers`), and the crypto behind rustls.
+ring = "0.17"
 # Inflates the .gcode.3mf members the QIDI agent reads; pure Rust, as Python's zlib does it.
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 roxmltree = { version = "0.20", default-features = false, features = ["std"] }

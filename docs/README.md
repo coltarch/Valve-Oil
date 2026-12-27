@@ -11,6 +11,7 @@
 - [Spoolman](spoolman.md): where spools are kept, setting Spoolman up, a spool for each Box slot
 - [Fluidd](fluidd.md): installing this project's Fluidd build, the Printer screen service, restarting a frozen touchscreen. For using Fluidd itself, see [thelegendtubaguy/fluidd](https://github.com/thelegendtubaguy/fluidd).
 - [Add-ons](addons.md): installing OctoEverywhere, Obico, Tailscale, ZeroTier, and other optional programs from Fluidd
+- [Paired printers](paired-printers.md): controlling every printer from one address, sharing filaments, spools, presets, and updates, and the network ports it uses
 - [Notifications](notifications.md): messages about your prints on your phone, in Discord, by email, and through many other services
 - [Network shares](network-shares.md): printing files from a folder on a NAS or computer over SMB, NFS, or FTP
 - [Valve Oil UI](valve-oil-ui.md): this project's own web interface, at the printer's address, with everything Fluidd does on these printers and the Updates screen. Fluidd is at `/fluidd/`.

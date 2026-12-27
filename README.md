@@ -84,6 +84,12 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 
 [Spoolman →](docs/spoolman.md)
 
+### Paired printers
+- Control every Valve Oil printer on your network from one address.
+- Share your filaments, spools, temperature presets, and notification services between them, and download each update once.
+
+[Paired printers →](docs/paired-printers.md)
+
 ### Current Fluidd
 - [This project's build of current Fluidd](https://github.com/thelegendtubaguy/fluidd), replacing the old Fluidd QIDI ships (1.30.5 on the Max 4), which QIDI no longer updates. Your settings carry over.
 - A redesigned QIDI Box card and a live view of the touchscreen.
