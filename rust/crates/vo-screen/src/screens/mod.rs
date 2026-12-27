@@ -45,6 +45,8 @@ pub enum Tab {
     Home,
     Files,
     Box,
+    /// The printer's own spool library, while spools are kept there.
+    Spools,
     Control,
     Settings,
 }
@@ -78,7 +80,7 @@ pub struct View {
     pub setup: Option<print_setup::Setup>,
     /// The print's pages, what's over them, and Tune's values on their way.
     pub print: print_flow::PrintView,
-    /// The Box tab's Box, slot, and page.
+    /// The Box tab's Box, slot, and page, and the Spools tab's page.
     pub qbox: qbox::BoxView,
     pub control: control::ControlView,
     /// Preheat, over Home.
@@ -364,7 +366,9 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     let setup = view.setup.as_ref().filter(|_| view.tab == Tab::Files);
     let back = match view.tab {
         Tab::Files => setup.map(|p| (format::display_name(&p.filename), Action::Files(files::FilesAction::Back))),
-        Tab::Box => qbox::title(&view.qbox, s.language()).map(|t| (t, Action::Box(qbox::BoxAction::Back))),
+        Tab::Box | Tab::Spools => {
+            qbox::title(&view.qbox, s.language()).map(|t| (t, Action::Box(qbox::BoxAction::Back)))
+        }
         Tab::Home if !printing => match (&view.preheat, &view.dry) {
             (Some(_), _) => {
                 Some((crate::data::i18n::text(s.language(), "Preheat").into(), Action::Preheat(preheat::Act::Back)))
@@ -408,7 +412,7 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     }
     // Scrolling rows stay below the frame; keypads, questions and settings titles stay above it. The Box filament
     // page's strips scroll sideways under the rail, so it goes under the frame too, with its tag card over it.
-    let box_under = view.tab == Tab::Box && qbox::under_frame(&view.qbox) && !klipper::shown(s);
+    let box_under = qbox::shows(view.tab) && qbox::under_frame(&view.qbox) && !klipper::shown(s);
     if box_under {
         qbox::draw(&mut ui, s, &view.qbox);
     }
@@ -427,8 +431,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             Some(p) => print_setup::draw(&mut ui, s, p),
             None => files::draw(&mut ui, s, &view.files),
         },
-        Tab::Box if box_under => qbox::over(&mut ui, s, &view.qbox),
-        Tab::Box => {
+        Tab::Box | Tab::Spools if box_under => qbox::over(&mut ui, s, &view.qbox),
+        Tab::Box | Tab::Spools => {
             qbox::draw(&mut ui, s, &view.qbox);
             qbox::over(&mut ui, s, &view.qbox);
         }

@@ -188,6 +188,13 @@ pub struct SlotSpools {
     pub needs_spool: BTreeSet<usize>,
 }
 
+impl SlotSpools {
+    /// The slot the spool is in.
+    pub fn of(&self, id: u64) -> Option<usize> {
+        self.spools.iter().find(|(_, spool)| **spool == id).map(|(slot, _)| *slot)
+    }
+}
+
 fn slot_number(v: &Value) -> Option<usize> {
     let n: usize = v.as_str()?.strip_prefix("slot")?.parse().ok()?;
     (n <= EXTERNAL_SLOT).then_some(n)

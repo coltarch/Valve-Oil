@@ -56,7 +56,8 @@
   "box": {
    "page": "spool",
    "slot": 1,
-   "earlier": true
+   "choosing": true,
+   "search": "carbon"
   }
  },
  "status": {
@@ -588,6 +589,5 @@
     "multi_color_hexes": "E5484D,3E63DD"
    }
   }
- ],
- "library_next": "t1"
+ ]
 }

@@ -496,7 +496,7 @@ fn same_as_card(ui: &mut Ui<Action>, db: Option<&[Filament]>, e: &Edit, sl: &Slo
     let copied = sl.filament_id == e.picked.filament && sl.color == e.picked.color;
     let kind = if copied { ButtonKind::On } else { ButtonKind::Plain };
     widgets::button(ui, r, kind, Label::new("", 14.0), BoxAction::SameAs(sl.index).into(), enabled);
-    parts::slot_spool(ui, r.x + 8.0 + 19.0, r.center_y(), 38.0, sl, false, true);
+    parts::slot_spool(ui, (r.x + 8.0 + 19.0, r.center_y()), 38.0, sl, false, true, None);
     let id = sl.filament_id.as_deref().unwrap_or_default();
     let (name, brand) = match db.and_then(|db| db.iter().find(|f| f.id == id)) {
         Some(f) => (filaments::short_name(f).to_string(), f.vendor.clone()),

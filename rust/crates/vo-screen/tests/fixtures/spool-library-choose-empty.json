@@ -56,8 +56,7 @@
   "box": {
    "page": "spool",
    "slot": 1,
-   "earlier": true,
-   "search": "carbon"
+   "choosing": true
   }
  },
  "status": {
@@ -295,10 +294,7 @@
   "vo_spool_library": {
    "place": "library",
    "loaded_slot": "slot1",
-   "spools": {
-    "slot1": 17,
-    "slot2": 12
-   },
+   "spools": {},
    "needs_spool": [],
    "auto_create": false,
    "starting_weight": 0
@@ -422,172 +418,5 @@
   }
  },
  "spool_library": true,
- "library_spools": [
-  {
-   "id": 17,
-   "archived": false,
-   "registered": "2026-12-06T18:32:00Z",
-   "first_used": "2026-12-06T18:32:00Z",
-   "last_used": "2026-12-06T18:32:00Z",
-   "initial_weight": 1000.0,
-   "used_weight": 12.345,
-   "remaining_weight": 987.655,
-   "filament": {
-    "id": 17,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "PLA Matte",
-    "material": "PLA",
-    "vendor": {
-     "id": 17,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "QIDI"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "color_hex": "F2F2F2",
-    "external_id": "QFA02"
-   }
-  },
-  {
-   "id": 12,
-   "archived": false,
-   "registered": "2026-12-05T09:10:00Z",
-   "first_used": "2026-12-05T09:10:00Z",
-   "last_used": "2026-12-05T09:10:00Z",
-   "used_weight": 85.4,
-   "filament": {
-    "id": 12,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "PolyLite PETG",
-    "material": "PETG",
-    "vendor": {
-     "id": 12,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "Polymaker"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "color_hex": "F07B32"
-   }
-  },
-  {
-   "id": 9,
-   "archived": false,
-   "registered": "2026-12-04T08:00:00Z",
-   "first_used": "2026-12-04T08:00:00Z",
-   "last_used": "2026-12-04T08:00:00Z",
-   "initial_weight": 1000.0,
-   "used_weight": 312.0,
-   "remaining_weight": 688.0,
-   "filament": {
-    "id": 9,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "PLA Matte",
-    "material": "PLA",
-    "vendor": {
-     "id": 9,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "QIDI"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "color_hex": "33373D",
-    "external_id": "QFA02"
-   }
-  },
-  {
-   "id": 8,
-   "archived": false,
-   "registered": "2026-11-30T08:00:00Z",
-   "first_used": "2026-11-30T08:00:00Z",
-   "last_used": "2026-11-30T08:00:00Z",
-   "initial_weight": 1000.0,
-   "used_weight": 760.2,
-   "remaining_weight": 239.79999999999995,
-   "filament": {
-    "id": 8,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "PETG Tough",
-    "material": "PETG",
-    "vendor": {
-     "id": 8,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "QIDI"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "color_hex": "2F6BFF",
-    "external_id": "QFB01"
-   }
-  },
-  {
-   "id": 6,
-   "archived": false,
-   "registered": "2026-11-12T08:00:00Z",
-   "first_used": "2026-11-12T08:00:00Z",
-   "last_used": "2026-11-12T08:00:00Z",
-   "used_weight": 240.0,
-   "filament": {
-    "id": 6,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "PLA+",
-    "material": "PLA",
-    "vendor": {
-     "id": 6,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "Elegoo"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "color_hex": "D93A3A",
-    "external_id": "QFA99"
-   }
-  },
-  {
-   "id": 5,
-   "archived": false,
-   "registered": "2026-10-07T08:00:00Z",
-   "first_used": "2026-10-07T08:00:00Z",
-   "last_used": "2026-10-07T08:00:00Z",
-   "initial_weight": 1000.0,
-   "used_weight": 870.0,
-   "remaining_weight": 130.0,
-   "filament": {
-    "id": 5,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "ABS Black",
-    "material": "ABS",
-    "vendor": {
-     "id": 5,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "Sunlu"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "color_hex": "26282C"
-   }
-  },
-  {
-   "id": 3,
-   "archived": false,
-   "registered": "2026-09-20T08:00:00Z",
-   "first_used": "2026-09-20T08:00:00Z",
-   "last_used": "2026-09-20T08:00:00Z",
-   "used_weight": 55.0,
-   "filament": {
-    "id": 3,
-    "registered": "2026-12-01T10:00:00Z",
-    "name": "PLA Silk Dual",
-    "material": "PLA",
-    "vendor": {
-     "id": 3,
-     "registered": "2026-12-01T10:00:00Z",
-     "name": "Polymaker"
-    },
-    "density": 1.24,
-    "diameter": 1.75,
-    "multi_color_hexes": "E5484D,3E63DD"
-   }
-  }
- ]
+ "library_spools": []
 }

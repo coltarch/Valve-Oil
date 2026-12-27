@@ -537,6 +537,7 @@ pub fn mesh_keypad(ui: &mut Ui<Action>, s: &State, k: Option<&MeshKeypad>) {
     let title = format!("{} {}", ui.tr(mesh_title(k.field)), ["X", "Y"][k.axis]);
     let value = k.entry.parse::<u32>().ok();
     let look = KeypadLook {
+        hint: "",
         title: &title,
         range: &range,
         entry: &k.entry,

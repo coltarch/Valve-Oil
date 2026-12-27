@@ -14,6 +14,7 @@ use crate::data::format;
 use crate::data::i18n::Language;
 use crate::data::qbox::{Slot, EXTERNAL_SLOT};
 use crate::data::spool_library::count;
+use crate::data::spoolman::Spool;
 use crate::data::state::State;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
@@ -175,13 +176,13 @@ fn top_row(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, unit: usize, s
     if let Some(ext) = b.slot(EXTERNAL_SLOT) {
         let room = right - x;
         if room >= TOP {
-            external_chip(ui, Rect::new(x, r.y, room.min(240.0), TOP), b, ext, sel == Some(EXTERNAL_SLOT));
+            external_chip(ui, Rect::new(x, r.y, room.min(240.0), TOP), s, b, ext, sel == Some(EXTERNAL_SLOT));
         }
     }
 }
 
 /// The external spool as a chip beside the Box's air (VO UI's `ExternalRow`).
-fn external_chip(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, ext: &Slot, on: bool) {
+fn external_chip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, ext: &Slot, on: bool) {
     let t = ui.theme;
     let (fill, ring) =
         if on { (t.accent_tint, Ring::inset(t.accent, 2.0)) } else { (t.inset, Ring::inset(t.line, 1.0)) };
@@ -193,7 +194,7 @@ fn external_chip(ui: &mut Ui<Action>, r: Rect, b: &BoxModel, ext: &Slot, on: boo
     if idle {
         idle_spool(ui, r.x + 8.0 + 15.0, r.center_y(), 30.0, ext);
     } else {
-        slot_spool(ui, r.x + 8.0 + 15.0, r.center_y(), 30.0, ext, loaded && !on, false);
+        slot_spool(ui, (r.x + 8.0 + 15.0, r.center_y()), 30.0, ext, loaded && !on, false, s.slot_left(ext.index));
     }
     let tx = r.x + 8.0 + 30.0 + 8.0;
     let tw = r.right() - 8.0 - tx;
@@ -261,7 +262,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
     let inner = r.inset_xy(8.0, 10.0);
     let cx = inner.center_x();
     let loaded = b.base.loaded == Some(slot.index);
-    slot_spool(ui, cx, inner.y + 34.0, 62.0, slot, loaded, true);
+    slot_spool(ui, (cx, inner.y + 34.0), 62.0, slot, loaded, true, s.slot_left(slot.index));
     let mut y = inner.y + 68.0 + 4.0;
     // The material with the tag mark, centred.
     let kind =
@@ -294,6 +295,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
         let bs = TextStyle::new(13.0, REGULAR);
         let extra = match spool_of(s, slot) {
             Some(SlotSpool::Spool(sp)) if s.own_spools() => Some((count(sp, s.language()), ink_2)),
+            Some(SlotSpool::Uncounted) => Some((count(&Spool::default(), s.language()), ink_2)),
             Some(SlotSpool::Spool(sp)) => {
                 sp.remaining_weight.map(|w| (format::weight(w.max(0.0), s.language()), ink_2))
             }
@@ -495,7 +497,7 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         let text_area = match spool_of(s, slot) {
             Some(which) => {
                 let button = Rect::new(text_area.right() - SPOOL_BUTTON_W, text_area.y, SPOOL_BUTTON_W, 56.0);
-                spool_button(ui, s, button, slot.index, &which);
+                spool_button(ui, s, button, slot, &which);
                 Rect::new(text_area.x, text_area.y, button.x - GAP - text_area.x, text_area.h)
             }
             None => text_area,
@@ -767,7 +769,7 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
     if model::external_idle(b, slot) {
         idle_spool(ui, body.x + 34.0, body.y + 34.0, 62.0, slot);
     } else {
-        slot_spool(ui, body.x + 34.0, body.y + 34.0, 62.0, slot, loaded, false);
+        slot_spool(ui, (body.x + 34.0, body.y + 34.0), 62.0, slot, loaded, false, s.slot_left(slot.index));
     }
     let text = Rect::new(body.x + 68.0 + 16.0, body.y, body.w - 84.0, 68.0 + 21.0 + 19.5 * 2.0);
     let operating = b.task.is_some() || b.waiting();
@@ -786,7 +788,7 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
     let text = match spool_of(s, slot).filter(|_| !operating) {
         Some(which) => {
             let button = Rect::new(text.right() - SPOOL_BUTTON_W, body.y, SPOOL_BUTTON_W, 56.0);
-            spool_button(ui, s, button, slot.index, &which);
+            spool_button(ui, s, button, slot, &which);
             Rect::new(text.x, text.y, button.x - GAP - text.x, text.h)
         }
         None => text,
@@ -799,12 +801,12 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
 
 /// What the slot's spool button shows.
 enum SlotSpool<'a> {
-    Spool(&'a crate::data::spoolman::Spool),
-    /// The slot has a spool Spoolman hasn't sent yet.
+    Spool(&'a Spool),
+    /// The slot has a spool that hasn't been read yet.
     Unread(u64),
     NewTag,
     None,
-    /// The library has nothing counted for the slot, or hasn't sent it.
+    /// The library has counted nothing for the slot.
     Uncounted,
 }
 
@@ -818,7 +820,10 @@ fn spool_of<'a>(s: &'a State, slot: &Slot) -> Option<SlotSpool<'a>> {
     let ss = s.slots()?;
     if s.own_spools() {
         let id = ss.spools.get(&slot.index);
-        let spool = id.and_then(|id| s.slot_spools.get(id)).map_or(SlotSpool::Uncounted, SlotSpool::Spool);
+        let spool = match id.filter(|id| !s.library.gone.contains(id)) {
+            Some(id) => s.slot_spools.get(id).map_or(SlotSpool::Unread(*id), SlotSpool::Spool),
+            None => SlotSpool::Uncounted,
+        };
         return (s.library.up && s.library.error.is_none() && (slot.present || id.is_some())).then_some(spool);
     }
     if ss.needs_spool.contains(&slot.index) {
@@ -832,7 +837,7 @@ fn spool_of<'a>(s: &'a State, slot: &Slot) -> Option<SlotSpool<'a>> {
 }
 
 /// The slot's spool and what's left on it, or a new tag's need for one, opening the spool page.
-fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &SlotSpool) {
+fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: &Slot, which: &SlotSpool) {
     let t = ui.theme;
     let new_tag = matches!(which, SlotSpool::NewTag);
     let (fill, ring, ink, ink_2) = if new_tag {
@@ -841,9 +846,11 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
         (t.inset, Ring::inset(t.line_strong, 1.0), t.ink, t.ink_2)
     };
     ui.push(Step::Box { r, radius: 12.0, fill, ring: Some(ring) });
-    ui.hit(r, BoxAction::OpenSpool(slot).into());
+    ui.hit(r, BoxAction::OpenSpool(slot.index).into());
+    let full = Spool { color: slot.color, ..Spool::default() };
     let spool = match which {
         SlotSpool::Spool(sp) => Some(*sp),
+        SlotSpool::Uncounted => Some(&full),
         _ => None,
     };
     super::spool::ring_spool(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
@@ -856,7 +863,8 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
             };
             (name, count(sp, language))
         }
-        SlotSpool::Uncounted => (ui.tr("Spool").to_string(), String::new()),
+        SlotSpool::Uncounted => (count(&Spool::default(), language), String::new()),
+        SlotSpool::Unread(_) if s.own_spools() => (ui.tr("Spool").to_string(), String::new()),
         SlotSpool::Spool(sp) => {
             let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));
             let of = sp.initial_weight.map(|w| format::weight(w, language));
