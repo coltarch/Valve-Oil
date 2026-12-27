@@ -894,11 +894,87 @@ class LibraryTests(SlotsTestCase):
         self.slot(SLOT=0, SPOOL=16)
         self.ask("give", 0)
         self.answer(16)
+        for _ in range(2):  # through Klipper restarts, as with a Spoolman spool
+            module = self.restart()
+            self.tick()
+            self.assertEqual(self.status(module)["spools"], {"slot0": 16, "slot1": 17})
         self.save(slot0=3)
         self.read(0, FIRST, FIRST_UID)
         self.ask("find", 0, spool=16)
         self.answer(16)
         self.assertEqual(self.status(module)["spools"], {"slot0": 16, "slot1": 17})
+        self.printer.save_variables.save("slot0", 0)  # and taken out while Klipper is stopped
+        module = self.restart()
+        self.tick()
+        self.assertEqual(self.status(module)["spools"], {"slot1": 17})
+
+    def tag_waits(self, action, spool):
+        """Slot 1's spool 17 has a tag, Klipper restarted without reading it, and the slot was given `spool`."""
+        self.module(slot0=1, slot1=2, last_load_slot="slot16",
+                    vo_spool_library_spools={"slot1": 17, "slot16": 3}, vo_spool_library_tags={"slot1": FIRST})
+        self.slot(SLOT=1, **({"NEW": 1} if action == "new" else {"SPOOL": spool}))
+        self.ask(action, 1, tag=None)
+        self.answer(spool)
+        return self.restart()
+
+    def test_a_spool_given_before_its_tag_was_read_takes_the_tag_at_its_next_read(self):
+        """Klipper restarted without a start-up read, so it knows the tag only by its hash. The tag stayed the old
+        spool's, which came back at the next read, also after the spool was taken out and put back."""
+        for action, spool in (("new", 18), ("give", 9)):
+            for taken_out in (False, True):
+                with self.subTest(action=action, taken_out=taken_out):
+                    self.tag_waits(action, spool)
+                    if taken_out:
+                        self.save(slot1=0)
+                        self.assertNotIn("slot1", self.restart().library.spools())
+                    module = self.restart()
+                    slot = 0 if taken_out else 1  # put back in any slot
+                    self.save(**{"slot%d" % slot: 3})
+                    self.read(slot, FIRST, FIRST_UID)
+                    self.ask("give", slot, spool=spool, tag=FIRST_UID)
+                    self.answer(0, CHECK=1)
+                    self.wait(10)
+                    self.ask("filament", slot, spool=spool, filament=None)  # does the library still have it?
+                    self.answer(spool)
+                    self.ask("give", slot, spool=spool, tag=FIRST_UID)
+                    self.answer(spool)
+                    self.assertEqual(self.status(module)["spools"], {"slot%d" % slot: spool, "slot16": 3})
+                    self.read(slot, FIRST, FIRST_UID)
+                    self.ask("find", slot, spool=None)  # the library knows it now
+
+    def test_a_tag_waiting_for_its_spool_is_not_given_to_another(self):
+        module = self.tag_waits("new", 18)
+        self.save(slot1=0)
+        self.save(slot1=1)
+        self.read(1, SECOND, SECOND_UID)
+        self.ask("find", 1, spool=None, tag=SECOND_UID)
+        self.answer(5)
+        self.assertEqual(self.status(module)["spools"], {"slot1": 5, "slot16": 3})
+        self.save(slot0=3)
+        self.read(0, FIRST, FIRST_UID)
+        self.ask("give", 0, spool=18)
+
+    def test_a_tag_waiting_for_a_deleted_spool_starts_another(self):
+        """The library drops an untagged spool when its slot starts the next one. Its tag must not go back to the
+        spool it had before."""
+        for told in (True, False):  # or deleted while Klipper was down
+            with self.subTest(told=told):
+                self.tag_waits("new", 18)
+                self.save(slot1=0)
+                self.save(slot0=3)
+                if told:
+                    self.slot(FORGET=18)
+                self.read(0, FIRST, FIRST_UID)
+                if not told:
+                    self.ask("give", 0, spool=18)
+                    self.answer(0, CHECK=1)
+                    self.wait(10)
+                    self.ask("filament", 0, spool=18, filament=None)
+                    self.answer(0)
+                self.ask("new", 0, spool=None, tag=FIRST_UID)
+                self.answer(19)
+                self.assertEqual(self.printer.save_variables.allVariables["vo_spool_library_spools"],
+                                 {"slot0": 19, "slot16": 3})
 
     def test_a_deleted_spool_leaves_its_slot(self):
         module = self.module(slot0=1, slot1=2, vo_spool_library_spools={"slot0": 16, "slot1": 17})
@@ -1012,6 +1088,43 @@ class PlaceTests(SlotsTestCase):
         self.change("spoolman")
         self.assertEqual((self.status(module)["spools"], self.printer.webhooks.active), ({}, None))
         self.assertEqual(Printer.console, [])
+
+    def test_a_spool_no_slot_has_is_not_active_when_spoolman_comes_back_after_a_klipper_restart(self):
+        """Spoolman's only slot spool was active, and its slot emptied on the library with Klipper restarted since.
+        Moonraker brought it back as the active spool, and filament was charged to it."""
+        for place in ("library", "off"):
+            with self.subTest(place=place):
+                self.module(slot1=2, vo_spoolman_spools={"slot1": 30})
+                self.tick()
+                self.restart(place)
+                self.tick()
+                self.save(slot1=0)
+                self.save(slot1=1)
+                module = self.restart(place)
+                self.tick()
+                self.printer.webhooks.active_spools["spoolman"] = 30  # as Moonraker's database has it
+                self.change("spoolman")
+                self.assertIsNone(self.printer.webhooks.active)
+                self.assertEqual(self.status(module)["spools"], {})
+                self.printer.webhooks.active = 12  # picked in Fluidd since
+                self.save(last_load_slot="slot2")
+                self.change(place)
+                self.change("spoolman")
+                self.assertEqual(self.printer.webhooks.active, 12, "cleared once")
+                self.restart()
+                self.tick()
+                self.assertEqual(self.printer.webhooks.calls, 0)
+
+    def test_replies_name_the_place_in_use(self):
+        for place, name in (("library", "Spool library: "), ("spoolman", "Spoolman: ")):
+            with self.subTest(place=place):
+                self.module(place, last_load_slot="slot-1")
+                self.slot()
+                self.slot(AUTO_CREATE=1)
+                self.assertEqual([line[:len(name)] for line in Printer.console], [name] * 2)
+                for params in ({"WEIGHT": 750}, {"SPOOL": 5}):
+                    with self.assertRaisesRegex(CommandError, "^" + name):
+                        self.slot(**params)
 
     def test_an_answer_from_the_other_place_changes_nothing(self):
         module = self.module("library", slot0=1, slot1=2, vo_spool_library_spools={"slot1": 17})
