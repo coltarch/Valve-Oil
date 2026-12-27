@@ -418,4 +418,64 @@ mod tests {
         assert!(follow::Library::write_copy(&service, &Inputs::default()).is_err());
         assert!(!dir.join("missing.db").exists());
     }
+
+    #[test]
+    fn a_deleted_filaments_id_leaves_its_spools_before_another_filament_takes_it() {
+        let (service, dir) = service("service-spools");
+        fs::write(dir.join("saved_variables.cfg"), "").unwrap();
+        let add = |name: &str| {
+            let entry = library::tests::entry("", "Acme", "PETG", [220, 250]);
+            let (status, body) = post(&service, &["save"], json!({"id": null, "name": name, "entry": entry}));
+            assert_eq!(status, 200, "{body}");
+            body["filament"]["id"].as_str().unwrap().to_string()
+        };
+        let id = add("Acme Red");
+        let filament =
+            |library: &str| json!({"library": library, "vendor": "x", "name": "x", "material": "x", "colors": []});
+        let start = |library: &str| {
+            let body =
+                json!({"slot": 0, "action": "new", "spool": null, "tag": "04AABBCC", "filament": filament(library)});
+            let spool = service
+                .spools
+                .slot(body.as_object().unwrap(), |id| service.described(id))
+                .unwrap();
+            spool["spool"].clone()
+        };
+        let spool = start(&id);
+        assert_eq!(spool["filament"]["external_id"], json!(id));
+        assert_eq!(spool["filament"]["name"], "Acme Red");
+        assert_eq!(spool["filament"]["material"], "PETG");
+        let kept = || service.spools.kept(spool["id"].as_i64().unwrap()).unwrap()["filament"].clone();
+        // Power lost between the two leaves the filament in the library, and the spool finds it by its name.
+        service.spools.forget_filament(&id).unwrap();
+        assert!(kept().get("external_id").is_none());
+        assert_eq!(kept()["name"], "Acme Red");
+        // A refused deletion takes nothing off.
+        let spool = start(&id);
+        let kept = || service.spools.kept(spool["id"].as_i64().unwrap()).unwrap()["filament"].clone();
+        fs::write(
+            dir.join("saved_variables.cfg"),
+            format!("[Variables]\nfilament_slot1 = '{id}'\n"),
+        )
+        .unwrap();
+        assert_eq!(post(&service, &["delete"], json!({"id": id})).0, 409);
+        assert_eq!(kept()["external_id"], json!(id));
+        fs::write(dir.join("saved_variables.cfg"), "").unwrap();
+        assert_eq!(post(&service, &["delete"], json!({"id": id})).0, 200);
+        assert_eq!(add("Acme Blue"), id);
+        assert!(kept().get("external_id").is_none());
+        assert_eq!(kept()["name"], "Acme Red");
+    }
+
+    #[test]
+    fn filaments_can_be_changed_while_the_spools_cant_be_read() {
+        let (service, dir) = service("service-spools-damaged");
+        fs::write(dir.join("spools.db"), "not a database, and longer than nothing").unwrap();
+        fs::write(dir.join("saved_variables.cfg"), "").unwrap();
+        let entry = library::tests::entry("", "Acme", "PLA", [200, 220]);
+        let (_, body) = post(&service, &["save"], json!({"id": null, "name": "Acme", "entry": entry}));
+        let id = body["filament"]["id"].clone();
+        assert_eq!(post(&service, &["delete"], json!({ "id": id })).0, 200);
+        assert_eq!(service.get(&["library".to_string()]).0, 200);
+    }
 }

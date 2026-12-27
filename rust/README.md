@@ -1,6 +1,6 @@
 # Valve Oil's Rust workspace
 
-`vo-services` is the program Valve Oil's background services run from, one subcommand per service, each as its own systemd unit. The installer puts it at `/usr/local/lib/valve-oil/vo-services` (`installer/runtime/vo_services.py`). It runs all five, `vo-qidi-block`, `vo-remote-screen`, `vo-qidi-agent`, `vo-addons`, and `vo-status`, which were Python files before the OpenSpec change `vo-services-in-rust`. The `screen` subcommand is the VO screen, Valve Oil's touchscreen app (`crates/vo-screen/`), whose unit the OpenSpec change `add-vo-screen` adds. The `ssh-console` subcommand runs the shells of Valve Oil UI's SSH console (`vo-ssh-console`), which systemd starts only when a page connects. The `filaments` subcommand serves and edits Valve Oil's filament library (`vo-filaments`), and keeps the copy of it the VO screen reads. The `notify` subcommand sends notifications (`vo-notify`) through Apprise, which `installer/system/vo_notify.py` runs for one job at a time. The `shares` subcommand lists and copies files from the network share (`vo-shares`), which systemd starts only when something asks it. It never talks to the server itself. Each use runs in a `share-worker` process of its own, which it ends at a limit. `scripts/check_shares.py` checks both against real servers.
+`vo-services` is the program Valve Oil's background services run from, one subcommand per service, each as its own systemd unit. The installer puts it at `/usr/local/lib/valve-oil/vo-services` (`installer/runtime/vo_services.py`). It runs all five, `vo-qidi-block`, `vo-remote-screen`, `vo-qidi-agent`, `vo-addons`, and `vo-status`, which were Python files before the OpenSpec change `vo-services-in-rust`. The `screen` subcommand is the VO screen, Valve Oil's touchscreen app (`crates/vo-screen/`), whose unit the OpenSpec change `add-vo-screen` adds. The `ssh-console` subcommand runs the shells of Valve Oil UI's SSH console (`vo-ssh-console`), which systemd starts only when a page connects. The `filaments` subcommand serves and edits Valve Oil's filament library (`vo-filaments`), keeps the copy of it the VO screen reads, and keeps the spool library. The `notify` subcommand sends notifications (`vo-notify`) through Apprise, which `installer/system/vo_notify.py` runs for one job at a time. The `shares` subcommand lists and copies files from the network share (`vo-shares`), which systemd starts only when something asks it. It never talks to the server itself. Each use runs in a `share-worker` process of its own, which it ends at a limit. `scripts/check_shares.py` checks both against real servers.
 
 | Crate | What it is |
 |---|---|
@@ -74,6 +74,14 @@ A print saves a record for the power-loss resume about once a second, usually th
 ### vo-qidi-block's checks
 
 A print changes Moonraker's database about once a second, so each of the service's 5 s checks reads it again. It does so over one connection it keeps open, which holds no lock between reads and is opened again when another file takes the database's place and at each 5-minute refresh. On the Smart 5 (2026-12-21) with one write a second the service took 0.28 ms of CPU a second, against 1.0 ms when each check opened the database. A refresh reads the kernel's routes from `/proc/net/route` and starts `ip` only when one is missing or IPv6.
+
+### The spool library
+
+`vo-services/src/filaments/spools/` keeps the printer's spools in `printer_data/valve_oil/spools.db` and answers the part of Spoolman's API that Moonraker's Spoolman component uses, at `/spools/api/v1/` on `vo-filaments`' port. Its calls are listed in `spools/mod.rs`. It answers only requests whose `Host` is `127.0.0.1:7135`, since nginx passes `/vo-filaments/` to the same port, so a UI asks through Moonraker's `server.spoolman.proxy`.
+
+- A file that can't be read is never replaced. Every call then answers 503, and the filament library works on.
+- A use is saved with SQLite's `synchronous=NORMAL`, so a power cut can lose the latest. Every other change is saved with `FULL`, so a number Klipper has saved is never given to another spool, and a deleted filament's ID has left its spools before the filament library gives it out again.
+- The file takes about 77 bytes for each tagged spool. No query may read all of `spool` or `tag`. A test checks the plans of the queries on its list, so add a new one there.
 
 ### The motion analyses
 
