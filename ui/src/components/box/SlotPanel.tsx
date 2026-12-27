@@ -2,7 +2,8 @@
 // slot a printing print doesn't use also ejects and edits while it prints (slotActions). A slot marked Tangled says so,
 // with Clear Tangled, and doesn't load until it's cleared. A slot on a Box left out until it has the Valve Oil Box
 // firmware shows no Load or tag buttons; the printer warning above every screen says why.
-// The external spool shows what the USB spool tag reader last did while one is plugged in.
+// The external spool shows what the USB spool tag reader last did while one is plugged in. While spools are kept on the
+// printer, what's used from the slot's spool or left on it opens the spool's page.
 import { lazy, Suspense, useState } from 'react'
 import { ArrowDown, ArrowUp, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
 import { Spool } from '../Spool'
@@ -17,11 +18,15 @@ import { BackupButton } from './BackupDialog'
 import { BoxButton } from './Operation'
 import { FilamentDialog } from './FilamentDialog'
 import { TagChip } from './TagChip'
+import { brandedName } from './filament-choices'
+import { SlotSpool } from '../spoolman/SlotSpool'
+import { useSlotSpool } from '../spoolman/library-store'
 import { t } from '../../i18n'
 import { record } from '../../lib/json'
 
 // Loaded when first opened, as few people write tags.
 const TagWriteDialog = lazy(() => import('../TagWriteDialog').then((m) => ({ default: m.TagWriteDialog })))
+const SpoolPage = lazy(() => import('../spoolman/SpoolPage').then((m) => ({ default: m.SpoolPage })))
 
 const JOG = 10
 
@@ -144,15 +149,18 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
 export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const [editOpen, setEditOpen] = useState(false)
   const [tagOpen, setTagOpen] = useState(false)
+  const [spoolOpen, setSpoolOpen] = useState(false)
+  // An empty slot has a spool only when it was given one.
+  const held = useSlotSpool(slot.index)
+  const spool = held && (slot.present || held.id != null) ? held : null
   const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' ? s.status.vo_box_runout_continue : undefined)
   const { order, candidates, offered } = backupSource(status, slot.index)
   const backups = order.length ? `${t('box.backups.title')} · ${order.map(qidiBoxSlotLabel).join(' → ')}` : null
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   // The external spool while its filament isn't at the toolhead: an empty spool and its saved filament dimmed.
   const idle = externalIdle(box, slot)
-  // The filament as one name: the vendor, then its name, unless the name already starts with it ("QIDI PLA Basic").
   const name = slot.name ?? slot.type
-  const filament = !slot.present ? t('box.empty') : name ? (slot.vendor && !name.toLowerCase().startsWith(slot.vendor.toLowerCase()) ? `${slot.vendor} ${name}` : name) : t('box.unknown_filament')
+  const filament = !slot.present ? t('box.empty') : name ? brandedName(slot.vendor, name) : t('box.unknown_filament')
   // A saved backup order comes before the runout setting, Pause included. Without one, Pause shows no line.
   const runout = backups ?? runoutText(box, slot)
   // The format of the NFC tag the spool was read from, which a gold chip beside its name marks and its line names.
@@ -191,8 +199,9 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
           </div>
         </div>
       </div>
-      {details.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[12.5px] text-ink-3">
+      {(details.length > 0 || spool) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px] text-ink-3">
+          {spool && <SlotSpool spool={spool} onOpen={() => setSpoolOpen(true)} />}
           {details.map((d) => (
             <span key={d.key} className={`inline-flex items-center gap-1 ${d.cls ?? ''}`}>
               {d.icon}
@@ -208,6 +217,11 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
       {tagOpen && (
         <Suspense fallback={null}>
           <TagWriteDialog box={box} slot={slot} onClose={() => setTagOpen(false)} />
+        </Suspense>
+      )}
+      {spoolOpen && (
+        <Suspense fallback={null}>
+          <SpoolPage key={slot.index} slot={slot} onClose={() => setSpoolOpen(false)} />
         </Suspense>
       )}
     </section>

@@ -1,29 +1,30 @@
 // Fluidd's SpoolSelectionDialog: search, sort, and filter the unarchived spools, then make one the active spool. With
 // Valve Oil's Moonraker patch the active spool also becomes the loaded Box slot's spool. Opened for a slot, it gives that
-// slot its spool through vo_spoolman instead, loaded or not. Either way the slot also takes the spool's filament and
+// slot its spool through vo_spool_library instead, loaded or not. Either way the slot also takes the spool's filament and
 // color when it could be edited now. The spool it opened on has a pencil for the filament left on it, when Spoolman
 // knows its initial weight.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, X } from 'lucide-react'
-import { Choices, Dialog, DialogActions, Empty, Toggle, confirm, SearchField } from '../ui'
+import { Dialog, DialogActions, Empty, Toggle, confirm, SearchField } from '../ui'
 import { attempt } from '../toast'
-import { useBusy, useScrollEdges } from '../../lib/browser'
-import { fmtAgo, fmtWeight } from '../../lib/format'
+import { useBusy } from '../../lib/browser'
+import { fmtWeight } from '../../lib/format'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
-import { ensureFilamentLists, filamentLists, qidiBoxSlotLabel, sharedBox } from '../../state/box'
+import { ensureFilamentLists, filamentLists, sharedBox } from '../../state/box'
 import { nozzleLimit } from '../../state/filament-library'
 import { withinNozzle } from '../../state/filament-library-model'
 import { spoolSlotLines } from '../box/filament-choices'
 import { FLUIDD, useDbItem } from '../../state/database'
 import { getSpoolman, retrySpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
 import { SpoolIcon } from './SpoolIcon'
+import { MaterialChips, NoRows, SpoolRow } from './rows'
 import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, materials, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
 import { t } from '../../i18n'
 import { send } from '../control/common'
 
 function Registration() {
-  const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' && s.server?.components.includes('spoolman') ? s.status.vo_spoolman : undefined)
+  const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' && s.server?.components.includes('spoolman') ? s.status.vo_spool_library : undefined)
   const current = registration(status)
   if (!current) return null
   return <RegistrationRow key={`${current.on}-${current.grams}`} {...current} />
@@ -69,35 +70,16 @@ export type SlotChoice = { slot: number; spool: number | null; loaded: boolean }
 function filamentLines(slot: number | null, spool: Spool | null) {
   const state = printer.get()
   const lists = filamentLists.get()
-  const target = slot ?? slotSpools(state.status.vo_spoolman)?.loadedSlot ?? null
+  const target = slot ?? slotSpools(state.status.vo_spool_library, 'spoolman')?.loadedSlot ?? null
   return spoolSlotLines(sharedBox(state, lists), withinNozzle(lists.database ?? [], nozzleLimit(state)), target, spool)
-}
-
-/**
- * Shown when there are no rows to choose from. Each case has its own next step, as on the VO screen's spool page.
- */
-function NoRows({ icon, title, detail, action }: { icon?: ReactNode; title: string; detail?: string | null; action?: { label: string; icon: ReactNode; run: () => void } | null }) {
-  return (
-    <div className="grid justify-items-center gap-2 rounded-lg border border-dashed border-line-strong px-5 py-6 text-center">
-      {icon}
-      <span className="font-semibold text-ink">{title}</span>
-      {detail && <span className="text-[12.5px] text-ink-2">{detail}</span>}
-      {action && (
-        <button type="button" className="btn mt-1" onClick={action.run}>
-          {action.icon}
-          {action.label}
-        </button>
-      )}
-    </div>
-  )
 }
 
 /** Mount it only while it's open, so each opening starts afresh. */
 export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose: () => void; target: string | null; slot?: SlotChoice | null }) {
   const { spools: raw, activeSpool: active, url, version, catalogReady: ready, connected, failed, error } = useSpoolman((s) => s)
   const online = usePrinter((s) => s.conn === 'open')
-  const slotStatus = usePrinter((s) => s.status.vo_spoolman)
-  const perSlot = useMemo(() => slotSpools(slotStatus), [slotStatus])
+  const slotStatus = usePrinter((s) => s.status.vo_spool_library)
+  const perSlot = useMemo(() => slotSpools(slotStatus, 'spoolman'), [slotStatus])
   const slotOf = useMemo(() => new Map([...(perSlot?.spools ?? [])].map(([slot, id]) => [id, slot])), [perSlot])
   const picker = useRef<(() => void) | null>(null)
   // Set once this opening has brought the current spool into view.
@@ -122,7 +104,7 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
 
-  // The slot's spool now, or the active spool. A slot chosen without vo_spoolman's status keeps what the card saw.
+  // The slot's spool now, or the active spool. A slot chosen without vo_spool_library's status keeps what the card saw.
   const current = slot ? (perSlot ? (perSlot.spools.get(slot.slot) ?? null) : slot.spool) : active
   const loaded = slot ? (perSlot ? perSlot.loadedSlot === slot.slot : slot.loaded) : true
   // The VO screen's no_spool_action: a slot with neither a spool nor a new tag waiting for one has nothing to clear.
@@ -185,7 +167,7 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
     />
   ) : (
     list.map((s) => {
-      const row = <SpoolRow key={s.id} spool={s} unit={unit} current={s.id === current} slot={slotOf.get(s.id) ?? null} disabled={busy} onClick={() => void choose(s)} />
+      const row = <SpoolRow key={s.id} spool={s} amount={<Amount spool={s} unit={unit} />} current={s.id === current} slot={slotOf.get(s.id) ?? null} disabled={busy} onClick={() => void choose(s)} />
       if (s.id !== current) return row
       return (
         <div key={s.id} ref={bringIntoView} className="flex min-w-0 scroll-mt-36 scroll-mb-3 items-center gap-1">
@@ -247,25 +229,12 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
           </div>
         )}
         {sorting && mats.length > 1 && !failed && ready && (
-          <MaterialChips>
-            <Choices<string> value={material ?? ''} onChange={(v) => setMaterial(v || null)} options={[{ value: '', label: t('spoolman.select.all_materials') }, ...mats.map((m) => ({ value: m, label: m }))]} />
-          </MaterialChips>
+          <MaterialChips materials={mats} value={material} onChange={setMaterial} />
         )}
       </div>
       <div className={`grid grid-cols-1 gap-1 ${available.length > 0 && !failed && ready ? 'mt-2' : ''}`}>{body}</div>
       {editSpool && <SpoolWeightDialog spool={editSpool} onClose={() => setEditing(null)} />}
     </Dialog>
-  )
-}
-
-/** The material chips, in one line that scrolls sideways on a phone. */
-function MaterialChips({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useScrollEdges(ref)
-  return (
-    <div ref={ref} className="mt-1 py-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&>div]:w-max max-sm:[&>div]:flex-nowrap">
-      {children}
-    </div>
   )
 }
 
@@ -290,42 +259,19 @@ export function SpoolWeightDialog({ spool, onClose }: { spool: Spool; onClose: (
     >
       <div className="grid gap-1.5">
         <input className="field num" type="number" inputMode="numeric" min={0} max={max} step={1} autoFocus aria-label={title} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
-        <span className={`text-[12px] ${grams == null ? 'text-bad' : 'text-ink-3'}`}>{t('spoolman.weight.range', { max })}</span>
+        <span className={`text-[12px] ${grams == null ? 'text-bad' : 'text-ink-3'}`}>{t('spoolman.weight.range', { min: 0, max })}</span>
       </div>
     </Dialog>
   )
 }
 
-/** A spool, with the slot that has it, as on the VO screen. */
-function SpoolRow({ spool, unit, current, slot, disabled, onClick }: { spool: Spool; unit: 'weight' | 'length'; current: boolean; slot: number | null; disabled: boolean; onClick: () => void }) {
+/** What's left on a spool, of what it held. */
+function Amount({ spool, unit }: { spool: Spool; unit: 'weight' | 'length' }) {
   const [left, total, fmt] = unit === 'length' ? [spool.remaining_length, spool.initial_length, fmtLength] : [spool.remaining_weight, spool.initial_weight, fmtWeight]
-  const details = [`#${spool.id}`, spool.filament.material, spool.location, spool.last_used ? t('spoolman.select.last_used', { ago: fmtAgo(spool.last_used / 1000) }) : t('spoolman.select.never_used')].filter(Boolean)
   return (
-    <button
-      type="button"
-      aria-current={current || undefined}
-      disabled={disabled}
-      onClick={onClick}
-      className={`grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl border-0 px-2.5 py-2 text-left text-ink ${current ? 'bg-accent-tint shadow-[inset_0_0_0_1px_var(--accent)]' : 'bg-transparent enabled:hover:bg-hover'}`}
-    >
-      {/* On a phone the filament left goes under the name, which gets the row's width. */}
-      <span className="flex max-sm:row-span-2">
-        <SpoolIcon spool={spool} size={40} />
-      </span>
-      <span className="min-w-0 max-sm:col-span-2">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{spool.filament_name}</span>
-          {slot != null && <span className={`pill pill-xs ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
-        </span>
-        <span className="block truncate text-[12px] text-ink-3">
-          {details.join(' · ')}
-          {spool.comment && ` · ${spool.comment}`}
-        </span>
-      </span>
-      <span className="num text-[12.5px] text-ink-3 max-sm:col-start-2 sm:text-right">
-        <b className="font-semibold text-ink">{fmt(left)}</b> <span className="sm:block">/ {fmt(total)}</span>
-      </span>
-    </button>
+    <>
+      <b className="font-semibold text-ink">{fmt(left)}</b> <span className="sm:block">/ {fmt(total)}</span>
+    </>
   )
 }
 

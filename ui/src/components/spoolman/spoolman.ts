@@ -1,6 +1,7 @@
 // Spoolman logic ported from the Fluidd fork's Spoolman store and card (src/store/spoolman/, src/components/widgets/
-// spoolman/), plus the per-slot spools Valve Oil's vo_spoolman Klipper module reports. Setting keys and sort keys
-// follow Fluidd's uiSettings.spoolman, so both UIs share them in the `fluidd` database namespace.
+// spoolman/), plus the per-slot spools Valve Oil's vo_spool_library Klipper module reports. The printer's own spool
+// library answers in the same shapes (library.ts). Setting keys and sort keys follow Fluidd's uiSettings.spoolman, so
+// both UIs share them in the `fluidd` database namespace.
 import type { MessageKey } from '../../i18n'
 import { collator } from '../files/fs'
 import { isRecord, record, strings } from '../../lib/json'
@@ -26,6 +27,8 @@ export type RawFilament = {
   settings_bed_temp?: number
   color_hex?: string
   multi_color_hexes?: string
+  /** In the printer's library, the filament library's ID. A Spoolman server puts IDs of its own there. */
+  external_id?: string
 }
 
 export type RawSpool = {
@@ -286,12 +289,12 @@ export function registration(status: Record<string, unknown> | undefined) {
 
 /** Without an entry the switch keeps the saved starting weight. An entry of 0 uses the catalog's. */
 export function registrationCommand(on: boolean, entry?: string) {
-  if (entry === undefined) return `VO_SPOOLMAN_SLOT AUTO_CREATE=${on ? 1 : 0}`
+  if (entry === undefined) return `VO_SPOOL_LIBRARY AUTO_CREATE=${on ? 1 : 0}`
   const grams = entry.trim() === '' ? 0 : wholeGrams(entry, 100000)
-  return grams == null ? null : `VO_SPOOLMAN_SLOT AUTO_CREATE=1 WEIGHT=${grams}`
+  return grams == null ? null : `VO_SPOOL_LIBRARY AUTO_CREATE=1 WEIGHT=${grams}`
 }
 
-// ---- per-slot spools from vo_spoolman ----
+// ---- per-slot spools from vo_spool_library ----
 
 /** `needsSpool`: slots whose spool tag belongs to no spool yet, so they have none. */
 export type SlotSpools = { loadedSlot: number | null; spools: Map<number, number>; needsSpool: Set<number> }
@@ -304,10 +307,14 @@ const slotNumber = (v: unknown) => {
   return n >= 0 && n <= QIDI_BOX_EXTERNAL_SLOT ? n : null
 }
 
-/** vo_spoolman's status: `spools` maps 'slotN' to a spool ID, `loaded_slot` is 'slotN' or null, `needs_spool` lists
- * 'slotN's with a new spool tag and no spool. */
-export function slotSpools(status: Record<string, unknown> | undefined): SlotSpools | null {
-  if (!status) return null
+/** Where spools are kept: in the printer's library or on a Spoolman server. */
+export type SpoolPlace = 'library' | 'spoolman'
+
+/** vo_spool_library's status: `spools` maps 'slotN' to a spool ID, `loaded_slot` is 'slotN' or null, `needs_spool` lists
+ * 'slotN's with a new spool tag and no spool, and `place` says whose spools they are. Null unless they're `place`'s, as
+ * each place numbers its own. */
+export function slotSpools(status: Record<string, unknown> | undefined, place: SpoolPlace): SlotSpools | null {
+  if (status?.place !== place) return null
   const spools = new Map<number, number>()
   for (const [k, v] of Object.entries(record(status.spools))) {
     const slot = slotNumber(k)
@@ -322,7 +329,7 @@ export function slotSpools(status: Record<string, unknown> | undefined): SlotSpo
 }
 
 /** Changes when the loaded slot, a slot's spool or the slots needing a spool change. Registration settings share
- * vo_spoolman's status but don't change which spools a slot list needs. */
+ * vo_spool_library's status but don't change which spools a slot list needs. */
 export function assignmentKey(slots: SlotSpools | null): string | null {
   return slots && `${slots.loadedSlot}:${[...slots.spools].join()}:${[...slots.needsSpool].join()}`
 }
