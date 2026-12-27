@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link2, Plus, Share2 } from 'lucide-react'
 import { CancelButton, confirm, Dialog, Empty, ErrorNotice, Field, Notice, SectionLabel } from '../ui'
 import { attempt } from '../toast'
-import { PairingButtons, PairingQuestion, pairingTitle, ShareSwitches } from '../printers/Pairing'
+import { PairingButtons, PairingQuestion, pairingTitle, ShareSwitches, usePairingAnswer } from '../printers/Pairing'
 import { endedText, usePairingPutAway } from '../printers/PairingHost'
 import { printerState } from '../printers/PrinterMenu'
 import { kindNames, printerDetails } from '../printers/names'
@@ -28,6 +28,7 @@ function Printers({ peers }: { peers: Peers }) {
   const [reviewing, setReviewing] = useState(false)
   const [busy, whileBusy] = useBusy()
   const question = usePairingPutAway()
+  const answering = usePairingAnswer()
   const { printers, found, notShared } = peers
   const start = (id: string) => void whileBusy(() => attempt(() => pair({ id })))
   const leave = async (id: string, name: string | null) => {
@@ -53,9 +54,9 @@ function Printers({ peers }: { peers: Peers }) {
       {question && (
         <SettingsCard title={pairingTitle(question)} icon={ICON}>
           <div>
-            <PairingQuestion pairing={question} />
+            <PairingQuestion pairing={question} answering={answering} />
             <div className="mt-3 flex justify-end gap-2">
-              <PairingButtons pairing={question} />
+              <PairingButtons pairing={question} answering={answering} />
             </div>
           </div>
         </SettingsCard>

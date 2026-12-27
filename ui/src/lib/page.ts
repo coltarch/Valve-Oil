@@ -29,6 +29,25 @@ export function resolveAddress(address: string, base: string): string {
   return /^\s*\/(?!\/)/.test(address) ? new URL(`${base}${address.trim()}`).toString() : new URL(address, `${base}/`).toString()
 }
 
+// ---- leaving the page ----
+
+let leaving = false
+
+/** Has the browser ask before the page goes away while something on it is `unsaved`. Returns how to stop that. */
+export function askBeforeUnload(unsaved: () => boolean) {
+  const ask = (e: BeforeUnloadEvent) => {
+    if (!leaving && unsaved()) e.preventDefault()
+  }
+  window.addEventListener('beforeunload', ask)
+  return () => window.removeEventListener('beforeunload', ask)
+}
+
+/** Goes to `address` in this page's place, whatever is unsaved on it. */
+export function leaveFor(address: string) {
+  leaving = true
+  location.replace(address)
+}
+
 // ---- browser storage ----
 
 // What belongs to the browser and is the same for every printer shown in it. Everything else is a printer's own: under

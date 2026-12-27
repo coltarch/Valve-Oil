@@ -106,8 +106,28 @@ it('asks on the printer that was asked, naming the whole group, and only there t
   page.answer = () => [200, max4With(plus5)]
   await press('Accept', dialog)
   expect(paths(page.sent)).toEqual(['POST /pair/accept'])
+  expect(page.sent[0].body).toEqual({ digits: '604218' })
   expect(page.dialog()).toBeNull()
   expect(page.text()).toContain('Paired with Plus 5')
+})
+
+it('accepts only the digits that were shown, and says when another printer is asking by then', async () => {
+  const page = await open({ ...max4With(), pairing: pairing('asked') })
+  // The Shed asks while the answer is on its way, which this page hears of only after Accept.
+  page.answer = () => {
+    page.states[ORIGIN] = { ...max4With(), pairing: { ...pairing('asked', { digits: '113355' }), printer: { ...NEW, id: S5, name: 'Shed' } } }
+    return [409, { message: 'Shed is asking to pair now. Compare the digits again.' }]
+  }
+  await press('Accept', page.dialog()!)
+  expect(page.sent[0].body).toEqual({ digits: '604218' })
+  expect(page.dialog()!.textContent).toContain('Shed is asking to pair now. Compare the digits again.')
+  expect(page.dialog()!.textContent).toContain('113 355')
+  page.answer = () => [409, { message: 'No printer is asking to pair any more.' }]
+  page.states[ORIGIN] = max4With()
+  await press('Accept', page.dialog()!)
+  expect(page.sent[1].body).toEqual({ digits: '113355' })
+  expect(page.dialog()).toBeNull()
+  expect(page.text()).toContain('No printer is asking to pair any more.')
 })
 
 it('shows the digits on the printer that asked, with only Cancel, and why pairing ended', async () => {

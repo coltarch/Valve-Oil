@@ -93,6 +93,54 @@ it('says which printer is not answering, and goes on once it is back', async () 
   expect(away()).toEqual({ name: 'Plus 5', first: false })
 })
 
+it.each(['startPeers', 'followFirst'] as const)('leaves the page of a printer that was unpaired, once the first printer says so (%s)', async (start) => {
+  const page = await startPage(`${THROUGH_P5}/valve-oil/#/tune`, { [ORIGIN]: max4With(plus5, smart5), [THROUGH_P5]: plus5With(max4) })
+  page.peers[start]()
+  await settle()
+  const { askBeforeUnload } = await import('../lib/page')
+  const stopAsking = askBeforeUnload(() => true)
+  const held = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  expect(held()).toBe(true)
+  // Paired with it still, only not reached.
+  act(() => page.change(ORIGIN, { printers: [{ ...plus5, online: false }] }))
+  expect(page.went).toEqual([])
+  act(() => page.change(ORIGIN, { printers: [smart5] }))
+  act(() => page.change(ORIGIN, { printers: [] }))
+  expect(page.went).toEqual([`${ORIGIN}/`])
+  // An editor with unsaved changes can't hold the page.
+  expect(held()).toBe(false)
+  stopAsking()
+})
+
+it('stays on a page while nothing says that its printer was unpaired', async () => {
+  const saved = { 'vo-printers': JSON.stringify(max4With(smart5)) }
+  const { printers: _, ...unlisted } = max4With()
+  // Away, without the service, unable to read its own group, and an answer that isn't one.
+  for (const answer of [null, 404, 502, { ...max4With(), id: null }, unlisted]) {
+    const page = await startPage(`${THROUGH_P5}/valve-oil/`, { [ORIGIN]: answer, [THROUGH_P5]: plus5With() }, saved)
+    page.peers.startPeers()
+    await settle()
+    await settle(10_000)
+    expect(page.went).toEqual([])
+  }
+  // It restarts, and its Plus 5 is still there.
+  const page = await startPage(`${THROUGH_P5}/valve-oil/`, { [ORIGIN]: max4With(plus5), [THROUGH_P5]: plus5With(max4) })
+  page.peers.startPeers()
+  await settle()
+  Object.assign(page.states, { [ORIGIN]: null })
+  page.sockets.forEach((socket) => socket.onclose?.())
+  await settle(10_000)
+  Object.assign(page.states, { [ORIGIN]: max4With(plus5) })
+  await settle(10_000)
+  expect(page.went).toEqual([])
+  // Its own address needs no other printer.
+  const own = await startPage(`${ORIGIN}/valve-oil/`, { [ORIGIN]: max4With(plus5) })
+  own.peers.startPeers()
+  await settle()
+  act(() => own.change(ORIGIN, { printers: [] }))
+  expect(own.went).toEqual([])
+})
+
 it('opens another printer on the same screen, and the first one at the root', async () => {
   const page = await startPage(`${ORIGIN}/valve-oil/#/files/config/printer.cfg`, { [ORIGIN]: max4With(plus5) })
   await watch(page, page.peers.useMenu)
