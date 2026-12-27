@@ -174,10 +174,11 @@ it('offers to refresh a list with no spools to choose from, archived ones includ
   }
 })
 
-it("has a Spoolman spool's grams left in amber below 100, on its card and in Spool selection", async () => {
+it("draws a Spoolman spool with what's left and has its grams in amber below 100, on its card and in Spool selection", async () => {
   vi.useFakeTimers()
-  const unknown = spool(8, 0, { initial_weight: null, remaining_weight: null, filament: { ...filament, weight: null } })
-  const p = await page({ rows: [spool(3, 99.4), spool(4, 0), spool(5, 100), spool(6, 99.6), unknown] })
+  const red = { ...filament, color_hex: 'FF0000' }
+  const unknown = spool(8, 0, { initial_weight: null, remaining_weight: null, filament: { ...red, weight: null } })
+  const p = await page({ rows: [...[[3, 99.4], [4, 0], [5, 100], [6, 99.6]].map(([id, left]) => spool(id, left, { filament: red })), unknown] })
   const amber = (el: Element) => [...el.querySelectorAll('.text-warn')].map(text)
   const list = await p.selection(null)
   expect(amber(list.ownerDocument.body).sort()).toEqual(['0 g', '99.4 g'])
@@ -185,4 +186,7 @@ it("has a Spoolman spool's grams left in amber below 100, on its card and in Spo
   p.slots({ loaded_slot: 'slot0', spools: { slot0: 3, slot1: 5, slot2: 8 } })
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(amber(card)).toEqual(['99 g'])
+  // Two are drawn part of the way round, and the one whose weight isn't known all the way. None has a ring that says it.
+  expect([...card.querySelectorAll('[fill^="url"]')].map((x) => x.tagName.toLowerCase())).toEqual(['path', 'path', 'circle'])
+  expect(document.querySelector('[stroke="var(--accent)"]')).toBeNull()
 })
