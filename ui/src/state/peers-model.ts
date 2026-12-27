@@ -34,6 +34,8 @@ export type Peers = Doing & {
   /** The switches this printer has. Spools kept elsewhere have none. */
   share: Partial<Record<ShareKind, boolean>>
   printers: PairedPrinter[]
+  /** The answer had a list of printers. Without one, an empty `printers` doesn't mean that none is paired. */
+  listed: boolean
   found: FoundPrinter[]
   /** `digits` is empty until both printers have what they're worked out from. */
   pairing: { side: 'asking' | 'asked'; printer: Named; group: string[]; digits: string } | null
@@ -73,6 +75,7 @@ export function parsePeers(value: unknown): Peers | null {
     model: self.model,
     ...doing(value),
     share: Object.fromEntries(SHARE_KINDS.filter((kind) => typeof share[kind] === 'boolean').map((kind) => [kind, share[kind]])),
+    listed: Array.isArray(value.printers),
     printers: each(value.printers, (v) => {
       const printer = named(v)
       const needed = record(v.update_needed)
