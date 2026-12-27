@@ -117,6 +117,14 @@ A zip of several files made while a print runs or is paused SHALL store the file
 - **WHEN** an operator downloads three files as a zip during a print
 - **THEN** the zip holds the three files uncompressed
 
+### Requirement: Selecting several files is in plain sight
+Files SHALL show a checkbox on every file and folder in each of its views, and History → Timelapse on every timelapse, without the pointer over it. Files SHALL offer to select everything in the open folder or search in each view, until everything is selected.
+
+#### Scenario: Delete a folder's files from the Grid view
+- **WHEN** an operator with a mouse opens G-code files in the Grid view
+- **THEN** every file shows its checkbox and **Select all** is on the page
+- **AND** selecting all of them offers to delete them together
+
 ### Requirement: Several timelapses download and delete together
 History → Timelapse SHALL let the operator select several timelapses, or all of them, and download or delete the selection. Several SHALL download as one uncompressed zip, without the videos' preview images. Deleting SHALL ask once and SHALL delete each video's preview image with it. The zip SHALL be deleted from the printer after its download, and SHALL NOT show among the timelapses meanwhile.
 
