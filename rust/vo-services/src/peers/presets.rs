@@ -238,8 +238,7 @@ impl Home for Database {
             list.own.insert("ids".into(), ids.into());
         }
         let now: Vec<Entry> = named.iter().map(entry).collect();
-        let marks = ["mark", "last_mark"].map(|name| list.own.get(name).and_then(Value::as_str));
-        let put_back = marks[0].is_some() && (presets.is_none() || !marks.contains(&mark.as_deref()));
+        let put_back = list.earlier(mark.as_deref()) || presets.is_none();
         if !put_back {
             look_for_an_old_page(list, &now);
         }
@@ -252,9 +251,7 @@ impl Home for Database {
     }
 
     fn changed(&self, list: &mut List, there: Option<&[Entry]>) {
-        // The mark in the database stays good until the new one is there.
-        list.own.insert("last_mark".into(), json!(lock(&self.read).mark));
-        list.own.insert("mark".into(), json!(share::uuid()));
+        list.mark(lock(&self.read).mark.as_deref());
         if let Some(there) = there {
             let earlier = list.own.entry("earlier").or_insert_with(|| json!([]));
             if let Value::Array(earlier) = earlier {
@@ -271,13 +268,13 @@ impl Home for Database {
                 read.presets = Some(named);
             }
         }
-        let Some(mark) = list.own.get("mark").and_then(Value::as_str).map(str::to_string) else {
-            return;
-        };
-        if read.mark.as_deref() == Some(mark.as_str()) || self.put(MARK, &json!(mark)).is_ok() {
-            list.own.insert("last_mark".into(), json!(mark));
+        if let Some(mark) = list.to_mark(read.mark.as_deref()) {
+            if self.put(MARK, &json!(mark)).is_err() {
+                return;
+            }
             read.mark = Some(mark);
         }
+        list.marked();
     }
 
     fn ready(&self) -> bool {
@@ -535,8 +532,8 @@ mod tests {
         let arrived = vec![item(1, "PLA 220"), item(2, "ABS"), item(3, "TPU")];
         let shared = || {
             let mut list = List::default();
-            list.noticed(&log, &was, &alike, "", false);
-            list.noticed(&log, &arrived, &alike, "", false);
+            list.noticed(&log, "", &was, &alike, "", false);
+            list.noticed(&log, "", &arrived, &alike, "", false);
             let was: Value = was.iter().map(preset).collect();
             list.own.insert("earlier".into(), json!([was]));
             list
@@ -545,7 +542,7 @@ mod tests {
             let mut list = shared();
             let place = list.place().1;
             look_for_an_old_page(&mut list, now);
-            list.noticed(&log, now, &alike, "", false);
+            list.noticed(&log, "", now, &alike, "", false);
             list.place().1 - place
         };
         assert_eq!(look(&arrived), 0);

@@ -241,12 +241,7 @@ impl Follower {
         let mut new = Vec::new();
         for event in &events {
             let kind = Kind::of(&event.what);
-            if self
-                .store
-                .all()
-                .iter()
-                .any(|destination| destination.kinds.contains(&kind))
-            {
+            if self.store.all().iter().any(|destination| destination.wants(kind)) {
                 self.publish(kind, event);
             }
             if self.alerts.asked().is_some() {

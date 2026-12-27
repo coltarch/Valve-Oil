@@ -1,8 +1,8 @@
 // A paired printer's page while it isn't answering, from the printer in between (away.html).
 import { useEffect } from 'react'
-import { useAwayPrinter, useMissingPrinter } from '../../state/peers'
+import { useAwayPrinter, useMissingName } from '../../state/peers'
 import { isRecord } from '../../lib/json'
-import { pageOrigin, printerBase } from '../../lib/page'
+import { printerBase } from '../../lib/page'
 import { t } from '../../i18n'
 import { NoPrinter } from './NoPrinter'
 import { OtherPrinters } from './PrinterMenu'
@@ -20,7 +20,7 @@ async function answers(): Promise<boolean> {
 }
 
 export function Away() {
-  const { name, unpaired } = useMissingPrinter()
+  const name = useMissingName()
   const first = useAwayPrinter()?.first ?? false
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -35,10 +35,6 @@ export function Away() {
       clearTimeout(timer)
     }
   }, [])
-  // Not one of the paired printers, as after it was unpaired.
-  useEffect(() => {
-    if (unpaired) location.replace(`${pageOrigin()}/`)
-  }, [unpaired])
   return (
     <div className="h-full overflow-auto">
       <NoPrinter title={name ? t('printers.away', { name }) : t('app.conn.unreachable')}>

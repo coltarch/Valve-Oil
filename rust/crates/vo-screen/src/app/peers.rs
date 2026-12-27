@@ -49,6 +49,9 @@ pub(super) struct Work {
     switches: Vec<(Kind, bool)>,
     /// The last list of items asked for.
     run: u64,
+    /// The last call's route and body.
+    #[cfg(test)]
+    sent: Option<(String, Value)>,
 }
 
 /// Follows the service on a thread of its own for as long as the screen runs.
@@ -88,6 +91,10 @@ impl App {
     fn peers_call(&mut self, call: Call, method: &'static str, route: String, body: Value) {
         if matches!(call, Call::Pair | Call::Address | Call::Answer) {
             self.state.peers_sending = true;
+        }
+        #[cfg(test)]
+        {
+            self.peers.sent = Some((route.clone(), body.clone()));
         }
         let failed = Reply::Done(call.clone(), Err(String::new()));
         self.peers_thread(move || Reply::Done(call, request(method, &route, Some(body))), failed);
@@ -264,8 +271,9 @@ impl App {
                 self.view.peers.offered.push(id);
             }
             Act::Accept(digits) => {
-                if peers.pairing.as_ref().is_some_and(|p| p.asked && !digits.is_empty() && p.digits == digits) {
-                    self.peers_call(Call::Answer, "POST", "v1/pair/accept".into(), json!({}));
+                // The digits the operator saw: the service refuses them when another printer is asking by now.
+                if peers.pairing.as_ref().is_some_and(|p| p.asked) && !digits.is_empty() {
+                    self.peers_call(Call::Answer, "POST", "v1/pair/accept".into(), json!({ "digits": digits }));
                 }
             }
             Act::Decline => self.peers_call(Call::Answer, "POST", "v1/pair/decline".into(), json!({})),
@@ -672,14 +680,43 @@ mod tests {
         state(&mut app, request.clone());
         app.gesture(Gesture::Tap(x, y));
         assert!(!app.state.peers_sending);
-        // Nor does a tap on the frame of a request another has replaced.
-        app.draw(Instant::now());
+        // Nor does one that went down before another request replaced it.
         app.gesture(Gesture::Press(x, y));
         let mut other = request;
         other["pairing"]["digits"] = json!("999999");
-        app.peers_state(Some(other));
+        state(&mut app, other);
         app.gesture(Gesture::Tap(x, y));
-        assert!(!app.state.peers_sending);
+        assert!(!app.state.peers_sending && app.peers.sent.is_none());
+    }
+
+    #[test]
+    fn accept_carries_the_digits_that_were_shown_and_a_refusal_shows_the_new_ones() {
+        let mut app = load("pair-asked");
+        // Another printer's request arrives after the last frame, before the tap.
+        let mut other = fixture("pair-asked")["peers"].clone();
+        other["pairing"]["printer"]["name"] = json!("Q2");
+        other["pairing"]["digits"] = json!("999999");
+        app.peers_state(Some(other));
+        tap(&mut app, accept());
+        assert_eq!(app.peers.sent, Some(("v1/pair/accept".into(), json!({"digits": "482913"}))));
+        let why = "Q2 is asking to pair now. Compare the digits again.";
+        done(&mut app, Call::Answer, refused(why));
+        assert_eq!(toast(&app), Some(why));
+        assert_eq!(shown(&app.state, &app.view), Some(screens::peers::Shown::Card));
+        tap(&mut app, Act::Accept("999999".into()));
+        assert_eq!(app.peers.sent.unwrap().1, json!({"digits": "999999"}));
+    }
+
+    #[test]
+    fn a_request_cant_be_accepted_before_its_digits_are_there() {
+        let mut app = load("pair-asked");
+        let mut v = fixture("pair-asked")["peers"].clone();
+        v["pairing"].as_object_mut().unwrap().remove("digits");
+        state(&mut app, v);
+        assert!(at(&app, &Act::Decline.into()).is_some());
+        assert!(!app.hits.iter().any(|(_, a)| matches!(a, Action::Peers(Act::Accept(_)))));
+        app.act(Act::Accept(String::new()).into());
+        assert_eq!(app.peers.sent, None);
     }
 
     #[test]
