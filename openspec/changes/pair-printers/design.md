@@ -1,0 +1,153 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. What shapes the approach:
+
+- `vo-qidi-agent` already announces the printer as QIDI's app did, every 5 seconds, with its address, model, and serial number. Stock printers send the same, so an announcement doesn't say Valve Oil is there. Nothing listens to them.
+- Moonraker trusts every private address by default, so a device on the network can usually control a printer already. Some operators have it ask for a login.
+- Since commit 11c406d1, a production page of Valve Oil UI talks only to the address that served it, because a link could otherwise send the SSH console's password, uploads, and commands to another host. The services check that a POST's `Origin` matches its `Host`.
+- Valve Oil UI is built with relative addresses and hash routes, so it loads under any path. Its requests start from `client.httpBase`, which is the page's origin without a path, and a few addresses, such as a camera's `/webcam/`, start at the root.
+- `vo-services filaments` is the only writer of the operator's filaments and, with `add-spool-library`, of the spools. `vo-services notify` is the only writer of notification services. Presets are a list in Moonraker's database that Fluidd and both UIs write.
+- Two printers number their own filaments from `QFJ00`, so an ID alone doesn't name a filament. A tag Valve Oil writes also holds the filament's name, and a printer that knows the name under another ID uses its own.
+- Klipper reads the filament library again within 2 seconds of any commit to `filaments.db`, also during a print.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- No main printer. Any one can be off, or the one the operator starts from.
+- The owner of each kind of data stays its only writer.
+- A printer that isn't paired runs almost nothing new.
+
+**Non-Goals:**
+
+- Working across the internet. An operator who wants that has Tailscale or ZeroTier.
+- Protecting printers from someone who controls one of the group.
+
+## Decisions
+
+### One service carries everything between printers
+
+`vo-services peers` runs as `vo-peers.service` on `127.0.0.1:7140`, as qidi, at the notification service's CPU and disk priority. It finds printers, pairs, keeps the group, answers which address a printer has, and carries changes. It doesn't know what a filament is. The owners take and give changes over loopback, refusing any other `Host` as the spool library does.
+
+Nginx gets three routes in the package's block:
+
+| Route | For | Access |
+|---|---|---|
+| `/vo-peers/` | Both UIs | Moonraker, as the other services |
+| `/vo-peer/` | Other printers | The service checks the pair's key. Only the greeting and a pairing request need none. |
+| `/printer/<id>/` | Browsers going to a paired printer | See below |
+
+### Finding printers
+
+The service listens for the announcements on UDP 5729 and on multicast 239.255.255.250 port 5863. It asks an address it hasn't heard of for its greeting, and again after an hour if there was none. The announcements themselves stay as QIDI's app sends them. A printer's group identity is a UUID made on first use, not the serial number, so a swapped mainboard or a wiped printer is a new one. When an announcement or a message comes from a known printer at a new address, the address is saved once its key has been checked there.
+
+### Pairing
+
+The printers agree on a key with X25519. The asking printer first sends a hash of its public key, and sends the key only after it has the other's. The six digits come from both keys, so nobody in between can search for a key that gives the same digits. A request lasts 5 minutes and is kept in memory alone.
+
+Every two printers in a group have a key of their own. The printer that accepted makes a key for each remaining pair of old and new members and gives each printer its own over the connections that exist. One that is off gets its keys and the new list when it is back. The list of members carries a counter for each entry, and a removal is an entry too, so an old copy can't bring a printer back.
+
+A key shared by the group was rejected, because removing a printer would mean changing it everywhere at once.
+
+### Messages
+
+Each message and answer is one HTTP request with a body sealed with ChaCha20-Poly1305, under a key derived for the pair and the direction. Before its first message a printer asks the other for a random number, which each message then carries with a counter that only goes up, so a repeated message is refused. A restart asks for a new number. This keeps notification tokens off the network in the clear and needs only `ring`. TLS with a certificate for each printer was rejected, as it needs a crate to make certificates and gives browsers nothing.
+
+### Going to another printer keeps the address
+
+Nginx passes `/printer/<id>/…` on to that printer's port 80, with the original request path undecoded, the browser's `Host`, and WebSocket upgrades. The page comes from the other printer, so its release and its services always match, and its services' `Origin` check passes as it stands. The browser still talks to one host only, which is what commit 11c406d1 is for.
+
+- **The address isn't in nginx's configuration.** The route's `auth_request` goes to `vo-peers`, which answers with the printer's address in a header that `proxy_pass` uses. An address change needs no root, file, or reload. Only an ID in the group gets an address, so the route can't reach anything else.
+- **Access.** `vo-peers` asks this printer's Moonraker about the browser as the other routes do. The request's own `Authorization` header and token are for the printer behind it, so a browser that had to log in here gets a cookie from `/vo-peers/` when it picks a printer. The cookie is `HttpOnly` and `SameSite=Strict`, covers `/printer/`, and lasts as long as the browser session. A request with neither goes to this printer's own page.
+- **The menu** always asks `/vo-peers/` at the root, so it is the first printer's list whichever printer is shown, and picking the first one goes back to `/`. That call's answer is only ever added to, since pages of other releases read it.
+- **Nothing is written on the way.** Request buffering is off and answers are never put in a temporary file.
+- **Cameras** use the stills an adaptive camera already uses, rather than the stream.
+
+One page that opens a connection to each printer's own address was rejected. It would drive other releases' printers with the first one's UI, need every printer to allow other origins, and not work when only one printer is exposed. A plain link to the other printer was rejected because the operator wants one address.
+
+### The UI under a path
+
+`client.httpBase` becomes the page's folder, and one helper resolves the addresses that start at the root, such as a camera's. `readLocal` and `saveLocal` put the printer's ID in front of the key under `/printer/<id>/`, except for the language, theme, and other choices that belong to the browser. `sessionStorage` goes through the same helper. A check fails on a new use of `location.origin`, `localStorage`, or `sessionStorage` outside the helpers.
+
+### How changes are ordered
+
+Every shared item has a number that goes up by one past the highest its printer has seen, and the UUID of the printer that made the change. The higher number wins, then the higher UUID. Clocks aren't used, as a printer without internet can have any time. A deletion is a change like any other and is remembered.
+
+Each owner also numbers its changes in the order it stored them, whoever made them. Another printer asks for what comes after the last one it has, in pages, so a printer that is on passes on changes between two that never are at the same time. The numbering has a UUID that is made with the database. A printer that asks with an unknown one, or for a number past the end, as after a backup is put back, gets everything again, which changes nothing it already has.
+
+A change is announced to the others at once, and each asks every 60 seconds anyway.
+
+### Identity
+
+Every shared item is known by a random UUID (version 4), made by the printer that makes the item. Printers never compare names, addresses, or local IDs to decide what is the same.
+
+| Item | Its UUID is made | What stays local |
+|---|---|---|
+| Own filament | When it is added, or by the update for ones there already | The `QFJ` to `QFM` ID that slots hold |
+| Spool | When it is first shared | The number Klipper's slots hold |
+| Preset | When it is added, as Valve Oil UI does already. One with a number from Fluidd gets a UUID in its place. | Nothing |
+| Notification service | When it is added, or by the update | Its number, and how its last message went |
+
+An edit of Valve Oil's filament goes by the shipped ID. The library already promises that no release reuses one, so it is as good as a UUID and is the same on printers that have never met.
+
+Numbers made in order were rejected for spools, even with the library's own ID in front. After a backup is put back, the library gives a new spool a number that an earlier one had, and the others would take it for that one.
+
+**Joining.** What looks the same is only a suggestion to the operator. That is the same name, or the same address for a notification service. Joining records that one UUID now means the other, the higher one always giving way, so two printers that join the same pair apart agree. The record is a change like any other and is kept, so a printer that was off, a spool, or a slot that still has the old UUID finds the joined item. Two own filaments with one name can't both be in a printer's library, whose readers go by name, so the one that arrives waits until the operator answers.
+
+Two spools with the same tag UID are joined without asking, because the UID is the physical tag's.
+
+**Tags.** A tag Valve Oil writes in QIDI's layout holds the filament's local ID and name, and that sector of a MIFARE tag has no room left for a UUID. Each filament therefore keeps every pair of ID and name it has had on any printer, and a tag with one of them is that filament. A pair that two filaments have had goes by this printer's own, as now. Tags already written keep working.
+
+### Filaments
+
+Tables are added to `filaments.db` beside `operator`, which keeps its shape, so an earlier release still opens the file. They hold each item's UUID, order, deletion, joins, and earlier IDs and names. A filament from another printer gets a free local ID from the existing `allocate`, so slots keep their meaning without being rewritten.
+
+An item and its order are written in one transaction, and what was fetched from whom is kept in `vo-peers`' own file, so Klipper's check of the database isn't set off by anything but a change.
+
+Changes from others wait in a table while a print runs or is paused, judged with `addons::busy_state`, and while Moonraker doesn't answer. A deletion also waits while a slot has the filament.
+
+### Spools
+
+Tables are added to `spools.db`, empty until spools are shared. `spool.used` stays this printer's own count, which only goes up. The others' counts are kept by spool and printer, and a higher one replaces a lower one, so nothing is counted twice whatever order it comes in. After an earlier `spools.db` is put back, a printer takes its own count from the others when theirs is higher. Used is the sum, and left is the starting weight minus that.
+
+Two joined spools keep the counts apart by printer, and the starting weight is set so that what's left is that of the printer that used it last. The printer and number a spool started with are kept to show and search, not to find it by. Spools in `loose` aren't shared.
+
+A spool's filament has its library ID from `add-spool-library`, which is this printer's own. It is sent as the shipped ID or the filament's UUID, and the printer that gets it saves its own ID for that filament. When that printer doesn't share filaments and lacks the one named, the spool has no ID there and goes by its brand, name, and material.
+
+### Presets
+
+`vo-peers` owns the shared copy, since no Valve Oil service owns Fluidd's list. It compares the list by UUID with what it last wrote when it asks the others, takes differences as this printer's changes, and writes the list back when others changed it. A preset fits when Klipper has each active heater and fan, each target is within the limits both UIs use, and Klipper has the commands its G-code starts lines with. One that doesn't fit stays in the shared copy only, so neither UI nor Fluidd needs to know about it.
+
+### Notification services and alerts
+
+`vo-notify` gives and takes its services with their addresses. What it last sent and whether that worked stays local. Alerts are the events it already finds. While a paired printer shares alerts it follows the printer even without a service, and gives the last events to `vo-peers`, which holds those of the others for the pages that are open. A page shows an alert once, by its number, and only while it still holds.
+
+### Release downloads
+
+After a check, the updater leaves the checksum and feed for `vo-peers`, which tells the others. A printer that hears of a checksum it hasn't seen, on its own feed, starts the existing check through `vo-status`. The check asks GitHub, so a paired printer can only cause a question, never an answer.
+
+`run_latest_installer` first opens `http://127.0.0.1:7140/release/<checksum>`, which `vo-peers` answers with a paired printer's copy, or 404. The same checksum test follows, with GitHub's checksum. Any failure goes on to GitHub within the same run. The copy is given up below 200 KB/s over a minute. The archive that passed the test moves to `~/.cache/valve-oil/release/<checksum>.tar.gz` instead of being deleted, when a paired printer shares downloads. A printing or paused printer answers that it has none, since reading 74 MB would compete with Klipper for storage.
+
+Nobody downloads a release only for the others. The first printer that installs one does, so a group with automatic updates off downloads nothing.
+
+### Versions
+
+The greeting has a number for the messages and one for each kind of sharing. A kind is shared when both printers know a number in common. Otherwise it stays as it is and Settings names the older printer.
+
+## Risks / Trade-offs
+
+- [Whoever can open one printer controls all of them, and a printer that is taken over can act on the others through an open page] → The pairing question says so, and both printers must accept. It is close to what a network that Moonraker trusts already allows.
+- [Someone with access to both UIs on a shared network can pair other people's printers] → They can already control both. The touchscreen shows the request, and either side can unpair.
+- [A paired printer's page passes through one that is printing] → Nginx already runs behind Klipper for the CPU, cameras are stills, and nothing is written. The PR should have a measurement of nginx's CPU on a printing printer with a camera and an upload passing through.
+- [Two changes to one item while printers are apart lose one of them] → That is rare and both printers show the same result. Asking each time would interrupt for something the operator can redo.
+- [An operator who joins two different filaments by mistake can't take them apart] → The list shows both sets of values, and a filament can be added again.
+- [An external spool swapped to another printer without **New spool** is still charged on the first] → `add-spool-library` has the same limit on one printer.
+- [A preset's G-code runs on another model] → It only goes to a printer that has its commands, and the filament and preset switches are apart.
+- [The first printer is off] → Any other paired printer's address works the same way.
+- [Another service takes memory] → The others of its kind measure 2 to 3 MB. Without paired printers it only listens.
+
+## Migration Plan
+
+`add-spool-library` is merged and archived first, as two of its requirements change here. An update adds the service, the routes, and the empty tables, and shares nothing until printers are paired. Going back to an earlier release stops the service. Its databases open there, since only tables were added, and pairing goes on after the next update. Uninstall removes the service and routes and leaves `printer_data/valve_oil/printers.json` for a later install, as notification services are left.

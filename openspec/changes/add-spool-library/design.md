@@ -46,13 +46,13 @@ The library is served under `/spools/api/v1/` by the existing service.
 | `PATCH` and `DELETE spool/<id>` | Weights and deletion |
 | `POST spool/slot` | Find, start, or change a slot's spool |
 
-Spools have Spoolman's shape, so both UIs' parsing is shared. `GET spool` returns 50 rows, never more than 200, and whether there are more. Pages continue from the last row's use time and ID rather than an offset, which would walk every row before it.
+Spools have Spoolman's shape, so both UIs' parsing is shared. The filament's library ID is its `external_id`, which both UIs use only for the library's spools, since a Spoolman server puts IDs of its own there. `GET spool` returns 50 rows, never more than 200, and whether there are more. Pages continue from the last row's use time and ID rather than an offset, which would walk every row before it.
 
 Nginx passes `/vo-filaments/` to the same port, so `/spools/` answers only when the request's `Host` is the loopback address and port. The UIs go through Moonraker's proxy and its authorization.
 
 ### One call from Klipper for a slot
 
-When the loaded slot has no spool, a tag is read, the operator starts or picks a spool, or a slot's filament changes, `vo_spool_library` calls Moonraker's `vo_spool_library_slot` with the slot, its spool if any, the tag's UID, and the filament and colors. The patch forwards it as `POST spool/slot` and answers `_VO_SPOOL_LIBRARY_TAG`, as for a Spoolman tag. A reading tag only looks for its spool. A spool is started when the slot loads, so a spool that is never used leaves nothing behind.
+When the loaded slot has no spool, a tag is read, the operator starts or picks a spool, or a slot's filament changes, `vo_spool_library` calls Moonraker's `vo_spool_library_slot` with the slot, its spool if any, the tag's UID, and the filament's library ID, brand, name, material, and colors. The patch forwards it as `POST spool/slot` and answers `_VO_SPOOL_LIBRARY_TAG`, as for a Spoolman tag. A reading tag only looks for its spool. A spool is started when the slot loads, so a spool that is never used leaves nothing behind.
 
 Klipper asks again on its next check while there is no answer. It keeps only the 17 slots' spools, in a saved variable of its own. The tags are in the library's database alone.
 
@@ -65,16 +65,18 @@ The library registers `vo_spool_library_slot` and `vo_spool_library_set_active`,
 `printer_data/valve_oil/spools.db` is separate from `filaments.db`, which an install writes and can roll back.
 
 ```sql
-CREATE TABLE filament (id INTEGER PRIMARY KEY, vendor TEXT, name TEXT, material TEXT, colors BLOB,
-                       UNIQUE (vendor, name, material, colors));
+CREATE TABLE filament (id INTEGER PRIMARY KEY, library TEXT, vendor TEXT, name TEXT, material TEXT, colors BLOB);
 CREATE TABLE spool (id INTEGER PRIMARY KEY AUTOINCREMENT, filament INTEGER NOT NULL, start INTEGER,
                     used INTEGER NOT NULL DEFAULT 0, first INTEGER, last INTEGER);
 CREATE TABLE tag (uid BLOB PRIMARY KEY, spool INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE loose (slot INTEGER PRIMARY KEY, spool INTEGER NOT NULL);
+CREATE INDEX filament_text ON filament (vendor, name, material, colors, library);
 CREATE INDEX spool_recent ON spool (last);
 CREATE INDEX spool_filament ON spool (filament, last);
 ```
 
+- **Filament.** `library` is the filament library's ID, such as `QFJ00`, or null for a filament that isn't in it. Picking an earlier spool finds its filament by that ID, so one renamed since is still found. The brand, name, and material are for showing and searching, and for finding the filament when there is no ID, as for a Spoolman spool.
+- **IDs given out again.** The filament library gives a deleted filament's ID to the next one the operator adds. Deleting a filament therefore first sets `library` to null wherever a spool's filament has that ID, which the same service does. A power cut between the two leaves a filament found by its name. `filament_text` isn't unique, so clearing an ID can't clash with a row that has the same text.
 - **Size.** Weights are whole milligrams, times are seconds, and a filament's text is stored once. A trial with a million tagged spools of 5,000 filaments came to 97 MB, 18 MB of it an index on `tag.spool`. Without that index, which this schema leaves out, it is about 79 bytes a spool. A deleted spool's tag row stays, counts as unknown because numbers are never reused, and is overwritten at the tag's next read.
 - **Speed.** In the same trial on a Mac, a tag lookup took 0.004 ms, a charge 0.03 ms, and the newest page 0.02 ms. A filtered page takes the newest rows of each matching filament from `spool_filament` and merges them, so its cost follows the number of filaments, not spools. It took 1 ms for a name search and 22 ms for a material with 1,000 filaments. The printers are slower, and the tests check the query plans rather than times.
 - **Memory.** SQLite reads the pages it needs, with its default cache of 2 MB. No list of spools is kept in memory.

@@ -2,7 +2,7 @@
 
 ## 1. The library service
 
-- [ ] 1.1 Add the spool database to `rust/vo-services/src/filaments/`, created when missing and never replaced when damaged. Verify with unit tests for both, for numbers that aren't reused, for a deleted spool's tag, and for `loose` holding at most one spool a slot.
+- [ ] 1.1 Add the spool database to `rust/vo-services/src/filaments/`, created when missing and never replaced when damaged. Verify with unit tests for both, for numbers that aren't reused, for a deleted spool's tag, for a deleted filament whose ID a new one takes, with and without a power cut in between, and for `loose` holding at most one spool a slot.
 - [ ] 1.2 Add the density table and the length to grams conversion. Verify with a test that every type in `installer/filaments/library.json` resolves by its own entry or its base type.
 - [ ] 1.3 Answer the calls in design.md under `/spools/api/v1/`, refusing a `Host` that isn't the loopback address. Verify with unit tests for each call, an unknown spool, use past the starting weight, setting only what's left, and a page limit above 200.
 - [ ] 1.4 Verify with a generated library that a spool averages at most 100 bytes, and that the plans of the tag, charge, page, and search queries scan neither `spool` nor `tag`.
@@ -29,7 +29,7 @@
 ## 5. Both UIs
 
 - [ ] 5.1 Show the count on Valve Oil UI's slot tiles, slot details, and External spool card. Verify with UI tests for used, left, nothing counted, and a stopped library, and that only the slots' spools are read.
-- [ ] 5.2 Add Valve Oil UI's spool page with weights, **New spool**, **Earlier spools**, and **Delete**, reading earlier spools a page at a time. Verify with UI tests for scrolling, searching, a refused save that keeps the entry, and a page that never asks for more than its limit.
+- [ ] 5.2 Add Valve Oil UI's spool page with weights, **New spool**, **Earlier spools**, and **Delete**, reading earlier spools a page at a time. Verify with UI tests for a spool whose filament was renamed or deleted since, scrolling, searching, a refused save that keeps the entry, and a page that never asks for more than its limit.
 - [ ] 5.3 Do the same on the VO screen, dropping pages that have scrolled away. Verify with `vo-screen` tests for the same cases and its rendered pages.
 - [ ] 5.4 Add the new text in every language. Verify that the translation checks pass.
 

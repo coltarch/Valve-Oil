@@ -73,7 +73,12 @@ From a slot or the external spool, Valve Oil UI and the VO screen SHALL each let
 
 #### Scenario: Giving a slot an earlier spool
 - **WHEN** an operator picks an earlier spool for a slot
-- **THEN** the slot has that spool and its filament as for a Spoolman spool, any other slot loses it, and a tag read in the slot becomes that spool's
+- **THEN** the slot has that spool and its filament, any other slot loses it, and a tag read in the slot becomes that spool's
+
+#### Scenario: The spool's filament was changed since
+- **WHEN** an operator picks an earlier spool whose filament was renamed in the filament library
+- **THEN** the slot gets that filament under its new name
+- **AND** when the filament was deleted, the slot gets one as for a Spoolman spool, and never a later filament that was given the same ID
 
 #### Scenario: Finding an earlier spool
 - **WHEN** an operator opens the earlier spools
