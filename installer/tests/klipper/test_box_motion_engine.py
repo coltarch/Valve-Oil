@@ -97,6 +97,20 @@ class FlowTests(unittest.TestCase):
         self.assertIsNot(seen[0][1], seen[1][1])
         self.assertEqual(box.get_status()["task"], MODULE.IDLE_TASK)
 
+    def test_the_start_up_check_leaves_a_running_flows_slot_sync_alone(self):
+        printer, box = start()
+        saved = []
+
+        def load(flow):
+            box.engine.save("slot_sync", "slot1")
+            box.inserts.check_saved_slot()
+            saved.append(box.engine.variables()["slot_sync"])
+            return True
+        steps(box.engine, BOX_HEAT=load, BOX_LOAD=lambda flow: True, BOX_WIPE=lambda flow: True)
+        box.engine.run(1, 1)
+        box.inserts.check_saved_slot()
+        self.assertEqual(saved + [box.engine.variables()["slot_sync"]], ["slot1", "slot-1"])
+
     def test_the_wipe_start_is_published(self):
         printer, box = start()
         tasks = []

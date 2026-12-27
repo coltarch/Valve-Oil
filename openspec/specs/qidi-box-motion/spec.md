@@ -15,7 +15,7 @@ On every printer with USB Boxes, Valve Oil SHALL run every Box filament flow its
 
 #### Scenario: QIDI's own triggers
 - **WHEN** a slot's inlet sensor or the hub sensor changes, the buffer switch changes, or Klipper starts
-- **THEN** no QIDI callback, timer, or start-up script moves a slot, saves Box state, arms a feed, or sends G-code
+- **THEN** no QIDI callback, timer, or start-up script moves a slot, gears one to the extruder, saves Box state, arms a feed, or sends G-code
 
 #### Scenario: Klipper restarts during a flow
 - **WHEN** Klipper restarts or shuts down while a Box flow runs
@@ -531,7 +531,7 @@ While a print is printing, `VO_BOX_SLOT_EJECT SLOT=<n>` SHALL eject a slot with 
 - **THEN** the eject is dropped and the slot stays saved with filament at its inlet
 
 ### Requirement: Box tag reads
-A tag read of a Box slot, `READ_RFID` or the start-up `INIT_RFID_READ`, SHALL run the slot's filament to the hub and park it as after insertion, reading its tag on the way, only with the hub clear and between prints. The start-up read SHALL run once Klipper is ready, one slot at a time in slot order, for each slot with filament at its inlet that isn't left out.
+A tag read of a Box slot, `READ_RFID` or the start-up read, SHALL run the slot's filament to the hub and park it as after insertion, reading its tag on the way, only with the hub clear and between prints. The start-up read SHALL be Valve Oil's own, run once at the same time after Klipper is ready on every printer, after the other start-up scripts, one slot at a time in slot order, for each slot with filament at its inlet that isn't left out.
 
 #### Scenario: A read from the slot
 - **WHEN** `READ_RFID` names a slot with filament at its inlet, the hub clear, and no print running or paused
@@ -551,6 +551,10 @@ Valve Oil SHALL save each slot's state (`slot<n>`), `last_load_slot`, `slot_sync
 #### Scenario: No Box slot loaded
 - **WHEN** an unload or eject takes the loaded slot's filament out of the toolhead
 - **THEN** no saved value names that slot as loaded, and filament put back into an ejected slot runs to the hub as in any empty slot
+
+#### Scenario: Klipper starts with a saved slot that isn't loaded
+- **WHEN** Klipper starts on any printer with `slot_sync` naming a slot, and the hub or the toolhead has no filament
+- **THEN** Valve Oil saves that no slot is loaded in `slot_sync`, without QIDI's start-up code or macros
 
 #### Scenario: Uninstall after a load
 - **WHEN** Valve Oil is uninstalled with a Box slot loaded
