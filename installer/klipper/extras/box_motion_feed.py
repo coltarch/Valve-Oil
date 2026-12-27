@@ -8,12 +8,21 @@
 #   feed commands to it on the Box MCU's own command queue:
 #   mcb_config_stepper binds the loaded slot, mcb_query sets the feed timer,
 #   set_limit_a relays the buffer switch, and mcb_auto_start arms it. The Box
-#   then pushes the bound slot one FEED_LENGTH at FEED_SPEED whenever the
-#   buffer asks, and again while it still asks. The arguments are QIDI's
-#   (harness, 2026-12-21, box_autofeed.so on the Max 4 01.01.07.01):
-#   mcb_query clock 0, 8400 ticks, no retransmits,
-#   not inverted; mcb_auto_start at 40 mm/s² forward, speed and acceleration
-#   and length in the slot's steps, with the slot's enable pin, inverted.
+#   then pushes the bound slot one FEED_LENGTH at FEED_SPEED and FEED_ACCEL
+#   whenever the buffer asks, and again while it still asks. The arguments are
+#   QIDI's (harness, 2026-12-21, box_autofeed.so on the Max 4 01.01.07.01):
+#   mcb_query clock 0, 8400 ticks, no retransmits, not inverted;
+#   mcb_auto_start forward, speed and acceleration and length in the slot's
+#   steps, with the slot's enable pin, inverted.
+# - The Box plans a push's ramps as it's armed, and can't for some speeds,
+#   accelerations, and lengths: a ramp too fast for its acceleration runs out
+#   of its 1024 chunks, and one that ends 1 to 7 steps short never ends. It
+#   then answers MCB_ERR and feeds nothing. vo_box_motion's bounds leave only
+#   the second, which a slightly higher acceleration clears, at most 4 mm/s²
+#   (scripts/check_box_firmware.py), so _rejected arms it again with one.
+#   klippy.log has every rejection. A feed still rejected after
+#   REJECTED_RETRIES is an error on the console and pauses a print, which
+#   would otherwise run the buffer empty.
 # - The buffer switch (PB0 on the last Box) reaches QIDI's
 #   box_autofeed.limit_a_event through Klipper's buttons_irq. vo_box_motion's
 #   takeover cuts it and QIDI's auto_start and auto_abort (design D2), and
@@ -35,8 +44,8 @@
 #   printing, paused, or between prints, since any extrusion draws from the
 #   buffer. A load arms it once the extruder has the filament. A check each
 #   second (_check) arms it otherwise, such as after Klipper starts, after a
-#   jog, or with a new FEED_SPEED. Only a load, unload, or another move of the
-#   Box holds it off.
+#   jog, or with a new feed setting. Only a load, unload, or another move of
+#   the Box holds it off.
 # - The feed stops before a flow cuts the filament, before any Valve Oil move
 #   of the slot it is set up on (vo_box_motion resets that slot's step clock
 #   after the stop) or of another slot of its Box, once the toolhead sensor
@@ -79,11 +88,12 @@ COMMANDS = {
     "abort": "mcb_auto_abort oid=%c",
     "set_limit": "set_limit_a oid=%c state=%c",
 }
-# QIDI's arm (slot_sync's auto_start): 40 mm/s², forward, and its feed timer
-# period in Box clock ticks.
-FEED_ACCEL = 40.
+# QIDI's arm (slot_sync's auto_start): forward, and its feed timer period in
+# Box clock ticks.
 FEED_FORWARD = 1
 QUERY_TICKS = 8400
+# How many times an arm the Box rejects is sent again, each 1 mm/s² faster.
+REJECTED_RETRIES = 10
 # Each Box slot's enable pin, as the Box MCU numbers STM32 pins (PC15, PC0,
 # PD2, PC10 in config/box.cfg), all inverted.
 ENABLE_PINS = (47, 32, 50, 42)
@@ -133,10 +143,12 @@ class BoxFeed:
         self.reactor = self.printer.get_reactor()
         self.gcode = owner.gcode
         self.devices = {}
-        # (device, slot) the feed is armed on, or None, and the speed and
-        # length it was armed with.
+        # (device, slot) the feed is armed on, or None, the speed,
+        # acceleration, and length it was armed with, and how many arms in a
+        # row the Box has rejected.
         self.armed = None
         self.armed_with = None
+        self.rejected = 0
         # The slot whose feed stopped because its Box can't feed it.
         self.gave_up = None
         # Whether a pause, print end, or cancel has started.
@@ -185,6 +197,13 @@ class BoxFeed:
                 device.mcu.register_response(
                     lambda params, device=device: self._answer(device, params),
                     "MCB_DONE", device.oid)
+                # vo-actor: an arm the Box rejected, sent again while that
+                # Box's feed is still armed.
+                device.mcu.register_response(
+                    lambda params, device=device:
+                    self.reactor.register_async_callback(
+                        lambda eventtime: self._rejected(device)),
+                    "MCB_ERR", device.oid)
         self.polarity = getattr(autofeed, "limit_polarity", 0)
         # What QIDI's relay last read. QIDI's box_autofeed asks the switch for
         # its state five times in the first second after klippy:ready, and
@@ -294,6 +313,53 @@ class BoxFeed:
                 logging.exception("vo_box_motion: stopping a Box that can't "
                                   "feed failed")
 
+    def _rejected(self, device):
+        """MCB_ERR: the Box couldn't plan the push it was armed with, and
+        feeds nothing until it's armed with one it can."""
+        if self.armed is None or self.armed[0] is not device:
+            logging.warning("vo_box_motion: Box %d rejected a feed that isn't "
+                            "armed any more (MCB_ERR)", device.number)
+            return
+        slot = self.armed[1]
+        speed, accel, length = self.armed_with
+        push = "%s mm a push at %s mm/s and %s mm/s²" % (
+            length, speed, accel + self.rejected)
+        self.rejected += 1
+        try:
+            if self.rejected <= REJECTED_RETRIES:
+                logging.warning("vo_box_motion: Box %d rejected %s's feed, "
+                                "%s (MCB_ERR); arming it at %s mm/s²",
+                                device.number, slot_label(slot), push,
+                                accel + self.rejected)
+                self._start_pushes(device, slot)
+            else:
+                self._cant_plan(device, slot, push)
+        except Exception:
+            logging.exception("vo_box_motion: arming the feed Box %d rejected "
+                              "failed", device.number)
+
+    def _cant_plan(self, device, slot, push):
+        """No push near the one set works, so SLOT isn't fed."""
+        label = slot_label(slot)
+        printing = self._state() == "printing" and not self.stopping
+        line = ("Box %d can't feed %s with its feed settings, %s. Put its "
+                "feed speed, accel, and length back to their defaults in the "
+                "Box settings." % (device.number, label, push))
+        logging.error("vo_box_motion: %s", line)
+        self.gcode.respond_raw("!! " + line)
+        self.stop(slot)
+        self.gave_up = slot
+        if printing:
+            self._pause(label)
+
+    def _start_pushes(self, device, slot):
+        speed, accel, length = self.armed_with
+        step_dist = self.owner.motion.hardware.stepper(slot).get_step_dist()
+        device.send("start", int(round(speed / step_dist)),
+                    int((accel + self.rejected) / step_dist),
+                    int(round(length / step_dist)),
+                    FEED_FORWARD, ENABLE_PINS[slot % 4], 1)
+
     def _cant_feed(self):
         slot = self.armed[1]
         label = slot_label(slot)
@@ -328,8 +394,8 @@ class BoxFeed:
             self.printer.lookup_object("vo_print_guard").run_in_print(
                 "PAUSE\n\nM400")
         except self.printer.command_error as e:
-            logging.info("vo_box_motion: the pause for %s's tangle failed: %s",
-                         label, e)
+            logging.error("vo_box_motion: the pause for %s, which its Box "
+                          "can't feed, failed: %s", label, e)
 
     # ------------------------------------------------------ print state
     def _state(self):
@@ -416,10 +482,10 @@ class BoxFeed:
 
     def arm(self, slot, still=None):
         """Feed SLOT from its Box whenever the buffer asks, at the slot's
-        FEED_SPEED for FEED_LENGTH a push. A feed armed on another Box stops
-        first; the Valve Oil Box firmware stops one running on this Box
-        itself. STILL is asked again after the waits, with SLOT. Returns
-        whether it armed."""
+        FEED_SPEED and FEED_ACCEL for FEED_LENGTH a push. A feed armed on
+        another Box stops first; the Valve Oil Box firmware stops one running
+        on this Box itself. STILL is asked again after the waits, with SLOT.
+        Returns whether it armed."""
         label = slot_label(slot)
         device = self._device(slot)
         if device is None or not device.usable:
@@ -432,7 +498,8 @@ class BoxFeed:
                          "extruder", label)
             return False
         values = self.owner.values(slot)
-        push = (values["feed_speed"], values["feed_length"])
+        push = (values["feed_speed"], values["feed_accel"],
+                values["feed_length"])
         if self.armed == (device, slot) and self.armed_with == push:
             return True
         if self._switch_off([slot]):
@@ -444,19 +511,16 @@ class BoxFeed:
         if still is not None and not still(slot):
             return False
         stepper = self.owner.motion.hardware.stepper(slot)
-        step_dist = stepper.get_step_dist()
         device.send("config_stepper", stepper.get_oid())
         device.send("query", 0, QUERY_TICKS, 0, 0)
         device.send("set_limit", self.wants)
-        device.send("start", int(round(push[0] / step_dist)),
-                    int(FEED_ACCEL / step_dist),
-                    int(round(push[1] / step_dist)),
-                    FEED_FORWARD, ENABLE_PINS[slot % 4], 1)
+        # Before the start, whose rejection may come while it's sent.
         self.armed, device.bound, self.pushes = (device, slot), slot, 0
-        self.armed_with, self.gave_up = push, None
+        self.armed_with, self.gave_up, self.rejected = push, None, 0
         device.stopped = None
-        logging.info("vo_box_motion: feeding %s, %s mm a push at %s mm/s",
-                     label, push[1], push[0])
+        self._start_pushes(device, slot)
+        logging.info("vo_box_motion: feeding %s, %s mm a push at %s mm/s and "
+                     "%s mm/s²", label, push[2], *push[:2])
         return True
 
     def stop(self, slot=None):
