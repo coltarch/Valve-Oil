@@ -272,12 +272,19 @@ class _Response(io.BytesIO):
 
 
 def _release_urlopen(run: Run):
-    """Moonraker's stand-in, with this checkout's release (start_states.release) as the latest one published."""
+    """Moonraker's stand-in, with this checkout's release (start_states.release) as the latest one published, which a
+    paired printer has too."""
+    from installer.runtime.auto_update import KEEP_HEADER, PEER_RELEASE_URL
+
     _bundle, archive = start_states.release()
     moonraker = run.urlopen()
 
     def urlopen(request, *args, **kwargs):
         url = request if isinstance(request, str) else request.full_url
+        if url.startswith(PEER_RELEASE_URL):
+            copy = _Response(archive.read_bytes(), url)
+            copy.status, copy.headers = 200, {KEEP_HEADER: "1"}
+            return copy
         if url.endswith(".tar.gz"):
             return _Response(archive.read_bytes(), url)
         if url.endswith(".sha256"):
