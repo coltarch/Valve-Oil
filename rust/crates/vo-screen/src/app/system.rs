@@ -1014,6 +1014,7 @@ impl App {
             }
             Act::Brightness | Act::Stay | Act::HoldUninstall => {}
             Act::Language(language) => {
+                local.choose = None;
                 self.state.system.prefs.language = language;
                 self.send(commands::screen_language(language));
             }
@@ -2286,6 +2287,17 @@ mod tests {
         app.settings_act(Act::EditName);
         app.screen_press();
         assert_eq!(app.view.settings.pane_drag_from, None, "the name keyboard does not scroll hidden settings");
+    }
+
+    #[test]
+    fn picking_a_language_saves_it_and_closes_the_list() {
+        let mut app = app("tests/fixtures/settings-language.json");
+        assert_eq!(app.view.settings.choose, Some(settings::Choose::Language));
+        let before = asked(&app, |r| matches!(r, Req::Action));
+        app.settings_act(Act::Language(crate::data::i18n::Language::French));
+        assert_eq!(app.view.settings.choose, None);
+        assert_eq!(app.state.system.prefs.language, crate::data::i18n::Language::French);
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), before + 1);
     }
 
     #[test]
