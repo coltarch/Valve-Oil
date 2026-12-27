@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Thermometer, Trash2 } from 'lucide-react'
-import { confirm, Dialog, DialogActions, Empty, Field } from '../ui'
+import { confirm, Dialog, DialogActions, Empty, ErrorNotice, Field } from '../ui'
 import { attempt } from '../toast'
-import { uuid } from '../../lib/browser'
+import { errorText, useBusy, uuid } from '../../lib/browser'
 import { prettyName } from '../../lib/format'
 import { strings } from '../../lib/json'
 import { usePrinter } from '../../state/printer'
-import { AUX_FAN, changePresets, usePresets, type PresetValue, type TemperaturePreset } from '../../state/presets'
+import { AUX_FAN, changePresets, mergePreset, presetIndex, PresetRemoved, usePresets, type PresetValue, type TemperaturePreset } from '../../state/presets'
 import { presetHeaterMax } from '../../state/preset-gcode'
 import { SettingsCard } from './common'
 import { t } from '../../i18n'
@@ -60,14 +60,13 @@ export function PresetSettings() {
   }
   const move = (p: TemperaturePreset, by: number) =>
     change((held) => {
-      const i = held.findIndex((x) => x.id === p.id)
-      if (i < 0) return held
-      const next = held.filter((x) => x.id !== p.id)
+      const i = presetIndex(held, p)
+      const next = held.toSpliced(i, 1)
       next.splice(Math.max(0, i + by), 0, held[i])
       return next
     })
   const remove = async (p: TemperaturePreset) => {
-    if (await confirm({ title: t('common.remove_named', { name: p.name }), body: t('settings.presets.remove_confirm', { name: p.name }), confirm: t('common.remove'), danger: true })) await change((held) => held.filter((x) => x.id !== p.id))
+    if (await confirm({ title: t('common.remove_named', { name: p.name }), body: t('settings.presets.remove_confirm', { name: p.name }), confirm: t('common.remove'), danger: true })) await change((held) => held.toSpliced(presetIndex(held, p), 1))
   }
 
   return (
@@ -122,41 +121,55 @@ export function PresetSettings() {
           preset={editing}
           targets={targets}
           onClose={() => setEditing(null)}
-          onSave={(p) =>
-            attempt(async () => {
-              await changePresets((held) => (p.id === -1 ? [...held, { ...p, id: uuid() }] : held.map((x) => (x.id === p.id ? p : x))))
-              setEditing(null)
-            })
-          }
         />
       )}
     </SettingsCard>
   )
 }
 
-function PresetDialog({ preset, targets, onClose, onSave }: { preset: TemperaturePreset; targets: Target[]; onClose: () => void; onSave: (p: TemperaturePreset) => void }) {
+function PresetDialog({ preset, targets, onClose }: { preset: TemperaturePreset; targets: Target[]; onClose: () => void }) {
   // Heaters added since the preset was made start off, so editing it doesn't change what it sets.
   const [p, setP] = useState<TemperaturePreset>(() => {
     const values = { ...preset.values }
     for (const t of targets) values[t.key] ??= { value: 0, type: t.type, active: false }
     return { ...preset, values }
   })
+  // One that was removed meanwhile can be added again as it was typed.
+  const [adding, setAdding] = useState(preset.id === -1)
+  const [error, setError] = useState('')
+  const [busy, whileBusy] = useBusy()
   const settings = usePrinter((s) => s.settings)
   const setValue = (key: string, v: Partial<PresetValue>) => setP((x) => ({ ...x, values: { ...x.values, [key]: { ...x.values[key], ...v } } }))
   const shown = [...targets.map((t) => t.key), ...Object.keys(p.values).filter((k) => !targets.some((t) => t.key === k))]
   const max = (key: string) => presetHeaterMax(settings, key)
   const invalid = !p.name.trim() || shown.some((k) => p.values[k].active && !validValue(p.values[k], max(k)))
+  const save = () =>
+    whileBusy(async () => {
+      const edited = { ...p, name: p.name === preset.name ? p.name : p.name.trim(), gcode: p.gcode?.trim() ? p.gcode : undefined }
+      try {
+        await changePresets((held) => {
+          if (adding) return [...held, { ...edited, id: uuid() }]
+          const i = presetIndex(held, preset)
+          return held.with(i, mergePreset(held[i], preset, edited))
+        })
+        onClose()
+      } catch (e) {
+        setError(errorText(e))
+        if (e instanceof PresetRemoved) setAdding(true)
+      }
+    })
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={preset.id === -1 ? t('settings.presets.add') : t('settings.presets.edit')}
+      title={adding ? t('settings.presets.add') : t('settings.presets.edit')}
       footer={
-        <DialogActions onCancel={onClose} onConfirm={() => onSave({ ...p, name: p.name.trim(), gcode: p.gcode?.trim() ? p.gcode : undefined })} disabled={invalid} label={preset.id === -1 ? t('common.add') : t('common.save')} />
+        <DialogActions onCancel={onClose} onConfirm={() => void save()} disabled={invalid || busy} label={adding ? t('common.add') : t('common.save')} />
       }
     >
       <div className="grid grid-cols-1 gap-4">
+        <ErrorNotice error={error} onClose={() => setError('')} />
         <Field label={t('settings.presets.name')} className="grid-cols-1 gap-1.5">
           {/* i18n-ignore: the placeholder is a material's name */}
           <input className="field" value={p.name} autoFocus={preset.id === -1} placeholder="PLA" onChange={(e) => setP((x) => ({ ...x, name: e.target.value }))} />
