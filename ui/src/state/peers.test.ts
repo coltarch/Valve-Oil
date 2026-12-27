@@ -173,9 +173,18 @@ it('shows alerts while they hold, and one that was closed in this tab stays clos
   act(() => page.peers.closeAlerts((a) => a.id === 'a'))
   act(() => page.say(ORIGIN, alert('b', false)))
   expect(alerts()).toEqual([])
+  // Going to its printer closes the rest there, and an operator who stays here after all keeps them.
+  act(() => page.say(ORIGIN, alert('d')))
+  page.peers.openPrinter(P5)
+  expect(alerts().map((a) => a.id)).toEqual(['d'])
+  const kept = { ...page.kept }
+  const there = await startPage(`${THROUGH_P5}/valve-oil/`, { [ORIGIN]: max4With(plus5), [THROUGH_P5]: plus5With(max4) }, kept)
+  const closed = await watch(there, there.peers.useAlerts)
+  act(() => ['a', 'd'].forEach((id) => there.say(THROUGH_P5, alert(id))))
+  expect(closed()).toEqual([])
   // On a page opened later the printer says again what still holds.
   const later = await startPage(`${ORIGIN}/valve-oil/`, { [ORIGIN]: max4With(plus5) }, page.kept)
   const again = await watch(later, later.peers.useAlerts)
-  act(() => ['a', 'c'].forEach((id) => later.say(ORIGIN, alert(id))))
-  expect(again().map((a) => a.id)).toEqual(['c'])
+  act(() => ['a', 'c', 'd'].forEach((id) => later.say(ORIGIN, alert(id))))
+  expect(again().map((a) => a.id)).toEqual(['c', 'd'])
 })

@@ -1,9 +1,9 @@
 // A spool of the printer's library, opened from its slot or from the Spools page: its weights and deleting it, and for a
 // slot starting a new one and choosing another. Nothing here asks for a weight.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Disc3, Plus, Trash2 } from 'lucide-react'
 import { CancelButton, Dialog, Field, Loading, Notice, confirmDelete } from '../ui'
-import { attempt } from '../toast'
+import { attempt, toast } from '../toast'
 import { Spool as SlotIcon } from '../Spool'
 import { useBusy } from '../../lib/browser'
 import { usePrinterNames } from '../../state/peers'
@@ -21,7 +21,12 @@ type Opened = { slot: QidiBoxSlot; spool?: undefined } | { slot?: undefined; spo
 
 export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: () => void }) {
   const held = useSlotSpool(slot?.index ?? null)
-  const opened = useOpenSpool(picked ?? null)
+  const deleting = useRef(false)
+  // Deleted elsewhere, it goes back to the list as on the VO screen, also with a weight typed, which nothing can take now.
+  const opened = useOpenSpool(picked ?? null, () => {
+    if (!deleting.current) toast(t('spoolman.library.deleted'), 'error')
+    onClose()
+  })
   const slots = useSpoolSlots()
   // A new spool and another one go through Klipper, and the rest only through Moonraker.
   const ready = useKlippyReady()
@@ -46,7 +51,9 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
   }
   const remove = async () => {
     if (!spool || !(await confirmDelete(t('spoolman.library.delete_title', { number: spoolNumber(spool, nameOf) }), spoolName(spool)))) return
+    deleting.current = true
     if (await run(() => deleteSpool(spool.id))) onClose()
+    deleting.current = false
   }
 
   const name = slot && (slot.name ?? slot.type)
