@@ -470,11 +470,13 @@ fn box_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, tools: &[Fi
                     };
                     for (n, slot) in options.iter().enumerate() {
                         let on = chosen == Some(slot.index);
-                        slot_choice(ui, cell(n), slot, on, act(FilesAction::Slot(tool_n, slot.index)), enabled);
+                        let action = act(FilesAction::Slot(tool_n, slot.index));
+                        slot_choice(ui, cell(n), slot, s.slot_left(slot.index), on, action, enabled);
                     }
                     let ext = cell(options.len());
                     let on = chosen == Some(EXTERNAL_SLOT);
-                    external_choice(ui, ext, &external, on, act(FilesAction::External), enabled);
+                    let left = s.slot_left(EXTERNAL_SLOT);
+                    external_choice(ui, ext, &external, left, on, act(FilesAction::External), enabled);
                     if options.is_empty() {
                         let ink_3 = ui.theme.ink_3;
                         let msg = if kind.is_empty() {
@@ -594,7 +596,15 @@ fn box_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, tools: &[Fi
 }
 
 /// The external spool as a choice beside the Box slots: its spool, "External", and its filament when set.
-fn external_choice(ui: &mut Ui<Action>, r: Rect, ext: &Slot, on: bool, action: Action, enabled: bool) {
+fn external_choice(
+    ui: &mut Ui<Action>,
+    r: Rect,
+    ext: &Slot,
+    left: Option<f32>,
+    on: bool,
+    action: Action,
+    enabled: bool,
+) {
     let shown = Slot {
         label: crate::data::i18n::text(ui.locale(), "External").into(),
         name: ext
@@ -605,17 +615,17 @@ fn external_choice(ui: &mut Ui<Action>, r: Rect, ext: &Slot, on: bool, action: A
         present: true,
         ..ext.clone()
     };
-    slot_choice(ui, r, &shown, on, action, enabled);
+    slot_choice(ui, r, &shown, left, on, action, enabled);
 }
 
-/// The mockups' `SlotChoice`: the slot's spool, its label, and its filament's name.
-fn slot_choice(ui: &mut Ui<Action>, r: Rect, slot: &Slot, on: bool, action: Action, enabled: bool) {
+/// The mockups' `SlotChoice`: the slot's spool with what's `left` on it, its label, and its filament's name.
+fn slot_choice(ui: &mut Ui<Action>, r: Rect, slot: &Slot, left: Option<f32>, on: bool, action: Action, enabled: bool) {
     let t = ui.theme;
     let kind = if on { ButtonKind::On } else { ButtonKind::Plain };
     widgets::button(ui, r, kind, Label::new(ui.tr(""), 15.0), action, enabled);
     let fade = |c: Color| if enabled { c } else { c.with_alpha(0.45) };
     let (label_ink, name_ink) = (fade(if on { t.accent_ink } else { t.ink }), fade(t.ink_2));
-    widgets::spool(ui, r.x + 10.0 + 18.0, r.center_y(), 30.0, slot.color, slot.present, false);
+    widgets::spool_left(ui, (r.x + 10.0 + 18.0, r.center_y()), 30.0, slot.color, slot.present, false, left);
     let tx = r.x + 10.0 + 36.0 + 8.0;
     // The mockup's names run into the right padding a little before they're cut.
     let tw = r.right() - 4.0 - tx;

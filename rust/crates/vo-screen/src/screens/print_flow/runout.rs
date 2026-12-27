@@ -297,7 +297,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
         let t = ui.theme;
         center(ui, 24.0, title, 22.0, BOLD, t.ink);
         let (cx, cy) = (inner.center_x(), inner.y + 126.0);
-        widgets::spool(ui, cx, cy, 112.0, chosen.and_then(|sl| sl.color), true, false);
+        // An external spool that ran out keeps its count until the operator picks the new one, so the new one is
+        // drawn full. A Box slot loses its spool as it's refilled.
+        let replaced = r.external() && !r.tangled && slot == EXTERNAL_SLOT;
+        let left = if replaced { None } else { s.slot_left(slot) };
+        widgets::spool_left(ui, (cx, cy), 112.0, chosen.and_then(|sl| sl.color), true, false, left);
         center(ui, 126.0, &qbox::slot_label(slot), 22.0, BOLD, t.ink);
         if !r.task(p).is_some_and(|task| task.paused) {
             let angle = v.phase as f32 * std::f32::consts::TAU / 16.0;
@@ -388,7 +392,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let area = if r.choices.contains(&EXTERNAL_SLOT) {
         let (area, ext) = area.split_bottom(58.0, 8.0);
         if let Some(slot) = b.slot(EXTERNAL_SLOT) {
-            choice(ui, ext, slot, r);
+            choice(ui, s, ext, slot, r);
         }
         area
     } else {
@@ -545,18 +549,19 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, r: &Runout) {
     let h = (grid.h - 8.0) / 2.0;
     for (i, slot) in visible.iter().take(PER_PAGE).enumerate() {
         let rect = Rect::new(grid.x + (i % 2) as f32 * (w + 10.0), grid.y + (i / 2) as f32 * (h + 8.0), w, h);
-        choice(ui, rect, slot, r);
+        choice(ui, s, rect, slot, r);
     }
 }
 
-fn choice(ui: &mut Ui<Action>, rect: Rect, slot: &Slot, r: &Runout) {
+fn choice(ui: &mut Ui<Action>, s: &State, rect: Rect, slot: &Slot, r: &Runout) {
     let suggested = r.suggested == Some(slot.index);
     let action = Action::Print(PrintAction::Continue(slot.index));
     let kind = if suggested && !ui.is_pressed(&action) { ButtonKind::On } else { ButtonKind::Plain };
     widgets::button(ui, rect, kind, Label::new("", 15.0), action, true);
     let t = ui.theme;
     let external = slot.index == EXTERNAL_SLOT;
-    widgets::spool(ui, rect.x + 32.0, rect.center_y(), 46.0, slot.color, !external && slot.present, false);
+    let (at, present) = ((rect.x + 32.0, rect.center_y()), !external && slot.present);
+    widgets::spool_left(ui, at, 46.0, slot.color, present, false, s.slot_left(slot.index));
     let title = if external {
         ui.tr("External spool").to_owned()
     } else if let Some(kind) = &slot.kind {
