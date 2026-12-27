@@ -117,6 +117,24 @@ A zip of several files made while a print runs or is paused SHALL store the file
 - **WHEN** an operator downloads three files as a zip during a print
 - **THEN** the zip holds the three files uncompressed
 
+### Requirement: Several timelapses download and delete together
+History → Timelapse SHALL let the operator select several timelapses, or all of them, and download or delete the selection. Several SHALL download as one uncompressed zip, without the videos' preview images. Deleting SHALL ask once and SHALL delete each video's preview image with it. The zip SHALL be deleted from the printer after its download, and SHALL NOT show among the timelapses meanwhile.
+
+#### Scenario: Download every timelapse
+- **WHEN** an operator selects all timelapses and downloads them
+- **THEN** the browser saves one zip of the videos, frame archives, and pictures without a video, and the printer keeps no copy of the zip
+
+#### Scenario: Delete the selection
+- **WHEN** an operator deletes three selected videos and confirms
+- **THEN** the three videos and their preview images are deleted
+
+### Requirement: A stored zip leaves the disk room
+Valve Oil UI SHALL refuse to make an uncompressed zip whose files' sizes would leave less than 500 MB of the printer's disk free, and SHALL say to select fewer files.
+
+#### Scenario: A zip that doesn't fit
+- **WHEN** an operator downloads 2 GB of timelapses with 2.2 GB free
+- **THEN** no zip is made, and a message says there isn't enough space on the printer
+
 ### Requirement: Home actions contain their complete labels
 
 Home's action buttons SHALL display their complete localized labels within their own buttons without overlapping adjacent controls. Labels or action rows that cannot fit SHALL wrap within the card instead of being clipped, abbreviated, or reduced in font size. At a fixed card width, homing, motor-state and no-homing-toggle changes SHALL NOT move or resize the step column, jog wheel or Z controls.
