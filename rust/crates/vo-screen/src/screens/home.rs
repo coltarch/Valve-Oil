@@ -2,7 +2,7 @@
 //! beside them (Cool down while any heater has a target) with Dry under it where the printer dries on the bed; the
 //! last print with the slicer's picture and how it ended, or the bed's dry while one runs, or a print scheduled to
 //! start later, or the notice of one that didn't start; the loaded filament with
-//! what's left on the spool when Spoolman is on, and Unload and Eject; and the fans, with a Box's heat at the end
+//! what's left on or used from the spool when spools are kept, and Unload and Eject; and the fans, with a Box's heat at the end
 //! while one heats. The Box's slots are on the Box tab, not here, so any number of Boxes fits.
 
 use super::control::{self, Sub};
@@ -18,6 +18,7 @@ use crate::data::power_loss;
 use crate::data::printer::{rate_text, trend, Heater, Klippy, Trend};
 use crate::data::qbox::{BoxState, EXTERNAL_SLOT};
 use crate::data::schedule;
+use crate::data::spool_library::count;
 use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
@@ -444,6 +445,19 @@ pub enum PowerLossAct {
     Discard,
 }
 
+/// "of 1000 g", the starting weight of a spool in the printer's own library.
+fn total_of(grams: f64, language: crate::data::i18n::Language) -> String {
+    use crate::data::i18n::Language;
+    let g = grams.round();
+    match language {
+        Language::English => format!("of {g} g"),
+        Language::French => format!("sur {g} g"),
+        Language::Hungarian | Language::Japanese => format!("/ {g} g"),
+        Language::Russian => format!("из {g} г"),
+        Language::Chinese => format!("共 {g} g"),
+    }
+}
+
 /// The mockups' `LoadedGauge`: the filament feeding the toolhead, its spool, what's left on it when Spoolman knows,
 /// and Unload.
 fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box_model::BoxModel) {
@@ -455,10 +469,17 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     widgets::section_label(ui, inner.x, inner.y, ui.tr("Loaded"));
     let row_y = inner.y + lh(11.0) + 6.0;
     let slot = b.loaded.and_then(|i| b.slot(i));
-    // With Spoolman, the spool, its name, and what's left open the loaded slot's spool page; the link says so.
-    let spool_link = slot.filter(|_| s.spoolman).map(|sl| sl.index);
+    // The spool, its name, and what's left open the loaded slot's spool page; the link says so. The printer's own
+    // library shows only a spool it counts, and asks for nothing.
+    let own = s.own_spools();
+    let spool = match slot {
+        Some(sl) if own => s.slots().and_then(|ss| s.slot_spools.get(ss.spools.get(&sl.index)?)),
+        Some(_) if s.spoolman() => s.spool.as_ref(),
+        _ => None,
+    };
+    let spool_link = slot.filter(|_| s.spoolman() || spool.is_some()).map(|sl| sl.index);
     if spool_link.is_some() {
-        let text = match &s.spool {
+        let text = match spool {
             Some(sp) => format!("#{}", sp.id),
             None => ui.tr("No spool").to_string(),
         };
@@ -510,7 +531,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     if let Some(i) = spool_link {
         // The spool page opens from the card above the buttons.
         ui.hit(Rect::new(r.x, r.y, r.w, inner.bottom() - 44.0 - 4.0 - r.y), Action::Box(BoxAction::OpenSpool(i)));
-        if s.spool.is_none() {
+        if spool.is_none() {
             let row = Rect::new(inner.x, y, inner.w, 32.0);
             ui.push(Step::Box {
                 r: row,
@@ -525,7 +546,12 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
             y += 32.0 + 12.0;
         }
     }
-    if let (true, Some(spool)) = (s.spoolman && slot.is_some(), s.spool.as_ref()) {
+    if let Some(spool) = spool {
+        if spool.remaining_weight.is_none() && own {
+            let text = count(spool, s.language());
+            widgets::text(ui, inner.x, y, lh(13.0), &text, TextStyle::new(13.0, BOLD), ink);
+            y += lh(13.0) + 12.0;
+        }
         if let Some(left) = spool.remaining_weight {
             let lh = lh(13.0);
             widgets::text(
@@ -534,6 +560,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                 y,
                 lh,
                 &match s.language() {
+                    _ if own => count(spool, s.language()),
                     crate::data::i18n::Language::Hungarian => format!("Még {}", format::weight(left, s.language())),
                     crate::data::i18n::Language::English => format!("{} left", format::weight(left, s.language())),
                     crate::data::i18n::Language::French => format!("{} restants", format::weight(left, s.language())),
@@ -551,6 +578,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                     y,
                     lh,
                     &match s.language() {
+                        _ if own => total_of(total, s.language()),
                         crate::data::i18n::Language::Hungarian => format!("/ {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::English => format!("of {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::French => format!("sur {}", format::weight(total, s.language())),
