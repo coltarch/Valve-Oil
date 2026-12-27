@@ -40,6 +40,8 @@ function questions() {
       ...Array.from({ length: 20 }, (_, i) => q(`same-${i}`, filament(`PETG ${i + 1}`, 'Fennec', 260), filament(`PETG ${i + 1}`, 'Fennec', 260), true)),
       q('shop', filament('PETG', 'Shop', 250), filament('PETG', 'Shop', 265, { box_temperature_range_high: ['55'] })),
       q('shipped:QFB99', filament('PETG', 'Generic', 260), filament('PETG', 'Generic', 270)),
+      // An own filament with the name of an edited one, which can't be one.
+      { ...q('shipped:QFB98:e', filament('PETG', 'Elegoo', 250), filament('PETG', 'Elegoo', 260)), join: false },
       q('profile', filament('ASA', 'Shop', 270), filament('ASA', 'Shop', 270, { filament_flow_ratio: ['0.97'] })),
     ],
     presets: [q('petg', preset('PETG', 245, 75), preset('PETG', 250, 80, 'M106 P3 S0'))],
@@ -191,6 +193,7 @@ export function install(fake) {
       if (!sc.printers.some((p) => p.id === ID.plus5)) sc.found = [{ ...PRINTERS.plus5, offer: false }]
     } else if (route === 'share') Object.assign(share, body)
     else if (head === 'questions') {
+      if (body.answers.some((a) => a.join && sc.questions[id]?.find((q) => q.id === a.id)?.join === false)) return send(400, { message: 'These two can only be kept apart.' })
       const answered = body.answers.map((a) => a.id)
       sc.questions[id] = (sc.questions[id] ?? []).filter((q) => !answered.includes(q.id))
     } else return send(404, { message: 'Not found.' })

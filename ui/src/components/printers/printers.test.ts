@@ -239,6 +239,38 @@ it('shows both sets of values where they differ, and asks for another name to ke
   ])
 })
 
+it('offers only to keep both where two items can never be one', async () => {
+  // This printer's own filament has the name of the other one's edit.
+  const q = { id: 'shipped:QFB99:e@4', mine: filament(250), theirs: filament(250), same: true, join: false, printer: P5 }
+  const page = await open({ ...max4With(plus5), questions: { filaments: 1 } })
+  page.answer = ({ method }) => (method === 'GET' ? [200, { questions: [q] }] : undefined)
+  await press('Review')
+  const group = document.querySelector('[role="dialog"] [role="group"]')!
+  expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Keep both'])
+  expect(page.dialog()!.querySelector<HTMLButtonElement>('.btn-primary')!.disabled).toBe(true)
+  await press('Keep both')
+  await press('Save')
+  expect(page.sent.at(-1)!.body).toEqual({ answers: [{ id: q.id, keep: true, name: 'Shop PETG Plus 5' }] })
+})
+
+it('reads the items again and says so when one changed before the answer', async () => {
+  const q = (id: string, theirs: number) => ({ id, mine: filament(250), theirs: filament(theirs), same: false, printer: P5 })
+  let list = [q('a@1', 265), q('b@1', 270)]
+  const page = await open({ ...max4With(plus5), questions: { filaments: 2 } })
+  page.answer = ({ method }) => (method === 'GET' ? [200, { questions: list }] : [409, { message: 'These items have changed since. Check them again.' }])
+  await press('Review')
+  const groups = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="group"]')]
+  for (const group of groups()) await press('Plus 5', group)
+  list = [q('a@2', 280), q('b@1', 270)]
+  await press('Join 2')
+  expect(page.dialog()!.textContent).toContain('These items have changed since. Check them again.')
+  expect(page.dialog()!.textContent).toContain('250 °C280 °C')
+  // The one that changed waits for another choice, and the other keeps its own.
+  page.answer = ({ method }) => (method === 'GET' ? [200, { questions: list }] : undefined)
+  await press('Join 1')
+  expect(page.sent.at(-1)!.body).toEqual({ answers: [{ id: 'b@1', join: 'theirs' }] })
+})
+
 it('says what happened on another printer and opens it', async () => {
   const page = await open(plus5With(max4, smart5), { base: THROUGH_P5, first: max4With(plus5, smart5), hash: '#/tune' })
   const alert = (event: string, printer: string, name: string) => page.say(THROUGH_P5, { type: 'alert', alert: { id: event, printer, name, event, message: `why ${event}`, active: true } })
