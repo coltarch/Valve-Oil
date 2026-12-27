@@ -78,7 +78,7 @@
 # back until the tag has been away from the reader, and gives it once that tag
 # was read twice, also when it has gone past again by then. A read that finds
 # only a tag that stayed accepts none, so the slot keeps its filament and
-# Spoolman spool, and the console says so.
+# spool, and the console says so.
 #
 # VO_BOX_RFID_TEST is the hardware test tool behind it: it scans a reader for
 # every tag it selects, or writes with every option exposed. Both publish
@@ -97,9 +97,9 @@
 # SLOT_READ_EVENT Klipper event: the slot, a short hash of the UID of the tag
 # QIDI accepted for it, its UID as hex and the profile, or None when QIDI
 # accepted no tag or its two confirming reads came from different tags.
-# vo_spoolman uses it to give the slot the Spoolman spool that tag belongs to,
-# and passes the UID only to Spoolman, which links tags by it; logs and saved
-# variables name tags by the hash.
+# vo_spool_library uses it to give the slot the spool that tag belongs to, and
+# passes the UID only to where spools are kept, the printer's spool library or
+# Spoolman. Logs and saved variables name tags by the hash.
 #
 # vo_box_motion's insert part runs the start-up read (INIT_RFID_READ), which
 # keeps Klipper busy until it ends, about 30 s for each slot with filament
@@ -1763,7 +1763,7 @@ class BoxRfid:
         rfid = reader.rfid
         schedule = getattr(rfid, "_schedule_rfid_read", None)
         if schedule is None or not all(hasattr(rfid, name) for name in ("read_rfid_timer", "had_get_value")):
-            logging.info("vo_box_rfid: %s's slot reads aren't followed; Spoolman spools won't follow its tags",
+            logging.info("vo_box_rfid: %s's slot reads aren't followed; spools won't follow its tags",
                          reader.name)
             return
         session = {"start": None, "uids": [], "polls": [], "layout": None}
