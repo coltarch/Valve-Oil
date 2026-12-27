@@ -24,7 +24,7 @@ import type { DashboardRoutes } from './dashboard/model'
 import { client, usePrinter } from './state/printer'
 import { useJobActive, useResuming, jobProgress } from './state/job'
 import { blankTagKey, useBlankTagQuestion, useBoxBusy } from './state/box'
-import { useWarnings } from './state/warnings'
+import { dismissReinstall, useWarnings } from './state/warnings'
 import type { VoPrinterWarning } from './qidi/vo-printer-warnings'
 import { shaperWarning, supportsCalibration } from './components/tune/full-calibration'
 import { Toasts, attempt } from './components/toast'
@@ -589,6 +589,7 @@ export function Warnings() {
       {label}
     </button>
   )
+  const onClose = ({ reinstall }: VoPrinterWarning) => (reinstall ? () => dismissReinstall(reinstall) : undefined)
   const shown = (w: VoPrinterWarning) => (
     <>
       <b>{w.title}</b>
@@ -598,7 +599,7 @@ export function Warnings() {
   if (folded)
     return (
       <Strip>
-        <Notice tone={first.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />}>
+        <Notice tone={first.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />} onClose={onClose(first)}>
           <div className="sm:flex sm:items-end sm:gap-4">
             <div ref={text} className="line-clamp-2 min-w-0 sm:flex-1">
               {shown(first)}
@@ -614,7 +615,7 @@ export function Warnings() {
   return (
     <Strip className="grid gap-1.5">
       {warnings.map((w) => (
-        <Notice key={w.id} tone={w.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />}>
+        <Notice key={w.id} tone={w.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />} onClose={onClose(w)}>
           {shown(w)} <WarningLinks warning={w} />
         </Notice>
       ))}
