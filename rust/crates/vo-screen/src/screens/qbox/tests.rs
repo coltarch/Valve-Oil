@@ -1887,3 +1887,34 @@ fn a_low_spool_has_its_grams_in_the_warning_color_everywhere() {
     list.iter_mut().for_each(|sp| sp.remaining_weight = Some(99.0));
     assert_eq!(ink_of(&s, &v, "99 g"), theme.warn);
 }
+
+#[test]
+fn every_spool_with_its_grams_is_drawn_by_whats_left() {
+    use crate::ui::step::{filament_degrees, Step};
+    // Blue at 24 %, graphite at 68.8 %, and one with no weight.
+    for (name, left) in [
+        ("spools.json", vec![Some(0.24), Some(0.688), None]),
+        ("spool-library-choose.json", vec![Some(0.24), Some(0.688), None]),
+        ("spools-opened.json", vec![Some(0.688)]),
+        ("spoolman-pick.json", vec![Some(0.24), Some(0.688)]),
+        ("spool-left-external.json", vec![Some(0.06), Some(0.06)]),
+        ("spool-left-home.json", vec![Some(0.75)]),
+    ] {
+        let (s, v) = load(name);
+        let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+        let frame = crate::screens::build(&s, &look, &v, &Fonts::new(), None);
+        let mut drawn: Vec<u16> = frame
+            .items
+            .iter()
+            .filter_map(|item| match &item.step {
+                Step::Spool(look) if look.present => Some(look.degrees),
+                _ => None,
+            })
+            .collect();
+        for left in left {
+            let degrees = filament_degrees(left);
+            let at = drawn.iter().position(|d| *d == degrees);
+            drawn.remove(at.unwrap_or_else(|| panic!("{name}: no spool at {left:?}, {drawn:?}")));
+        }
+    }
+}

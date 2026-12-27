@@ -6,7 +6,7 @@
 //! (`box_firmware_not_valve_oil_box<N>`).
 
 use super::parts::{idle_spool, pill, pill_width, slot_spool};
-use super::spool::{amounts, grams_ink};
+use super::spool::{amounts, grams_ink, spool_icon};
 use super::{backups, left_out, selected, unit, BoxAction, BoxView};
 use crate::data::box_model::{
     self as model, gnum, heat_left, humidity_level, BoxModel, Humidity, LeftOut, NeedsFirmware, SlotStatus,
@@ -855,7 +855,7 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: &Slot, which: &Sl
         SlotSpool::Uncounted => Some(&full),
         _ => None,
     };
-    super::spool::ring_spool(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
+    spool_icon(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
     let language = s.language();
     let mut of = String::new();
     let (top, sub) = match which {

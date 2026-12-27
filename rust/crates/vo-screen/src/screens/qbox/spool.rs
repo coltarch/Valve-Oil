@@ -705,27 +705,11 @@ pub fn grams_ink<A: Clone + PartialEq>(ui: &Ui<A>, spool: &Spool, ink: Color) ->
     }
 }
 
-/// VO UI's `SpoolIcon`: the filament color in a ring showing how much is left, `size` across, centred at (cx, cy).
-pub fn ring_spool(ui: &mut Ui<Action>, cx: f32, cy: f32, size: f32, spool: Option<&Spool>) {
-    let t = ui.theme;
-    let stroke = (size / 16.0).max(2.5);
-    let r = size / 2.0 - stroke / 2.0;
-    ui.push(Step::Circle { cx, cy, r, fill: None, stroke: Some((t.line, stroke, None)) });
-    if let Some(left) = spool.and_then(Spool::left).filter(|l| *l > 0.0) {
-        let n = (64.0 * left).ceil().max(2.0) as usize;
-        let sweep = std::f32::consts::TAU * left as f32;
-        // Back to the top, as a line that only goes right is drawn column by column, too coarse for a steep end.
-        let points: Vec<(f32, f32)> = (0..=n)
-            .rev()
-            .map(|i| {
-                let a = -std::f32::consts::FRAC_PI_2 + sweep * i as f32 / n as f32;
-                (cx + r * a.cos(), cy + r * a.sin())
-            })
-            .collect();
-        ui.push(Step::Polyline { points: points.into(), color: t.accent, width: stroke, dash: None });
-    }
-    let inner = size - 2.0 * stroke - 4.0;
-    widgets::spool(ui, cx, cy, inner, spool.and_then(|sp| sp.color), spool.is_some(), false);
+/// A spool and what's left on it, out to `size` across, centred at (cx, cy). None is an empty place for one.
+pub fn spool_icon(ui: &mut Ui<Action>, cx: f32, cy: f32, size: f32, spool: Option<&Spool>) {
+    let left = spool.and_then(Spool::left).map(|left| left as f32);
+    // The glyph keeps 3 px round it for the loaded slot's ring, less the rim's own width.
+    widgets::spool_left(ui, (cx, cy), size + 4.0, spool.and_then(|sp| sp.color), spool.is_some(), false, left);
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------
@@ -972,7 +956,7 @@ fn empty(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
     let details = if detail.is_empty() { 0.0 } else { 6.0 + detail.len() as f32 * lh(14.0) };
     let y = v.center_y() - (above + line + details + below) / 2.0;
     if inventory {
-        ring_spool(ui, v.center_x(), y + 28.0, 56.0, None);
+        spool_icon(ui, v.center_x(), y + 28.0, 56.0, None);
     }
     let title = Rect::new(v.x, y + above, v.w, line);
     widgets::centered_label(ui, title, &Label::new(ui.tr(message), 20.0), SEMIBOLD, 0.0, ui.theme.ink);
@@ -1025,7 +1009,7 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
     }
 }
 
-/// A spool's row: its ring, name and slot, details, and what's left, with the pencil on the slot's own spool.
+/// A spool's row: its drawing, name and slot, details, and what's left, with the pencil on the slot's own spool.
 #[allow(clippy::too_many_arguments)]
 fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here: bool, slot: Option<usize>) {
     let t = ui.theme;
@@ -1042,7 +1026,7 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
         // The library's spool the slot already has is only marked.
         ui.hit(r, SpoolAct::Choose(Some(sp.id)).into());
     }
-    ring_spool(ui, r.x + 12.0 + 21.0, r.center_y(), 42.0, Some(sp));
+    spool_icon(ui, r.x + 12.0 + 21.0, r.center_y(), 42.0, Some(sp));
     let mut right = r.right() - 12.0;
     if here && sp.weighable() && !own {
         let b = Rect::new(right - 44.0, r.center_y() - 22.0, 44.0, 44.0);
