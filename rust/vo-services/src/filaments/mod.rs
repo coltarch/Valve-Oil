@@ -152,11 +152,13 @@ impl Service {
         request.respond(reply);
     }
 
-    /// The library as the shared spools need it, with a hold on its changes.
+    /// The library as the shared spools need it, with a hold on its changes. The operator's filaments have their UUIDs
+    /// in it.
     fn library(&self) -> spools::Library<MutexGuard<'_, ()>> {
+        let connection = self.logged().ok();
         let hold = self.writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         spools::Library {
-            connection: library::open(&self.paths.database).ok(),
+            connection,
             _hold: hold,
         }
     }
