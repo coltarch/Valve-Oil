@@ -133,8 +133,9 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     const el = img.current
     if (!showing || !el) return
     el.src = src
-    return () => stopImage(el)
-  }, [showing, src])
+    // A still takes the last one's place. Cleared first, the camera strobes in Firefox. Only a stream needs ending.
+    return adaptive ? undefined : () => stopImage(el)
+  }, [showing, src, adaptive])
   const transform = [cam.flip_horizontal ? 'scaleX(-1)' : '', cam.flip_vertical ? 'scaleY(-1)' : '', cam.rotation ? `rotate(${cam.rotation}deg)` : ''].join(' ')
   const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 flex-(--cam-flex) rounded-[10px] @max-[480px]:w-full @max-[480px]:flex-none' : 'relative aspect-video rounded-[10px] wide:aspect-auto wide:min-h-0 wide:flex-1'
   const ratio = cameraRatio(cam, measured)
