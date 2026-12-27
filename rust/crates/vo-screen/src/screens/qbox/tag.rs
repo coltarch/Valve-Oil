@@ -6,6 +6,7 @@
 use super::BoxAction;
 use crate::data::box_model::TagFormat;
 use crate::data::printer::Printer;
+use crate::data::state::State;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::text::TextStyle;
@@ -258,11 +259,12 @@ fn failure(
 }
 
 /// The card over the filament page.
-pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool, stored: TagFormat) {
+pub fn draw(ui: &mut Ui<Action>, s: &State, run: &TagRun, can_write: bool) {
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     let t = ui.theme;
     let (ink, ink_2, ink_3, accent_ink) = (t.ink, t.ink_2, t.ink_3, t.accent_ink);
-    let format = run.format(stored);
+    let p = &s.printer;
+    let format = run.format(s.tag_format);
     widgets::dim(ui, screen);
     // A touch outside the card closes it, as VO UI's dialog closes; the write carries on, and one not started yet
     // goes back to the filament page.
@@ -335,7 +337,8 @@ pub fn draw(ui: &mut Ui<Action>, p: &Printer, run: &TagRun, can_write: bool, sto
     widgets::card(ui, card);
     ui.hit(card, Action::Dismiss);
     let inner = card.inset(20.0);
-    widgets::spool(ui, inner.x + 24.0, inner.y + 24.0, 48.0, Some(run.color), true, run.phase == Phase::Running);
+    let at = (inner.x + 24.0, inner.y + 24.0);
+    widgets::spool_left(ui, at, 48.0, Some(run.color), true, running, s.slot_left(run.slot));
     let tx = inner.x + 48.0 + 12.0;
     let label = match ui.locale() {
         crate::data::i18n::Language::Hungarian => {

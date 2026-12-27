@@ -1,7 +1,7 @@
 //! Drawing steps: a frame is the list of these, in paint order. Each knows the pixels it can touch and, for flat
 //! boxes, the area it paints in one color, which is what lets a change be redrawn without redrawing its card.
 
-use crate::gfx::canvas::{rrect_path, Canvas};
+use crate::gfx::canvas::{rrect_path, Canvas, Wedge};
 use crate::gfx::color::Color;
 use crate::gfx::geom::{IRect, Rect, Scale};
 use crate::gfx::icons::Icon;
@@ -110,8 +110,8 @@ pub struct SpoolLook {
     pub present: bool,
     /// The slot feeding the toolhead: a dashed accent ring around it.
     pub loaded: bool,
-    /// How far out the filament reaches ([`filament_radius`]).
-    pub filament: f32,
+    /// How far round the filament goes ([`filament_degrees`]).
+    pub degrees: u16,
     pub surface: Color,
     pub ink_3: Color,
     pub line_strong: Color,
@@ -120,19 +120,14 @@ pub struct SpoolLook {
     pub scale: f32,
 }
 
-/// How far out the filament reaches on a spool drawn with radius `r`, by the rule of VO UI's `woundRadius`: what's
-/// `left`, 0 to 1, covers its share of a full spool's area, and never less than a fifth, so its color can always be told.
-/// One whose use isn't known is full.
+/// How far round the filament goes on a spool with `left` of it, 0 to 1, clockwise from noon in degrees, by the rule of
+/// VO UI's `SpoolGlyph`: half is noon to 6, and never less than a fifth, so its color can always be told. One whose use
+/// isn't known is full.
 ///
-/// In half pixels, so a print draws its spool again only when the filament looks different.
-pub fn filament_radius(r: f32, left: Option<f32>) -> f32 {
-    let (hub, full) = (0.38 * r, r - 3.0);
-    let left = left.unwrap_or(1.0).clamp(0.2, 1.0);
-    if left == 1.0 {
-        return full;
-    }
-    let edge = (hub * hub + left * (full * full - hub * hub)).sqrt();
-    ((edge * 2.0).round() / 2.0).min(full)
+/// In whole degrees, about half a pixel at a Box slot's edge, so a print draws its spool again only when it looks
+/// different.
+pub fn filament_degrees(left: Option<f32>) -> u16 {
+    (left.unwrap_or(1.0).clamp(0.2, 1.0) * 360.0).round() as u16
 }
 
 fn hash_f32<H: Hasher>(v: f32, h: &mut H) {
@@ -198,8 +193,8 @@ impl Step {
                 }
             }
             Step::Spool(s) => {
-                [s.cx, s.cy, s.r, s.filament].iter().for_each(|v| hash_f32(*v, h));
-                (s.color, s.present, s.loaded, s.surface, s.ink_3, s.line_strong, s.accent).hash(h);
+                [s.cx, s.cy, s.r].iter().for_each(|v| hash_f32(*v, h));
+                (s.color, s.present, s.loaded, s.degrees, s.surface, s.ink_3, s.line_strong, s.accent).hash(h);
                 hash_f32(s.scale, h);
             }
             Step::Polygon { points, fill, stroke } => {
@@ -417,7 +412,7 @@ impl Step {
                 color,
                 present,
                 loaded,
-                filament,
+                degrees,
                 surface,
                 ink_3,
                 line_strong,
@@ -430,7 +425,7 @@ impl Step {
                 color: *color,
                 present: *present,
                 loaded: *loaded,
-                filament: scale.len(*filament),
+                degrees: *degrees,
                 surface: *surface,
                 ink_3: *ink_3,
                 line_strong: *line_strong,
@@ -473,13 +468,14 @@ impl Step {
                 // Kept by its look and where it sits inside a pixel, not where it is: a scrolling column of spools
                 // moves by whole pixels, and each is drawn once rather than in every frame of the scroll.
                 let bounds = self.bounds(c.fonts);
-                let (fx, fy) = (s.cx - s.cx.floor(), s.cy - s.cy.floor());
+                // On the smaller panel a scroll lands anywhere in a pixel, so that's taken to a quarter of one.
+                let within = |v: f32| ((v - v.floor()) * 4.0).round() / 4.0;
+                let (fx, fy) = (within(s.cx), within(s.cy));
                 let (kx, ky) = (s.cx.floor() as i32 - bounds.x, s.cy.floor() as i32 - bounds.y);
                 let mut h = crate::gfx::hash::FxHasher::default();
                 "spool".hash(&mut h);
                 hash_f32(s.r, &mut h);
-                hash_f32(s.filament, &mut h);
-                (s.color, s.present, s.loaded, s.surface, s.ink_3, s.line_strong, s.accent).hash(&mut h);
+                (s.color, s.present, s.loaded, s.degrees, s.surface, s.ink_3, s.line_strong, s.accent).hash(&mut h);
                 (fx.to_bits(), fy.to_bits(), kx, ky, bounds.w, bounds.h).hash(&mut h);
                 let at = SpoolLook { cx: fx + kx as f32, cy: fy + ky as f32, ..*s };
                 c.layer(h.finish(), bounds, |c| draw_spool(c, &at))
@@ -537,31 +533,31 @@ fn draw_spool(c: &mut Canvas, s: &SpoolLook) {
         return;
     };
     let (hub, full) = (r * 0.38, r - 3.0 * k);
-    if s.filament < full - 0.01 {
+    let light = ((color.r as u32) << 16 | (color.g as u32) << 8 | color.b as u32) > 0x999999;
+    let outline = (color.luma() < 0.25).then_some((s.ink_3, line(1.2), None));
+    let part = (s.degrees < 360).then(|| Wedge::new(cx, cy, s.degrees as f32));
+    if part.is_some() {
         c.circle(cx, cy, full, Some(s.surface), Some((s.line_strong, line(1.5), None)));
     }
-    draw_filament(c, s, color);
+    c.within(part, |c| {
+        c.circle(cx, cy, full, Some(color), outline);
+        // The highlight: white from 0.5 to 0 across the first 60% of a gradient centred up and left of the middle,
+        // drawn at 0.5. In the circle's bounding box: centre at (0.35, 0.3), radius 0.8 of its side.
+        let side = 2.0 * full;
+        let (fx, fy, gr) = (cx - full + 0.35 * side, cy - full + 0.3 * side, 0.8 * side);
+        c.highlight(cx, cy, full, (fx, fy, gr), 0.25, 0.6);
+        let ring = if light { Color::hex_alpha(0x000000, 2.0 / 15.0) } else { Color::hex_alpha(0xffffff, 2.0 / 15.0) };
+        for at in (0..4).map(|i| r * 0.44 + i as f32 * r * 0.11).filter(|at| *at < full) {
+            c.circle(cx, cy, at, None, Some((ring, line(1.0), None)));
+        }
+    });
+    if let (Some(part), Some((ink, width, _))) = (part, outline) {
+        // The two straight edges, meeting under the hub.
+        c.polyline(&[(cx, cy - full), (cx, cy), (cx + part.end.0 * full, cy + part.end.1 * full)], width, ink, None);
+    }
     c.circle(cx, cy, hub, Some(s.surface), None);
     if s.loaded {
         c.circle(cx, cy, r + k, None, Some((s.accent, line(1.5), Some((3.0 * k, 3.0 * k)))));
-    }
-}
-
-/// The filament on a spool, with its highlight and winding lines.
-fn draw_filament(c: &mut Canvas, s: &SpoolLook, color: Color) {
-    let (cx, cy, r, k, edge) = (s.cx, s.cy, s.r, s.scale, s.filament);
-    let line = |w: f32| (w * k).max(1.0);
-    let light = ((color.r as u32) << 16 | (color.g as u32) << 8 | color.b as u32) > 0x999999;
-    let outline = color.luma() < 0.25;
-    c.circle(cx, cy, edge, Some(color), outline.then_some((s.ink_3, line(1.2), None)));
-    // The highlight: white from 0.5 to 0 across the first 60% of a gradient centred up and left of the middle, drawn
-    // at 0.5. In the circle's bounding box: centre at (0.35, 0.3), radius 0.8 of its side.
-    let side = 2.0 * edge;
-    let (fx, fy, gr) = (cx - side / 2.0 + 0.35 * side, cy - side / 2.0 + 0.3 * side, 0.8 * side);
-    c.highlight(cx, cy, edge, (fx, fy, gr), 0.25, 0.6);
-    let ring = if light { Color::hex_alpha(0x000000, 2.0 / 15.0) } else { Color::hex_alpha(0xffffff, 2.0 / 15.0) };
-    for at in (0..4).map(|i| r * 0.44 + i as f32 * r * 0.11).filter(|at| *at < edge) {
-        c.circle(cx, cy, at, None, Some((ring, line(1.0), None)));
     }
 }
 
@@ -694,7 +690,7 @@ mod tests {
             color: Some(Color::hex(0xd03030)),
             present: true,
             loaded: true,
-            filament: 21.0 * scale,
+            degrees: 360,
             surface: Color::hex(0x161c25),
             ink_3: Color::hex(0x808080),
             line_strong: Color::hex(0x404040),
@@ -984,21 +980,64 @@ mod tests {
     }
 
     #[test]
-    fn a_spool_fills_by_what_is_left() {
-        for r in [9.0, 12.0, 23.0, 31.0, 48.0] {
-            let (hub, full, radius) = (0.38 * r, r - 3.0, |left| filament_radius(r, Some(left)));
-            assert_eq!([filament_radius(r, None), radius(1.0), radius(1.2)], [full; 3], "unknown is drawn full");
-            // Half the filament covers half the area, and a fifth a fifth, to half a pixel.
-            for left in [0.5, 0.2] {
-                let edge = (hub * hub + left * (full * full - hub * hub)).sqrt();
-                assert!((radius(left) - edge).abs() <= 0.25, "{r} {left}");
+    fn a_spool_fills_like_a_clock() {
+        for (left, degrees) in [
+            (Some(1.0), 360),
+            (Some(0.75), 270),
+            (Some(0.5), 180),
+            (Some(0.25), 90),
+            (Some(0.2), 72),
+            (Some(0.02), 72),
+            (Some(0.0), 72),
+            (Some(-0.1), 72),
+            (Some(1.2), 360),
+            (None, 360),
+        ] {
+            assert_eq!(filament_degrees(left), degrees, "{left:?}");
+        }
+    }
+
+    /// At each hour, halfway between the hub and the rim: the filament up to where it ends, and the surface after it.
+    #[test]
+    fn the_filament_goes_round_from_noon_without_a_seam_when_full() {
+        for scale in [1.0, 0.5625] {
+            for color in [0xd03030, 0xf0f0f0, 0x101010] {
+                let r = 31.0 * scale;
+                let drawn = |left: Option<f32>| {
+                    let color = Some(Color::hex(color));
+                    let look = SpoolLook { r, color, loaded: false, degrees: filament_degrees(left), ..spool(scale) };
+                    let bounds = Step::Spool(look).bounds(&Fonts::new());
+                    let pixels = pixels(&Step::Spool(look), bounds);
+                    move |degrees: f32, out: f32| {
+                        let (sin, cos) = degrees.to_radians().sin_cos();
+                        let (x, y) = ((look.cx + out * sin).floor() as i32, (look.cy - out * cos).floor() as i32);
+                        pixels[((y - bounds.y) * bounds.w + x - bounds.x) as usize]
+                    }
+                };
+                let surface = pixels(
+                    &Step::Box { r: Rect::new(0.0, 0.0, 4.0, 4.0), radius: 0.0, fill: spool(1.0).surface, ring: None },
+                    IRect::new(1, 1, 1, 1),
+                )[0];
+                for (left, end) in
+                    [(Some(0.75), 270.0), (Some(0.5), 180.0), (Some(0.25), 90.0), (Some(0.2), 72.0), (Some(0.0), 72.0)]
+                {
+                    let at = drawn(left);
+                    for degrees in (0..12).map(|hour| hour as f32 * 30.0 + 20.0) {
+                        let filled = at(degrees, r * 0.66) != surface;
+                        assert_eq!(filled, degrees < end, "{left:?} at {degrees} of {color:06x} at {scale}");
+                    }
+                }
+                // Full is the same whether that's known or not, and noon looks like the rest of the ring.
+                let (full, unknown) = (drawn(Some(1.0)), drawn(None));
+                for degrees in 0..360 {
+                    assert_eq!(full(degrees as f32, r * 0.66), unknown(degrees as f32, r * 0.66));
+                }
+                let near =
+                    |a: u32, b: u32| a.to_le_bytes().iter().zip(b.to_le_bytes()).all(|(a, b)| a.abs_diff(b) < 24);
+                for out in [r * 0.5, r * 0.66, r * 0.8] {
+                    assert!(near(full(359.0, out), full(352.0, out)) && near(full(1.0, out), full(8.0, out)));
+                }
             }
-            assert!(radius(0.2) > hub && radius(0.2) < radius(0.5) && radius(0.5) < full, "{r}");
-            assert_eq!(
-                [radius(0.19), radius(0.02), radius(0.0), radius(-0.1)],
-                [radius(0.2); 4],
-                "never below a fifth"
-            );
         }
     }
 
@@ -1025,7 +1064,7 @@ mod tests {
                     color,
                     present,
                     loaded,
-                    filament: filament_radius(r, Some(left)),
+                    degrees: filament_degrees(Some(left)),
                     ..spool(1.0)
                 };
                 let step = Step::Spool(look).scaled(&SMALL, &Fonts::new(), &mut resize);
