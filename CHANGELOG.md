@@ -2,6 +2,7 @@
 
 ## 26.12.27.1
 - **Settings → Screen → Language** on the VO screen now shows the current language, and tapping it opens a list of them all. Before, every language had its own button on the row, and they covered the row's name.
+- A dry run no longer mentions files of QIDI's Fluidd that the install won't use, such as `would preserve Fluidd service worker`. The line looked like a problem to fix before installing, and it wasn't one.
 
 ## 26.12.26.2
 - **History → Timelapse** in Valve Oil UI can now select several timelapses, or all of them, to download as one zip or delete together. See [issue #953](https://github.com/thelegendtubaguy/valve-oil/issues/953).
