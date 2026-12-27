@@ -10,7 +10,9 @@
 //! replace each other, such as what each printer used from a spool. So it sees every change that arrives, also one
 //! that lost, and says whether it stored anything new, which is then passed on.
 
+pub mod list;
 pub mod memory;
+pub mod shelf;
 pub mod sqlite;
 
 use std::cmp::Reverse;
