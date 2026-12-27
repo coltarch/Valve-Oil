@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { button, click, render } from './test/dom'
+import { act, button, click, render } from './test/dom'
 
 vi.stubGlobal('location', { search: '', hash: '', origin: 'http://localhost', protocol: 'http:', host: 'localhost' })
 const { printer } = await import('./state/printer')
@@ -68,5 +68,59 @@ describe('the printer warnings on a phone', () => {
     const el = show(false)
     expect(el.textContent).toContain('Open an issue at GitHub and attach the log.')
     expect([...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain(warnings[1].url)
+  })
+})
+
+describe('the warning that Valve Oil needs to be installed again', () => {
+  const reinstall = (release: string) => ({ id: 'valve_oil_release_waiting', level: 'warning', title: 'Valve Oil needs to be installed again.', message: 'Automatic updates are off.', reinstall: release })
+  const newer = { id: 'valve_oil_release_waiting', level: 'warning', title: 'Valve Oil 26.12.28.1 is waiting.', message: 'Automatic updates are off.' }
+  const shaper = { id: 'shaper', level: 'warning', title: 'No input shaper calibration is saved.', message: '' }
+  const report = (...warnings: unknown[]) => act(() => printer.set((s) => ({ ...s, conn: 'open', klippy: 'ready', status: { ...s.status, vo_printer_warnings: { warnings } } })))
+  const dismiss = (el: HTMLElement) => el.querySelector<HTMLElement>('[aria-label="Dismiss"]')
+  const open = (small = false) => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: small, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList)
+    return render(createElement(Warnings)).container
+  }
+
+  it.each([['a wide screen', false], ['a phone', true]])('is the only one that can be dismissed, on %s', async (_, small) => {
+    report()
+    const el = open(small)
+    report(reinstall('26.12.27.1'), shaper)
+    await click(dismiss(el)!)
+    expect(el.textContent).not.toContain('installed again')
+    expect(el.textContent).toContain('input shaper')
+    expect(dismiss(el)).toBeNull()
+  })
+
+  it('stays dismissed while Klipper restarts and when its message changes', async () => {
+    report()
+    const el = open()
+    report(reinstall('26.12.27.1'))
+    await click(dismiss(el)!)
+    act(() => printer.set((s) => ({ ...s, klippy: 'startup', status: {} })))
+    report({ ...reinstall('26.12.27.1'), message: 'Automatic updates are on.' })
+    expect(el.textContent).toBe('')
+  })
+
+  it.each([
+    ['for another release', [reinstall('26.12.28.1')]],
+    ['as a newer release', [newer]],
+  ])('shows again %s', async (_, next) => {
+    report()
+    const el = open()
+    report(reinstall('26.12.27.1'))
+    await click(dismiss(el)!)
+    report(...next)
+    expect(el.textContent).toContain(next[0].title)
+  })
+
+  it('shows again when it returns after the printer stopped reporting it', async () => {
+    report()
+    const el = open()
+    report(reinstall('26.12.27.1'))
+    await click(dismiss(el)!)
+    report()
+    report(reinstall('26.12.27.1'))
+    expect(el.textContent).toContain('installed again')
   })
 })

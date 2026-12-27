@@ -732,12 +732,18 @@ class PrinterWarnings:
                 if kind != "release":
                     message += (" The printer can't be used while it"
                                 " installs.")
-            warnings.append({
+            warning = {
                 "id": "valve_oil_%s_waiting" % kind,
                 "level": "warning",
                 "title": self._waiting_title(kind, group),
                 "message": message,
-            })
+            }
+            if kind == "release" and group[0].get("reinstall") is True:
+                # The release to install again. Valve Oil UI can dismiss this
+                # warning, and shows it again for another release.
+                warning["reinstall"] = self._pending_text(
+                    group[0].get("version"))
+            warnings.append(warning)
         return warnings
 
     def _probe_offset(self):

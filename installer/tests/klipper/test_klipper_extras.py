@@ -369,6 +369,7 @@ class PrinterWarningsTest(unittest.TestCase):
         release, boards = pending()
         self.assertEqual((release["id"], release["level"]), ("valve_oil_release_waiting", "warning"))
         self.assertIn("26.12.1.1", release["title"])
+        self.assertNotIn("reinstall", release)
         self.assertIn("run the Valve Oil installer", release["message"])
         self.assertIn("the THR and Box 2", boards["title"])
         # Automatic updates on: why it hasn't run, read again without a restart.
@@ -386,6 +387,7 @@ class PrinterWarningsTest(unittest.TestCase):
         reinstall, = pending()
         self.assertEqual((reinstall["id"], reinstall["title"]),
                          ("valve_oil_release_waiting", "Valve Oil needs to be installed again."))
+        self.assertEqual(reinstall["reinstall"], "26.11.11.3")
         # Waiting only for the update window, as the check words it, it says when it will install.
         window = status_file.Blocker.of(
             "outside_window", status_file.BLOCKERS["outside_window"] + ", 02:00–05:00 America/Chicago")
