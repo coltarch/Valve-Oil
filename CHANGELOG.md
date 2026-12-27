@@ -14,6 +14,7 @@
 - **Settings → Screen → Language** on the VO screen now shows the current language, and tapping it opens a list of them all. Before, every language had its own button on the row, and they covered the row's name.
 - A dry run no longer mentions files of QIDI's Fluidd that the install won't use, such as `would preserve Fluidd service worker`. The line looked like a problem to fix before installing, and it wasn't one.
 - The warning **Valve Oil needs to be installed again.** at the top of Valve Oil UI now has an **X** to close it, for when you changed Valve Oil's files on purpose. **Updates** still says it, and a new update or any other warning still shows. See [issue #966](https://github.com/thelegendtubaguy/valve-oil/issues/966).
+- A camera set to **MJPEG Adaptive** no longer flickers in Firefox on Valve Oil UI's Home and Tune.
 
 ## 26.12.26.2
 - **History → Timelapse** in Valve Oil UI can now select several timelapses, or all of them, to download as one zip or delete together. See [issue #953](https://github.com/thelegendtubaguy/valve-oil/issues/953).
