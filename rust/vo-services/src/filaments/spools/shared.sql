@@ -1,10 +1,13 @@
 -- What paired printers share of the spools (shared.rs). Every table stays empty until spools are first shared, and the
 -- release before reads none of them. Each has a short ID for a printer in place of its UUID.
 CREATE TABLE IF NOT EXISTS printer (id INTEGER PRIMARY KEY, uuid BLOB NOT NULL UNIQUE, name TEXT);
--- One row once spools are shared: this printer, the log's UUID, the highest order seen, and how far the spools that
--- were there before are numbered (stage 0 goes by tag, 1 by spool, and 2 is done).
-CREATE TABLE IF NOT EXISTS sharing (me INTEGER NOT NULL, log BLOB NOT NULL, ord INTEGER NOT NULL,
-                                    stage INTEGER NOT NULL, tag BLOB NOT NULL, spool INTEGER NOT NULL);
+-- One row once spools are shared: this printer, and how far the spools that were there before are numbered (stage 0
+-- goes by tag, 1 by spool, and 2 is done).
+CREATE TABLE IF NOT EXISTS sharing (me INTEGER NOT NULL, stage INTEGER NOT NULL, tag BLOB NOT NULL,
+                                    spool INTEGER NOT NULL);
+-- The log's numberings and the highest order seen, as in share_log (share/sqlite.rs).
+CREATE TABLE IF NOT EXISTS run (run INTEGER PRIMARY KEY, log BLOB NOT NULL, began INTEGER NOT NULL,
+                                ord INTEGER NOT NULL);
 -- A shared spool's place in the log, its last change, this printer's own count and when it last used the spool, and
 -- its tags, each after its length. gone is null while the spool is here, 0 once it is deleted, and else the spool it
 -- became one with. A spool that was deleted before it came here has a number below 0.

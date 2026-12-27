@@ -27,6 +27,7 @@ use vo_common::paths::host;
 use vo_http::{ActionCheck, Reply, Request, Server};
 use vo_moonraker::http::Client;
 
+use crate::share::{self, Owner};
 use follow::{Follower, Inputs};
 use library::Refusal;
 use spools::Spools;
@@ -113,11 +114,28 @@ pub fn main(args: &[String]) -> u8 {
 
 impl Service {
     fn serve(&self, mut request: Request) {
+        if share::is_route(request.path()) {
+            let spools = spools::Sharing {
+                spools: &self.spools,
+                filaments: || self.library(),
+            };
+            let owner = |kind: &str| (kind == spools::KIND).then_some(&spools as &dyn Owner);
+            return share::serve(request, &vo_common::net::local(LISTEN), owner);
+        }
         if spools::is_route(request.path()) {
             return self.spools.serve(request, |id| self.described(id));
         }
         let reply = self.answer(&mut request);
         request.respond(reply);
+    }
+
+    /// The library as the shared spools need it, with a hold on its changes.
+    fn library(&self) -> spools::Library<MutexGuard<'_, ()>> {
+        let hold = self.writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        spools::Library {
+            connection: library::open(&self.paths.database).ok(),
+            _hold: hold,
+        }
     }
 
     /// A filament's name, vendor, and type, with a hold on the library's changes, so its ID stays its own until the
@@ -179,7 +197,7 @@ impl Service {
             let id = match route[..] {
                 ["save"] => library::save(&mut connection, body, &registry)?,
                 ["delete"] => library::delete(&mut connection, body, &slots, |id| {
-                    self.spools.forget_filament(id).map_err(Refusal::Unavailable)
+                    self.spools.forget_filament(id, None).map_err(Refusal::Unavailable)
                 })?,
                 ["reset"] => library::reset(&mut connection, body)?,
                 _ => {
@@ -447,7 +465,7 @@ mod tests {
         assert_eq!(spool["filament"]["material"], "PETG");
         let kept = || service.spools.kept(spool["id"].as_i64().unwrap()).unwrap()["filament"].clone();
         // Power lost between the two leaves the filament in the library, and the spool finds it by its name.
-        service.spools.forget_filament(&id).unwrap();
+        service.spools.forget_filament(&id, None).unwrap();
         assert!(kept().get("external_id").is_none());
         assert_eq!(kept()["name"], "Acme Red");
         // A refused deletion takes nothing off.
