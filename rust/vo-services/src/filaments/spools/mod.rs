@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value};
 use vo_http::{websocket, Reply, Request};
 
 use crate::share::sqlite::{self, Rows};
-use crate::share::{self, Ask, Change, Item, Owner, Refused, Table};
+use crate::share::{self, Ask, Change, Owner, Refused, Table};
 use store::{Action, Failed, Filament, Page, SlotRequest, Store, Use};
 
 const PREFIX: &str = "/spools/";
@@ -486,9 +486,9 @@ mod tests {
         );
         let log = share::Log::default();
         for (id, local) in [(low, "QFJ00"), (high, "QFJ01")] {
-            let item = Item {
+            let item = share::Item {
                 local: Some(local.into()),
-                ..Item::new(id, Some(json!({})))
+                ..share::Item::new(id, Some(json!({})))
             };
             log.change(&mut Rows(&connection), item).unwrap();
         }
