@@ -650,14 +650,18 @@ mod tests {
         let line = |name: &str| {
             let app = load(name);
             assert_eq!(switches(&app), 0, "{name}");
-            screens::peers::sharing(app.state.peers.as_ref().unwrap(), Language::English)
+            let peers = app.state.peers.as_ref().unwrap();
+            assert!(peers.share.iter().all(|(_, on)| *on), "{name} has every kind on here");
+            screens::peers::sharing(peers.pairing.as_ref().unwrap(), Language::English)
         };
         let place = "Change this in Settings → Network → Paired printers.";
         let all = "filaments, spools, temperature presets, notification services, alerts, and update downloads";
         assert_eq!(line("pair-asked"), Some(format!("They'll share {all}. {place}")));
-        let some = line("pair-asked-some").unwrap();
-        assert!(some.ends_with(place) && !some.contains("temperature presets"), "{some}");
+        // Presets and downloads are off on the other printer, then everything is.
+        let some = "filaments, spools, notification services, and alerts";
+        assert_eq!(line("pair-asked-some"), Some(format!("They'll share {some}. {place}")));
         assert_eq!(line("pair-asked-none-shared"), None);
+        assert_eq!(line("pair-asked-exchanging"), None, "not known before the digits");
         // A printer that was only found is enough to set them, and none at all isn't.
         assert_eq!(switches(&load("paired-found-sharing")), 6);
         let mut app = load("paired-found-sharing");
