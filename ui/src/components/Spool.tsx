@@ -9,15 +9,13 @@ type Slot = Pick<QidiBoxSlot, 'label' | 'present' | 'color' | 'reading'>
 
 /**
  * How far out the filament reaches on a spool drawn with radius `r`: what's `left` covers its share of a full spool's
- * area. The least left still shows its color, and an empty spool has none. One whose use isn't known is full. The VO
- * screen draws spools by the same rule (draw_spool).
+ * area. It never goes below a fifth, so the color can be told on an empty spool too. One whose use isn't known is full.
+ * The VO screen draws spools by the same rule (draw_spool).
  */
 export function woundRadius(r: number, left: number | null | undefined): number {
   const hub = r * 0.38
   const rim = r - 3
-  if (left == null) return rim
-  if (left <= 0) return 0
-  return Math.min(rim, Math.max(hub + r * 0.08, Math.sqrt(hub ** 2 + left * (rim ** 2 - hub ** 2))))
+  return Math.sqrt(hub ** 2 + Math.max(left ?? 1, 0.2) * (rim ** 2 - hub ** 2))
 }
 
 /** A spool drawn at (cx, cy) inside an SVG: the filament `left` on it (0 to 1) in its color, winding rings, and the slot label on the hub. */
@@ -51,17 +49,12 @@ export function SpoolGlyph({ slot, cx, cy, r, loaded, label = true, left }: { sl
         </radialGradient>
       </defs>
       {left != null && left < 1 && <circle cx={cx} cy={cy} r={r - 3} fill="var(--surface)" stroke="var(--line-strong)" strokeWidth={1.5} />}
-      {wound > 0 && (
-        <>
-          <circle cx={cx} cy={cy} r={wound} fill={slot.color} stroke={outline ? 'var(--ink-3)' : 'none'} strokeWidth={outline ? 1.2 : 0} />
-          <circle cx={cx} cy={cy} r={wound} fill={`url(#${gid})`} opacity={0.5} />
-        </>
-      )}
+      <circle cx={cx} cy={cy} r={wound} fill={slot.color} stroke={outline ? 'var(--ink-3)' : 'none'} strokeWidth={outline ? 1.2 : 0} />
+      <circle cx={cx} cy={cy} r={wound} fill={`url(#${gid})`} opacity={0.5} />
       {[0, 1, 2, 3].map((i) => r * (0.44 + i * 0.11)).filter((at) => at < wound).map((at) => (
         <circle key={at} cx={cx} cy={cy} r={at} fill="none" stroke={light ? '#0002' : '#fff2'} />
       ))}
-      {/* An empty spool has only its rim and hub, which its outline shows. */}
-      <circle cx={cx} cy={cy} r={r * 0.38} fill="var(--surface)" stroke={wound ? 'none' : 'var(--line-strong)'} strokeWidth={1.5} />
+      <circle cx={cx} cy={cy} r={r * 0.38} fill="var(--surface)" />
       {text(700, 'var(--ink)')}
       {loaded && <circle cx={cx} cy={cy} r={r + 1} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="3 3" />}
       {slot.reading && <ReadingRing cx={cx} cy={cy} r={r + 1} />}

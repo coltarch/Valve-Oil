@@ -4,7 +4,7 @@ import { record } from '../../lib/json'
 import { usePrinter } from '../../state/printer'
 import { useSlotSpool } from './library-store'
 import { isSpoolId, spoolLeft, toSpool } from './spoolman'
-import { startSpoolman, useSpoolman } from './store'
+import { getSpoolman, refreshAssignments, startSlotSpools, useSpoolman } from './store'
 
 /** 0 to 1, or undefined while it isn't known. */
 export function useSlotLeft(slot: number): number | undefined {
@@ -14,7 +14,10 @@ export function useSlotLeft(slot: number): number | undefined {
     return isSpoolId(id) ? id : null
   })
   const onServer = server != null
-  useEffect(() => (onServer ? startSpoolman() : undefined), [onServer])
+  useEffect(() => (onServer ? startSlotSpools() : undefined), [onServer])
+  useEffect(() => {
+    if (server != null && !getSpoolman().spools.some((x) => x.id === server)) refreshAssignments()
+  }, [server])
   const row = useSpoolman((s) => (onServer ? s.spools.find((x) => x.id === server) : undefined))
   return spoolLeft(held ?? (row && toSpool(row)))
 }

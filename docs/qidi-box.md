@@ -309,7 +309,7 @@ Select a slot on the Box card in [Valve Oil UI](valve-oil-ui.md) and use the pen
 
 Valve Oil keeps its own filament library on the printer. Every filament list you pick from uses it: the Box and external spool pickers in Valve Oil UI and on the VO screen, Fluidd's QIDI Box card, and spool tags. QIDI firmware updates don't change it.
 
-Edit it in Valve Oil UI under **Filament → Filaments**, with or without a Box. The disc button on the Box card opens it too. Each filament has its brand, name, type, nozzle temperatures, Box heating limit, Box drying temperature and time, bed drying temperature and time, chamber temperature, and whether it's a support material.
+Edit it in Valve Oil UI under **Library → Filaments**, with or without a Box. The disc button on the Box card opens it too. Each filament has its brand, name, type, nozzle temperatures, Box heating limit, Box drying temperature and time, bed drying temperature and time, chamber temperature, and whether it's a support material.
 
 - **Valve Oil's filaments** are QIDI's list plus the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). A Valve Oil update can change them, adding QIDI's changes in each QIDI firmware Valve Oil brings your printer to.
 - **Edited** filaments are Valve Oil's filaments you changed. Updates keep your values. The page shows each value that differs from Valve Oil's, says when Valve Oil's has changed since you edited it, and has **Reset** to go back to Valve Oil's.
@@ -342,7 +342,7 @@ The printer counts the filament each spool uses, for every QIDI Box slot and the
 - **A spool without a tag** is counted until you take it out of its slot. Give it a weight and it's kept, and you can pick it with **Choose a spool** when you put it back.
 - **The external spool** has no sensor that tells the printer you changed it. For a spool without a tag, press **New spool** when you put another one on, or it's counted as the last one.
 
-Each spool is drawn as full as it is. One without a weight is drawn full, since the printer doesn't know what's left on it.
+Each spool is drawn as full as it is, but never emptier than a fifth so you can still see its color. One without a weight is drawn full, since the printer doesn't know what's left on it.
 
 Click the grams on a slot or on the External spool card to open its spool.
 
@@ -351,7 +351,7 @@ Click the grams on a slot or on the External spool card to open its spool.
 - **Choose a spool** lists the spools the printer knows, the last used first. Search by number, brand, name, or material, and pick one to give it to the slot with its filament.
 - **Delete** removes the spool and its count.
 
-**Filament → Spools** in Valve Oil UI lists every spool, in a slot or not, to change its weight or delete it.
+**Library → Spools** in Valve Oil UI lists every spool, in a slot or not, to change its weight or delete it.
 
 The grams are an estimate from the length of filament used and a typical density for its material. After weighing a spool, enter what's left to correct it.
 

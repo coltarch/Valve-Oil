@@ -171,20 +171,22 @@ it.each([['spoolman'], [null]])('shows and reads nothing of the library while sp
   const el = await p.show('panel')
   expect(el.textContent).not.toContain('g used')
   expect(button(el, '0 g used')).toBeUndefined()
-  expect(p.requests.filter((r) => /spool\/|material/.test(r.path))).toEqual([])
+  // A Spoolman server is asked only for the slot's spool, to draw what's left on it.
+  expect(p.requests.map((r) => r.path)).toEqual(place ? ['/v1/spool/1'] : [])
 })
 
 it.each([['library'], ['spoolman']])("draws each slot's spool with the filament that is left on it (%s)", async (place) => {
   const p = await start([{ id: 1, used: 500, start: 1000 }, { id: 2, used: 1000, start: 1000 }, { id: 9, used: 300 }], { slot0: 1, slot1: 2, slot2: 9 }, place)
   const el = await p.show('tiles')
   await p.settle()
-  // How far out each slot's filament reaches: half its area, none, and all of it while its weight isn't known.
+  // How far out each slot's filament reaches: half its area, a fifth when empty, and all of it while its weight isn't known.
   const drawn = ['1A', '1B', '1C'].map((slot) => {
     const tile = [...el.querySelectorAll<HTMLElement>('.tile')].find((x) => x.textContent!.startsWith(slot))!
     return Number(tile.querySelector('circle[fill^="url"]')?.getAttribute('r') ?? 0)
   })
   expect(drawn[0]).toBeCloseTo(12.41)
-  expect(drawn.slice(1)).toEqual([0, 16])
+  expect(drawn[1]).toBeCloseTo(9.64)
+  expect(drawn[2]).toBe(16)
 })
 
 it('opens the page of a slot with nothing counted yet, which offers a new spool or one from the library', async () => {

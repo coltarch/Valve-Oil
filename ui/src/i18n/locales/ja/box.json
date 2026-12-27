@@ -234,7 +234,7 @@
   },
   "filaments": {
     "title": "フィラメント",
-    "sections": "フィラメントのセクション",
+    "sections": "ライブラリのセクション",
     "import_button": "インポート",
     "export": "エクスポート",
     "search_label": "フィラメントを検索",
