@@ -9,6 +9,7 @@ Start once `add-spool-library` is merged and archived.
 - [ ] 1.3 Add pairing, joining a group, and unpairing. Verify in `installer/tests/interface/` with several services as printers for accept, decline, timeout, a restart midway, repeated requests, a changed key giving other digits, a third printer joining while one is off, a full group, and a printer unpaired while off.
 - [ ] 1.4 Install, update, and uninstall the unit and its nginx routes, recognizing each earlier form of the block. Verify with the lifecycle tests and `nginx -t` on each printer's stock site.
 - [ ] 1.5 Update `rust/README.md` and `docs/under-the-hood.md`, and rebuild `vo-services`. Verify that the Rust and docs checks pass.
+- [ ] 1.6 Keep up with the group by gossip through `foca`, with signed keys between any two members and changes read from at most 3 others. Verify with tests of 16 services in one process for a printer that goes away and comes back, one that restarts, a group cut in two and joined again, a member removed while its messages are under way, and a stranger's message, that a change made anywhere reaches all within a minute, and that one printer's requests in a minute are no more in a group of 16 than in one of 5.
 
 ## 2. One address
 
