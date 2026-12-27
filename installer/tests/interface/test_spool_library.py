@@ -32,6 +32,7 @@ from installer.tests.moonraker_fakes import Response, Server, moonraker_modules
 PORT = port(7135)
 SPOOLS = f"{PRINTER_DATA}/valve_oil/spools.db"
 TAG, UID = "1a2b3c4d", "04A1B2C3D4E5F6"
+ME, OTHER = "00000001-0000-4000-8000-000000000000", "00000002-0000-4000-8000-000000000000"
 PLA, ABS = "QFA00", "11"  # as the slots' saved filaments, which the test printer names
 # A metre of 1.75 mm filament, in grams, by its density.
 METRE = {PLA: 2.983, ABS: 2.526}
@@ -350,6 +351,39 @@ class Spools(LibraryCase, unittest.IsolatedAsyncioTestCase):
         await moonraker.sync()
         await self.assertUsed(spool, 3)
         await self.assertUsed(other, 1, ABS)
+
+    async def test_a_loaded_spool_counts_what_a_paired_printer_uses_and_can_be_deleted_there(self):
+        moonraker, klipper = self.moonraker, self.klipper
+
+        async def share(method, name, body=None):
+            answer = await Http().request(method, f"http://127.0.0.1:{PORT}/share/v1/spools/{name}", body)
+            return answer.status_code, answer.json()
+
+        spool = await self.load(2, uid=UID)
+        moonraker.extrude(1)
+        await moonraker.sync()
+        self.assertEqual((await share("GET", "changes"))[0], 409)
+        group = {"id": ME, "name": "Max 4", "printers": [{"id": OTHER, "name": "Plus 5"}], "since": {"spools": "x"}}
+        self.printer.write(f"{PRINTER_DATA}/valve_oil/group.json", json.dumps(group))
+        changes, more, after = {}, True, 0
+        while more:
+            status, page = await share("GET", f"changes?after={after}&log={page['log'] if after else ''}")
+            self.assertEqual(status, 200, page)
+            changes.update((change["id"], change) for change in page["changes"])
+            more, after = page["more"], page["last"]
+        [change] = changes.values()
+        value = change["value"]
+        self.assertEqual(value["tags"], {UID: 1})
+        # The other printer printed a kilogram from it, and this one goes on.
+        value["parts"][change["id"]]["used"][OTHER] = [1000000, 5]
+        status, taken = await share("POST", "changes", {"from": OTHER, "changes": [change]})
+        self.assertEqual((status, taken["taken"], taken["waiting"]), (200, 1, 0))
+        moonraker.extrude(1)
+        await moonraker.sync()
+        self.assertAlmostEqual(await moonraker.used(spool), 1000 + 2 * METRE[PLA], delta=0.01)
+        deletion = change | {"order": change["order"] + 9, "by": OTHER, "deleted": True}
+        self.assertEqual((await share("POST", "changes", {"from": OTHER, "changes": [deletion]}))[1]["taken"], 1)
+        await moonraker.until(lambda: klipper.spool(2) != spool, "Klipper let go of the deleted spool")
 
     async def test_an_untagged_spool_taken_out_stays_only_with_a_weight(self):
         moonraker, klipper = self.moonraker, self.klipper
