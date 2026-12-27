@@ -76,7 +76,7 @@
     "starting_weight": "Poids de départ",
     "left_label": "Restant",
     "earlier": "Bobines précédentes",
-    "delete_title": "Supprimer la bobine n° {{id}} ?",
+    "delete_title": "Supprimer la bobine {{number}} ?",
     "deleted": "Cette bobine a été supprimée.",
     "no_answer": "La bibliothèque de bobines n’a pas répondu. Réessayez.",
     "unavailable": "La bibliothèque de bobines n’est pas disponible.",

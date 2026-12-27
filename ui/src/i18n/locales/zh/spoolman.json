@@ -74,7 +74,7 @@
     "starting_weight": "初始重量",
     "left_label": "剩余",
     "earlier": "以前的料盘",
-    "delete_title": "删除料盘 #{{id}}？",
+    "delete_title": "删除料盘 {{number}}？",
     "deleted": "此料盘已被删除。",
     "no_answer": "料盘库没有响应。请重试。",
     "unavailable": "料盘库不可用。",

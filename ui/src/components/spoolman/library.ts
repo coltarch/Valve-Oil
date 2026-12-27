@@ -16,7 +16,7 @@ export const newSpoolCommand = (slot: number) => `VO_SPOOL_LIBRARY SLOT=${slot} 
 export const giveSpoolCommand = (slot: number, id: number) => `VO_SPOOL_LIBRARY SLOT=${slot} SPOOL=${id}`
 
 /** What a spool is called: its filament's brand and name, else its material, else its number. */
-export const spoolName = ({ id, filament: f }: Spool) => (f.name ? brandedName(f.vendor?.name, f.name) : [f.vendor?.name, f.material].filter(Boolean).join(' ') || t('spoolman.spool_n', { id }))
+export const spoolName = ({ id, started_on: from, filament: f }: Spool) => (f.name ? brandedName(f.vendor?.name, f.name) : [f.vendor?.name, f.material].filter(Boolean).join(' ') || t('spoolman.spool_n', { id: from?.spool ?? id }))
 
 const usedText = (spool: Spool) => t('spoolman.library.used', { count: Math.round(spool.used_weight ?? 0) })
 
