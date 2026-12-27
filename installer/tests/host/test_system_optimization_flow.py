@@ -102,6 +102,7 @@ import yaml  # vendored, on the path once installer.runtime is imported
 # The Printer screen block in the Fluidd nginx site as each release that changed it wrote it, named for that release.
 # 26.11.22.3's is the block every release since wrote, up to the one that moved the route to /vo-remote-screen/.
 # 26.12.03.2's is the block before /vo-status/ passed WebSockets for the live accelerometer view.
+# 26.12.23.1's is the block before nginx kept /vo-filaments/spools/ to itself.
 EARLIER_SCREEN_BLOCKS = sorted((FIXTURES_ROOT / "nginx_screen_blocks").glob("*.conf"))
 # Valve Oil UI's routes as earlier releases wrote them, with the package Fluidd at the site's root.
 EARLIER_UI_BLOCKS = sorted((FIXTURES_ROOT / "nginx_valve_oil_ui_blocks").glob("*.conf"))
@@ -168,6 +169,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         fixes_module = system_root / moonraker_fixes.MODULE_FILE.lstrip("/")
         fixes_path = system_root / moonraker_fixes.PATH_FILE.lstrip("/")
         fixes_mqtt = system_root / moonraker_fixes.MQTT_FILE.lstrip("/")
+        spool_library = system_root / moonraker_fixes.SPOOL_LIBRARY_FILE.lstrip("/")
         template_module = system_root / klipper_jinja_cache.MODULE_FILE.lstrip("/")
         template_path = system_root / klipper_jinja_cache.PATH_FILE.lstrip("/")
         screen_state = system_root / "systemd" / f"{remote_screen.UNIT}.json"
@@ -419,6 +421,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             # Moonraker's Python imports the fixes module through the path file, and it loads the MQTT component.
             self.assertEqual(fixes_module.read_bytes(), moonraker_fixes.MODULE_PAYLOAD.read_bytes())
             self.assertEqual(fixes_mqtt.read_bytes(), moonraker_fixes.MQTT_PAYLOAD.read_bytes())
+            self.assertEqual(spool_library.read_bytes(), moonraker_fixes.SPOOL_LIBRARY_PAYLOAD.read_bytes())
             self.assertEqual(fixes_path.read_text(encoding="utf-8"), moonraker_fixes.PATH_CONTENT)
             # Klipper's Python imports the template cache through its path file.
             self.assertEqual(template_module.read_bytes(), klipper_jinja_cache.MODULE_PAYLOAD.read_bytes())
@@ -738,6 +741,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertFalse(fixes_module.exists())
             self.assertFalse(fixes_path.exists())
             self.assertFalse(fixes_mqtt.exists())
+            self.assertFalse(spool_library.exists())
             self.assertFalse(template_module.exists() or template_path.exists())
             self.assertFalse((paths.printer_data_root / klipper_jinja_cache.CACHE_NAME).exists())
             self.assertEqual(json.loads(screen_state.read_text(encoding="utf-8"))["enabled"], "disabled")
