@@ -1,5 +1,10 @@
 # Changelog
 
+## 26.12.26.2
+- **History → Timelapse** in Valve Oil UI can now select several timelapses, or all of them, to download as one zip or delete together. See [issue #953](https://github.com/thelegendtubaguy/valve-oil/issues/953).
+- **Preparing the zip…** in Valve Oil UI now stays up until the zip downloads. Before, it went away after a few seconds, also when the zip took longer.
+- Valve Oil UI no longer makes a zip of timelapses, or of any files during a print, that would leave the printer's disk nearly full. It says so, and you can select fewer files.
+
 ## 26.12.26.1
 - **Exclude objects** in Valve Oil UI, the G-code preview during a print, and **Objects** on the VO screen now show each object's shape. Before, every object was a dot, because QIDI's software leaves the shapes out of what it sends. After a print resumes from a power loss, its objects are still dots, and you can exclude them the same way. See [issue #935](https://github.com/thelegendtubaguy/valve-oil/issues/935).
 

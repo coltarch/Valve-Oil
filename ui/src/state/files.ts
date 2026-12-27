@@ -8,6 +8,7 @@ import { recentJobs } from './history'
 import { toast } from '../components/toast'
 import { baseName, extOf, isLocked, joinPath, parentOf, rootProps, type FsEntry } from '../components/files/fs'
 import { errorText, saveBlob, saveUrl } from '../lib/browser'
+import { fmtSize } from '../lib/format'
 import { record } from '../lib/json'
 import { t } from '../i18n'
 
@@ -566,34 +567,54 @@ export function zipName(items: Pick<FsEntry, 'name'>[], fallback: string) {
   return items.length === 1 ? `${items[0].name}-${stamp}.zip` : `${fallback && `${fallback}-`}${stamp}.zip`
 }
 
+type ZipItem = Pick<FsEntry, 'kind' | 'name' | 'path' | 'size'>
+
 /**
  * Downloads several items as one zip: Moonraker zips them into the folder (server.files.zip), the browser fetches
- * the archive, and the archive is deleted again. Read-only roots can't hold the archive, so their files download
- * one by one.
+ * the archive, and the archive is deleted again, hidden from the lists meanwhile. Read-only roots can't hold the
+ * archive, so their files download one by one.
  */
-export async function downloadZip(root: string, dir: string, items: FsEntry[]) {
+export async function downloadZip(root: string, dir: string, items: ZipItem[]) {
   if (rootProps(root).readonly) {
     for (const e of items.filter((x) => x.kind === 'file')) downloadFile(root, e.path)
     return
   }
   const name = zipName(items, baseName(dir) || root)
   const dest = joinPath(dir, name)
-  await createZip(root, dest, items)
+  // Not hideDeleted, which shows the file again after a minute. A large archive takes longer to download.
+  const hidden: Deleting = { root, path: dest }
+  deleting.set((d) => [...d, hidden])
   try {
-    const r = await fetch(client.fileUrl(root, dest), { cache: 'no-store' })
-    if (!r.ok) throw new Error(t('files.ops.download_failed', { name, status: r.status }))
-    saveBlob(await r.blob(), name)
+    await createZip(root, dest, items)
+    try {
+      const r = await fetch(client.fileUrl(root, dest), { cache: 'no-store' })
+      if (!r.ok) throw new Error(t('files.ops.download_failed', { name, status: r.status }))
+      saveBlob(await r.blob(), name)
+    } finally {
+      await deleteItem(root, { kind: 'file', path: dest }).catch(() => {})
+    }
   } finally {
-    await client.call('server.files.delete_file', { path: joinPath(root, dest) }).catch(() => {})
+    deleting.set((d) => d.filter((x) => x !== hidden))
   }
 }
 
-/** Zips items into `dest`. While a print runs the files are stored rather than compressed, which leaves the printer's
- * CPU to Klipper; the archive is larger. */
-export async function createZip(root: string, dest: string, items: Pick<FsEntry, 'path'>[]) {
+// A stored zip leaves at least this much of the printer's disk free, for a print's logs and timelapse frames.
+const ZIP_LEAVES_FREE = 500e6
+
+/**
+ * Zips items into `dest`. While a print runs the files are stored rather than compressed, which leaves the printer's
+ * CPU to Klipper; the archive is larger. Timelapses always are, as videos and pictures don't compress. A stored zip is
+ * as large as its files, so one that doesn't fit is refused first: Moonraker leaves a part-written zip on the disk.
+ */
+export async function createZip(root: string, dest: string, items: ZipItem[]) {
   guard(root, dest)
-  const printing = isActive(printer.get().status.print_stats?.state)
-  await client.call('server.files.zip', { dest: joinPath(root, dest), items: items.map((e) => joinPath(root, e.path)), store_only: printing }, 10 * 60 * 1000)
+  const stored = root === 'timelapse' || isActive(printer.get().status.print_stats?.state)
+  if (stored) {
+    const size = items.reduce((sum, e) => sum + e.size, 0)
+    const { disk_usage: disk } = await client.call<{ disk_usage?: DiskUsage }>('server.files.get_directory', { path: root, extended: false })
+    if (disk && size > disk.free - ZIP_LEAVES_FREE) throw new Error(t('files.ops.zip_no_space', { size: fmtSize(size) }))
+  }
+  await client.call('server.files.zip', { dest: joinPath(root, dest), items: items.map((e) => joinPath(root, e.path)), store_only: stored }, 10 * 60 * 1000)
 }
 
 // ---- uploads, one at a time with progress, as Fluidd does: parallel uploads upset Moonraker and Klipper ----
