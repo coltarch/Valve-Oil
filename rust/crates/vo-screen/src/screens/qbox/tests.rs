@@ -1063,6 +1063,23 @@ fn registration_follows_the_printer_and_edits_starting_not_remaining_weight() {
 }
 
 #[test]
+fn slots_as_locations_is_offered_when_the_printer_has_it() {
+    use spool::SpoolAct::*;
+    let (mut s, mut v) = load("spoolman-pick.json");
+    s.printer.merge(&json!({"vo_spoolman": {"auto_create": true, "starting_weight": 0}}));
+    spool_act(&mut v, &mut s, Pick(spool::Picker::Registration));
+    assert!(!targets(&s, &v).contains(&Locations(true).into()));
+    for auto in [true, false] {
+        s.printer.merge(&json!({"vo_spoolman": {"auto_create": auto, "locations": false}}));
+        assert!(targets(&s, &v).contains(&Locations(true).into()));
+    }
+    assert_eq!(scripts(&spool_act(&mut v, &mut s, Locations(true))), vec!["VO_SPOOLMAN_SLOT LOCATIONS=1"]);
+    s.printer.merge(&json!({"vo_spoolman": {"locations": true}}));
+    assert!(spool_act(&mut v, &mut s, Locations(true)).is_empty());
+    assert_eq!(scripts(&spool_act(&mut v, &mut s, Locations(false))), vec!["VO_SPOOLMAN_SLOT LOCATIONS=0"]);
+}
+
+#[test]
 fn empty_inventory_search_and_failure_offer_different_actions() {
     use crate::data::state::SpoolList;
     use spool::SpoolAct::*;

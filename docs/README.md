@@ -8,7 +8,7 @@
 - [Print start and end](print-start.md): what's faster, saved bed mesh, minimum chamber temperature, exhaust fan at start and end and with a heated chamber, staggered heating, keeping filament loaded, long pauses, homing and leveling during a print, cleaning the nozzle outside a print
 - [QIDI Box](qidi-box.md): load and unload speed, eject, stuck and failed loads, Box heater, editing QIDI's filament list, spool tags from Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, OpenTag3D, OpenSpool, and Snapmaker, writing spool tags, RS-485 Boxes
 - [USB tag reader](usb-tag-reader.md): reading the external spool's tag on a USB NFC reader, from Valve Tag
-- [Spoolman](spoolman.md): setting it up, a spool for each Box slot
+- [Spoolman](spoolman.md): setting it up, a spool for each Box slot, using FilaMan instead
 - [Fluidd](fluidd.md): installing this project's Fluidd build, the Printer screen service, restarting a frozen touchscreen. For using Fluidd itself, see [thelegendtubaguy/fluidd](https://github.com/thelegendtubaguy/fluidd).
 - [Add-ons](addons.md): installing OctoEverywhere, Obico, Tailscale, ZeroTier, and other optional programs from Fluidd
 - [Notifications](notifications.md): messages about your prints on your phone, in Discord, by email, and through many other services
