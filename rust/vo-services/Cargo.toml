@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 libc.workspace = true
 miniz_oxide.workspace = true
+ring.workspace = true
 roxmltree.workspace = true
 rusqlite.workspace = true
 rustfft.workspace = true
