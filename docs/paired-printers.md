@@ -24,7 +24,7 @@ With printers paired, Valve Oil UI has a menu of them, with what each is doing. 
 
 - Each printer shows its own Valve Oil UI, so two printers on different releases can look a little different.
 - The first printer has to be on. If it's off, open any other printer's address.
-- If Moonraker asks you to log in, log in on the printer whose address you opened first. That lets you go on to the others for a day at a time, and ends when a printer is unpaired.
+- It works for the devices that the first printer's Moonraker trusts, which are all those with a private network address unless you changed `trusted_clients` in `moonraker.conf`. The other printers see such a device as the first printer.
 - Another printer's camera shows still pictures rather than video.
 
 ## Choose what to share
