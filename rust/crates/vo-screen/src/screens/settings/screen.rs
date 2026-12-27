@@ -3,7 +3,7 @@
 //! Settings → Touchscreen values, and the name and accent are VO UI's Settings → General ones. The icon is set in VO UI
 //! only.
 
-use super::{row, Act, Local};
+use super::{open_button, row, Act, Choose, Local};
 use crate::data::i18n::Language;
 use crate::data::state::State;
 use crate::data::system::{BRIGHTNESS_MIN, SLEEP_CHOICES};
@@ -15,6 +15,7 @@ use crate::screens::frame::{CONTENT, RAIL};
 use crate::screens::scroll;
 use crate::screens::{Action, Look};
 use crate::ui::frame::Ui;
+use crate::ui::picker::{self, Choice};
 use crate::ui::slider;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, ButtonKind, Label, CONTROL};
@@ -23,6 +24,16 @@ use crate::ui::widgets::{self, ButtonKind, Label, CONTROL};
 pub const PALETTE: [u32; 8] = [0xf0b158, 0xc94558, 0x30a6a6, 0x3f82cf, 0x8b5ec9, 0x3ea35f, 0xd161a2, 0x6f819b];
 /// The check on the chosen swatch, as the mockup's `#1b1407`.
 const CHECK: Color = Color::hex(0x1b1407);
+
+/// The languages offered, in VO UI's order.
+const LANGUAGES: [Language; 6] = [
+    Language::English,
+    Language::French,
+    Language::Hungarian,
+    Language::Russian,
+    Language::Chinese,
+    Language::Japanese,
+];
 
 /// The brightness slider's fraction for a percent from 50 to 100.
 pub fn fraction(brightness: f64) -> f32 {
@@ -68,27 +79,10 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32) {
     let target = slider::target(track);
     slider::slider(ui, track, fraction(s.system.prefs.brightness), target, Action::Settings(Act::Brightness), true);
 
-    // Language has its own full-width row, matching every other Screen setting.
+    // Language: the one shown now, which opens the list of them.
     let r = row(ui, Rect::new(top.x, top.y + 52.0, top.w, 52.0), "Language", None, false);
-    // In VO UI's order, each in its own name.
-    let languages = [
-        Language::English,
-        Language::French,
-        Language::Hungarian,
-        Language::Russian,
-        Language::Chinese,
-        Language::Japanese,
-    ];
-    let labels: Vec<&str> = languages.iter().map(|language| language.name()).collect();
-    let style = TextStyle::new(16.0, CONTROL);
-    let widths: Vec<f32> = labels.iter().map(|label| 32.0 + ui.measure(label, &style)).collect();
-    let mut x = r.right() - widths.iter().sum::<f32>() - 6.0 * (widths.len() - 1) as f32;
-    for ((language, label), width) in languages.into_iter().zip(labels).zip(widths) {
-        let b = Rect::new(x, r.center_y() - 22.0, width, 44.0);
-        let kind = if s.system.prefs.language == language { ButtonKind::On } else { ButtonKind::Plain };
-        widgets::button(ui, b, kind, Label::new(label, 16.0), Action::Settings(Act::Language(language)), true);
-        x += width + 6.0;
-    }
+    let open = Action::Settings(Act::Choose(Some(Choose::Language)));
+    open_button(ui, r.right(), r.center_y(), s.system.prefs.language.name(), open, true);
 
     // Sleep when idle: Never, 5 m, 10 m, 30 m.
     let r = row(ui, Rect::new(top.x, top.y + 104.0, top.w, 52.0), "Sleep when idle", None, false);
@@ -171,6 +165,24 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, look: &Look, scroll: f32) {
     }
 }
 
+/// The languages' list over the pane, each in its own name, six to a column.
+pub fn choices(ui: &mut Ui<Action>, s: &State, choose: Option<Choose>) {
+    if choose != Some(Choose::Language) {
+        return;
+    }
+    let list: Vec<Choice<Action>> = LANGUAGES
+        .into_iter()
+        .map(|language| Choice {
+            label: language.name(),
+            action: Action::Settings(Act::Language(language)),
+            chosen: language == s.system.prefs.language,
+        })
+        .collect();
+    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let cols = list.len().div_ceil(6);
+    picker::grid(ui, screen, ui.tr("Language"), &list, cols, Action::Settings(Act::Choose(None)));
+}
+
 /// The name as a `.btn` with the pencil at its right (`justify-between`).
 fn name_button(ui: &mut Ui<Action>, b: Rect, name: &str) {
     let action = Action::Settings(Act::EditName);
@@ -216,63 +228,30 @@ mod tests {
     }
 
     #[test]
-    fn the_language_buttons_leave_the_brightness_slider_free() {
-        for language in [
-            Language::English,
-            Language::Russian,
-            Language::Hungarian,
-            Language::Chinese,
-            Language::Japanese,
-            Language::French,
-        ] {
-            let frame = frame(language, 0.0);
-            let (track, _) = frame.hits.iter().find(|(_, a)| *a == Action::Settings(Act::Brightness)).unwrap();
-            let mut x = track.x;
-            while x < track.right() {
-                assert_eq!(
-                    frame.hit_at(x, track.center_y()),
-                    Some(Action::Settings(Act::Brightness)),
-                    "{language:?} at x {x}"
+    fn the_language_list_offers_each_language_whole() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings-language.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        let look = Look::new(&s.identity);
+        let fonts = crate::gfx::text::Fonts::new();
+        for shown in LANGUAGES {
+            s.system.prefs.language = shown;
+            let mut ui = Ui::new(&fonts, &look.theme, None).language(shown);
+            choices(&mut ui, &s, Some(Choose::Language));
+            let frame = ui.finish();
+            let mut above = 0.0;
+            for language in LANGUAGES {
+                let act = Action::Settings(Act::Language(language));
+                let (r, _) = frame.hits.iter().find(|(_, a)| *a == act).unwrap();
+                assert!(r.y >= above && r.bottom() <= 480.0, "{shown:?}: {language:?} at {r:?}");
+                assert_eq!(frame.hit_at(r.center_x(), r.center_y()), Some(act));
+                assert!(
+                    frame.items.iter().any(|i| matches!(&i.step, Step::Text { text, .. } if *text == language.name())),
+                    "{shown:?}: {language:?} is cut"
                 );
-                x += 4.0;
+                above = r.bottom();
             }
-            for language in [
-                Language::English,
-                Language::Russian,
-                Language::Hungarian,
-                Language::Chinese,
-                Language::Japanese,
-                Language::French,
-            ] {
-                assert!(frame.hits.iter().any(|(_, a)| *a == Action::Settings(Act::Language(language))));
-            }
-        }
-    }
-
-    #[test]
-    fn language_is_a_full_row_below_brightness() {
-        for language in [
-            Language::English,
-            Language::Russian,
-            Language::Hungarian,
-            Language::Chinese,
-            Language::Japanese,
-            Language::French,
-        ] {
-            let frame = frame(language, 0.0);
-            let brightness = frame.hits.iter().find(|(_, a)| *a == Action::Settings(Act::Brightness)).unwrap().0;
-            for language in [
-                Language::English,
-                Language::Russian,
-                Language::Hungarian,
-                Language::Chinese,
-                Language::Japanese,
-                Language::French,
-            ] {
-                let button =
-                    frame.hits.iter().find(|(_, a)| *a == Action::Settings(Act::Language(language))).unwrap().0;
-                assert!(button.y >= brightness.bottom(), "{language:?} overlaps the brightness row");
-            }
+            // A touch beside the card closes the list.
+            assert_eq!(frame.hit_at(5.0, 5.0), Some(Action::Settings(Act::Choose(None))));
         }
     }
 
@@ -281,11 +260,7 @@ mod tests {
         assert_eq!(max_scroll(), 0.0);
         let mut expected = vec![
             Action::Settings(Act::Brightness),
-            Action::Settings(Act::Language(Language::English)),
-            Action::Settings(Act::Language(Language::Russian)),
-            Action::Settings(Act::Language(Language::Hungarian)),
-            Action::Settings(Act::Language(Language::Chinese)),
-            Action::Settings(Act::Language(Language::Japanese)),
+            Action::Settings(Act::Choose(Some(Choose::Language))),
             Action::Settings(Act::Sleep(0)),
             Action::Settings(Act::Sleep(5)),
             Action::Settings(Act::Sleep(10)),
@@ -295,14 +270,7 @@ mod tests {
             Action::Settings(Act::EditName),
         ];
         expected.extend((0..PALETTE.len()).map(|accent| Action::Settings(Act::Accent(accent))));
-        for language in [
-            Language::English,
-            Language::Russian,
-            Language::Hungarian,
-            Language::Chinese,
-            Language::Japanese,
-            Language::French,
-        ] {
+        for language in LANGUAGES {
             let top = frame(language, 0.0);
             for action in &expected {
                 assert!(top.hits.iter().any(|(_, a)| a == action), "{language:?}: {action:?} is missing");
