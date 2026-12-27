@@ -391,7 +391,10 @@ class GroupCase(PeersCase):
         self.pair(one, other)
         seen = [(target, body) for _, target, path, body, _ in list(self.network.passed) if path == "message"]
         self.assertTrue(seen)
-        before = other.state()["printers"][0]["address"], one.state()["printers"][0]["address"]
+        # Each learns the other's address with its first message, which can come after the pairing shows.
+        before = MAX4, PLUS5
+        until(lambda: (other.state()["printers"][0]["address"], one.state()["printers"][0]["address"]) == before,
+              "each other's address")
         at = {MAX4: one, PLUS5: other}
         for address, body in seen:
             for changed in (body, body[:-1] + bytes([body[-1] ^ 1]), body[:20], b""):

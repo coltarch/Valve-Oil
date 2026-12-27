@@ -25,12 +25,6 @@ SERVICES = (7125, 7133, 7135, 7136)
 KINDS = ("filaments", "spools", "presets", "notifications", "alerts", "downloads")
 
 
-def free_udp_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
 def until(condition, message: str = "it", timeout: float = WAIT):
     """Wait for `condition` to answer something, and return that."""
     deadline = time.monotonic() + timeout
@@ -145,7 +139,7 @@ class PeerPrinter(Printer):
         network.at[address] = self
         fixed = (*SERVICES, 7140)
         self.ports = dict(zip(fixed, free_ports(len(fixed))))
-        self.ports |= {5729: free_udp_port(), 5863: free_udp_port()}
+        self.ports |= dict(zip((5729, 5863), free_ports(2, socket.SOCK_DGRAM)))
         self.extra_env = {PORTS_ENV: ",".join(f"{port}={moved}" for port, moved in self.ports.items()),
                           "VO_SERVICES_TEST_RESOLVE": network.lead(self, reaches)}
         self.write(f"{DATA}/.vo_status.json", json.dumps({"printer": {"id": model, "name": f"QIDI {name}"}}))
