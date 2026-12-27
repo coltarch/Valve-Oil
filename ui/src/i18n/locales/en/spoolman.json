@@ -72,15 +72,15 @@
     "left_one": "{{count}} g left",
     "left_other": "{{count}} g left",
     "spool": "Spool",
-    "nothing": "Nothing counted yet",
     "starting_weight": "Starting weight",
     "left_label": "Left",
-    "earlier": "Earlier spools",
-    "delete_title": "Delete spool #{{id}}?",
+    "choose": "Choose a spool",
+    "delete_title": "Delete spool {{number}}?",
     "deleted": "This spool was deleted.",
     "no_answer": "The spool library didn't answer. Try again.",
     "unavailable": "The spool library isn't available.",
-    "none": "No earlier spools"
+    "none": "No spools yet",
+    "no_others": "No other spools"
   },
   "sort": {
     "id": "ID",

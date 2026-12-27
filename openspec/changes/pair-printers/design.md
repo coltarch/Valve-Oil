@@ -138,7 +138,7 @@ Changes from others wait in a table while a print runs or is paused, judged with
 
 ### Spools
 
-Tables are added to `spools.db`, empty until spools are shared. `spool.used` stays this printer's own count, which only goes up. The others' counts are kept by spool and printer, and a higher one replaces a lower one, so nothing is counted twice whatever order it comes in. After an earlier `spools.db` is put back, a printer takes its own count from the others when theirs is higher. Used is the sum, and left is the starting weight minus that.
+Tables are added to `spools.db`, empty until spools are shared. `spool.used` stays the use shown, which is every printer's, so a page of spools adds nothing up and the release before shows the right numbers from the same file. This printer's own count only goes up and is kept beside it. The others' counts are kept by spool and printer, and a higher one replaces a lower one, so nothing is counted twice whatever order it comes in. After an earlier `spools.db` is put back, a printer takes its own count from the others when theirs is higher. Used is the sum, and left is the starting weight minus that.
 
 Two joined spools keep the counts apart by printer, and the starting weight is set so that what's left is that of the printer that used it last. The printer and number a spool started with are kept to show and search, not to find it by. Spools in `loose` aren't shared.
 
@@ -156,7 +156,7 @@ A spool's filament has its library ID from `add-spool-library`, which is this pr
 
 After a check, the updater leaves the checksum and feed for `vo-peers`, which tells the others. A printer that hears of a checksum it hasn't seen, on its own feed, starts the existing check through `vo-status`. The check asks GitHub, so a paired printer can only cause a question, never an answer.
 
-`run_latest_installer` first opens `http://127.0.0.1:7140/release/<checksum>`, which `vo-peers` answers with a paired printer's copy, or 404. The same checksum test follows, with GitHub's checksum. Any failure goes on to GitHub within the same run. The copy is given up below 200 KB/s over a minute. The archive that passed the test moves to `~/.cache/valve-oil/release/<checksum>.tar.gz` instead of being deleted, when a paired printer shares downloads. A printing or paused printer answers that it has none, since reading 74 MB would compete with Klipper for storage.
+Before an update takes the installer lock, it asks `http://127.0.0.1:7140/release/<checksum>`, which `vo-peers` answers with a paired printer's copy, or 404. Waiting for another printer's download and copying it both happen without the lock, so a print can start at any time. One that does ends them, and the update waits for a later check. `run_latest_installer` then takes the lock, makes its usual checks, and tests the copy against GitHub's checksum. Any failure goes on to GitHub within the same run. The copy is given up below 200 KB/s over a minute. The archive that passed the test moves to `~/.cache/valve-oil/release/<checksum>.tar.gz` instead of being deleted, when a paired printer shares downloads. A printing or paused printer answers that it has none, since reading 74 MB would compete with Klipper for storage.
 
 Nobody downloads a release only for the others. The first printer that installs one does, so a group with automatic updates off downloads nothing.
 

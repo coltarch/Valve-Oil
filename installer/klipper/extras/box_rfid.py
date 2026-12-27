@@ -31,9 +31,12 @@
 #
 # VO_BOX_RFID_WRITE writes a filament (the slot's own unless given) to the
 # spool tag in a slot: QIDI's v1 block, then the library entry's name
-# (NAME_MAGIC, in MIFARE blocks 5-6 or NTAG pages 8-15). When another
-# printer's library has that name under another ID, its read gives the slot
-# its own ID, so tags for entries an operator added read the same anywhere.
+# (NAME_MAGIC, in MIFARE blocks 5-6 or NTAG pages 8-15). A read gives the
+# slot the ID here of the filament that had the tag's ID and name, on this
+# printer or a paired one, whatever it is called now (vo_filament_library's
+# tag_filament). Else, when this printer's library has the name under another
+# ID, the read gives that ID, so tags for entries an operator added read the
+# same anywhere.
 # With FORMAT=OPENSPOOL it writes an OpenSpool record instead, to an NTAG
 # with room for it: the entry's brand, type, the rest of its name as the
 # subtype, colors, and nozzle range. Only blank tags and tags already holding
@@ -757,6 +760,12 @@ class FilamentDatabase:
     def _library(self):
         library = self.printer.lookup_object("vo_filament_library", None)
         return library.entries() if library is not None else None
+
+    def id_for_tag(self, tag_id, tag_name):
+        """The ID here of the filament a tag with this ID and name is for, or
+        None when neither says."""
+        library = self.printer.lookup_object("vo_filament_library", None)
+        return (library.tag_filament(tag_id, tag_name) if library is not None else None) or self.id_for(tag_name)
 
     def list_name(self):
         return "the filament library" if self._library() is not None else "QIDI's filament list"
@@ -1885,8 +1894,8 @@ class BoxRfid:
         self._write_report(reason, reader.name, report)
 
     def named(self, block, name):
-        """BLOCK with its ID replaced by the ID this database has for NAME."""
-        filament_id = self.database.id_for(name) if name and block[2] >> 4 else None
+        """BLOCK with its ID replaced by the ID its filament has here, by the tag's ID and NAME."""
+        filament_id = self.database.id_for_tag(block_id(block), name) if name and block[2] >> 4 else None
         if filament_id is None or filament_id == block_id(block):
             return block
         return bytes([ord(filament_id[2]), int(filament_id[3:5])]) + bytes(block[2:])

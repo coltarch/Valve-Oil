@@ -234,6 +234,7 @@
   },
   "filaments": {
     "title": "Filamentos",
+    "sections": "Secciones de la biblioteca",
     "import_button": "Importar",
     "export": "Exportar",
     "search_label": "Buscar filamentos",
@@ -308,8 +309,7 @@
       "item": "{{name}} ({{reason}})",
       "backup": "Los archivos de QIDI tal como estaban se guardan en {{path}}."
     },
-    "library_title": "Biblioteca de filamentos",
-    "back_home": "Volver a Inicio"
+    "library_title": "Biblioteca de filamentos"
   },
   "tag": {
     "title": "Escribir la etiqueta de la bobina de {{slot}}",

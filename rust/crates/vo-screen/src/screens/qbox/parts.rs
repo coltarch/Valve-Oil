@@ -19,9 +19,18 @@ pub fn rfid_hint(ui: &mut Ui<Action>, b: &BoxModel, row: Rect) {
 }
 
 /// VO UI's `Spool` for a slot, `size` across and centred at (cx, cy): the filament's color and windings, the loaded
-/// ring, the slot's label on the hub when `label`, and the dashed orange ring while its tag is read.
-pub fn slot_spool(ui: &mut Ui<Action>, cx: f32, cy: f32, size: f32, slot: &Slot, loaded: bool, label: bool) {
-    widgets::spool(ui, cx, cy, size, slot.color, slot.present, loaded && slot.present && slot.color.is_some());
+/// ring, the slot's label on the hub when `label`, what's `left` on it, and the dashed orange ring while its tag is read.
+pub fn slot_spool(
+    ui: &mut Ui<Action>,
+    (cx, cy): (f32, f32),
+    size: f32,
+    slot: &Slot,
+    loaded: bool,
+    label: bool,
+    left: Option<f32>,
+) {
+    let loaded = loaded && slot.present && slot.color.is_some();
+    widgets::spool_left(ui, (cx, cy), size, slot.color, slot.present, loaded, left);
     spool_label(ui, cx, cy, size, slot, label);
 }
 

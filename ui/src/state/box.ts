@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react'
 import { createStore, deepEqual, useStore } from '../lib/store'
 import { printer, printerNow, usePrinter, type PrinterState } from './printer'
 import { useTicking } from '../lib/browser'
+import { session } from '../lib/page'
 import { ensureFilamentLists, filamentLists } from './filament-library'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel, type QidiBoxSlot } from '../qidi/qidi-box'
 import { qidiBoxSlotMoving, qidiBoxTask } from '../qidi/qidi-box-task'
@@ -95,7 +96,7 @@ const NOT_NOW_KEY = 'vo-box.blank-tags-not-now'
 
 function loadNotNow(): string[] {
   try {
-    return strings(JSON.parse(sessionStorage.getItem(NOT_NOW_KEY) ?? '[]'))
+    return strings(JSON.parse(session.getItem(NOT_NOW_KEY) ?? '[]'))
   } catch {
     // Unreadable or refused: nothing put off yet.
     return []
@@ -108,7 +109,7 @@ const blankTagsNotNow = createStore<string[]>(loadNotNow())
 export function blankTagNotNow(key: string) {
   blankTagsNotNow.set((keys) => (keys.includes(key) ? keys : [...keys, key]))
   try {
-    sessionStorage.setItem(NOT_NOW_KEY, JSON.stringify(blankTagsNotNow.get()))
+    session.setItem(NOT_NOW_KEY, JSON.stringify(blankTagsNotNow.get()))
   } catch {
     // Private browsing can refuse storage; this page still remembers.
   }

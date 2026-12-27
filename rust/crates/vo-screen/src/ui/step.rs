@@ -110,12 +110,29 @@ pub struct SpoolLook {
     pub present: bool,
     /// The slot feeding the toolhead: a dashed accent ring around it.
     pub loaded: bool,
+    /// How far out the filament reaches ([`filament_radius`]).
+    pub filament: f32,
     pub surface: Color,
     pub ink_3: Color,
     pub line_strong: Color,
     pub accent: Color,
     /// Device pixels to a CSS px, for the glyph's fixed insets, strokes and dashes.
     pub scale: f32,
+}
+
+/// How far out the filament reaches on a spool drawn with radius `r`, by the rule of VO UI's `woundRadius`: what's
+/// `left`, 0 to 1, covers its share of a full spool's area, and never less than a fifth, so its color can always be told.
+/// One whose use isn't known is full.
+///
+/// In half pixels, so a print draws its spool again only when the filament looks different.
+pub fn filament_radius(r: f32, left: Option<f32>) -> f32 {
+    let (hub, full) = (0.38 * r, r - 3.0);
+    let left = left.unwrap_or(1.0).clamp(0.2, 1.0);
+    if left == 1.0 {
+        return full;
+    }
+    let edge = (hub * hub + left * (full * full - hub * hub)).sqrt();
+    ((edge * 2.0).round() / 2.0).min(full)
 }
 
 fn hash_f32<H: Hasher>(v: f32, h: &mut H) {
@@ -181,7 +198,7 @@ impl Step {
                 }
             }
             Step::Spool(s) => {
-                [s.cx, s.cy, s.r].iter().for_each(|v| hash_f32(*v, h));
+                [s.cx, s.cy, s.r, s.filament].iter().for_each(|v| hash_f32(*v, h));
                 (s.color, s.present, s.loaded, s.surface, s.ink_3, s.line_strong, s.accent).hash(h);
                 hash_f32(s.scale, h);
             }
@@ -400,6 +417,7 @@ impl Step {
                 color,
                 present,
                 loaded,
+                filament,
                 surface,
                 ink_3,
                 line_strong,
@@ -412,6 +430,7 @@ impl Step {
                 color: *color,
                 present: *present,
                 loaded: *loaded,
+                filament: scale.len(*filament),
                 surface: *surface,
                 ink_3: *ink_3,
                 line_strong: *line_strong,
@@ -459,6 +478,7 @@ impl Step {
                 let mut h = crate::gfx::hash::FxHasher::default();
                 "spool".hash(&mut h);
                 hash_f32(s.r, &mut h);
+                hash_f32(s.filament, &mut h);
                 (s.color, s.present, s.loaded, s.surface, s.ink_3, s.line_strong, s.accent).hash(&mut h);
                 (fx.to_bits(), fy.to_bits(), kx, ky, bounds.w, bounds.h).hash(&mut h);
                 let at = SpoolLook { cx: fx + kx as f32, cy: fy + ky as f32, ..*s };
@@ -516,21 +536,32 @@ fn draw_spool(c: &mut Canvas, s: &SpoolLook) {
         c.circle(cx, cy, r - 2.0 * k, None, Some((stroke, line(1.5), dash)));
         return;
     };
-    let light = ((color.r as u32) << 16 | (color.g as u32) << 8 | color.b as u32) > 0x999999;
-    let outline = color.luma() < 0.25;
-    c.circle(cx, cy, r - 3.0 * k, Some(color), outline.then_some((s.ink_3, line(1.2), None)));
-    // The highlight: white from 0.5 to 0 across the first 60% of a gradient centred up and left of the middle, drawn
-    // at 0.5. In the circle's bounding box: centre at (0.35, 0.3), radius 0.8 of its side.
-    let side = 2.0 * (r - 3.0 * k);
-    let (fx, fy, gr) = (cx - side / 2.0 + 0.35 * side, cy - side / 2.0 + 0.3 * side, 0.8 * side);
-    c.highlight(cx, cy, r - 3.0 * k, (fx, fy, gr), 0.25, 0.6);
-    let ring = if light { Color::hex_alpha(0x000000, 2.0 / 15.0) } else { Color::hex_alpha(0xffffff, 2.0 / 15.0) };
-    for i in 0..4 {
-        c.circle(cx, cy, r * 0.44 + i as f32 * r * 0.11, None, Some((ring, line(1.0), None)));
+    let (hub, full) = (r * 0.38, r - 3.0 * k);
+    if s.filament < full - 0.01 {
+        c.circle(cx, cy, full, Some(s.surface), Some((s.line_strong, line(1.5), None)));
     }
-    c.circle(cx, cy, r * 0.38, Some(s.surface), None);
+    draw_filament(c, s, color);
+    c.circle(cx, cy, hub, Some(s.surface), None);
     if s.loaded {
         c.circle(cx, cy, r + k, None, Some((s.accent, line(1.5), Some((3.0 * k, 3.0 * k)))));
+    }
+}
+
+/// The filament on a spool, with its highlight and winding lines.
+fn draw_filament(c: &mut Canvas, s: &SpoolLook, color: Color) {
+    let (cx, cy, r, k, edge) = (s.cx, s.cy, s.r, s.scale, s.filament);
+    let line = |w: f32| (w * k).max(1.0);
+    let light = ((color.r as u32) << 16 | (color.g as u32) << 8 | color.b as u32) > 0x999999;
+    let outline = color.luma() < 0.25;
+    c.circle(cx, cy, edge, Some(color), outline.then_some((s.ink_3, line(1.2), None)));
+    // The highlight: white from 0.5 to 0 across the first 60% of a gradient centred up and left of the middle, drawn
+    // at 0.5. In the circle's bounding box: centre at (0.35, 0.3), radius 0.8 of its side.
+    let side = 2.0 * edge;
+    let (fx, fy, gr) = (cx - side / 2.0 + 0.35 * side, cy - side / 2.0 + 0.3 * side, 0.8 * side);
+    c.highlight(cx, cy, edge, (fx, fy, gr), 0.25, 0.6);
+    let ring = if light { Color::hex_alpha(0x000000, 2.0 / 15.0) } else { Color::hex_alpha(0xffffff, 2.0 / 15.0) };
+    for at in (0..4).map(|i| r * 0.44 + i as f32 * r * 0.11).filter(|at| *at < edge) {
+        c.circle(cx, cy, at, None, Some((ring, line(1.0), None)));
     }
 }
 
@@ -663,6 +694,7 @@ mod tests {
             color: Some(Color::hex(0xd03030)),
             present: true,
             loaded: true,
+            filament: 21.0 * scale,
             surface: Color::hex(0x161c25),
             ink_3: Color::hex(0x808080),
             line_strong: Color::hex(0x404040),
@@ -951,6 +983,25 @@ mod tests {
         assert_ne!(Step::Spool(spool(1.0)).key(), Step::Spool(spool(0.5625)).key());
     }
 
+    #[test]
+    fn a_spool_fills_by_what_is_left() {
+        for r in [9.0, 12.0, 23.0, 31.0, 48.0] {
+            let (hub, full, radius) = (0.38 * r, r - 3.0, |left| filament_radius(r, Some(left)));
+            assert_eq!([filament_radius(r, None), radius(1.0), radius(1.2)], [full; 3], "unknown is drawn full");
+            // Half the filament covers half the area, and a fifth a fifth, to half a pixel.
+            for left in [0.5, 0.2] {
+                let edge = (hub * hub + left * (full * full - hub * hub)).sqrt();
+                assert!((radius(left) - edge).abs() <= 0.25, "{r} {left}");
+            }
+            assert!(radius(0.2) > hub && radius(0.2) < radius(0.5) && radius(0.5) < full, "{r}");
+            assert_eq!(
+                [radius(0.19), radius(0.02), radius(0.0), radius(-0.1)],
+                [radius(0.2); 4],
+                "never below a fifth"
+            );
+        }
+    }
+
     /// A scaled spool, drawn without the layer that clips it to its bounds, changes no pixel outside them.
     #[test]
     fn scaled_spools_stay_in_their_bounds() {
@@ -966,8 +1017,17 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            for r in [12.0, 24.0, 33.0] {
-                let look = SpoolLook { cx: 100.0 + i as f32 * 0.3, cy: 60.25, r, color, present, loaded, ..spool(1.0) };
+            for (r, left) in [(12.0, 1.0), (24.0, 1.0), (33.0, 1.0), (12.0, 0.02), (24.0, 0.4), (33.0, 0.5)] {
+                let look = SpoolLook {
+                    cx: 100.0 + i as f32 * 0.3,
+                    cy: 60.25,
+                    r,
+                    color,
+                    present,
+                    loaded,
+                    filament: filament_radius(r, Some(left)),
+                    ..spool(1.0)
+                };
                 let step = Step::Spool(look).scaled(&SMALL, &Fonts::new(), &mut resize);
                 let Step::Spool(look) = &step else { panic!() };
                 let bounds = step.bounds(&fonts);

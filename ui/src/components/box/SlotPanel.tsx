@@ -21,6 +21,7 @@ import { TagChip } from './TagChip'
 import { brandedName } from './filament-choices'
 import { SlotSpool } from '../spoolman/SlotSpool'
 import { useSlotSpool } from '../spoolman/library-store'
+import { useSlotLeft } from '../spoolman/slot-left'
 import { t } from '../../i18n'
 import { record } from '../../lib/json'
 
@@ -153,6 +154,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   // An empty slot has a spool only when it was given one.
   const held = useSlotSpool(slot.index)
   const spool = held && (slot.present || held.id != null) ? held : null
+  const left = useSlotLeft(slot.index)
   const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' ? s.status.vo_box_runout_continue : undefined)
   const { order, candidates, offered } = backupSource(status, slot.index)
   const backups = order.length ? `${t('box.backups.title')} · ${order.map(qidiBoxSlotLabel).join(' → ')}` : null
@@ -180,7 +182,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3">
           {/* 44 px with its ring, as tall as the two lines beside it, and the same size as the slots' spools. */}
           <div className="row-span-2">
-            <Spool slot={idle ? { ...slot, present: false } : slot} size={SLOT_SPOOL} label={false} loaded={box.loadedSlot === slot.index} />
+            <Spool slot={idle ? { ...slot, present: false } : slot} size={SLOT_SPOOL} label={false} loaded={box.loadedSlot === slot.index} left={left} />
           </div>
           <div className="section-label col-start-2 self-center">{slotOverline(box, slot)}</div>
           <TagButtons box={box} slot={slot} onWrite={() => setTagOpen(true)} />

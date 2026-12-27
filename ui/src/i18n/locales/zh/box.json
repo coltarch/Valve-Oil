@@ -234,6 +234,7 @@
   },
   "filaments": {
     "title": "耗材",
+    "sections": "资料库分区",
     "import_button": "导入",
     "export": "导出",
     "search_label": "搜索耗材",
@@ -306,8 +307,7 @@
       "item": "{{name}}（{{reason}}）",
       "backup": "QIDI 文件的原样保存在 {{path}}。"
     },
-    "library_title": "耗材库",
-    "back_home": "返回首页"
+    "library_title": "耗材库"
   },
   "tag": {
     "title": "写入 {{slot}} 的料盘标签",

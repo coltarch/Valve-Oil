@@ -1,14 +1,13 @@
 //! The app's side of the printer's own spool library (`data::spool_library`): whether Moonraker reaches it, the changes
-//! it sends, the pages of earlier spools the list shows, and a slot's change that waits for Klipper.
+//! it sends, the pages of spools the list shows, and a slot's change that waits for Klipper.
 
 use super::{App, Req};
 use crate::data::commands::{self, Call};
 use crate::data::i18n;
-use crate::data::spool_library::{self, Earlier, Waiting};
+use crate::data::spool_library::{self, SpoolPages, Waiting};
 use crate::data::spoolman::unwrap_proxy;
 use crate::data::state::Spool;
 use crate::screens::qbox::{self, spool};
-use crate::screens::Tab;
 use crate::ui::toast::Toast;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -66,7 +65,11 @@ impl App {
         if !s.connected || (s.own_spools() && !s.library.up) {
             return BTreeSet::new();
         }
-        s.slots().map(|ss| ss.spools.into_values().collect()).unwrap_or_default()
+        let mut ids: BTreeSet<u64> = s.slots().map(|ss| ss.spools.into_values().collect()).unwrap_or_default();
+        if let qbox::Page::Spool(p) = &self.view.qbox.page {
+            ids.extend(p.opened());
+        }
+        ids
     }
 
     pub(super) fn library_status_ask(&mut self) {
@@ -82,14 +85,14 @@ impl App {
         library.gone.clear();
         if up {
             self.read_slot_spools(true);
-            if self.state.library.earlier.is_some() {
-                self.earlier_read();
+            if self.state.library.pages.is_some() {
+                self.pages_read();
             }
         } else {
             self.state.slot_spools.clear();
             self.slot_spool_ids.clear();
-            if let Some(earlier) = &mut self.state.library.earlier {
-                earlier.failed = Some(String::new());
+            if let Some(pages) = &mut self.state.library.pages {
+                pages.failed = Some(String::new());
             }
         }
     }
@@ -106,6 +109,7 @@ impl App {
         if v["error"]["status_code"] == 404 {
             self.state.library.gone.insert(id);
             self.state.library.error = None;
+            self.opened_deleted(id);
         } else {
             self.state.library.error = Some(detail(v, message));
         }
@@ -116,6 +120,7 @@ impl App {
         let payload = &event["payload"];
         if event["type"] == "deleted" {
             if let Some(id) = payload["id"].as_u64() {
+                self.opened_deleted(id);
                 self.library_forget(id);
             }
         } else if let Some(spool) = Spool::of_library(payload) {
@@ -123,42 +128,55 @@ impl App {
         }
     }
 
+    /// The spool opened on the Spools tab was deleted: its page goes back to the list, and says so unless the delete was
+    /// this screen's.
+    fn opened_deleted(&mut self, id: u64) {
+        let qbox::Page::Spool(p) = &mut self.view.qbox.page else { return };
+        if p.opened() != Some(id) {
+            return;
+        }
+        p.close_opened();
+        self.dirty = true;
+        if !self.pending.values().any(|r| matches!(r, Req::Library(LibraryReq::Delete(d)) if *d == id)) {
+            let text = i18n::text(self.state.language(), "This spool was deleted.");
+            self.toast(Toast::error(text, Instant::now()));
+        }
+    }
+
     fn library_forget(&mut self, id: u64) {
         if self.state.slot_spools.remove(&id).is_some() {
             self.state.library.gone.insert(id);
         }
-        if let Some(earlier) = &mut self.state.library.earlier {
-            earlier.remove(id);
+        if let Some(pages) = &mut self.state.library.pages {
+            pages.remove(id);
         }
         self.dirty = true;
     }
 
-    /// Reads the earlier spools from the newest, for the page's search and material.
-    pub(super) fn earlier_read(&mut self) {
+    /// Reads the spools from the newest, for the page's search and material.
+    pub(super) fn pages_read(&mut self) {
         let qbox::Page::Spool(p) = &self.view.qbox.page else { return };
         self.library_run += 1;
         let run = self.library_run;
-        let materials = self.state.library.earlier.take().and_then(|e| e.materials);
-        self.state.library.earlier = Some(Earlier::new(&p.search, p.material.as_deref(), materials, run));
+        let materials = self.state.library.pages.take().and_then(|e| e.materials);
+        self.state.library.pages = Some(SpoolPages::new(&p.search, p.material.as_deref(), materials, run));
         self.library_ask(commands::spool_materials(), LibraryReq::Materials(run));
         self.dirty = true;
     }
 
     /// Reads the pages of the list that show, and drops the ones scrolled away.
-    pub(super) fn earlier_fetch(&mut self) {
+    pub(super) fn pages_fetch(&mut self) {
         let qbox::Page::Spool(p) = &self.view.qbox.page else { return };
-        if self.state.library.earlier.is_none() {
+        if self.state.library.pages.is_none() {
             return;
         }
         let (first, last) = spool::visible_rows(&self.state, p);
-        let Some(earlier) = &mut self.state.library.earlier else { return };
-        let run = earlier.run;
-        let calls: Vec<(usize, Call)> = earlier
+        let Some(pages) = &mut self.state.library.pages else { return };
+        let run = pages.run;
+        let calls: Vec<(usize, Call)> = pages
             .show(first, last)
             .into_iter()
-            .map(|(i, before)| {
-                (i, commands::earlier_spools(before.as_deref(), &earlier.search, earlier.material.as_deref()))
-            })
+            .map(|(i, before)| (i, commands::spools_page(before.as_deref(), &pages.search, pages.material.as_deref())))
             .collect();
         for (i, call) in calls {
             self.library_ask(call, LibraryReq::Page(run, i));
@@ -166,11 +184,12 @@ impl App {
     }
 
     /// The list was left: its spools go.
-    pub(super) fn earlier_left(&mut self) {
-        let showing = self.view.tab == Tab::Box
-            && matches!(&self.view.qbox.page, qbox::Page::Spool(p) if p.own.is_some() && p.lists());
+    pub(super) fn pages_left(&mut self) {
+        // An opened spool's list stays under it.
+        let showing = qbox::shows(self.view.tab)
+            && matches!(&self.view.qbox.page, qbox::Page::Spool(p) if p.own.is_some() && (p.lists() || p.slot.is_none()));
         if !showing {
-            self.state.library.earlier = None;
+            self.state.library.pages = None;
         }
     }
 
@@ -249,25 +268,29 @@ impl App {
         match why {
             LibraryReq::Delete(id) => {
                 self.library_forget(id);
-                if matches!(&self.view.qbox.page, qbox::Page::Spool(p) if p.own.is_some() && !p.lists()) {
-                    self.view.qbox.page = qbox::Page::Slots;
+                match &mut self.view.qbox.page {
+                    qbox::Page::Spool(p) if p.opened() == Some(id) => p.close_opened(),
+                    qbox::Page::Spool(p) if p.own.is_some() && !p.lists() && p.slot.is_some() => {
+                        self.view.qbox.page = qbox::Page::Slots;
+                    }
+                    _ => {}
                 }
             }
             LibraryReq::Materials(run) => {
                 let all = answer.as_array().into_iter().flatten().filter_map(|m| m.as_str().map(String::from));
                 let all = all.collect();
-                if let Some(earlier) = self.state.library.earlier.as_mut().filter(|e| e.run == run) {
-                    earlier.materials = Some(all);
+                if let Some(pages) = self.state.library.pages.as_mut().filter(|e| e.run == run) {
+                    pages.materials = Some(all);
                 }
             }
             LibraryReq::Page(run, index) => {
-                // The slot's own spool isn't an earlier one.
+                // A slot isn't offered the spool it has.
                 let qbox::Page::Spool(p) = &self.view.qbox.page else { return };
-                let own = p.current(&self.state);
-                if let Some(earlier) = self.state.library.earlier.as_mut().filter(|e| e.run == run) {
+                let own = p.slot.and_then(|_| p.current(&self.state));
+                if let Some(pages) = self.state.library.pages.as_mut().filter(|e| e.run == run) {
                     let spools = answer["spools"].as_array().into_iter().flatten().filter_map(Spool::of_library);
                     let spools = spools.filter(|spool| Some(spool.id) != own);
-                    earlier.take(index, spools.collect(), answer["next"].as_str().map(String::from));
+                    pages.take(index, spools.collect(), answer["next"].as_str().map(String::from));
                 }
             }
             LibraryReq::Status | LibraryReq::Give => {}
@@ -285,14 +308,14 @@ impl App {
             LibraryReq::Delete(_) => self.library_error(v, message),
             // The list goes without its filter, and search still finds a material.
             LibraryReq::Materials(run) => {
-                if let Some(earlier) = self.state.library.earlier.as_mut().filter(|e| e.run == run) {
-                    earlier.materials.get_or_insert_default();
+                if let Some(pages) = self.state.library.pages.as_mut().filter(|e| e.run == run) {
+                    pages.materials.get_or_insert_default();
                     self.dirty = true;
                 }
             }
             LibraryReq::Page(run, _) => {
-                if let Some(earlier) = self.state.library.earlier.as_mut().filter(|e| e.run == run) {
-                    earlier.failed = Some(detail(v, message));
+                if let Some(pages) = self.state.library.pages.as_mut().filter(|e| e.run == run) {
+                    pages.failed = Some(detail(v, message));
                     self.dirty = true;
                 }
             }
@@ -308,6 +331,7 @@ mod tests {
     use crate::data::state::SpoolList;
     use crate::screens::qbox::spool::{SpoolAct, Weight};
     use crate::screens::qbox::{BoxAction, Page};
+    use crate::screens::{Action, Tab};
     use crate::ui::keypad::Key;
     use serde_json::json;
     use std::time::Duration;
@@ -386,9 +410,9 @@ mod tests {
     }
 
     #[test]
-    fn earlier_spools_are_read_a_page_at_a_time_and_dropped() {
+    fn spools_are_read_a_page_at_a_time_and_dropped() {
         let mut app = library_app("spool-library-spool.json");
-        spool(&mut app, SpoolAct::Earlier);
+        spool(&mut app, SpoolAct::ChooseAnother);
         app.draw(Instant::now());
         app.draw(Instant::now());
         let run = app.library_run;
@@ -407,33 +431,33 @@ mod tests {
         assert_eq!(pages(&app), vec![(run, 1)]);
         app.reply(Req::Library(LibraryReq::Page(run, 1)), page(200, None));
         scroll(&mut app, 95.0 * 70.0);
-        let earlier = app.state.library.earlier.as_ref().unwrap();
-        assert!(earlier.find(100).is_none() && earlier.find(249).is_some(), "the first page was let go");
+        let held = app.state.library.pages.as_ref().unwrap();
+        assert!(held.find(100).is_none() && held.find(249).is_some(), "the first page was let go");
 
         // Another material is another list, and an answer for the last one is dropped.
         app.pending.clear();
         spool(&mut app, SpoolAct::Material(Some("PETG".into())));
         app.reply(Req::Library(LibraryReq::Page(run, 0)), page(100, None));
         app.draw(Instant::now());
-        assert!(app.state.library.earlier.as_ref().unwrap().is_empty());
+        assert!(app.state.library.pages.as_ref().unwrap().is_empty());
         assert_eq!(pages(&app), vec![(run + 1, 0)]);
 
         app.act(BoxAction::Back.into());
-        assert!(app.state.library.earlier.is_none(), "nothing is kept once the list is left");
+        assert!(app.state.library.pages.is_none(), "nothing is kept once the list is left");
         app.reply(Req::Library(LibraryReq::Page(run + 1, 0)), page(100, None));
-        assert!(app.state.library.earlier.is_none());
+        assert!(app.state.library.pages.is_none());
     }
 
     #[test]
     fn a_page_that_cant_be_read_says_why_and_is_asked_again() {
         let mut app = library_app("spool-library-spool.json");
-        spool(&mut app, SpoolAct::Earlier);
+        spool(&mut app, SpoolAct::ChooseAnother);
         app.draw(Instant::now());
         let run = app.library_run;
         app.reply(Req::Library(LibraryReq::Page(run, 0)), refusal(500, "disk I/O error"));
-        assert_eq!(app.state.library.earlier.as_ref().unwrap().failed.as_deref(), Some("disk I/O error"));
+        assert_eq!(app.state.library.pages.as_ref().unwrap().failed.as_deref(), Some("disk I/O error"));
         app.reply(Req::Library(LibraryReq::Page(run, 0)), refusal(503, "Spoolman server not available"));
-        assert_eq!(app.state.library.earlier.as_ref().unwrap().failed.as_deref(), Some(""), "it isn't Spoolman");
+        assert_eq!(app.state.library.pages.as_ref().unwrap().failed.as_deref(), Some(""), "it isn't Spoolman");
         app.pending.clear();
         spool(&mut app, SpoolAct::Refresh);
         app.draw(Instant::now());
@@ -442,9 +466,9 @@ mod tests {
 
     #[test]
     fn a_given_spool_brings_its_filament_only_once_the_slot_has_it() {
-        let mut app = library_app("spool-library-earlier.json");
+        let mut app = library_app("spool-library-choose.json");
         let Page::Spool(p) = &mut app.view.qbox.page else { panic!("no spool page") };
-        p.slot = 2;
+        p.slot = Some(2);
         spool(&mut app, SpoolAct::Choose(Some(9)));
         assert_eq!(asked(&app, |r| matches!(r, Req::Library(LibraryReq::Give))), 1);
         app.reply(Req::Library(LibraryReq::Give), json!("ok"));
@@ -521,5 +545,92 @@ mod tests {
         assert_eq!(app.view.qbox.page, Page::Slots);
         assert_eq!(app.state.spool_sort, SortOrder::default());
         assert_eq!(app.state.spool_list, SpoolList::Closed);
+    }
+
+    fn on_rail(app: &mut App) -> bool {
+        app.draw(Instant::now());
+        app.hits.iter().any(|(_, a)| *a == Action::Tab(Tab::Spools))
+    }
+
+    fn opened(app: &App) -> Option<u64> {
+        match &app.view.qbox.page {
+            Page::Spool(p) => p.opened(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_spools_tab_is_there_only_with_the_library() {
+        let info = |on: bool| json!({"klippy_state": "ready", "components": if on { vec!["vo_spool_library"] } else { vec![] }});
+        let mut app = library_app("spool-library-box.json");
+        assert!(on_rail(&mut app));
+        app.act(Action::Tab(Tab::Spools));
+        app.draw(Instant::now());
+        assert_eq!(pages(&app), vec![(app.library_run, 0)]);
+        app.reply(Req::Library(LibraryReq::Page(app.library_run, 0)), page(0, None));
+        assert!(app.state.library.pages.as_ref().unwrap().find(17).is_some(), "with those in a slot");
+        spool(&mut app, SpoolAct::Open(9));
+        // Turned off while it's open, also under an opened spool.
+        app.reply(Req::Info, info(false));
+        assert!(!on_rail(&mut app));
+        assert_eq!((app.view.tab, &app.view.qbox.page), (Tab::Home, &Page::Slots));
+        assert!(app.state.library.pages.is_none());
+        app.reply(Req::Info, info(true));
+        assert!(on_rail(&mut app));
+        // Another tab starts its own page afresh.
+        app.act(Action::Tab(Tab::Spools));
+        app.act(Action::Tab(Tab::Box));
+        assert_eq!(app.view.qbox.page, Page::Slots);
+        assert!(app.state.library.pages.is_none());
+    }
+
+    #[test]
+    fn an_opened_spool_deleted_elsewhere_goes_back_to_the_list_and_says_so() {
+        let deleted = |id: u64| json!([{"type": "deleted", "resource": "spool", "payload": {"id": id}}]);
+        let mut app = library_app("spools.json");
+        spool(&mut app, SpoolAct::Open(9));
+        spool(&mut app, SpoolAct::WeighStart(9));
+        app.notify("notify_vo_spool_library_changed", deleted(8));
+        assert_eq!((opened(&app), toast(&app)), (Some(9), ""), "another spool's");
+        app.notify("notify_vo_spool_library_changed", deleted(9));
+        assert_eq!((opened(&app), toast(&app)), (None, "This spool was deleted."));
+        let Page::Spool(p) = &app.view.qbox.page else { panic!("the list went too") };
+        assert!(p.lists() && p.weight.is_none());
+        assert!(app.state.library.pages.as_ref().unwrap().find(9).is_none());
+
+        // This screen's own delete says nothing, whichever comes first.
+        app.view.toast = None;
+        spool(&mut app, SpoolAct::Open(12));
+        spool(&mut app, SpoolAct::Delete(12));
+        spool(&mut app, SpoolAct::DeleteAnswer(true));
+        app.notify("notify_vo_spool_library_changed", deleted(12));
+        app.pending.clear();
+        app.reply(Req::Library(LibraryReq::Delete(12)), json!({"response": null, "error": null}));
+        assert_eq!((opened(&app), toast(&app)), (None, ""));
+
+        // Deleted while the connection was down: the spool is read again and isn't there.
+        spool(&mut app, SpoolAct::Open(6));
+        app.reply(Req::SlotSpool(6), refusal(404, "No spool with ID 6 found."));
+        assert_eq!((opened(&app), toast(&app)), (None, "This spool was deleted."));
+    }
+
+    #[test]
+    fn the_spools_tab_reads_again_after_moonraker_or_the_library_was_away() {
+        let mut app = library_app("spools.json");
+        spool(&mut app, SpoolAct::Open(9));
+        app.library_lost();
+        app.draw(Instant::now());
+        assert_eq!(opened(&app), Some(9));
+        assert!(!app.hits.iter().any(|(_, a)| matches!(a, Action::Box(BoxAction::Spool(SpoolAct::Delete(_))))));
+        app.pending.clear();
+        app.loading.clear();
+        app.reply(Req::Library(LibraryReq::Status), json!({"spoolman_connected": true}));
+        assert_eq!(asked(&app, |r| matches!(r, Req::SlotSpool(9))), 1);
+        app.reply(Req::SlotSpool(9), json!({"response": row(9), "error": null}));
+        app.act(BoxAction::Back.into());
+        app.draw(Instant::now());
+        assert_eq!(pages(&app), vec![(app.library_run, 0)]);
+        app.reply(Req::Library(LibraryReq::Page(app.library_run, 0)), page(0, None));
+        assert!(app.state.library.pages.as_ref().is_some_and(|p| p.failed.is_none() && p.find(9).is_some()));
     }
 }

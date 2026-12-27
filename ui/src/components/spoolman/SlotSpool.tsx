@@ -7,7 +7,7 @@ import type { SlotSpoolState } from './library-store'
 export function SlotSpool({ spool: { spool }, onOpen }: { spool: SlotSpoolState; onOpen: () => void }) {
   return (
     <button type="button" className="-mx-1.5 inline-flex min-h-7 items-center gap-0.5 rounded-lg border-0 bg-transparent px-1.5 font-semibold text-accent-ink hover:bg-hover" onClick={onOpen}>
-      <span className="num">{spool ? spoolCount(spool) : t('spoolman.library.spool')}</span>
+      <span className="num">{spool === undefined ? t('spoolman.library.spool') : spoolCount(spool)}</span>
       <ChevronRight size={14} />
     </button>
   )
