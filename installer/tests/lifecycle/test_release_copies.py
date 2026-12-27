@@ -1,5 +1,5 @@
 """An update takes a release from a paired printer that has it, through vo-peers, and otherwise from GitHub in the same
-run (openspec/changes/pair-printers, install-and-update and "A release is downloaded once"). What a paired printer sends
+run (openspec/changes/archive/2026-12-27-pair-printers, install-and-update and "A release is downloaded once"). What a paired printer sends
 is installed only with the checksum GitHub gave, so it can cost an update time but never its outcome. A run waits for a
 printer that is still downloading, and copies, without the installer lock, which would stop prints from starting; the
 hourly check's side of that is in test_source_patch_lifecycle_matrix.

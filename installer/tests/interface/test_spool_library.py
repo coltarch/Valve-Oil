@@ -1,4 +1,4 @@
-"""The spool library's three parts together (openspec/changes/add-spool-library, qidi-box-heat-and-spools): Klipper's
+"""The spool library's three parts together (openspec/changes/archive/2026-12-27-add-spool-library, qidi-box-heat-and-spools): Klipper's
 vo_spool_library module, Moonraker's component, and the filament service that keeps the spools. What each does alone is
 in installer/tests/klipper/test_spool_library.py, installer/tests/host/test_spool_library.py, and
 rust/vo-services/src/filaments/spools/."""

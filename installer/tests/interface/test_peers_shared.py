@@ -1,5 +1,5 @@
 """Two printers that pair and share each kind, with the services that keep the items: vo-services peers, filaments, and
-notify on both (openspec/changes/pair-printers). What each service does with a change is in its own tests."""
+notify on both (openspec/changes/archive/2026-12-27-pair-printers). What each service does with a change is in its own tests."""
 from __future__ import annotations
 
 import http.client

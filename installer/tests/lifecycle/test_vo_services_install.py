@@ -865,7 +865,7 @@ class NotifyServiceTests(ServiceUnitCase, unittest.TestCase):
 
 
 class PeersServiceTests(ServiceUnitCase, unittest.TestCase):
-    """The paired printers' service (openspec/changes/pair-printers). Its nginx routes are in
+    """The paired printers' service (openspec/changes/archive/2026-12-27-pair-printers). Its nginx routes are in
     interface/test_printer_routes.py."""
 
     OPERATIONS = (vo_services.OPERATION, peers_service.UNIT_OPERATION)

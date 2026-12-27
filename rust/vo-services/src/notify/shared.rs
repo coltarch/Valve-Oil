@@ -1,4 +1,4 @@
-//! The destinations as paired printers share them (openspec/changes/pair-printers), for vo-peers alone.
+//! The destinations as paired printers share them (openspec/changes/archive/2026-12-27-pair-printers), for vo-peers alone.
 //!
 //! An address goes to a paired printer whole, which needs it to send its own messages. It is kept here only in files
 //! the printer's user reads, and a question about two destinations has it masked, as every other answer to a UI. What

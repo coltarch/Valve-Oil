@@ -1,5 +1,5 @@
 //! `vo-services peers`: pairs Valve Oil printers and carries what they share between them, run as qidi by
-//! vo-peers.service on 127.0.0.1:7140 behind nginx (openspec/changes/pair-printers).
+//! vo-peers.service on 127.0.0.1:7140 behind nginx (openspec/changes/archive/2026-12-27-pair-printers).
 //!
 //! | Path | For |
 //! |---|---|
