@@ -212,8 +212,12 @@ it('has the grams left in amber below 100 by the whole grams shown, on the card,
   await p.settle()
   await click(button(document.body, 'Choose a spool')!)
   await p.settle()
-  expect(amber(document.querySelector('[data-page]')!)).toEqual(['99 g left', '0 g left'])
-  expect(document.querySelector('[data-page]')!.textContent).toContain('950 g used')
+  const list = document.querySelector('[data-page]')!
+  expect(amber(list)).toEqual(['99 g left', '0 g left'])
+  // Each is drawn with what's left, as the slots' spools are, and none has a ring that says it.
+  expect([...list.querySelectorAll('[fill^="url"]')].map((x) => x.tagName.toLowerCase())).toEqual(['path', 'path', 'circle', 'path'])
+  expect(document.querySelector('[stroke="var(--accent)"]')).toBeNull()
+  expect(list.textContent).toContain('950 g used')
 })
 
 it('opens the page of a slot with nothing counted yet, which offers a new spool or one from the library', async () => {
