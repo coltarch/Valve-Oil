@@ -339,7 +339,10 @@ def auto_update(run: Run) -> None:
             module.enable_auto_updates(paths=paths, reporter=run.reporter, environ=printer.env)
         _bundle, archive = start_states.release()
         checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-        module.run_auto_update_check(paths=paths, reporter=run.reporter, environ=printer.env,
+        # A paired printer is asked before the run takes the installer lock (cli.py).
+        copy = (module.ask_paired_printers(paths, checksum, held=lambda: None, urlopen=_release_urlopen(run))
+                if module.paired(paths) else None)
+        module.run_auto_update_check(paths=paths, reporter=run.reporter, environ=printer.env, copy=copy,
                                      urlopen=_release_urlopen(run), run=_Updates(run), enrolled=True,
                                      latest=(checksum, _published(printer)))
 

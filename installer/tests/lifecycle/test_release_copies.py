@@ -1,6 +1,8 @@
 """An update takes a release from a paired printer that has it, through vo-peers, and otherwise from GitHub in the same
 run (openspec/changes/pair-printers, install-and-update and "A release is downloaded once"). What a paired printer sends
-is installed only with the checksum GitHub gave, so it can cost an update time but never its outcome.
+is installed only with the checksum GitHub gave, so it can cost an update time but never its outcome. A run asks, and
+waits for a printer that is still downloading, without the installer lock, which would stop prints from starting; the
+hourly check's side of that is in test_source_patch_lifecycle_matrix.
 
 vo-peers and GitHub are servers on the loopback, and the updater's clock is a fake one."""
 from __future__ import annotations
@@ -8,7 +10,9 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import json
 import os
+import shutil
 import subprocess
 import tarfile
 import threading
@@ -18,8 +22,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from installer.runtime import auto_update, peers_service
+from installer.runtime import auto_update, peers_service, update_now, valve_oil_status
 from installer.runtime.cli import resolve_runtime_paths
+from installer.runtime.locking import acquire, acquire_shared
+from installer.runtime.reporter import create_reporter
 from installer.tests.helpers import temp_path
 
 DAY = 24 * 3600
@@ -45,6 +51,7 @@ class Clock:
 
     def __init__(self, step: float = 0.0) -> None:
         self.now, self.step, self.slept = 1000.0, step, []
+        self.meanwhile = lambda: None  # what happens during a wait
 
     def monotonic(self) -> float:
         self.now += self.step
@@ -53,6 +60,7 @@ class Clock:
     def sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
         self.now += seconds
+        self.meanwhile()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -66,6 +74,16 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == f"/release/{CHECKSUM}":
             answers = self.server.answers
             self.send(*(answers.pop(0) if len(answers) > 1 else answers[0]))
+        elif self.path == "/github.tar.gz.sha256":
+            self.send(200, f"{CHECKSUM}  valve-oil.tar.gz\n".encode())
+        elif self.path == "/printer/info":
+            self.send(200, b'{"result": {"state": "ready"}}')
+        elif self.path.startswith("/printer/objects/query"):
+            status = {"print_stats": {"state": self.server.printing}, "webhooks": {"state": "ready"},
+                      "virtual_sdcard": {"is_active": False}, "heaters": {"available_heaters": []},
+                      "idle_timeout": {"state": "Idle"}, "manual_probe": {"is_active": False},
+                      "bed_screws": {"is_active": False}}
+            self.send(200, json.dumps({"result": {"status": status}}).encode())
         else:
             self.send(404)
 
@@ -79,6 +97,50 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
 
+class InstallDuringTheWaitTests(unittest.TestCase):
+    def test_a_real_install_by_hand_runs_while_update_now_waits(self):
+        """On a paired printer with this release installed, the installer itself, not a stand-in for it."""
+        from installer.runtime import safety
+        from installer.tests.host.commands import HostCommands
+        from installer.tests.safety import scenarios, start_states
+
+        fix = start_states.fixture("plus5")
+        with fix.active():
+            root = temp_path("vo-install-in-wait-") / "root"
+            root.mkdir()
+            start_states.build_paired(root, fix)
+            printer = start_states._printer(root, fix)
+            by_hand, waiting = (scenarios.Run(printer, HostCommands(root)) for _ in range(2))
+            installs = []
+
+            def meanwhile(_seconds: float) -> None:
+                if not installs:
+                    installs.append(True)
+                    scenarios.by_id("install-plus5-paired").run(by_hand)
+
+            answers = scenarios._release_urlopen
+
+            def urlopen_for(run):
+                answer = answers(run)
+
+                def urlopen(request, *args, **kwargs):
+                    response = answer(request, *args, **kwargs)
+                    if str(getattr(request, "full_url", request)).startswith(auto_update.PEER_RELEASE_URL):
+                        response.status = 202
+                    return response
+                return urlopen
+
+            clock = Clock()
+            fake_time = types.SimpleNamespace(**{**vars(auto_update.time), "sleep": meanwhile, "monotonic": clock.monotonic})
+            with mock.patch.object(scenarios, "_release_urlopen", urlopen_for), \
+                    mock.patch.object(auto_update, "time", fake_time):
+                scenarios.by_id("update_now-plus5-paired").run(waiting)
+            self.assertEqual(installs, [True])
+            self.assertIn(update_now.CHANGED, waiting.output.getvalue())
+            safety.ensure_no_recovery_sentinel(printer.paths.recovery_sentinel_path)
+            self.assertFalse((root / "home/qidi/.cache/valve-oil/auto-update").exists())
+
+
 class ReleaseCopyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -86,10 +148,12 @@ class ReleaseCopyTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.server.asked, self.server.answers, self.server.keep, self.server.github = [], [(404,)], True, ARCHIVE
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server.printing = "standby"
         self.address = f"http://127.0.0.1:{self.server.server_port}"
         self.home = temp_path("vo-release-copies-")
         self.paths = resolve_runtime_paths(bundle_root=self.home / "valve-oil",
-                                           environ={"VO_PRINTER_DATA_ROOT": str(self.home / "printer_data")})
+                                           environ={"VO_PRINTER_DATA_ROOT": str(self.home / "printer_data"),
+                                                    "VO_MOONRAKER_URL": f"{self.address}/printer/objects/query?print_stats"})
         self.group = self.paths.printer_data_root / peers_service.GROUP_FILE
         self.group.parent.mkdir(parents=True)
         self.group.write_text("{}", encoding="utf-8")
@@ -103,14 +167,42 @@ class ReleaseCopyTests(unittest.TestCase):
 
     def update(self, *, clock: Clock | None = None, peers: str | None = None, installer_exit: int = 0) -> Clock:
         clock = clock or Clock()
-        fake_time = types.SimpleNamespace(monotonic=clock.monotonic, sleep=clock.sleep, time=auto_update.time.time)
-        with mock.patch.object(auto_update, "PEER_RELEASE_URL", (peers or self.address) + "/release/"), \
-                mock.patch.object(auto_update, "time", fake_time), self.disk():
+        with self.seams(clock, peers):
+            copy = (auto_update.ask_paired_printers(self.paths, CHECKSUM, held=lambda: None)
+                    if auto_update.paired(self.paths) else None)
             auto_update.run_latest_installer(
+                copy=copy,
                 paths=self.paths, archive_url=self.address + "/github.tar.gz", expected_checksum=CHECKSUM,
                 urlopen=auto_update.urllib.request.urlopen, environ={},
                 run=lambda *_args, **_kwargs: subprocess.CompletedProcess([], installer_exit))
         return clock
+
+    @contextlib.contextmanager
+    def seams(self, clock: Clock, peers: str | None = None):
+        fake_time = types.SimpleNamespace(monotonic=clock.monotonic, sleep=clock.sleep, time=auto_update.time.time,
+                                          strftime=auto_update.time.strftime, gmtime=auto_update.time.gmtime)
+        with mock.patch.object(auto_update, "PEER_RELEASE_URL", (peers or self.address) + "/release/"), \
+                mock.patch.object(auto_update, "time", fake_time), mock.patch.object(update_now, "time", fake_time), \
+                self.disk():
+            yield
+
+    def update_now(self, meanwhile=lambda: None) -> tuple[bool, Clock]:
+        """Update now, with `meanwhile` run at each step of a wait."""
+        clock = Clock()
+        clock.meanwhile = meanwhile
+        archive = f"{self.address}/github.tar.gz"
+        self.output = io.StringIO()
+        with self.seams(clock):
+            done = update_now.run_update_now(
+                paths=self.paths, reporter=create_reporter(self.output, prefer_plain=True),
+                environ={"VO_AUTO_UPDATE_ARCHIVE_URL": archive, "VO_AUTO_UPDATE_CHECKSUM_URL": f"{archive}.sha256"},
+                run=lambda *_args, **_kwargs: subprocess.CompletedProcess([], 0))
+        return done, clock
+
+    def last_run(self):
+        run = valve_oil_status.load_status(self.paths).run
+        assert run is not None
+        return run
 
     def disk(self):
         return mock.patch.object(auto_update.shutil, "disk_usage", lambda _path: types.SimpleNamespace(free=self.free))
@@ -126,23 +218,23 @@ class ReleaseCopyTests(unittest.TestCase):
         self.server.answers = [(200, ARCHIVE)]
         self.update()
         self.assert_installed()
-        self.assertEqual(self.server.asked, [f"/release/{CHECKSUM}"])
+        self.assertEqual(self.server.asked, [f"/release/{CHECKSUM}"] * 2)  # whether it's there, and then for it
         self.assertEqual(self.kept_files(), [f"{CHECKSUM}.tar.gz"])
         self.assertEqual((self.kept / f"{CHECKSUM}.tar.gz").read_bytes(), ARCHIVE)
 
     def test_a_copy_that_cant_be_had_ends_with_githubs_in_the_same_run(self):
         other = ARCHIVE[:-1] + bytes([ARCHIVE[-1] ^ 1])
         # vo-peers also answers 404 while the printer that has it prints.
-        for name, answer, step in (("none has it", (404,), 0), ("another checksum", (200, other), 0),
-                                   ("cut off", (200, ARCHIVE[: 1 << 20], len(ARCHIVE)), 0),
-                                   ("too slow", (200, ARCHIVE), 5), ("vo-peers fails", (500, b"{}"), 0)):
+        for name, answer, step, asks in (("none has it", (404,), 0, 1), ("another checksum", (200, other), 0, 2),
+                                         ("cut off", (200, ARCHIVE[: 1 << 20], len(ARCHIVE)), 0, 2),
+                                         ("too slow", (200, ARCHIVE), 5, 2), ("vo-peers fails", (500, b"{}"), 0, 1)):
             with self.subTest(name):
                 self.old_bundle()
                 self.server.asked.clear()
                 self.server.answers = [answer]
                 self.update(clock=Clock(step))
                 self.assert_installed()
-                self.assertEqual(self.server.asked, [f"/release/{CHECKSUM}", "/github.tar.gz"])
+                self.assertEqual(self.server.asked, [*[f"/release/{CHECKSUM}"] * asks, "/github.tar.gz"])
                 self.assertEqual((self.kept / f"{CHECKSUM}.tar.gz").read_bytes(), ARCHIVE)
 
     def test_a_copy_larger_than_any_release_is_given_up(self):
@@ -173,6 +265,107 @@ class ReleaseCopyTests(unittest.TestCase):
         clock = self.update()
         self.assert_installed()
         self.assertEqual((sum(clock.slept), self.server.asked[-1]), (600, "/github.tar.gz"))
+
+    def test_update_now_waits_without_the_lock_and_takes_the_copy(self):
+        free, steps = [], []
+
+        def meanwhile() -> None:
+            # Klipper's print guard takes it shared, and an install by hand alone.
+            with acquire_shared(self.paths.lock_path), acquire_shared(self.paths.lock_path):
+                pass
+            with acquire(self.paths.lock_path):
+                free.append(True)
+            with auto_update.release_wait(self.paths) as alone:
+                self.assertFalse(alone)
+            steps.append(self.last_run().state)
+
+        self.server.answers = [(202,), (202,), (200, ARCHIVE)]
+        done, clock = self.update_now(meanwhile)
+        self.assertTrue(done, self.output.getvalue())
+        self.assert_installed()
+        self.assertEqual((clock.slept, free, steps), ([10, 10], [True, True], ["running"] * 2))
+        self.assertNotIn("/github.tar.gz", self.server.asked)
+        self.assertEqual(self.last_run().state, "succeeded")
+
+    def test_a_print_started_while_update_now_waits_goes_on_and_nothing_is_installed(self):
+        def meanwhile() -> None:
+            with acquire_shared(self.paths.lock_path):
+                self.server.printing = "printing"
+
+        self.server.answers = [(202,)]
+        done, clock = self.update_now(meanwhile)
+        self.assertEqual((done, clock.slept), (False, [10]))
+        self.assertEqual((self.paths.bundle_root / "release").read_text(encoding="utf-8"), "old")
+        self.assertNotIn("/github.tar.gz", self.server.asked)
+        self.assertEqual(self.last_run().state, "failed")
+        with auto_update.release_wait(self.paths) as alone:
+            self.assertTrue(alone)
+
+    def test_update_now_goes_to_github_while_another_run_waits(self):
+        self.server.answers = [(202,)]
+        with auto_update.release_wait(self.paths) as alone:
+            self.assertTrue(alone)
+            done, clock = self.update_now()
+        self.assertEqual((done, clock.slept), (True, []))
+        self.assert_installed()
+
+    def test_update_now_lets_a_check_that_came_at_the_end_of_its_wait_finish(self):
+        check = acquire_shared(self.paths.lock_path)
+        steps = iter((check.__enter__, lambda: check.__exit__(None, None, None)))
+
+        def meanwhile() -> None:
+            next(steps)()
+
+        self.server.answers = [(202,), (200, ARCHIVE)]
+        done, clock = self.update_now(meanwhile)
+        self.assertEqual((done, clock.slept), (True, [10, 2]))
+        self.assert_installed()
+
+    def test_an_install_by_hand_or_an_uninstall_during_the_wait_ends_it(self):
+        for name in ("install", "uninstall"):
+            with self.subTest(name):
+                self.old_bundle()
+
+                def meanwhile() -> None:
+                    with acquire(self.paths.lock_path):
+                        shutil.rmtree(self.paths.bundle_root)
+                        if name == "install":
+                            self.old_bundle()
+                            (self.paths.bundle_root / "release").write_text("by hand", encoding="utf-8")
+                        else:
+                            valve_oil_status.remove_status(self.paths)
+                    self.paths.lock_path.unlink()
+
+                self.server.asked.clear()
+                self.server.answers = [(202,)]
+                done, clock = self.update_now(meanwhile)
+                self.assertEqual((done, clock.slept), (False, [10]))
+                self.assertIn(update_now.CHANGED, self.output.getvalue())
+                self.assertNotIn("/github.tar.gz", self.server.asked)
+                if name == "install":
+                    self.assertEqual((self.paths.bundle_root / "release").read_text(encoding="utf-8"), "by hand")
+                    self.assertEqual(self.last_run().message, update_now.CHANGED)
+                else:  # and nothing of Valve Oil comes back
+                    self.assertFalse(self.paths.bundle_root.exists())
+                    self.assertFalse(valve_oil_status.status_path(self.paths).exists())
+                    self.assertFalse(self.paths.lock_path.exists())
+
+    def test_a_restart_during_the_wait_leaves_nothing_behind(self):
+        class PowerCut(BaseException):
+            pass
+
+        def meanwhile() -> None:
+            raise PowerCut
+
+        self.server.answers = [(202,)]
+        with self.assertRaises(PowerCut):
+            self.update_now(meanwhile)
+        self.assertFalse(auto_update.staging_root(self.paths).exists())
+        self.assertEqual(self.kept_files(), [])
+        self.server.answers = [(200, ARCHIVE)]
+        done, _clock = self.update_now()
+        self.assertTrue(done, self.output.getvalue())
+        self.assert_installed()
 
     def test_nothing_unverified_is_installed_or_kept(self):
         bad = ARCHIVE + b"x"
