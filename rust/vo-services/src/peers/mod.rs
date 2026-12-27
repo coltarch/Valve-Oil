@@ -9,14 +9,16 @@
 //!
 //! # What a device on the network can and can't do
 //!
-//! Every device can ask a printer for its name, model, release, and whether it can pair ([`find`]), and can ask to
-//! pair. A request to pair does nothing until an operator accepts it on the asked printer. One is shown at a time, a
-//! new one is taken every five seconds at most, and a declined device is ignored for ten minutes.
+//! Every device can ask a printer for its name, model, release, ID, and whether and how it can pair ([`find`]), and can
+//! ask to pair. A device that goes through with that learns what the paired printers are called, as the question on both
+//! names them, and nothing else of them ([`pairing`]). A request to pair does nothing until an operator accepts it on
+//! the asked printer. One is shown at a time, a new one is taken every five seconds at most, and a declined device is
+//! ignored for ten minutes.
 //!
 //! It can't:
 //!
-//! - get between two printers that pair without the six digits differing, but for one chance in a million for each
-//!   pairing an operator starts ([`pairing`]);
+//! - get between two printers that pair without the six digits differing, but for about 60 chances in a million for each
+//!   pairing an operator starts: one with each request the asked printer takes in the 5 minutes ([`pairing`]);
 //! - read or change anything paired printers send, pass one body off as another, send it to another printer, or send it
 //!   again ([`seal`]);
 //! - make a printer forget another. Only a sealed message says that one was unpaired ([`group`]);
@@ -31,7 +33,8 @@
 //! device that can read or change traffic between them can read and change that.
 //!
 //! A paired printer is trusted with what is shared, and through [`access`] with whoever can open one of them. It can
-//! add and remove printers of the group. A key that leaks from one printer opens only what that printer sends and gets.
+//! add and remove printers of the group. One that was removed can't undo that, but a printer that hasn't heard of it yet
+//! still takes its word on the others, so it could add another that way, which every printer then shows. A key that leaks from one printer opens only what that printer sends and gets.
 //! The keys are in `printers.json`, which only the printer's own user can read. None is ever logged or answered.
 //!
 //! # Threads
@@ -109,7 +112,8 @@ const MAX_OPEN: usize = 4;
 /// The threads that send the gossip's packets, and as many that do what else takes time.
 const THREADS: usize = 2;
 const MAX_SEALED: usize = 16;
-const MAX_PAIR_BODY: usize = 16 * 1024;
+/// Room for the longest list of a whole group and the removals kept.
+const MAX_PAIR_BODY: usize = 32 * 1024;
 const MAX_FOUND: usize = 32;
 const MAX_NOT_SHARED: usize = 100;
 const ALERTS_WAIT: Duration = Duration::from_secs(35);
@@ -603,12 +607,11 @@ impl Service {
     fn hello(&self) -> Reply {
         let own = self.own.read();
         let mut inner = self.lock();
-        match inner.book.group() {
+        match inner.pairable() {
             Ok(group) => Reply::json(
                 200,
                 &json!({"id": group.me.to_string(), "name": own.name, "model": own.model, "version": own.version,
-                        "pair": group.printers().count() + 1 < group::MAX_PRINTERS, "protocol": PROTOCOL,
-                        "kinds": own_protocols()}),
+                        "pair": group.printers().count() + 1 < group::MAX_PRINTERS, "protocol": PROTOCOL}),
             ),
             Err(_) => Refusal::new(503, "The list of paired printers can't be read.").reply(),
         }
@@ -672,7 +675,10 @@ impl Service {
                 };
                 self.ask_to_pair(address, wanted)
             }
-            ("POST", ["pair", "accept"]) => self.accept_pairing(),
+            ("POST", ["pair", "accept"]) => {
+                let digits = body.get("digits").and_then(Value::as_str);
+                self.accept_pairing(digits.ok_or_else(|| Refusal::new(400, "Send the digits that were shown."))?)
+            }
             ("POST", ["pair", "decline"]) => {
                 self.decline_pairing();
                 Ok(())
@@ -822,7 +828,7 @@ impl Service {
         let ended = inner.pairings.ended.as_ref();
         json!({"id": group.me.to_string(), "name": own.name, "model": own.model, "state": own.state,
                "progress": own.progress, "color": own.color, "share": share, "printers": printers, "found": found,
-               "pairing": inner.pairings.shown(group.me),
+               "pairing": inner.pairings.shown(),
                "ended": ended.map(|(reason, printer)| json!({"reason": reason, "printer": printer})),
                "questions": questions, "not_shared": not_shared})
     }

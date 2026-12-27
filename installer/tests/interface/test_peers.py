@@ -39,9 +39,14 @@ class PeersCase:
         until(lambda: asker.ui("POST", "pair", {"address": asked.address})[0] == 200, "asking")
         return until(lambda: asked.state()["pairing"], "the question")
 
+    def accept(self, asked: PeerPrinter) -> None:
+        """Accept the question that is shown."""
+        status, state = asked.ui("POST", "pair/accept", {"digits": asked.state()["pairing"]["digits"]})
+        self.assertEqual(status, 200, state)
+
     def pair(self, asker: PeerPrinter, asked: PeerPrinter) -> None:
         self.ask(asker, asked)
-        self.assertEqual(asked.ui("POST", "pair/accept")[0], 200)
+        self.accept(asked)
         for one, other in ((asker, asked), (asked, asker)):
             until(lambda: any(printer["name"] == other.name and printer["online"] for printer in one.state()["printers"]),
                   f"{one.name} reaching {other.name}")
@@ -87,7 +92,7 @@ class FindingCase(PeersCase):
         status, hello = one.request("GET", "/peer/v1/hello")
         self.assertEqual((status, hello), (200, {
             "id": one.state()["id"], "name": "Max 4", "model": "max4", "version": "26.12.30.1", "pair": True,
-            "protocol": 1, "kinds": {kind: [1] for kind in KINDS}}))
+            "protocol": 1}))
 
 
 class PairingCase(PeersCase):
@@ -101,7 +106,7 @@ class PairingCase(PeersCase):
         self.assertEqual((asking["printer"]["name"], question["printer"]["name"]), ("Plus 5", "Max 4"))
         self.assertGreater(question["expires"], time.time() - 5)
         self.assertEqual(one.state()["printers"], [])
-        other.ui("POST", "pair/accept")
+        self.accept(other)
         for printer, its in ((one, other), (other, one)):
             state = until(lambda: next((state for state in [printer.state()]
                                         if state["printers"] and state["printers"][0]["online"]), None), "pairing")
@@ -113,6 +118,39 @@ class PairingCase(PeersCase):
             self.assertEqual((public["id"], public["name"]), (state["id"], printer.name))
             self.assertEqual(public["printers"], [{"id": its.state()["id"], "name": its.name}])
             self.assertEqual(set(public["since"]), set(KINDS))
+
+    def test_accept_counts_only_for_the_request_the_operator_saw(self) -> None:
+        one, other = self.two()
+        smart = self.printer(SMART5)
+        first = self.ask(one, other)["digits"]
+        one.ui("POST", "pair/cancel")
+        until(lambda: other.state()["pairing"] is None, "the question going away")
+        # Another request is there by the time the operator presses Accept.
+        second = self.ask(smart, other)["digits"]
+        if first != second:  # The same once in a million times.
+            status, answer = other.ui("POST", "pair/accept", {"digits": first})
+            self.assertEqual(status, 409)
+            self.assertIn("Smart 5 is asking to pair now", answer["message"])
+        self.assertEqual(other.ui("POST", "pair/accept", {})[0], 400)
+        self.assertEqual((other.state()["pairing"]["accepted"], other.state()["printers"]), (False, []))
+        self.assertEqual(other.ui("POST", "pair/accept", {"digits": second})[0], 200)
+        self.together(other, smart)
+
+    def test_nothing_unsealed_says_who_is_paired(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        self.network.passed.clear()
+        third = self.printer(SMART5)
+        self.ask(third, one)
+        shown = third.state()["pairing"]
+        self.assertEqual(shown["group"], ["Plus 5"])
+        passed = [(path, request + answer) for *_, path, request, answer in list(self.network.passed)
+                  if path.startswith("pair/")]
+        self.assertTrue({"pair/ask", "pair/key", "pair/result"} <= {path for path, _ in passed})
+        for path, body in passed:
+            self.assertNotIn(other.service_id.encode(), body, path)
+            self.assertNotIn(b"Plus 5", body, path)
+            self.assertNotIn(b"public", body, path)
 
     def test_the_keys_stay_in_a_file_of_the_printers_own_user(self) -> None:
         one, other = self.two()
@@ -145,10 +183,10 @@ class PairingCase(PeersCase):
 
     def test_nobody_answers(self) -> None:
         one, other = self.two(time_scale=0.01)
-        self.ask(one, other)
+        digits = self.ask(one, other)["digits"]
         self.assertEqual(self.ended(one), {"reason": "timeout", "printer": "Plus 5"})
         until(lambda: other.state()["pairing"] is None, "the question going away")
-        self.assertEqual(other.ui("POST", "pair/accept")[0], 409)
+        self.assertEqual(other.ui("POST", "pair/accept", {"digits": digits})[0], 409)
         self.assertEqual((one.state()["printers"], other.state()["printers"]), ([], []))
         # Closing the message keeps it closed.
         self.assertIsNone(one.ui("POST", "pair/cancel")[1]["ended"])
@@ -179,7 +217,7 @@ class PairingCase(PeersCase):
         one, other = self.two()
         self.ask(one, other)
         self.network.off.add(MAX4)
-        other.ui("POST", "pair/accept")
+        self.accept(other)
         other.restart()
         self.network.off.clear()
         for printer in (one, other):
@@ -228,7 +266,7 @@ class GroupCase(PeersCase):
         question = self.ask(third, one)
         self.assertEqual(third.state()["pairing"]["group"], ["Plus 5"])
         self.assertEqual(question["printer"]["name"], "Smart 5")
-        one.ui("POST", "pair/accept")
+        self.accept(one)
         until(lambda: len(third.state()["printers"]) == 2, "both in the list")
         other.start()
         self.together(one, other, third)
@@ -239,8 +277,8 @@ class GroupCase(PeersCase):
         third, fourth = self.printer(SMART5), self.printer(Q2)
         self.ask(third, one)
         self.ask(fourth, other)
-        one.ui("POST", "pair/accept")
-        other.ui("POST", "pair/accept")
+        self.accept(one)
+        self.accept(other)
         self.together(one, other, third, fourth)
 
     def test_a_group_of_sixteen_takes_no_more(self) -> None:
@@ -258,6 +296,19 @@ class GroupCase(PeersCase):
             self.assertEqual(status, 409, answer)
             self.assertIn("16", answer["message"])
             self.assertIsNone(asked.state()["pairing"])
+
+    def test_a_group_keeps_a_printer_paired_again_while_another_was_off(self) -> None:
+        one, other = self.two()
+        third = self.printer(SMART5)
+        self.pair(one, other)
+        self.pair(third, one)
+        self.together(one, other, third)
+        other.stop()
+        one.ui("DELETE", f"printers/{third.service_id}")
+        until(lambda: third.state()["printers"] == [], "the unpaired printer hearing of it")
+        self.pair(third, one)
+        other.start()
+        self.together(one, other, third)
 
     def test_unpaired_while_it_is_off(self) -> None:
         one, other = self.two()
@@ -408,6 +459,16 @@ class PagesCase(PeersCase):
         until(lambda: one.state()["printers"][0]["online"], "reaching it again")
         self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
         self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie[:-1] + "x"})[0], 401)
+        # None made before a printer was unpaired is good any more.
+        third = self.printer(SMART5)
+        self.pair(third, one)
+        self.together(one, other, third)
+        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
+        one.ui("DELETE", f"printers/{third.service_id}")
+        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 401)
+        _, headers, _ = one.request("POST", "/api/v1/enter", {}, ACTION, raw=True)
+        again = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": again})[0], 204)
 
 
 class ReleaseCase(PeersCase):

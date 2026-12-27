@@ -17,6 +17,7 @@ use super::carry::Carrier;
 use super::gossip::Topic;
 use super::group::tests::folder;
 use super::group::{Book, Entry};
+use super::link;
 use super::owner::Owner;
 use super::seal::{self, hex, Id, Secret, Signer, Use};
 use super::web::{Error, Net, Web};
@@ -584,7 +585,7 @@ fn a_new_member_is_known_to_all_though_one_is_off() {
         let service = world.service(number);
         let mut inner = service.lock();
         let joined = inner.book.change(|group| {
-            let merged = group.merge(&entries);
+            let merged = group.join(&entries);
             group.pair(id, key.clone());
             merged
         });
@@ -598,4 +599,99 @@ fn a_new_member_is_known_to_all_though_one_is_off() {
     world.start(3);
     world.reaches_all(item);
     world.all_agree(REACHES);
+}
+
+#[test]
+fn a_removed_printer_cant_come_back_through_one_that_hasnt_heard() {
+    seeds(|seed| {
+        let mut world = World::new("undo", 5, seed);
+        world.all_agree(REACHES);
+        let id = world.printers[4].id;
+        // 1 to 3 are off while 0 removes 4, which stays on, hears nothing of it, and finds them first.
+        (1..4).for_each(|number| world.stop(number));
+        world.service(0).unpair(id).unwrap();
+        world.stop(0);
+        (1..4).for_each(|number| world.start(number));
+        let public = Signer::new(&world.printers[4].sign).public();
+        for count in [2, 9, u64::MAX] {
+            let raised = json!([{"id": id.to_string(), "count": count, "removed": false, "public": hex(&public),
+                                 "name": "Printer 4", "model": "max4", "address": null}]);
+            for number in 1..4 {
+                let to = world.printers[number].id;
+                let body = json!({"call": "members", "printers": raised});
+                *world.wires.loses.lock().unwrap() = 0;
+                assert!(world.service(4).call(to, &body, link::WAIT).is_ok());
+            }
+        }
+        *world.wires.loses.lock().unwrap() = 50;
+        world.pass(60);
+        world.start(0);
+        let out = |world: &World| {
+            let listed = |number: usize| world.service(number).lock().book.known().unwrap().printer(id).is_some();
+            !(0..4).any(listed) && !world.service(4).lock().book.known().unwrap().is_paired()
+        };
+        assert!(world.until(REACHES * 2, out).0, "it isn't out\n{}", world.shown());
+        for _ in 0..10 {
+            world.pass(60);
+            assert!(out(&world));
+        }
+    });
+}
+
+#[test]
+fn printers_that_share_a_kind_in_different_ways_leave_it_until_both_can() {
+    let mut world = World::new("releases", 2, 1);
+    world.all_agree(REACHES);
+    let before = world.change(0);
+    world.reaches_all(before);
+    let (me, other) = (world.printers[0].id, world.printers[1].id);
+    // 1 says it shares filaments in a way 0 doesn't know, as after an update.
+    let say = |world: &World, protocols: Value| {
+        let mut kinds = super::own_protocols();
+        kinds["filaments"] = protocols;
+        let share: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
+        let about = json!({"name": "Printer 1", "kinds": kinds, "share": share, "addresses": []});
+        world
+            .service(0)
+            .lock()
+            .peers
+            .get_mut(&other)
+            .unwrap()
+            .hear(Topic::About, &about);
+        world.service(0).state()["printers"][0]["update_needed"].clone()
+    };
+    let needed = say(&world, json!([2]));
+    assert_eq!(needed, json!({"kinds": ["filaments"], "printer": me.to_string()}));
+    assert_eq!(say(&world, json!([0]))["printer"], json!(other.to_string()));
+    let service = Arc::clone(world.service(0));
+    assert!(!service.shares_with(other, Kind::Filaments) && service.shares_with(other, Kind::Presets));
+    // Nothing of it crosses, whichever printer asks, and both keep what they have.
+    let (here, there) = (world.change(0), world.change(1));
+    // Printer 1 says again what it is after a minute. News of a change takes seconds.
+    world.pass(50);
+    let items = |world: &World, number: usize| world.printers[number].owner.items();
+    assert_eq!(
+        (items(&world, 0), items(&world, 1)),
+        (vec![before, here], vec![before, there])
+    );
+    // Once both know a way, all of it does.
+    assert_eq!(say(&world, json!([1, 2])), Value::Null);
+    world.reaches_all(here);
+    world.reaches_all(there);
+}
+
+#[test]
+fn a_browser_waits_only_so_long_for_an_address_being_checked() {
+    let world = World::new("checked", 2, 1);
+    world.all_agree(REACHES);
+    let (service, other) = (world.service(0), world.printers[1].id);
+    assert_eq!(service.checked_address(other), Some(world.printers[1].address));
+    // Another request checks it, and that one never ends.
+    let mut inner = service.lock();
+    let peer = inner.peers.get_mut(&other).unwrap();
+    (peer.checking, peer.heard) = (true, None);
+    drop(inner);
+    let began = Instant::now();
+    assert_eq!(service.checked_within(other, Duration::from_millis(50)), None);
+    assert!(began.elapsed() < Duration::from_secs(5));
 }

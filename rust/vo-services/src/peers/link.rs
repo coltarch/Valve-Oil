@@ -49,8 +49,10 @@ const FIND_GAP: f64 = 10.0;
 const SOUGHT: usize = 4;
 /// The same for a printer that answers where it says it isn't, as behind another router.
 const MOVED_GAP: f64 = 600.0;
-/// How long a check of a printer's address serves a browser, in seconds.
+/// How long a check of a printer's address serves a browser, in seconds, and how long a browser waits for one that
+/// another of its requests began.
 const CHECK_SERVES: f64 = 30.0;
+const CHECK_WAIT: f64 = 10.0;
 const MAX_MESSAGE: usize = 1024 * 1024;
 pub const MAX_ALERTS: usize = 4;
 const MAX_ALERT_TEXT: usize = 400;
@@ -147,7 +149,7 @@ pub struct Peer {
     /// When its key last checked out at the saved address.
     pub heard: Option<Instant>,
     /// A browser's request waits for that now.
-    checking: bool,
+    pub checking: bool,
     /// When the two last tried to agree on a key, and when it was last looked for at another address.
     agreed: Option<Instant>,
     sought: Option<Instant>,
@@ -187,9 +189,9 @@ impl Peer {
         self.there && self.fails < FAILS
     }
 
-    /// Whether it shares `kind`, or true while it hasn't said.
+    /// Whether it shares `kind` in a way this printer knows, or true while it hasn't said.
     pub fn may_share(&self, kind: Kind) -> bool {
-        !self.told.said || self.told.share.contains(&kind)
+        !self.told.said || self.shares(kind)
     }
 
     /// Whether it shares `kind` in a way this printer knows.
@@ -405,6 +407,11 @@ impl Service {
     /// Where a browser's requests for a printer go: its saved address, where its key checked out just now or a moment
     /// ago.
     pub fn checked_address(&self, id: Id) -> Option<Ipv4Addr> {
+        self.checked_within(id, clock::seconds(CHECK_WAIT))
+    }
+
+    pub fn checked_within(&self, id: Id, wait: Duration) -> Option<Ipv4Addr> {
+        let until = Instant::now() + wait;
         let mut inner = self.lock();
         loop {
             let now = self.now();
@@ -417,7 +424,11 @@ impl Service {
                 peer.checking = true;
                 break;
             }
-            inner = self.wait(inner, None);
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            inner = self.wait(inner, Some(left));
         }
         drop(inner);
         let answer = self.call(id, &json!({"call": "here"}), WAIT_SHORT);
@@ -439,8 +450,8 @@ impl Service {
         let (answer, secret, me, salt) = sent?;
         let text = seal::open_answer(&secret, Use::Message, id, me, &salt, &answer).ok_or(Failed::Refused)?;
         let answer: Value = serde_json::from_slice(&text).map_err(|_| Failed::Refused)?;
-        if let Some(removal) = Entry::list(&json!([answer["removed"]])) {
-            self.told_removed(id, &removal);
+        if let Some(removal) = Entry::parse(&answer["removed"]) {
+            self.told_removed(id, removal);
             return Err(Failed::Removed);
         }
         Ok(answer)
@@ -595,7 +606,7 @@ impl Service {
                 .and_then(|group| Some(group.printer(from)?.name.clone()));
             let (merged, changed) = inner.book.change(|group| {
                 let before = group.digest();
-                let merged = group.merge(list);
+                let merged = group.merge(from, list);
                 (merged, group.digest() != before)
             })?;
             if merged.left {
@@ -625,15 +636,12 @@ impl Service {
     }
 
     /// A printer says, sealed, that the two aren't paired. It may no longer be in the group, so nothing else is taken.
-    fn told_removed(&self, from: Id, removal: &[Entry]) {
+    fn told_removed(&self, from: Id, removal: Entry) {
         let me = self.lock().book.known().map(|group| group.me);
-        if removal
-            .iter()
-            .any(|entry| !entry.removed || entry.id != from && Some(entry.id) != me)
-        {
+        if !removal.removed || removal.id != from && Some(removal.id) != me {
             return;
         }
-        if let Err(why) = self.merge(from, removal) {
+        if let Err(why) = self.merge(from, &[removal]) {
             log(&why);
         }
     }
@@ -700,7 +708,10 @@ impl Service {
             .ok_or_else(refused)?;
         let value: Value = serde_json::from_slice(&text).map_err(|_| refused())?;
         let accepted = self.lock().book.known().and_then(|group| group.accepted.clone());
-        if accepted.is_some_and(|accepted| accepted.id == head.from && accepted.key == secret) {
+        if let Some(accepted) = accepted.filter(|accepted| accepted.id == head.from && accepted.key == secret) {
+            if accepted.joined.is_none() {
+                return Err(refused());
+            }
             self.confirm(head.from).map_err(|why| (503, why.into_bytes()))?;
         }
         let answer = |status: u16, value: Value| {
@@ -735,7 +746,7 @@ impl Service {
             let version = its.filter(|them| them.id == id).map(|them| them.version.clone());
             let joined = inner.book.change(|group| {
                 let accepted = group.accepted.take_if(|accepted| accepted.id == id)?;
-                let merged = group.merge(&accepted.entries);
+                let merged = group.join(&accepted.joined?);
                 group.pair(id, accepted.key);
                 if let (Some(member), Some(version)) = (group.printer_mut(id), version) {
                     member.version = version;
@@ -820,8 +831,8 @@ impl Service {
                 Ok(json!({"page": page.and_then(Result::ok)}))
             }
             Some("unpair") => {
-                if let Some(removal) = Entry::list(&json!([value["removed"]])) {
-                    self.merge(from, &removal)?;
+                if let Some(removal) = Entry::parse(&value["removed"]) {
+                    self.merge(from, &[removal])?;
                 }
                 Ok(json!({}))
             }

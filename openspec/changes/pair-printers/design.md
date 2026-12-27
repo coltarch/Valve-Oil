@@ -62,9 +62,13 @@ Listening on the two UDP ports is new. Sending to them isn't. With TCP 80 alone 
 
 ### Pairing
 
-The printers agree on a key with X25519. The asking printer first sends a hash of its public key, and sends the key only after it has the other's. The six digits come from both keys, so nobody in between can search for a key that gives the same digits. A request lasts 5 minutes and is kept in memory alone.
+The printers agree on a key with X25519. The asking printer first sends a hash of its public key, and sends the key only after it has the other's. The six digits come from both keys, so nobody in between can search for a key that gives the same digits. It can only try again with the asked printer, which takes a request every 5 seconds, so it has about 60 chances in a million while one pairing lasts. A request lasts 5 minutes and is kept in memory alone.
 
-Each printer has an Ed25519 key of its own, made on first use, and the list of members holds everyone's public one. Two members that haven't talked agree on a key for the two of them with X25519, each signing its part, so any two can talk at once without a third printer handing out keys. The list carries a counter for each entry, and a removal is an entry too, so an old copy can't bring a printer back.
+Before the operator accepts, a printer says no more of itself than in its greeting, which has its name, model, release, whether it can pair, the number of the messages it knows, and its ID. The ID is random, and a printer needs it to know another again at a new address and not to offer one that was turned down. What the others of each group are called follows sealed once both have the key, since the question on both printers names them. A device that asks to pair can therefore learn those names. The lists, with everyone's ID and public key, are exchanged only after the operator accepted. Accepting carries the digits the operator saw, so it can't take a request that came in place of that one.
+
+Each printer has an Ed25519 key of its own, made on first use, and the list of members holds everyone's public one. Two members that haven't talked agree on a key for the two of them with X25519, each signing its part, so any two can talk at once without a third printer handing out keys. The list carries a counter for each entry, and a removal is an entry too, so an old copy can't bring a printer back. A printer's own word doesn't raise its counter, so one that was removed can't undo that at a printer that hasn't heard of it yet. When it is paired again, the printer it paired with tells the others. The counter ends far past what pairing reaches, and there a removal wins for good, so a printer whose counter another drove there starts over as a new one. An entry that can't be read is left out alone.
+
+The last 64 removals are kept, and a request has room for the whole list. A printer that was off for more removals than that could bring one back.
 
 A key shared by the group was rejected, because removing a printer would mean changing it everywhere at once. So was a key for each pair handed out by the printer that accepted, which grows with the square of the group and waits for that printer to be on.
 
@@ -88,7 +92,7 @@ Each message and answer is one HTTP request with a body sealed with ChaCha20-Pol
 Nginx passes `/printer/<id>/…` on to that printer's port 80, with the original request path undecoded, the browser's `Host`, and WebSocket upgrades. The page comes from the other printer, so its release and its services always match, and its services' `Origin` check passes as it stands. The browser still talks to one host only, which is what commit 11c406d1 is for.
 
 - **The address isn't in nginx's configuration.** The route's `auth_request` goes to `vo-peers`, which answers with the printer's address in a header that `proxy_pass` uses. An address change needs no root, file, or reload. Only an ID in the group gets an address, so the route can't reach anything else.
-- **Access.** `vo-peers` asks this printer's Moonraker about the browser as the other routes do. The request's own `Authorization` header and token are for the printer behind it, so a browser that had to log in here gets a cookie from `/vo-peers/` when it picks a printer. The cookie is `HttpOnly` and `SameSite=Strict`, covers `/printer/`, and lasts as long as the browser session. A request with neither goes to this printer's own page.
+- **Access.** `vo-peers` asks this printer's Moonraker about the browser as the other routes do. The request's own `Authorization` header and token are for the printer behind it, so a browser that had to log in here gets a cookie from `/vo-peers/` when it picks a printer. The cookie is `HttpOnly` and `SameSite=Strict`, covers `/printer/`, and lasts for the browser session and a day at most. The page gets a new one whenever it goes to a printer, and all of them end when a printer is unpaired. A request with neither goes to this printer's own page.
 - **The menu** always asks `/vo-peers/` at the root, so it is the first printer's list whichever printer is shown, and picking the first one goes back to `/`. That call's answer is only ever added to, since pages of other releases read it.
 - **Nothing is written on the way.** Request buffering is off and answers are never put in a temporary file.
 - **Cameras** use the stills an adaptive camera already uses, rather than the stream.
@@ -162,11 +166,12 @@ Nobody downloads a release only for the others. The first printer that installs 
 
 ### Versions
 
-The greeting has a number for the messages and one for each kind of sharing. A kind is shared when both printers know a number in common. Otherwise it stays as it is and Settings names the older printer.
+The greeting has a number for the messages, and what a printer tells the others of its group has one for each kind of sharing. A kind is shared when both printers know a number in common. Otherwise it stays as it is and Settings names the older printer.
 
 ## Risks / Trade-offs
 
 - [Whoever can open one printer controls all of them, and a printer that is taken over can act on the others through an open page] → The pairing question says so, and both printers must accept. It is close to what a network that Moonraker trusts already allows.
+- [A printer someone controls can add another of theirs before it is removed, or at a printer that hasn't heard of the removal] → It can't bring itself back, and one it added shows in every printer's menu, where it can be unpaired. More would need each entry signed by whoever accepted it, which such a printer could also do.
 - [Someone with access to both UIs on a shared network can pair other people's printers] → They can already control both. The touchscreen shows the request, and either side can unpair.
 - [A paired printer's page passes through one that is printing] → Nginx already runs behind Klipper for the CPU, cameras are stills, and nothing is written. The PR should have a measurement of nginx's CPU on a printing printer with a camera and an upload passing through.
 - [Two changes to one item while printers are apart lose one of them] → That is rare and both printers show the same result. Asking each time would interrupt for something the operator can redo.
