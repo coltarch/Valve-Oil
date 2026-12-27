@@ -316,7 +316,7 @@ install:
       - "box_watch.cfg"
       - "cold_cut.cfg"
       - "box485_monitor.cfg"
-      - "spoolman.cfg"
+      - "spool_library.cfg"
       - "usb_tag_reader.cfg"
       - "macro_status.cfg"
       - "klipper_fixes.cfg"
@@ -459,9 +459,9 @@ install:
     - id: box485_monitor
       source: "klipper/extras/box485_monitor.py"
       destination: "klippy/extras/vo_box485_monitor.py"
-    - id: spoolman
-      source: "klipper/extras/spoolman.py"
-      destination: "klippy/extras/vo_spoolman.py"
+    - id: spool_library
+      source: "klipper/extras/spool_library.py"
+      destination: "klippy/extras/vo_spool_library.py"
     - id: probe_test
       source: "klipper/extras/probe_test.py"
       destination: "klippy/extras/vo_probe_test.py"
