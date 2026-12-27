@@ -849,7 +849,13 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: usize, which: &Sl
     super::spool::ring_spool(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
     let language = s.language();
     let (top, sub) = match which {
-        SlotSpool::Spool(sp) if s.own_spools() => (spool_name(language, sp.id), count(sp, language)),
+        SlotSpool::Spool(sp) if s.own_spools() => {
+            let name = match sp.started_on {
+                Some(_) => s.spool_number(sp),
+                None => spool_name(language, sp.id),
+            };
+            (name, count(sp, language))
+        }
         SlotSpool::Uncounted => (ui.tr("Spool").to_string(), String::new()),
         SlotSpool::Spool(sp) => {
             let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));

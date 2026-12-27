@@ -1002,7 +1002,7 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
         let (fill, ink) = if here { (t.accent_tint, t.accent_ink) } else { (Color::TRANSPARENT, t.ink) };
         super::parts::pill(ui, tx + nw + 8.0, top + (lh(16.0) - lh(12.0) - 8.0) / 2.0, l, 12.0, fill, ink);
     }
-    let mut details = vec![format!("#{}", sp.id)];
+    let mut details = vec![s.spool_number(sp)];
     details.extend(sp.material.clone());
     details.extend(sp.location.clone());
     details.push(last_used(ui, s, sp));

@@ -480,7 +480,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     let spool_link = slot.filter(|_| s.spoolman() || spool.is_some()).map(|sl| sl.index);
     if spool_link.is_some() {
         let text = match spool {
-            Some(sp) => format!("#{}", sp.id),
+            Some(sp) => s.spool_number(sp),
             None => ui.tr("No spool").to_string(),
         };
         let style = TextStyle::new(13.0, SEMIBOLD);

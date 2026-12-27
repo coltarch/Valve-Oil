@@ -18,6 +18,7 @@ pub mod job;
 pub mod lights;
 pub mod mesh_grid;
 pub mod moonraker;
+pub mod peers;
 pub mod power_loss;
 pub mod printer;
 pub mod qbox;

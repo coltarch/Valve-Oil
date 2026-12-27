@@ -89,7 +89,7 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
     let (name, sub) = match spool {
         Some(sp) => {
             spool::ring_spool(ui, icon.center_x(), icon.center_y(), icon.h, Some(sp));
-            let mut parts = vec![format!("#{}", sp.id)];
+            let mut parts = vec![s.spool_number(sp)];
             parts.extend(sp.material.clone());
             (sp.name.clone(), parts.join(" · "))
         }
@@ -156,18 +156,22 @@ fn unavailable(ui: &mut Ui<Action>, s: &State, why: Option<&str>) {
 /// Delete's question, with the spool's name under it.
 pub fn ask_delete(ui: &mut Ui<Action>, s: &State, id: u64) {
     use crate::data::i18n::Language;
+    let spool = s.slot_spools.get(&id);
+    let shared = spool.filter(|sp| sp.started_on.is_some()).map(|sp| s.spool_number(sp));
+    let number = shared.clone().unwrap_or_else(|| format!("#{id}"));
     let question = match s.language() {
-        Language::English => format!("Delete spool #{id}?"),
+        Language::English => format!("Delete spool {number}?"),
+        Language::French if shared.is_some() => format!("Supprimer la bobine {number} ?"),
         Language::French => format!("Supprimer la bobine n° {id} ?"),
-        Language::Hungarian => format!("Törlöd a(z) #{id} tekercset?"),
-        Language::Russian => format!("Удалить катушку #{id}?"),
-        Language::Chinese => format!("删除料盘 #{id}？"),
-        Language::Japanese => format!("スプール #{id} を削除しますか？"),
+        Language::Hungarian => format!("Törlöd a(z) {number} tekercset?"),
+        Language::Russian => format!("Удалить катушку {number}?"),
+        Language::Chinese => format!("删除料盘 {number}？"),
+        Language::Japanese => format!("スプール {number} を削除しますか？"),
     };
     let (keep, act) = (Label::new(ui.tr("Cancel"), 16.0), Label::new(ui.tr("Delete"), 16.0));
     let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
     let act = (act, ButtonKind::Danger);
     let (on_keep, on_act) = (SpoolAct::DeleteAnswer(false).into(), SpoolAct::DeleteAnswer(true).into());
-    let name = s.slot_spools.get(&id).map_or("", |sp| sp.name.as_str());
+    let name = spool.map_or("", |sp| sp.name.as_str());
     widgets::confirm_body(ui, screen, &question, name, keep, act, on_keep, on_act);
 }
