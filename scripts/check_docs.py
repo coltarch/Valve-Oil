@@ -33,11 +33,13 @@ STATE_VARIABLES = {
     "vo_box_hub_slot": "the slot whose filament is in the Box hub",
     "vo_print_schedule": "the print VO_PRINT_SCHEDULE holds, its time, and its one-print choices",
     "vo_print_schedule_notice": "why the scheduled print didn't start, until dismissed",
-    "vo_spoolman_spools": "each slot's Spoolman spool, set with VO_SPOOLMAN_SLOT",
+    "vo_spoolman_spools": "each slot's Spoolman spool, set with VO_SPOOL_LIBRARY",
     "vo_spoolman_tags": "each spool tag's Spoolman spool",
-    "vo_spoolman_untracked": "VO_SPOOLMAN_SLOT SPOOL=0: the new tag each slot goes without a spool for",
-    "vo_spoolman_slot_filament": "whether each Box slot held filament when vo_spoolman last looked",
-    "vo_spoolman_auto_create": "VO_SPOOLMAN_SLOT AUTO_CREATE: whether new spools are created, and their starting grams (0 for the catalog)",
+    "vo_spoolman_untracked": "VO_SPOOL_LIBRARY SPOOL=0: the new tag each slot goes without a spool for",
+    "vo_spoolman_slot_filament": "whether each Box slot held filament when vo_spool_library last looked",
+    "vo_spoolman_auto_create": "VO_SPOOL_LIBRARY AUTO_CREATE: whether new spools are created, and their starting grams (0 for the catalog)",
+    "vo_spool_library_spools": "each slot's spool in the spool library, set with VO_SPOOL_LIBRARY",
+    "vo_spool_library_tags": "which slots' spools in the spool library have a tag",
 }
 # VO_ macros only other macros call. They predate the _VO_ rule; new ones are named _VO_ instead.
 INTERNAL_COMMANDS = {

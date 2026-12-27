@@ -144,6 +144,7 @@
     "locked": "fluidd.cfg は読み取り専用です。Valve Oil は QIDI の出荷時のまま残します。",
     "open_failed": "{{path}} を開けませんでした（{{status}}）",
     "download_failed": "{{name}} をダウンロードできませんでした（{{status}}）",
+    "zip_no_space": "プリンターの空き容量が足りず、{{size}} の zip を作成できません。選択するファイルを減らしてください。",
     "upload_failed_status": "アップロードに失敗しました（{{status}}）",
     "upload_failed": "アップロードに失敗しました",
     "not_gcode_named": "{{name}} は G-code でもスライス済みの .gcode.3mf でもありません。",
