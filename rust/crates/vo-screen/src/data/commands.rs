@@ -90,14 +90,19 @@ pub fn use_box(on: bool) -> Call {
     Call::gcode(format!("SAVE_VARIABLE VARIABLE=enable_box VALUE={}", on as u8))
 }
 
-/// A slot's Spoolman spool (`components/spoolman/store.ts` `setSlotSpool`): Valve Oil's `VO_SPOOLMAN_SLOT`, with 0 for
+/// A slot's spool (`components/spoolman/store.ts` `setSlotSpool`): Valve Oil's `VO_SPOOL_LIBRARY`, with 0 for
 /// none, then any lines that set the slot's filament from the spool.
 pub fn slot_spool(slot: usize, spool: Option<u64>, filament: Option<&str>) -> Call {
-    let give = format!("VO_SPOOLMAN_SLOT SLOT={slot} SPOOL={}", spool.unwrap_or(0));
+    let give = format!("VO_SPOOL_LIBRARY SLOT={slot} SPOOL={}", spool.unwrap_or(0));
     Call::gcode(match filament {
         Some(lines) => format!("{give}\n{lines}"),
         None => give,
     })
+}
+
+/// A new spool for a slot, in the printer's spool library.
+pub fn new_spool(slot: usize) -> Call {
+    Call::gcode(format!("VO_SPOOL_LIBRARY SLOT={slot} NEW=1"))
 }
 
 /// Moonraker's active spool (`store.ts` `setActiveSpool`): `server.spoolman.post_spool_id`, with no ID for none.
@@ -114,6 +119,46 @@ pub fn active_spool(spool: Option<u64>) -> Call {
 pub fn spool_weight(id: u64, grams: u32) -> Call {
     let body = json!({ "remaining_weight": grams });
     Call::new("server.spoolman.proxy", super::spoolman::proxy("PATCH", &format!("/v1/spool/{id}"), Some(body)))
+}
+
+/// A spool's starting weight, in the printer's spool library.
+pub fn starting_weight(id: u64, grams: u32) -> Call {
+    let body = json!({ "initial_weight": grams });
+    Call::new("server.spoolman.proxy", super::spoolman::proxy("PATCH", &format!("/v1/spool/{id}"), Some(body)))
+}
+
+/// Deletes a spool from the printer's spool library.
+pub fn delete_spool(id: u64) -> Call {
+    Call::new("server.spoolman.proxy", super::spoolman::proxy("DELETE", &format!("/v1/spool/{id}"), None))
+}
+
+/// Whether Moonraker reaches the place that keeps the spools.
+pub fn spools_status() -> Call {
+    Call::new("server.spoolman.status", Value::Null)
+}
+
+/// One page of the library's spools, from `before`, matching the search and material.
+pub fn earlier_spools(before: Option<&str>, search: &str, material: Option<&str>) -> Call {
+    let mut query = format!("limit={}", super::spool_library::PAGE);
+    for (key, value) in [("before", before), ("search", Some(search)), ("material", material)] {
+        if let Some(value) = value.filter(|v| !v.is_empty()) {
+            query.push_str(&format!("&{key}="));
+            for b in value.bytes() {
+                match b {
+                    b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => query.push(b as char),
+                    _ => query.push_str(&format!("%{b:02X}")),
+                }
+            }
+        }
+    }
+    let mut params = super::spoolman::proxy("GET", "/v1/spool", None);
+    params["query"] = query.into();
+    Call::new("server.spoolman.proxy", params)
+}
+
+/// The materials of the library's spools.
+pub fn spool_materials() -> Call {
+    Call::new("server.spoolman.proxy", super::spoolman::proxy("GET", "/v1/material", None))
 }
 
 /// Fluidd's sort order for the spool list, which VO UI's Spool selection saves too (`useDbItem`).
@@ -542,12 +587,12 @@ mod tests {
 
     #[test]
     fn spoolman_matches_vo_ui() {
-        assert_eq!(slot_spool(1, Some(3), None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3".into()));
-        assert_eq!(slot_spool(16, None, None), Call::gcode("VO_SPOOLMAN_SLOT SLOT=16 SPOOL=0".into()));
+        assert_eq!(slot_spool(1, Some(3), None), Call::gcode("VO_SPOOL_LIBRARY SLOT=1 SPOOL=3".into()));
+        assert_eq!(slot_spool(16, None, None), Call::gcode("VO_SPOOL_LIBRARY SLOT=16 SPOOL=0".into()));
         assert_eq!(
             slot_spool(1, Some(3), Some("SAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"")),
             Call::gcode(
-                "VO_SPOOLMAN_SLOT SLOT=1 SPOOL=3\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"".into()
+                "VO_SPOOL_LIBRARY SLOT=1 SPOOL=3\nSAVE_VARIABLE VARIABLE=color_slot1 VALUE=\"['1E88E5']\"".into()
             )
         );
         assert_eq!(active_spool(Some(3)), Call::new("server.spoolman.post_spool_id", json!({"spool_id": 3})));
@@ -570,5 +615,24 @@ mod tests {
         assert_eq!(print("resume").method, "printer.print.resume");
         assert_eq!(print("cancel").method, "printer.print.cancel");
         assert_eq!(emergency_stop().method, "printer.emergency_stop");
+    }
+
+    #[test]
+    fn library_calls_match_the_service() {
+        assert_eq!(new_spool(16), Call::gcode("VO_SPOOL_LIBRARY SLOT=16 NEW=1".into()));
+        let first = earlier_spools(None, "", None);
+        assert_eq!((first.method, &first.params["path"]), ("server.spoolman.proxy", &json!("/v1/spool")));
+        assert_eq!(first.params["query"], "limit=50");
+        assert_eq!(first.params["use_v2_response"], true);
+        let next = earlier_spools(Some("17:9"), "катушка & 1", Some("PLA+"));
+        assert_eq!(
+            next.params["query"],
+            "limit=50&before=17%3A9&search=%D0%BA%D0%B0%D1%82%D1%83%D1%88%D0%BA%D0%B0%20%26%201&material=PLA%2B"
+        );
+        let start = starting_weight(17, 750).params;
+        assert_eq!((&start["request_method"], &start["path"]), (&json!("PATCH"), &json!("/v1/spool/17")));
+        assert_eq!(start["body"], json!({"initial_weight": 750}), "the weight left isn't sent with it");
+        let gone = delete_spool(17).params;
+        assert_eq!((&gone["request_method"], &gone["path"]), (&json!("DELETE"), &json!("/v1/spool/17")));
     }
 }
