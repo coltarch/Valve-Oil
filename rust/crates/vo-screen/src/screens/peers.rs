@@ -286,11 +286,10 @@ fn all_paired(names: &[String], language: Language) -> String {
     }
 }
 
-/// What the printers will share, from this one's switches that are on, and where those are. None with all of them off.
-pub fn sharing(peers: &Peers, language: Language) -> Option<String> {
+/// What the printers will share, and where the switches are. None when nothing is switched on at both.
+pub fn sharing(pairing: &Pairing, language: Language) -> Option<String> {
     let text = |name| crate::data::i18n::text(language, name);
-    let kinds: Vec<String> =
-        peers.share.iter().filter(|(_, on)| *on).map(|(kind, _)| text(kind.label()).to_lowercase()).collect();
+    let kinds: Vec<String> = pairing.share.iter().map(|kind| text(kind.label()).to_lowercase()).collect();
     if kinds.is_empty() {
         return None;
     }
@@ -344,7 +343,7 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let group = peers.whole_group(pairing);
     let text_style = TextStyle::new(15.0, REGULAR);
     let small = TextStyle::new(13.0, REGULAR);
-    let sharing = sharing(peers, language).map(|text| widgets::wrap(ui, &text, &text_style, left.w, 4));
+    let sharing = sharing(pairing, language).map(|text| widgets::wrap(ui, &text, &text_style, left.w, 4));
     let sharing = sharing.unwrap_or_default();
     let compare = widgets::wrap(ui, &compare(name, pairing.asked, language), &text_style, left.w, 3);
     let control = ui.tr(if group.len() > 2 { CONTROL_ALL } else { CONTROL_ONE });
