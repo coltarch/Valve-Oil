@@ -135,8 +135,14 @@ pub fn main(args: &[String]) -> u8 {
 impl Service {
     fn serve(&self, mut request: Request, address: &str) {
         if share::is_route(request.path()) {
-            return share::serve(request, address, |kind| {
-                (kind == shared::KIND).then_some(self as &dyn Owner)
+            let spools = spools::Sharing {
+                spools: &self.spools,
+                filaments: || self.library(),
+            };
+            return share::serve(request, address, |kind| match kind {
+                shared::KIND => Some(self as &dyn Owner),
+                spools::KIND => Some(&spools),
+                _ => None,
             });
         }
         if spools::is_route(request.path()) {
@@ -144,6 +150,15 @@ impl Service {
         }
         let reply = self.reply(&mut request);
         request.respond(reply);
+    }
+
+    /// The library as the shared spools need it, with a hold on its changes.
+    fn library(&self) -> spools::Library<MutexGuard<'_, ()>> {
+        let hold = self.writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        spools::Library {
+            connection: library::open(&self.paths.database).ok(),
+            _hold: hold,
+        }
     }
 
     /// A filament's name, vendor, and type, with a hold on the library's changes, so its ID stays its own until the
@@ -201,7 +216,7 @@ impl Service {
             let slots = self.slots();
             let id = match route[..] {
                 ["save"] => library::save(transaction, body, &self.registry())?,
-                ["delete"] => library::delete(transaction, body, &slots, |id| self.forget(id))?,
+                ["delete"] => library::delete(transaction, body, &slots, |id| self.forget(id, None))?,
                 ["reset"] => library::reset(transaction, body)?,
                 _ => {
                     library::dismiss_report(transaction)?;
@@ -225,9 +240,9 @@ impl Service {
         }
     }
 
-    /// Take an ID off the spools before its filament is deleted.
-    fn forget(&self, id: &str) -> Result<(), Refusal> {
-        self.spools.forget_filament(id).map_err(Refusal::Unavailable)
+    /// Take an ID off the spools before its filament is deleted, or give them the one it has `now` that it was joined.
+    fn forget(&self, id: &str, now: Option<&str>) -> Result<(), Refusal> {
+        self.spools.forget_filament(id, now).map_err(Refusal::Unavailable)
     }
 
     /// Change the library and its log in one transaction, take over what waits when it may be, and write the copy when
@@ -259,8 +274,8 @@ impl Service {
             slots,
             registry: &registry,
         });
-        let settled = shared::settle(&transaction, &self.log, &group.me, here.as_ref(), &mut |id| {
-            self.forget(id)
+        let settled = shared::settle(&transaction, &self.log, &group.me, here.as_ref(), &mut |id, now| {
+            self.forget(id, now)
         })?;
         let waits = !Rows(&transaction).waiting()?.is_empty();
         transaction.commit()?;
@@ -615,7 +630,7 @@ pub(crate) mod tests {
         assert_eq!(spool["filament"]["material"], "PETG");
         let kept = || service.spools.kept(spool["id"].as_i64().unwrap()).unwrap()["filament"].clone();
         // Power lost between the two leaves the filament in the library, and the spool finds it by its name.
-        service.spools.forget_filament(&id).unwrap();
+        service.spools.forget_filament(&id, None).unwrap();
         assert!(kept().get("external_id").is_none());
         assert_eq!(kept()["name"], "Acme Red");
         // A refused deletion takes nothing off.
