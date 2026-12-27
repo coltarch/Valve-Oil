@@ -31,7 +31,7 @@ A printer SHALL notice other Valve Oil printers on its network without being set
 - **THEN** everything between them works except finding each other, and no other port is needed
 
 ### Requirement: Pairing is accepted on both printers
-Two printers SHALL be paired only after an operator starts it on one and accepts it on the other, in Valve Oil UI or on the VO screen. Both SHALL show the same six digits, which differ if anything between the printers changed what they sent. The question SHALL say that whoever can open one printer will be able to control the other.
+Two printers SHALL be paired only after an operator starts it on one and accepts it on the other, in Valve Oil UI or on the VO screen. Both SHALL show the same six digits, which differ if anything between the printers changed what they sent. The question SHALL say that whoever can open one printer will be able to control the other, and what the printers will share.
 
 #### Scenario: Accepted
 - **WHEN** an operator starts pairing on a Max 4 and accepts on the Plus 5, which shows the same digits
@@ -138,11 +138,15 @@ Showing another printer SHALL NOT take CPU, memory, or storage the first printer
 - **THEN** the file arrives whole, takes no storage on the Max 4, and its print carries on
 
 ### Requirement: Each printer chooses what it shares
-Settings → Paired printers and the VO screen SHALL each have a switch for filaments, spools, temperature presets, notification services, alerts, and update downloads. Two printers SHALL share something only while both have it on. The switches SHALL start on, show when pairing, and be kept by updates. Turning one off SHALL leave what the printer has.
+Settings → Paired printers and the VO screen SHALL each have a switch for filaments, spools, temperature presets, notification services, alerts, and update downloads. Two printers SHALL share something only while both have it on. The switches SHALL start on, show as soon as another printer is found, and be kept by updates. Turning one off SHALL leave what the printer has.
 
 #### Scenario: Presets off on one printer
 - **WHEN** temperature presets are off on the Smart 5 and on on the Max 4 and Plus 5
 - **THEN** a preset made on the Max 4 reaches the Plus 5 and not the Smart 5, and one made on the Smart 5 stays there
+
+#### Scenario: Turned off before pairing
+- **WHEN** temperature presets are turned off on a printer before it is paired
+- **THEN** the pairing question leaves them out of what will be shared, and no preset is exchanged
 
 #### Scenario: Turned on again
 - **WHEN** a switch that was off is turned on
@@ -287,6 +291,10 @@ While a printer and a paired one both share alerts, its Valve Oil UI SHALL say w
 #### Scenario: Another printer pauses
 - **WHEN** the Plus 5's print pauses on a runout while an operator has the Max 4's UI open
 - **THEN** the page says the Plus 5 paused and why, once, and opens the Plus 5 when pressed
+
+#### Scenario: Several alerts
+- **WHEN** more than one alert holds
+- **THEN** the page shows the latest and how many more there are, which open on a press, so they don't cover the page's controls
 
 #### Scenario: Over before it was seen
 - **WHEN** a page is opened after the other printer's print has resumed
