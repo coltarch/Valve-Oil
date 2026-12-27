@@ -149,6 +149,8 @@ pub struct Pairing {
     pub group: Vec<String>,
     /// Empty until the printers have exchanged their keys.
     pub digits: String,
+    /// What both have switched on, known with the digits.
+    pub share: Vec<Kind>,
 }
 
 impl Pairing {
@@ -283,6 +285,7 @@ impl Peers {
                     printer: Printer::parse(&v["pairing"]["printer"]),
                     group: names(&v["pairing"]["group"]),
                     digits: v["pairing"]["digits"].as_str().unwrap_or("").to_string(),
+                    share: names(&v["pairing"]["share"]).iter().filter_map(|id| Kind::from_id(id)).collect(),
                 }),
                 _ => None,
             },
