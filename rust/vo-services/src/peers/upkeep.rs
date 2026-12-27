@@ -440,14 +440,10 @@ impl Service {
         let (Some(gossip), Some(group)) = (&mut inner.gossip, inner.book.known()) else {
             return;
         };
-        let share: Vec<&str> = Kind::ALL
-            .into_iter()
-            .filter(|kind| group.shares(*kind) && (*kind != Kind::Spools || own.spools))
-            .map(Kind::name)
-            .collect();
+        let share: Vec<&str> = super::shared_kinds(group, &own).into_keys().map(Kind::name).collect();
         let addresses: Vec<String> = self.own.addresses().iter().map(Ipv4Addr::to_string).collect();
         let about = json!({"name": own.name, "model": own.model, "version": own.version, "share": share,
-                           "kinds": super::own_protocols(), "addresses": addresses, "list": group.digest(),
+                           "kinds": super::protocols_json(&super::own_kinds()), "addresses": addresses, "list": group.digest(),
                            "release": inner.releases});
         gossip.publish(Topic::About, about, now);
         gossip.publish(Topic::Logs, named(&inner.heads), now);

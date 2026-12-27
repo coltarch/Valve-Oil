@@ -1,7 +1,6 @@
 // The printers to go to: the menu in the top bar, and the list on the page of one that isn't answering.
 import { Check, ChevronDown } from 'lucide-react'
 import { MenuButton, SectionLabel } from '../ui'
-import { attempt } from '../toast'
 import { openPrinter, useMenu, type MenuPrinter } from '../../state/peers'
 import { pageHostname } from '../../lib/page'
 import { t } from '../../i18n'
@@ -13,8 +12,6 @@ export function printerState({ online, state, progress }: Pick<MenuPrinter, 'onl
   if (state === 'paused') return t('common.paused')
   return state === 'klipper' ? t('app.klippy.stopped') : null
 }
-
-const open = (id: string) => void attempt(() => openPrinter(id))
 
 /** A printer's color, name, and state, with its address when another has the same name. */
 function PrinterLine({ printer, printers }: { printer: MenuPrinter; printers: MenuPrinter[] }) {
@@ -54,7 +51,7 @@ export function PrinterMenu({ name, printers, shown }: { name: string; printers:
             {p.id === shown && <Check size={15} className="flex-none text-accent-ink" />}
           </>
         ),
-        onSelect: () => p.id !== shown && open(p.id),
+        onSelect: () => p.id !== shown && openPrinter(p.id),
       }))}
     />
   )
@@ -69,7 +66,7 @@ export function OtherPrinters() {
     <div className="mt-3 grid w-full max-w-[360px] gap-1.5">
       <SectionLabel>{t('printers.others')}</SectionLabel>
       {others.map((p) => (
-        <button key={p.id} type="button" className="link-row font-semibold" onClick={() => open(p.id)}>
+        <button key={p.id} type="button" className="link-row font-semibold" onClick={() => openPrinter(p.id)}>
           <PrinterLine printer={p} printers={printers} />
         </button>
       ))}

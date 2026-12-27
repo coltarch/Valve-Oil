@@ -282,4 +282,4 @@ class PeerPrinter(Printer):
         """Every key in printers.json."""
         saved = json.loads(self.read(PRINTERS))
         keys = {key for printer in saved["printers"] + saved["former"] for key in printer["keys"]}
-        return keys | {saved["cookie"], saved["sign"]}
+        return keys | {saved["sign"]}

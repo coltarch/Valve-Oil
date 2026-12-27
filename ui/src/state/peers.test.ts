@@ -50,7 +50,7 @@ it("shows the first printer's menu on another printer's page, and that printer's
   expect(both().menu.shown).toBe(P5)
   expect(both().menu.printers.map((p) => p.name)).toEqual(['Max 4', 'Plus 5', 'Shed'])
   expect(both().own?.printers.map((p) => p.name)).toEqual(['Max 4'])
-  // The first printer has no token of its Moonraker here, and takes the browser's cookie or address.
+  // The first printer has no token of its Moonraker here, and goes by the browser's address.
   expect(page.sockets.map((s) => s.url).sort()).toEqual([`ws://max4.test/printer/${P5}/vo-peers/api/v1/events?token=token`, 'ws://max4.test/vo-peers/api/v1/events'])
   await page.peers.setShare('alerts', false)
   expect(page.sent).toEqual([{ method: 'PATCH', url: `${THROUGH_P5}/vo-peers/api/v1/share`, body: { alerts: false } }])
@@ -144,11 +144,10 @@ it('stays on a page while nothing says that its printer was unpaired', async () 
 it('opens another printer on the same screen, and the first one at the root', async () => {
   const page = await startPage(`${ORIGIN}/valve-oil/#/files/config/printer.cfg`, { [ORIGIN]: max4With(plus5) })
   await watch(page, page.peers.useMenu)
-  await page.peers.openPrinter(P5)
-  // A file the other printer may not have is left out. The cookie for the way through comes first.
-  expect(page.sent.map((s) => s.url)).toEqual([`${ORIGIN}/vo-peers/api/v1/enter`])
+  page.peers.openPrinter(P5)
+  // A file the other printer may not have is left out.
   expect(page.went).toEqual([`${THROUGH_P5}/valve-oil/#/files`])
-  await page.peers.openPrinter(M4, '#/settings/cameras')
+  page.peers.openPrinter(M4, '#/settings/cameras')
   expect(page.went[1]).toBe(`${ORIGIN}/#/settings/cameras`)
 })
 
