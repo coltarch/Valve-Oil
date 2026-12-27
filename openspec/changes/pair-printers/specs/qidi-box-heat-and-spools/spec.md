@@ -75,8 +75,8 @@ While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each 
 #### Scenario: Weight entered
 - **WHEN** a slot's spool has a starting weight
 - **THEN** both UIs show the grams left on it, never below 0
-- **AND** the drawn filament covers the share that's left of a full spool's, so half of it on a half-used spool, and an empty spool shows none
-- **AND** a nearly empty spool's color can still be told
+- **AND** the drawn filament covers the share that's left of a full spool's, so half of it on a half-used spool
+- **AND** it never goes below a fifth of a full spool's, even with nothing left, so the filament's color can always be told
 
 #### Scenario: Nothing counted yet
 - **WHEN** a slot has filament whose spool hasn't been loaded or known before
