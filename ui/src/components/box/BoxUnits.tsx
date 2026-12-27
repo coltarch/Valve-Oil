@@ -2,11 +2,14 @@
 // and brand, and a tag mark when the Box read the spool's RFID tag, a gold chip when Valve Oil knows the tag's format.
 // The spool says whether the slot holds filament (drawn or dashed) and whether it's loaded to the toolhead (a ring, and
 // its tool badge filled); words appear only for the states it can't show: marked Tangled, at the hub, and reading a tag.
+// While spools are kept on the printer, a line under the brand says what's used from the slot's spool or left on it.
 import { Droplet, Flame, Tag, Thermometer } from 'lucide-react'
 import { Spool } from '../Spool'
 import { fmtDuration } from '../../lib/format'
 import { externalIdle, QIDI_BOX_EXTERNAL_SLOT, slotStatus, slotTagLabel, useHeatLeft, type BoxState, type QidiBoxSlot } from '../../state/box'
 import { TagChip } from './TagChip'
+import { spoolCount } from '../spoolman/library'
+import { useSlotSpool } from '../spoolman/library-store'
 import { t, type MessageKey } from '../../i18n'
 
 type Handlers = { selected: number | null; onSelect: (slot: number) => void; onTool: (tool: number, slot: number) => void; onHeater: (box: number) => void }
@@ -63,6 +66,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
   const tools = box.toolsBySlot[slot.index] ?? []
   const group = box.runoutGroups[slot.index]?.letter
   const loaded = box.loadedSlot === slot.index
+  const held = useSlotSpool(slot.index)
   // The Box turning this slot's spool while it heats shows on the spool itself, which turns, rather than on the Box's
   // line above, where it came and went every few seconds and pushed the heater button onto a line of its own.
   const turning = box.spoolRoll?.rolling === slot.label
@@ -116,6 +120,8 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
             <span className="hidden w-full truncate px-0.5 text-[11.5px] leading-tight text-ink-2 @min-[66px]:block">{slot.vendor ?? '—'}</span>
           </>
         )}
+        {/* Its line is there while the spool is read, so the tile doesn't grow when it comes. */}
+        {held?.id != null && held.spool !== null && <span className="num min-h-[1.25em] w-full text-[11.5px] leading-tight text-ink-2">{held.spool && spoolCount(held.spool)}</span>}
         {status && <span className={`mt-0.5 max-w-full text-[10px] font-bold [overflow-wrap:anywhere] uppercase @min-[66px]:tracking-[0.07em] ${status.cls}`}>{t(status.textKey)}</span>}
         <span className="sr-only">{details}</span>
       </button>
@@ -172,6 +178,7 @@ function ExternalRow({ box, slot, selected, onSelect, onTool }: { box: BoxState;
   // Not at the toolhead: an empty spool, with the saved filament dimmed, so it doesn't read as a spool on the holder.
   const idle = externalIdle(box, slot)
   const on = selected === slot.index
+  const spool = useSlotSpool(slot.index)?.spool
   const state = loaded || idle ? <span className={`text-[10px] font-bold tracking-[0.07em] uppercase ${loaded ? 'text-accent-ink' : 'text-ink-3'}`}>{loaded ? t('box.units.status.loaded') : t('box.slot.not_at_toolhead')}</span> : null
   return (
     <div className={`tile box-selectable grid-cols-[minmax(0,1fr)_auto] items-center gap-3! px-3! py-2! ${on ? 'bg-accent-tint!' : ''}`} style={on ? SELECTED : undefined}>
@@ -183,7 +190,7 @@ function ExternalRow({ box, slot, selected, onSelect, onTool }: { box: BoxState;
             <span className="section-label">{t('box.external_spool')}</span>
             {state && <span className="@min-[22rem]:hidden">{state}</span>}
           </span>
-          <span className={`block font-semibold [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{slot.name || slot.type ? [slot.vendor, slot.name ?? slot.type].filter(Boolean).join(' ') : <span className="text-ink-3">{t('box.units.not_set')}</span>}</span>
+          <span className={`block font-semibold [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{slot.name || slot.type ? [slot.vendor, slot.name ?? slot.type].filter(Boolean).join(' ') : <span className="text-ink-3">{t('box.units.not_set')}</span>}{spool && <span className="num text-[12.5px] font-normal text-ink-2"> · {spoolCount(spool)}</span>}</span>
         </span>
       </button>
       <div className="flex items-center gap-1.5">

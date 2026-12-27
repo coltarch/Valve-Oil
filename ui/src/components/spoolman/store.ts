@@ -5,7 +5,8 @@ import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
 import { record } from '../../lib/json'
 import { onPageShown } from '../visibility'
-import { isSpool, slotSpools, isSpoolId, spoolChange, spoolmanUrl, unwrapProxy, type RawSpool } from './spoolman'
+import { isSpool, slotSpools, isSpoolId, spoolChange, spoolmanUrl, type RawSpool } from './spoolman'
+import { spoolsProxy } from './proxy'
 
 type SpoolmanState = {
   connected: boolean
@@ -36,10 +37,7 @@ class InvalidSpoolmanResponse extends TypeError {
   }
 }
 
-async function proxy(path: string) {
-  const reply = await client.call('server.spoolman.proxy', { request_method: 'GET', path, use_v2_response: true })
-  return unwrapProxy(reply)
-}
+const proxy = (path: string) => spoolsProxy('GET', path)
 
 /** The spool, null when Spoolman has none by that ID, or undefined when its reply isn't one. */
 async function readSpool(id: number) {
@@ -54,7 +52,7 @@ async function readSpool(id: number) {
 }
 
 function assignedIds() {
-  const slots = slotSpools(printer.get().status.vo_spoolman)
+  const slots = slotSpools(printer.get().status.vo_spool_library, 'spoolman')
   const ids = new Set(slots?.spools.values())
   const { activeSpool } = store.get()
   if (activeSpool != null) ids.add(activeSpool)
@@ -236,7 +234,7 @@ export function startSpoolman() {
       onPageShown(() => session?.visible()),
       client.onState((state) => connect(state === 'open')),
       client.on('notify_active_spool_set', ([data]) => session?.setActive(record(data).spool_id)),
-      client.on('notify_vo_spoolman_changed', ([event]) => session?.changed(event)),
+      client.on('notify_vo_spool_library_changed', ([event]) => session?.changed(event)),
       client.on('notify_spoolman_status_changed', ([data]) => {
         const { spoolman_connected: online } = record(data)
         if (typeof online === 'boolean') connect(online)
@@ -264,16 +262,15 @@ export async function setActiveSpool(id: number | null) {
  * Spoolman leaves the list.
  */
 export async function setSpoolWeight(id: number, grams: number) {
-  const reply = await client.call('server.spoolman.proxy', { request_method: 'PATCH', path: `/v1/spool/${id}`, body: { remaining_weight: grams }, use_v2_response: true })
-  const spool = unwrapProxy(reply)
+  const spool = await spoolsProxy('PATCH', `/v1/spool/${id}`, { body: { remaining_weight: grams } })
   if (spool === null) session?.changed({ resource: 'spool', type: 'deleted', payload: { id } })
   else if (isSpool(spool) && spool.id === id) session?.changed({ resource: 'spool', type: 'updated', payload: spool })
 }
 
 /**
- * Gives a QIDI Box slot (16: the external spool) its spool through vo_spoolman; null leaves it without one. `filament`
+ * Gives a QIDI Box slot (16: the external spool) its spool through vo_spool_library; null leaves it without one. `filament`
  * holds any lines that set the slot's filament from the spool, sent in the same script.
  */
 export async function setSlotSpool(slot: number, id: number | null, filament: readonly string[] = []) {
-  await runGcode([`VO_SPOOLMAN_SLOT SLOT=${slot} SPOOL=${id ?? 0}`, ...filament].join('\n'))
+  await runGcode([`VO_SPOOL_LIBRARY SLOT=${slot} SPOOL=${id ?? 0}`, ...filament].join('\n'))
 }

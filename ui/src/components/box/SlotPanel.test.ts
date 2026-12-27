@@ -20,6 +20,7 @@ vi.mock('../../state/box', async () => ({
 vi.mock('./BoxUnits', () => ({ SLOT_SPOOL: 38 }))
 vi.mock('./BackupDialog', () => ({ BackupButton: () => null }))
 vi.mock('./FilamentDialog', () => ({ FilamentDialog: () => null }))
+vi.mock('../spoolman/library-store', () => ({ useSlotSpool: () => null }))
 
 import { deriveBox, slotByIndex } from '../../state/box-model'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../../qidi/qidi-box'
