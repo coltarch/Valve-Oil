@@ -4,6 +4,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { act, button, click, render, typeInto } from '../../test/dom'
+import { SLOT_SPOOL } from '../box/BoxUnits'
 import { PAGE_SPOOLS } from './library'
 
 const at = '2026-12-27T10:00:00Z'
@@ -184,14 +185,35 @@ it.each([['library'], ['spoolman']])("draws each slot's spool with the filament 
   const p = await start([{ id: 1, used: 500, start: 1000 }, { id: 2, used: 1000, start: 1000 }, { id: 9, used: 300 }], { slot0: 1, slot1: 2, slot2: 9 }, place)
   const el = await p.show('tiles')
   await p.settle()
-  // How far out each slot's filament reaches: half its area, a fifth when empty, and all of it while its weight isn't known.
+  // Half round, a fifth at the least, and all the way round while its weight isn't known.
   const drawn = ['1A', '1B', '1C'].map((slot) => {
     const tile = [...el.querySelectorAll<HTMLElement>('.tile')].find((x) => x.textContent!.startsWith(slot))!
-    return Number(tile.querySelector('circle[fill^="url"]')?.getAttribute('r') ?? 0)
+    return tile.querySelector('[fill^="url"]')!.getAttribute('d')
   })
-  expect(drawn[0]).toBeCloseTo(12.41)
-  expect(drawn[1]).toBeCloseTo(9.64)
-  expect(drawn[2]).toBe(16)
+  const at = SLOT_SPOOL / 2
+  const end = (degrees: number) => `${at + (at - 3) * Math.sin((degrees * Math.PI) / 180)} ${at - (at - 3) * Math.cos((degrees * Math.PI) / 180)}`
+  expect(drawn[0]).toContain(`1 ${end(180)} L`)
+  expect(drawn[1]).toContain(`1 ${end(72)} L`)
+  expect(drawn[2]).toBeNull()
+})
+
+it('has the grams left in amber below 100 by the whole grams shown, on the card, the page, and the list', async () => {
+  layout()
+  const left = (id: number, grams: number) => ({ id, used: 1000 - grams, start: 1000 })
+  const p = await start([left(1, 99.6), left(2, 99.4), left(3, 0), { id: 4, used: 950 }, left(5, 100)], { slot0: 1, slot1: 2, slot2: 3, slot16: 2 })
+  const amber = (el: Element) => [...el.querySelectorAll('.text-warn')].map((x) => x.textContent)
+  expect(amber(await p.show('tiles'))).toEqual(['99 g left', '0 g left', '99 g left'])
+  expect(amber(await p.show('panel', 1))).toEqual(['99 g left'])
+  const normal = button(await p.show('panel'), '100 g left')!
+  expect(amber(normal)).toEqual([])
+  expect(normal.className).not.toContain('accent')
+  await click(normal)
+  await vi.dynamicImportSettled()
+  await p.settle()
+  await click(button(document.body, 'Choose a spool')!)
+  await p.settle()
+  expect(amber(document.querySelector('[data-page]')!)).toEqual(['99 g left', '0 g left'])
+  expect(document.querySelector('[data-page]')!.textContent).toContain('950 g used')
 })
 
 it('opens the page of a slot with nothing counted yet, which offers a new spool or one from the library', async () => {

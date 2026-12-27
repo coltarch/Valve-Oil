@@ -180,15 +180,15 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
           the rest of the card and wraps rather than being cut. */}
       <div className="@container">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3">
-          {/* 44 px with its ring, as tall as the two lines beside it, and the same size as the slots' spools. */}
+          {/* The same size as the slots' spools, and smaller in a narrow card, which leaves the name the room. */}
           <div className="row-span-2">
-            <Spool slot={idle ? { ...slot, present: false } : slot} size={SLOT_SPOOL} label={false} loaded={box.loadedSlot === slot.index} left={left} />
+            <Spool slot={idle ? { ...slot, present: false } : slot} size={SLOT_SPOOL} label={false} loaded={box.loadedSlot === slot.index} left={left} className="h-auto w-13 @min-[20rem]:w-[70px]" />
           </div>
-          <div className="section-label col-start-2 self-center">{slotOverline(box, slot)}</div>
+          <div className="section-label col-start-2 self-end">{slotOverline(box, slot)}</div>
           <TagButtons box={box} slot={slot} onWrite={() => setTagOpen(true)} />
           {/* The filament's name is its edit button: material, brand, and color. The tag chip follows it, outside the
               button, which hides its own icons while it's disabled. */}
-          <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 @min-[24rem]:col-end-3">
+          <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center self-start gap-2 @min-[24rem]:col-end-3">
             {box.canEditFilament && slot.present ? (
               <button type="button" className="sp-edit min-w-0" disabled={!slotActions(box, slot).edit} onClick={() => setEditOpen(true)} title={t('box.slot.change_filament')}>
                 <span className={`min-w-0 [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{filament}</span>

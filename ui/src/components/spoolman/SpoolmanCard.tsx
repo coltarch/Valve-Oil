@@ -6,6 +6,7 @@ import { fmtAgo, fmtWeight } from '../../lib/format'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../state/box'
 import { refreshAssignments, startSpoolman, useSpoolman } from './store'
+import { Left } from './Left'
 import { SpoolIcon } from './SpoolIcon'
 import { SpoolSelectionDialog, type SlotChoice } from './SpoolSelectionDialog'
 import { assignmentKey, fmtLength, slotSpools, spoolPageUrl, toSpool, type Spool } from './spoolman'
@@ -135,7 +136,7 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
           {color ? <Swatches colors={color.map((c) => c.toUpperCase())} /> : '—'}
         </Row>
         <Row k={t('spoolman.row.remaining')}>
-          <Amount value={fmtWeight(spool.remaining_weight)} of={fmtWeight(spool.initial_weight)} />
+          <Amount value={<Left spool={spool}>{fmtWeight(spool.remaining_weight)}</Left>} of={fmtWeight(spool.initial_weight)} />
           <Amount value={fmtLength(spool.remaining_length)} of={fmtLength(spool.initial_length)} sub />
         </Row>
         <Row k={t('spoolman.row.used')}>
@@ -162,7 +163,7 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
   )
 }
 
-function Amount({ value, of, sub }: { value: string; of: string; sub?: boolean }) {
+function Amount({ value, of, sub }: { value: ReactNode; of: string; sub?: boolean }) {
   return (
     <span className={sub ? 'block text-[12px] font-medium text-ink-3' : 'block'}>
       {value} <small className="font-medium text-ink-3">/ {of}</small>
@@ -190,7 +191,7 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
           {newTag ? t('spoolman.new_spool_hint') : sentence([slot === QIDI_BOX_EXTERNAL_SLOT ? t('box.external_spool') : null, loaded ? t('spoolman.loaded') : null, spool?.filament.name ? (spool.filament.vendor?.name ?? null) : null, spoolId != null ? `#${spoolId}` : null])}
         </span>
       </span>
-      {spool && <span className="num flex-none text-[12.5px] font-semibold">{fmtWeight(Math.round(spool.remaining_weight ?? NaN))}</span>}
+      {spool && <span className="num flex-none text-[12.5px] font-semibold"><Left spool={spool}>{fmtWeight(Math.round(spool.remaining_weight ?? NaN))}</Left></span>}
     </button>
   )
 }
