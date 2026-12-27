@@ -144,6 +144,8 @@ enum Req {
     ProbeNotice,
     /// A blank spool tag's answer, or `IGNORE=1`, for the slot and tag.
     BlankTag(usize, String),
+    /// The objects' outlines, for the Objects page.
+    Outlines,
     /// The power-loss resume's recorded layer, for the newest job.
     RecordedLayer(String),
     /// The power-loss resume's Resume, for the job.
@@ -312,6 +314,8 @@ pub struct App {
     shares: shares::Work,
     /// Settings', Klipper stopped's, and standby's timers and requests.
     sys: system::Local,
+    /// The objects their outlines were last asked for, while the Objects page shows.
+    outlines_for: Option<Value>,
     /// The spools `vo_spoolman` last said the slots have, to notice when that changes.
     slot_spool_ids: std::collections::BTreeSet<u64>,
 }
@@ -372,6 +376,7 @@ impl App {
             files: files::Work::default(),
             shares: shares::Work::default(),
             sys: system::Local::new(),
+            outlines_for: None,
             slot_spool_ids: Default::default(),
         }
     }
@@ -1561,6 +1566,10 @@ impl App {
             Req::Move => self.move_done(),
             Req::ProbeNotice => self.probe_notice_answered(None),
             Req::BlankTag(slot, tag) => self.blank_tag_answered(slot, &tag, None),
+            Req::Outlines => {
+                self.state.outlines = v["status"]["exclude_object"]["objects"].take();
+                self.dirty = true;
+            }
             Req::RecordedLayer(job) => self.power_loss_layer(job, Some(&v)),
             Req::PowerLossResume(job) => self.power_loss_resumed(job, None),
             Req::PowerLossDiscard(job) => self.power_loss_discarded(job, Ok(&v)),

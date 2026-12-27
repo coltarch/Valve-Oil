@@ -106,6 +106,8 @@ pub struct State {
     pub last_job: Option<PastJob>,
     /// The power-loss resume's recorded layer and the jobs resumed or discarded here, for Home's offer.
     pub power_loss: super::power_loss::PowerLoss,
+    /// `exclude_object`'s objects as last queried, for the outlines QIDI's Moonraker leaves out of the subscription.
+    pub outlines: Value,
     /// File metadata by file name.
     pub meta: HashMap<String, FileMeta>,
     /// Thumbnails by file name.
