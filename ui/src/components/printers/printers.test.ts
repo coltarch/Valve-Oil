@@ -93,15 +93,19 @@ it('asks on the printer that was asked, naming the whole group, and only there t
   expect(dialog.textContent).toContain('604 218')
   expect(dialog.textContent).toContain('These printers will all be paired: Max 4, Shed, Plus 5, and Q2.')
   expect(dialog.textContent).toContain('Whoever can open one of these printers can control all of them.')
-  // What it will share is chosen right here.
-  page.answer = ({ body }) => ('spools' in body ? [200, { ...max4With(), share: { spools: false }, pairing: pairing('asked') }] : undefined)
-  await click(toggle('Spools')!)
-  await settle()
-  expect(toggle('Spools')!.getAttribute('aria-checked')).toBe('false')
+  // It opened by itself, so no button of it looks picked.
+  expect(document.activeElement).toBe(dialog)
+  // What they'll share comes from the switches, which are in Settings.
+  expect(toggle('Spools')).toBeNull()
+  expect(dialog.textContent).toContain("They'll share filaments, spools, temperature presets, notification services, alerts, and update downloads. Change this in Settings → Paired printers.")
+  act(() => page.change(ORIGIN, { printers: [], share: { filaments: true, spools: null, presets: false, alerts: true }, pairing: pairing('asked') }))
+  expect(dialog.textContent).toContain("They'll share filaments and alerts.")
+  act(() => page.change(ORIGIN, { share: { filaments: false } }))
+  expect(dialog.textContent).not.toContain('share')
   expect(dialog.textContent).toContain('Whoever can open one of these printers can control the other.')
   page.answer = () => [200, max4With(plus5)]
   await press('Accept', dialog)
-  expect(paths(page.sent)).toEqual(['PATCH /share', 'POST /pair/accept'])
+  expect(paths(page.sent)).toEqual(['POST /pair/accept'])
   expect(page.dialog()).toBeNull()
   expect(page.text()).toContain('Paired with Plus 5')
 })
@@ -138,8 +142,11 @@ it('keeps a question that was closed in Settings, and says there why pairing end
 it('adds a printer by its address, and says why one cannot be', async () => {
   const page = await open(max4With(), { hash: '#/settings/printers' })
   expect(page.text()).toContain('No other Valve Oil printers found.')
-  // There is nothing to share with yet.
+  // There is nothing to share with until a printer is found.
   expect(toggle('Filaments')).toBeNull()
+  act(() => page.change(ORIGIN, { found: [{ ...NEW, offer: true }] }))
+  expect(toggle('Filaments')).not.toBeNull()
+  act(() => page.change(ORIGIN, { found: [] }))
   await press('Add by address')
   page.answer = () => [502, { message: 'No Valve Oil printer answered at 192.168.1.9.' }]
   typeInto(document.querySelector<HTMLInputElement>('[role="dialog"] input')!, ' 192.168.1.9 ')
@@ -241,7 +248,14 @@ it('says what happened on another printer and opens it', async () => {
     alert('paused', S5, 'Shed')
     alert('klipper', S5, 'Shed')
   })
-  for (const text of ['Print finished on Max 4why finished', 'Print failed on Shedwhy failed', 'Print paused on Shedwhy paused', 'Klipper stopped on Shedwhy klipper']) expect(page.text()).toContain(text)
+  // The latest, and how many more there are, which open in place.
+  const shown = () => [...page.text().matchAll(/why ([a-z]+)/g)].map((m) => m[1])
+  expect(shown()).toEqual(['klipper'])
+  await press('3 more')
+  expect(shown()).toEqual(['klipper', 'paused', 'failed', 'finished'])
+  await press('Show less')
+  expect(shown()).toEqual(['klipper'])
+  await press('3 more')
   await press('Print failed on Shedwhy failed')
   // Its Home, with all of its alerts seen.
   expect(page.went).toEqual([`${ORIGIN}/printer/${S5}/valve-oil/`])

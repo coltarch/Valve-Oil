@@ -1,6 +1,7 @@
-// The spools the printer's library has counted, newest use first, to give one to a slot with its filament. The library
-// searches and sorts, and only the pages near the view are read and held.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+// The spools the printer's library has counted, newest use first: on the Spools page, where one opens its own page, and
+// for a slot, which gets the one picked with its filament. The library searches and sorts, and only the pages near the
+// view are read and held.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RefreshCw, X } from 'lucide-react'
 import { Dialog, Loading, SearchField } from '../ui'
 import { attempt } from '../toast'
@@ -8,17 +9,17 @@ import { useDebounced } from '../visibility'
 import { useBusy } from '../../lib/browser'
 import { useStore } from '../../lib/store'
 import { strings } from '../../lib/json'
-import { client, printer, runGcode, usePrinter } from '../../state/printer'
+import { client, printer, runGcode } from '../../state/printer'
 import { ensureFilamentLists, filamentLists, sharedBox } from '../../state/box'
 import { nozzleLimit } from '../../state/filament-library'
 import { withinNozzle } from '../../state/filament-library-model'
 import { spoolSlotLines } from '../box/filament-choices'
 import { t } from '../../i18n'
 import { giveSpoolCommand, pagesInView, spoolCount, SpoolPages, spoolName } from './library'
-import { changeSlotSpool } from './library-store'
+import { changeSlotSpool, useSpoolSlots } from './library-store'
 import { libraryProxy } from './proxy'
 import { MaterialChips, NoRows, SpoolRow } from './rows'
-import { slotSpools, spoolChange, type Spool } from './spoolman'
+import { spoolChange, type Spool } from './spoolman'
 
 const readPage = (query: string) => libraryProxy('GET', '/v1/spool', { query })
 
@@ -31,20 +32,36 @@ async function give(slot: number, spool: Spool) {
   if (lines.length) await runGcode(lines.join('\n'))
 }
 
-export function EarlierSpools({ slot, onGiven, onClose }: { slot: number; onGiven: () => void; onClose: () => void }) {
-  const status = usePrinter((s) => s.status.vo_spool_library)
-  const slotOf = useMemo(() => new Map([...(slotSpools(status, 'library')?.spools ?? [])].map(([at, id]) => [id, at])), [status])
+/** The spools to give a slot. */
+export function ChooseSpool({ slot, onGiven, onClose }: { slot: number; onGiven: () => void; onClose: () => void }) {
+  const [busy, whileBusy] = useBusy()
+  const choose = async (spool: Spool) => {
+    if (busy) return
+    if (await whileBusy(() => attempt(() => give(slot, spool).then(() => true)))) onGiven()
+  }
+  useEffect(() => void ensureFilamentLists(), [])
+  return (
+    <Dialog open onClose={onClose} size="wide" title={t('spoolman.library.choose')}>
+      <SpoolList without={slot} disabled={busy} onPick={(spool) => void choose(spool)} toolsClassName="-mx-5 px-5 [@media(height>=36rem)]:-top-4" none={t('spoolman.library.no_others')} />
+    </Dialog>
+  )
+}
+
+/**
+ * Every spool in the library, except the one in the slot `without`. The search and filters stay above the list as it
+ * scrolls, where `toolsClassName` puts them in what scrolls.
+ */
+export function SpoolList({ without, disabled = false, onPick, toolsClassName, none: noneText }: { without?: number; disabled?: boolean; onPick: (spool: Spool) => void; toolsClassName: string; none: string }) {
+  const slotOf = useSpoolSlots()
   const [search, setSearch] = useState('')
   const [material, setMaterial] = useState<string | null>(null)
   const [materials, setMaterials] = useState<string[]>([])
-  const [busy, whileBusy] = useBusy()
   const settled = useDebounced(search, 300)
   const [pages, setPages] = useState(() => new SpoolPages(readPage))
   const top = useRef<HTMLDivElement>(null)
   const { pages: held, known, error } = useStore(pages.store, (s) => s)
 
   useEffect(() => {
-    ensureFilamentLists()
     // Without them the list has no chips, and search still finds a material.
     libraryProxy('GET', '/v1/material').then((all) => setMaterials(strings(all)), () => {})
   }, [])
@@ -70,29 +87,24 @@ export function EarlierSpools({ slot, onGiven, onClose }: { slot: number; onGive
     return () => void off()
   }, [pages])
 
-  const choose = async (spool: Spool) => {
-    if (busy) return
-    if (await whileBusy(() => attempt(() => give(slot, spool).then(() => true)))) onGiven()
-  }
-
   const filtering = pages.search !== '' || pages.material != null
-  // The slot's own spool is left out, and a spool used while the list is open can be on two pages.
+  // A spool used while the list is open can be on two pages.
   const seen = new Set<number>()
   const rows = (spools: readonly Spool[]) =>
     spools
-      .filter((s) => slotOf.get(s.id) !== slot && !seen.has(s.id) && seen.add(s.id))
-      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink">{spoolCount(s)}</b>} slot={slotOf.get(s.id) ?? null} disabled={busy} onClick={() => void choose(s)} />)
+      .filter((s) => (without == null || slotOf.get(s.id) !== without) && !seen.has(s.id) && seen.add(s.id))
+      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink">{spoolCount(s)}</b>} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
   const shown = [...held].sort((a, b) => a[0] - b[0]).map(([page, spools]) => ({ page, rows: rows(spools) }))
   const read = held.size > 0 || known > 1
   const none = read && known === 1 && !shown.some((p) => p.rows.length)
   const again = { label: t('common.try_again'), icon: <RefreshCw size={16} />, run: () => pages.retry() }
 
   return (
-    <Dialog open onClose={onClose} size="wide" title={t('spoolman.library.earlier')}>
+    <>
       <div ref={top} />
-      {/* The search and filters stay above the list as it scrolls, except in a window too short to spare the room. */}
+      {/* Not in a window too short to spare the room. */}
       {(filtering || search !== '' || material != null || !none) && (
-        <div className="z-1 -mx-5 bg-surface px-5 [@media(height>=36rem)]:sticky [@media(height>=36rem)]:-top-4">
+        <div className={`z-1 bg-surface [@media(height>=36rem)]:sticky ${toolsClassName}`}>
           <SearchField className="block py-1" type="search" placeholder={t('common.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={setSearch} />
           {materials.length > 1 && <MaterialChips materials={materials} value={material} onChange={setMaterial} />}
         </div>
@@ -112,7 +124,7 @@ export function EarlierSpools({ slot, onGiven, onClose }: { slot: number; onGive
               }}
             />
           ) : (
-            <NoRows title={t('spoolman.library.none')} />
+            <NoRows title={noneText} />
           )}
         </div>
       ) : (
@@ -120,7 +132,7 @@ export function EarlierSpools({ slot, onGiven, onClose }: { slot: number; onGive
           {error != null ? <NoRows title={error} action={again} /> : !read && <Loading />}
         </PagedList>
       )}
-    </Dialog>
+    </>
   )
 }
 

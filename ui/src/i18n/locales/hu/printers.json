@@ -23,6 +23,7 @@
     "all": "Ezek a nyomtatók mind párosítva lesznek: {{names}}.",
     "control": "Aki meg tudja nyitni az egyik nyomtatót, a másikat is vezérelheti.",
     "control_all": "Aki meg tudja nyitni bármelyik nyomtatót, az összeset vezérelheti.",
+    "shared": "Ezeket osztják meg egymással: {{kinds}}. Itt módosíthatod: {{place}}.",
     "share": "Megosztás",
     "paired": "Párosítva: {{name}}"
   },
@@ -39,7 +40,8 @@
     "finished": "Elkészült a nyomtatás: {{name}}",
     "failed": "Sikertelen nyomtatás: {{name}}",
     "paused": "Szünetel a nyomtatás: {{name}}",
-    "klipper": "Leállt a Klipper: {{name}}"
+    "klipper": "Leállt a Klipper: {{name}}",
+    "more": "Még {{n}}"
   },
   "share": {
     "filaments": "Filamentek",

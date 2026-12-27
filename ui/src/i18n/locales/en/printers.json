@@ -23,6 +23,7 @@
     "all": "These printers will all be paired: {{names}}.",
     "control": "Whoever can open one of these printers can control the other.",
     "control_all": "Whoever can open one of these printers can control all of them.",
+    "shared": "They'll share {{kinds}}. Change this in {{place}}.",
     "share": "Share",
     "paired": "Paired with {{name}}"
   },
@@ -39,7 +40,8 @@
     "finished": "Print finished on {{name}}",
     "failed": "Print failed on {{name}}",
     "paused": "Print paused on {{name}}",
-    "klipper": "Klipper stopped on {{name}}"
+    "klipper": "Klipper stopped on {{name}}",
+    "more": "{{n}} more"
   },
   "share": {
     "filaments": "Filaments",

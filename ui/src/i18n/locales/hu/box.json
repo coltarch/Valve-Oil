@@ -234,6 +234,7 @@
   },
   "filaments": {
     "title": "Filamentek",
+    "sections": "Filament szakaszai",
     "import_button": "Importálás",
     "export": "Exportálás",
     "search_label": "Filament keresése",
@@ -308,8 +309,7 @@
       "item": "{{name}} ({{reason}})",
       "backup": "A QIDI eredeti fájljainak helye: {{path}}."
     },
-    "library_title": "Anyagtár",
-    "back_home": "Vissza a kezdőlapra"
+    "library_title": "Anyagtár"
   },
   "tag": {
     "title": "Tekercscímke írása · {{slot}}",
