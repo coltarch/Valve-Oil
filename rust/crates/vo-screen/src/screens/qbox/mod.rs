@@ -275,7 +275,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
         if let Some(run) = &e.tag {
             let b = model::derive(s);
             if b.slot(e.slot).is_some() {
-                tag::draw(ui, &s.printer, run, !b.busy && b.can_write_tag, s.tag_format);
+                tag::draw(ui, s, run, !b.busy && b.can_write_tag);
             }
         }
     }

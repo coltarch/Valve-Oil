@@ -6,6 +6,7 @@
 //! (`box_firmware_not_valve_oil_box<N>`).
 
 use super::parts::{idle_spool, pill, pill_width, slot_spool};
+use super::spool::{amounts, grams_ink, spool_icon};
 use super::{backups, left_out, selected, unit, BoxAction, BoxView};
 use crate::data::box_model::{
     self as model, gnum, heat_left, humidity_level, BoxModel, Humidity, LeftOut, NeedsFirmware, SlotStatus,
@@ -192,9 +193,9 @@ fn external_chip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, ext: &Sl
     // Not at the toolhead: an empty spool, with the saved filament dimmed, so it doesn't read as a spool on the holder.
     let idle = model::external_idle(b, ext);
     if idle {
-        idle_spool(ui, r.x + 8.0 + 15.0, r.center_y(), 30.0, ext);
+        idle_spool(ui, r.x + 8.0 + 15.0, r.center_y(), 34.0, ext);
     } else {
-        slot_spool(ui, (r.x + 8.0 + 15.0, r.center_y()), 30.0, ext, loaded && !on, false, s.slot_left(ext.index));
+        slot_spool(ui, (r.x + 8.0 + 15.0, r.center_y()), 34.0, ext, loaded && !on, false, s.slot_left(ext.index));
     }
     let tx = r.x + 8.0 + 30.0 + 8.0;
     let tw = r.right() - 8.0 - tx;
@@ -262,7 +263,7 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
     let inner = r.inset_xy(8.0, 10.0);
     let cx = inner.center_x();
     let loaded = b.base.loaded == Some(slot.index);
-    slot_spool(ui, (cx, inner.y + 34.0), 62.0, slot, loaded, true, s.slot_left(slot.index));
+    slot_spool(ui, (cx, inner.y + 33.0), 68.0, slot, loaded, true, s.slot_left(slot.index));
     let mut y = inner.y + 68.0 + 4.0;
     // The material with the tag mark, centred.
     let kind =
@@ -294,10 +295,11 @@ fn tile(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot, on: 
         let brand = slot.vendor.clone().unwrap_or_else(|| "—".into());
         let bs = TextStyle::new(13.0, REGULAR);
         let extra = match spool_of(s, slot) {
-            Some(SlotSpool::Spool(sp)) if s.own_spools() => Some((count(sp, s.language()), ink_2)),
+            Some(SlotSpool::Spool(sp)) if s.own_spools() => Some((count(sp, s.language()), grams_ink(ui, sp, ink_2))),
             Some(SlotSpool::Uncounted) => Some((count(&Spool::default(), s.language()), ink_2)),
             Some(SlotSpool::Spool(sp)) => {
-                sp.remaining_weight.map(|w| (format::weight(w.max(0.0), s.language()), ink_2))
+                let ink = grams_ink(ui, sp, ink_2);
+                sp.remaining_weight.map(|w| (format::weight(w.max(0.0), s.language()), ink))
             }
             Some(SlotSpool::NewTag) => Some((ui.tr("New spool").to_string(), t.warn)),
             _ => None,
@@ -767,11 +769,11 @@ fn external_card(ui: &mut Ui<Action>, s: &State, b: &BoxModel) {
     let body = Rect::new(inner.x, inner.y + lh(11.0) + 12.0, inner.w, inner.h - lh(11.0) - 12.0);
     let loaded = b.base.loaded == Some(EXTERNAL_SLOT);
     if model::external_idle(b, slot) {
-        idle_spool(ui, body.x + 34.0, body.y + 34.0, 62.0, slot);
+        idle_spool(ui, body.x + 51.0, body.y + 51.0, 96.0, slot);
     } else {
-        slot_spool(ui, (body.x + 34.0, body.y + 34.0), 62.0, slot, loaded, false, s.slot_left(slot.index));
+        slot_spool(ui, (body.x + 51.0, body.y + 51.0), 96.0, slot, loaded, false, s.slot_left(slot.index));
     }
-    let text = Rect::new(body.x + 68.0 + 16.0, body.y, body.w - 84.0, 68.0 + 21.0 + 19.5 * 2.0);
+    let text = Rect::new(body.x + 102.0 + 16.0, body.y, body.w - 118.0, 68.0 + 21.0 + 19.5 * 2.0);
     let operating = b.task.is_some() || b.waiting();
     if operating {
         // The flow's own tone around its text, as VO UI's Operation sits above the slot.
@@ -853,8 +855,9 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: &Slot, which: &Sl
         SlotSpool::Uncounted => Some(&full),
         _ => None,
     };
-    super::spool::ring_spool(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
+    spool_icon(ui, r.x + 12.0 + 17.0, r.center_y(), 34.0, spool);
     let language = s.language();
+    let mut of = String::new();
     let (top, sub) = match which {
         SlotSpool::Spool(sp) if s.own_spools() => {
             let name = match sp.started_on {
@@ -866,19 +869,9 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: &Slot, which: &Sl
         SlotSpool::Uncounted => (count(&Spool::default(), language), String::new()),
         SlotSpool::Unread(_) if s.own_spools() => (ui.tr("Spool").to_string(), String::new()),
         SlotSpool::Spool(sp) => {
-            let left = sp.remaining_weight.map(|w| format::weight(w.max(0.0), language));
-            let of = sp.initial_weight.map(|w| format::weight(w, language));
-            let sub = match (left, of, language) {
-                (Some(l), Some(o), crate::data::i18n::Language::Hungarian) => format!("{l} / {o}"),
-                (Some(l), Some(o), crate::data::i18n::Language::English) => format!("{l} of {o}"),
-                (Some(l), Some(o), crate::data::i18n::Language::French) => format!("{l} sur {o}"),
-                (Some(l), Some(o), crate::data::i18n::Language::Chinese) => format!("{l} / {o}"),
-                (Some(l), Some(o), crate::data::i18n::Language::Japanese) => format!("{l} / {o}"),
-                (Some(l), Some(o), crate::data::i18n::Language::Russian) => format!("{l} из {o}"),
-                (Some(l), None, _) => l,
-                _ => "—".into(),
-            };
-            (spool_name(language, sp.id), sub)
+            let (left, total) = amounts(sp, language);
+            of = total.filter(|_| sp.remaining_weight.is_some()).map_or(String::new(), |total| format!(" {total}"));
+            (spool_name(language, sp.id), left)
         }
         SlotSpool::Unread(id) => (spool_name(language, *id), "—".into()),
         SlotSpool::NewTag => (ui.tr("New spool").to_string(), ui.tr("Choose its spool").to_string()),
@@ -889,7 +882,11 @@ fn spool_button(ui: &mut Ui<Action>, s: &State, r: Rect, slot: &Slot, which: &Sl
     let block = 15.0 * 1.25 + if sub.is_empty() { 0.0 } else { 13.0 * 1.25 };
     let y = r.center_y() - block / 2.0;
     widgets::text_fit(ui, tx, y, 15.0 * 1.25, &top, TextStyle::new(15.0, BOLD), ink, tw);
-    widgets::text_fit(ui, tx, y + 15.0 * 1.25, 13.0 * 1.25, &sub, TextStyle::new(13.0, REGULAR), ink_2, tw);
+    // The grams left, and what they're of.
+    let (style, y) = (TextStyle::new(13.0, REGULAR), y + 15.0 * 1.25);
+    let ink = spool.map_or(ink_2, |sp| grams_ink(ui, sp, ink_2));
+    let w = widgets::text_fit(ui, tx, y, 13.0 * 1.25, &sub, style, ink, tw);
+    widgets::text_fit(ui, tx + w, y, 13.0 * 1.25, &of, style, ink_2, tw - w);
     let chevron = if new_tag { t.warn } else { t.ink_3 };
     ui.push(Step::Icon {
         icon: Icon::ChevronRight,

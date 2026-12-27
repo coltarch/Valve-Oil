@@ -40,6 +40,8 @@ pub struct Canvas<'a> {
     region: IRect,
     pub fonts: &'a Fonts,
     pub icons: &'a Icons,
+    /// What circles and highlights are cut to ([`Canvas::within`]).
+    part: Option<Wedge>,
 }
 
 /// A path for a rectangle with each corner rounded by its own radius: top-left, top-right, bottom-right, bottom-left.
@@ -455,13 +457,41 @@ fn sweep_columns(points: &[(f32, f32)], half: f32, area: IRect, cov: &mut [f32])
     }
 }
 
+/// A slice of the plane from noon at a centre clockwise to `end`, its edges smooth.
+#[derive(Clone, Copy)]
+pub struct Wedge {
+    cx: f32,
+    cy: f32,
+    /// The direction of the edge it ends at, one long.
+    pub end: (f32, f32),
+    /// It reaches past 6 o'clock.
+    more: bool,
+}
+
+impl Wedge {
+    pub fn new(cx: f32, cy: f32, degrees: f32) -> Wedge {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        Wedge { cx, cy, end: (sin, -cos), more: degrees > 180.0 }
+    }
+
+    /// How much of the pixel centred at (x, y) it covers, from the distances to its two edges.
+    #[inline]
+    fn coverage(&self, x: f32, y: f32) -> f32 {
+        let (dx, dy) = (x - self.cx, y - self.cy);
+        // Right of noon, and before the end.
+        let (after, before) = (dx, dx * self.end.1 - dy * self.end.0);
+        let inside = if self.more { after.max(before) } else { after.min(before) };
+        (inside + 0.5).clamp(0.0, 1.0)
+    }
+}
+
 impl<'a> Canvas<'a> {
     /// A canvas drawing `region` of the screen into `data`, `region.w * region.h` pixels.
     pub fn new(data: &'a mut [u32], region: IRect, fonts: &'a Fonts, icons: &'a Icons) -> Canvas<'a> {
         let bytes: &'a mut [u8] = bytemuck::cast_slice_mut(data);
         let pixmap =
             PixmapMut::from_bytes(bytes, region.w as u32, region.h as u32).expect("canvas buffer matches its region");
-        Canvas { pixmap, region, fonts, icons }
+        Canvas { pixmap, region, fonts, icons, part: None }
     }
 
     pub fn region(&self) -> IRect {
@@ -547,17 +577,26 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Cuts the circles and highlights `draw` draws to `part`, when there is one.
+    pub fn within(&mut self, part: Option<Wedge>, draw: impl FnOnce(&mut Canvas)) {
+        self.part = part;
+        draw(self);
+        self.part = None;
+    }
+
     /// Blends a coverage buffer covering `area` (row by row, 0 to 1) in one color.
     fn blend_coverage(&mut self, area: IRect, cov: &[f32], color: Color) {
         let (stride, ox, oy) = (self.region.w as usize, self.region.x, self.region.y);
         let (src, ca) = (pack(color), color.a as f32);
+        let part = self.part;
         let px = self.pixels();
         for y in 0..area.h as usize {
             // The region origin can be negative, so subtract it before widening.
             let row = &mut px[((area.y - oy) as usize + y) * stride + (area.x - ox) as usize..][..area.w as usize];
-            for (p, c) in row.iter_mut().zip(&cov[y * area.w as usize..][..area.w as usize]) {
+            for (x, (p, c)) in row.iter_mut().zip(&cov[y * area.w as usize..][..area.w as usize]).enumerate() {
                 if *c > 0.0 {
-                    *p = blend(*p, src, (c * ca + 0.5) as u32);
+                    let at = |w: Wedge| w.coverage((area.x + x as i32) as f32 + 0.5, (area.y + y as i32) as f32 + 0.5);
+                    *p = blend(*p, src, (c * part.map_or(1.0, at) * ca + 0.5) as u32);
                 }
             }
         }
@@ -667,6 +706,7 @@ impl<'a> Canvas<'a> {
             let (near, far) = ((r - half - 0.5).max(0.0).powi(2), (r + half + 0.5).powi(2));
             let (stride, ox, oy) = (self.region.w as usize, self.region.x, self.region.y);
             let (src, ca) = (pack(color), color.a as f32);
+            let part = self.part;
             let pixels = self.pixels();
             for py in area.y..area.bottom() {
                 let dy = py as f32 + 0.5 - cy;
@@ -689,7 +729,8 @@ impl<'a> Canvas<'a> {
                         };
                         if c > 0.0 && !dash.is_some_and(gap) {
                             let p = &mut row[(px - ox) as usize];
-                            *p = blend(*p, src, (c * ca + 0.5) as u32);
+                            let shows = part.map_or(1.0, |w| w.coverage(px as f32 + 0.5, py as f32 + 0.5));
+                            *p = blend(*p, src, (c * shows * ca + 0.5) as u32);
                         }
                     }
                 }
