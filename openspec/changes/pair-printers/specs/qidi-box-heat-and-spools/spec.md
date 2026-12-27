@@ -66,7 +66,7 @@ The library SHALL take at most 100 bytes of storage for each spool, averaged ove
 - **THEN** only that spool is sent, whatever the library holds
 
 ### Requirement: A slot shows its spool's use
-While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each show the use of a slot's spool where they show the slot's filament, and of the external spool where they show that. Where a card draws the slot's spool, the filament on the drawing SHALL shrink toward the hub as the spool is used. Neither SHALL add a warning or question for it, and Fluidd SHALL show and ask nothing about it.
+While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each show the use of a slot's spool where they show the slot's filament, and of the external spool where they show that. Wherever either draws a spool, also one kept in Spoolman, the drawing SHALL be filled with the filament that's left, clockwise from the top like a clock. Less than 100 g left SHALL show in the warning color. Neither SHALL add a message or question for it, and Fluidd SHALL show and ask nothing about it.
 
 #### Scenario: No weight entered
 - **WHEN** a slot's spool has no starting weight
@@ -75,8 +75,16 @@ While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each 
 #### Scenario: Weight entered
 - **WHEN** a slot's spool has a starting weight
 - **THEN** both UIs show the grams left on it, never below 0
-- **AND** the drawn filament covers the share that's left of a full spool's, so half of it on a half-used spool
-- **AND** it never goes below a fifth of a full spool's, even with nothing left, so the filament's color can always be told
+- **AND** the drawn filament goes round from 12 o'clock by the share that's left, so to 6 o'clock on a half-used spool
+- **AND** it never goes round less than a fifth, even with nothing left, so the filament's color can always be told
+
+#### Scenario: Nearly empty
+- **WHEN** a spool's grams left, in the whole grams shown, are below 100
+- **THEN** both UIs show them in the warning color wherever they show them, and in the normal text color otherwise
+
+#### Scenario: Picking a slot for a print or after a runout
+- **WHEN** an operator picks the slot a print uses or continues from
+- **THEN** each slot's spool is drawn with what's left on it
 
 #### Scenario: Nothing counted yet
 - **WHEN** a slot has filament whose spool hasn't been loaded or known before
