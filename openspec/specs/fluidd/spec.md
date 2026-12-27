@@ -213,6 +213,7 @@ Normal install and update SHALL serve the package's pinned build of the project'
 - **WHEN** nginx serves the verified build
 - **THEN** QIDI's bundle and service worker are not patched
 - **AND** a bundle file patched by an earlier package version is restored from its retained preimage when it still matches that patch, and its ownership is released either way
+- **AND** a dry run of an install or update that would serve the build says nothing about QIDI's bundle and service worker, except one it would restore
 
 #### Scenario: Updates replace the build as a unit
 - **WHEN** the installed package build differs from the pinned build

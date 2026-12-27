@@ -1136,14 +1136,14 @@ def maybe_emit_system_dry_run(
     policy = _policy()
     kept = _KeptRecords(paths)
     reporter.line("System optimizations dry-run:")
+    # Whether the run installs the package Fluidd, and then whether nginx serves it by the time the run reaches QIDI's.
+    fluidd_build_ready = fluidd_build_served = False
     for operation_id in _selected_operation_ids(manifest.system_optimizations, policy):
         if operation_id in FLUIDD_BUNDLE_OPERATIONS and _system_root_allowed(paths=paths, environ=environ):
-            if _fluidd_build_served(manifest.system_optimizations, _system_root(environ)):
+            if fluidd_build_served:
                 prior_preimages = (prior_ledger or {}).get("restore_preimages")
                 if isinstance(prior_preimages, dict) and operation_id in prior_preimages:
                     reporter.line(f"  - would restore QIDI's original {GUARDED_FILE_PATCHES[operation_id].label}")
-                else:
-                    reporter.line(f"  - {operation_id}: not needed while the package Fluidd is served")
                 continue
         if operation_id in STATIC_BUILDS and _system_root_allowed(paths=paths, environ=environ):
             spec = manifest.system_optimizations
@@ -1156,6 +1156,9 @@ def maybe_emit_system_dry_run(
             except InstallerError as exc:
                 reporter.line(f"  - would fail {operation_id}: {getattr(exc, 'message', str(exc))}")
                 continue
+            if operation_id == FLUIDD_BUILD_OPERATION:
+                fluidd_build_ready = state != static_build.FOREIGN
+                fluidd_build_served = fluidd_build_ready and _nginx_serves_static_build(operation_id, _system_root(environ))
             label = _static_build_label(operation_id, spec)
             reporter.line({
                 static_build.ABSENT: f"  - would install {label} at {build.destination}",
@@ -1229,6 +1232,8 @@ def maybe_emit_system_dry_run(
                 if drift:
                     reporter.line(f"  - would repair Valve Oil's record of {guarded.file(spec)}")
                 if _dry_run_needs_apply(operation_id, spec=spec, root=root, run=run):
+                    if operation_id == remote_screen.NGINX_OPERATION:
+                        fluidd_build_served = fluidd_build_ready
                     restart = {
                         "moonraker.service": " and restart Moonraker",
                         "klipper.service": " and restart Klipper",
