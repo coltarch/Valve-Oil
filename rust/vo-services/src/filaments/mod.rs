@@ -242,7 +242,7 @@ impl Service {
         }
     }
 
-    /// Take an ID off the spools before its filament is deleted, or give them the ID it has `now` that it's joined.
+    /// Take an ID off the spools before its filament is deleted, or give them the one it has `now` that it was joined.
     fn forget(&self, id: &str, now: Option<&str>) -> Result<(), Refusal> {
         self.spools.forget_filament(id, now).map_err(Refusal::Unavailable)
     }

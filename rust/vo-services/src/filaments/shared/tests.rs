@@ -218,6 +218,20 @@ impl Printer {
         self.service.answer(&[(id_of(question), verdict)]).unwrap_err().0
     }
 
+    /// Start a spool of a filament in a slot, and answer its number.
+    fn spool(&self, slot: u32, id: &str) -> i64 {
+        let filament = json!({"library": id, "vendor": "x", "name": "x", "material": "x", "colors": []});
+        let body = json!({"slot": slot, "action": "new", "spool": null, "tag": null, "filament": filament});
+        let described = |id: &str| self.service.described(id);
+        let answer = self.service.spools.slot(body.as_object().unwrap(), described);
+        answer.unwrap()["spool"]["id"].as_i64().unwrap()
+    }
+
+    /// The filament a spool is of.
+    fn of_spool(&self, spool: i64) -> Value {
+        self.service.spools.kept(spool).unwrap()["filament"].clone()
+    }
+
     /// The tag's filament here, as Klipper finds it.
     fn tagged(&self, id: &str, name: &str) -> Vec<(String, bool)> {
         let connection = self.connection();
@@ -485,29 +499,19 @@ fn a_deletion_waits_for_the_slot_and_the_same_name_is_another_filament() {
     assert_eq!(both[0].log(), both[1].log());
 }
 
-/// A new spool of a filament.
-fn spool_of(printer: &Printer, id: &str) -> Value {
-    let filament = json!({"library": id, "vendor": "x", "name": "x", "material": "x", "colors": []});
-    let body = json!({"slot": 0, "action": "new", "spool": null, "tag": "04AABBCC", "filament": filament});
-    let service = &printer.service;
-    let described = |id: &str| service.described(id);
-    let spool = service.spools.slot(body.as_object().unwrap(), described);
-    spool.unwrap()["spool"].clone()
-}
-
 #[test]
 fn a_filament_deleted_elsewhere_leaves_the_spools_first() {
     let mut both = printers::<2>();
     let id = both[0].add("Red", "a");
     sync(&mut both);
-    let spool = spool_of(&both[1], &id);
-    assert_eq!(spool["filament"]["external_id"], json!(id));
+    let spool = both[1].spool(0, &id);
+    assert_eq!(both[1].of_spool(spool)["external_id"], json!(id));
     both[0].delete(&id);
     sync(&mut both);
     assert!(both[1].library().is_empty());
-    let kept = both[1].service.spools.kept(spool["id"].as_i64().unwrap()).unwrap();
-    assert!(kept["filament"].get("external_id").is_none());
-    assert_eq!(kept["filament"]["name"], "Red");
+    let kept = both[1].of_spool(spool);
+    assert!(kept.get("external_id").is_none());
+    assert_eq!(kept["name"], "Red");
 }
 
 #[test]
@@ -815,10 +819,11 @@ fn two_filaments_a_printer_has_under_other_names_are_joined_there_too() {
     all[0].save(Some(&one), "Three", "a", 250);
     sync(&mut all[..2]);
     let ids: Vec<String> = all[2].library().into_keys().collect();
-    // The third takes both of a pair that it has under two IDs: the one in a slot stays.
+    // The third takes both of a pair that it has under two IDs: the one in a slot stays, also for the spools of both.
     let uuids = [all[2].item(&ids[0]), all[2].item(&ids[1])];
     let (stays, gives_way) = if uuids[0] < uuids[1] { (0, 1) } else { (1, 0) };
     all[2].slots(&[(0, &ids[gives_way])]);
+    let spools = [all[2].spool(0, &ids[0]), all[2].spool(1, &ids[1])];
     let join = Change {
         id: uuids[gives_way].clone(),
         order: 1 << 40,
@@ -826,13 +831,12 @@ fn two_filaments_a_printer_has_under_other_names_are_joined_there_too() {
         deleted: false,
         value: json!({"joined": uuids[stays]}),
     };
-    let spool = spool_of(&all[2], &ids[stays]);
     all[2].service.take(&all[0].me, &[join]).unwrap();
     assert_eq!(all[2].library().len(), 1);
     assert_eq!(all[2].item(&ids[gives_way]), uuids[stays]);
-    // The spools of the one whose ID went have the ID that stayed.
-    let spool = all[2].service.spools.kept(spool["id"].as_i64().unwrap()).unwrap();
-    assert_eq!(spool["filament"]["external_id"], json!(ids[gives_way]));
+    for spool in spools {
+        assert_eq!(all[2].of_spool(spool)["external_id"], json!(ids[gives_way]));
+    }
 }
 
 #[test]

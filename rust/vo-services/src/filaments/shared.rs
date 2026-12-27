@@ -234,11 +234,12 @@ pub struct Here<'a> {
     pub registry: &'a BTreeSet<String>,
 }
 
-/// Takes an ID off the spools before its filament is deleted, with the ID of the filament it was joined to.
+/// Takes an ID off the spools, or gives them the second one in its place.
 pub type Forget<'a> = dyn FnMut(&str, Option<&str>) -> Result<(), Refusal> + 'a;
 
 /// Take over in `operator` what waits in the log and may be taken over now. `here` is None while a print runs or is
-/// paused or the printer's state can't be read. Answers whether `operator` changed.
+/// paused or the printer's state can't be read. `forget` is called before a filament is deleted.
+/// Answers whether `operator` changed.
 pub fn settle(
     transaction: &Transaction,
     log: &Log,
@@ -312,8 +313,8 @@ fn remove(transaction: &Transaction, here: &Here, forget: &mut Forget) -> Result
         }
         if !stays_shipped {
             let stays = rows.get(&root(&rows, &item.id)?)?;
-            let stays = stays.filter(|stays| stays.id != item.id && !stays.deleted);
-            forget(&id, stays.and_then(|stays| stays.local).as_deref())?;
+            let now = stays.filter(|stays| stays.id != item.id && !stays.deleted);
+            forget(&id, now.and_then(|stays| stays.local).as_deref())?;
         }
         (item.local, item.waits) = (None, false);
         rows.settle(&item)?;
