@@ -402,7 +402,7 @@ fn summary(ui: &mut Ui<Action>, s: &State, b: &BoxModel, e: &Edit, slot: &Slot, 
             if r.right() < STRIP_X || r.x > 800.0 {
                 continue;
             }
-            same_as_card(ui, db, e, sl, r, enabled);
+            same_as_card(ui, db, e, (sl, s.slot_left(sl.index)), r, enabled);
         }
         ui.clip_hits(hits, strip(CARD_H));
         y += CARD_H + 4.0 + 12.0;
@@ -491,12 +491,20 @@ fn summary_row(ui: &mut Ui<Action>, r: Rect, first: bool, step: Step, value: Val
     }
 }
 
-/// A Same as card: the slot's spool with its label, the filament without its brand, and the brand under it.
-fn same_as_card(ui: &mut Ui<Action>, db: Option<&[Filament]>, e: &Edit, sl: &Slot, r: Rect, enabled: bool) {
+/// A Same as card: the slot's spool with what's `left` on it and its label, the filament without its brand, and the
+/// brand under it.
+fn same_as_card(
+    ui: &mut Ui<Action>,
+    db: Option<&[Filament]>,
+    e: &Edit,
+    (sl, left): (&Slot, Option<f32>),
+    r: Rect,
+    enabled: bool,
+) {
     let copied = sl.filament_id == e.picked.filament && sl.color == e.picked.color;
     let kind = if copied { ButtonKind::On } else { ButtonKind::Plain };
     widgets::button(ui, r, kind, Label::new("", 14.0), BoxAction::SameAs(sl.index).into(), enabled);
-    parts::slot_spool(ui, (r.x + 8.0 + 19.0, r.center_y()), 38.0, sl, false, true, None);
+    parts::slot_spool(ui, (r.x + 8.0 + 19.0, r.center_y()), 38.0, sl, false, true, left);
     let id = sl.filament_id.as_deref().unwrap_or_default();
     let (name, brand) = match db.and_then(|db| db.iter().find(|f| f.id == id)) {
         Some(f) => (filaments::short_name(f).to_string(), f.vendor.clone()),

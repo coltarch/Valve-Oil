@@ -1899,6 +1899,15 @@ fn every_spool_with_its_grams_is_drawn_by_whats_left() {
         ("spoolman-pick.json", vec![Some(0.24), Some(0.688)]),
         ("spool-left-external.json", vec![Some(0.06), Some(0.06)]),
         ("spool-left-home.json", vec![Some(0.75)]),
+        ("spool-left-choice.json", vec![Some(0.25)]),
+        ("spool-left-print-setup.json", vec![Some(0.75), Some(0.5), Some(0.25), Some(0.2)]),
+        // 1B was refilled, so it has no spool until it's given one or its tag is read.
+        ("spool-left-runout.json", vec![Some(0.75), None, Some(0.06)]),
+        ("spool-left-runout-resuming.json", vec![Some(0.5)]),
+        // The spool that ran out, still counted, isn't the one being pushed in.
+        ("spool-left-runout-external.json", vec![None]),
+        ("spool-left-edit.json", vec![Some(0.75), Some(0.25), Some(0.06)]),
+        ("spool-left-tag.json", vec![Some(0.5)]),
     ] {
         let (s, v) = load(name);
         let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
