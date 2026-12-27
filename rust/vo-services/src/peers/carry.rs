@@ -19,7 +19,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use serde_json::{json, Map, Value};
-use vo_common::{clock, files, jobs};
+use vo_common::{clock, files, jobs, pyjson};
 
 use super::owner::{Answer, Owner, Refused, PAGE};
 use super::seal::Id;
@@ -28,6 +28,9 @@ use super::{log, Kind};
 /// The least time between two writes of what was read, in seconds.
 const SAVE_GAP: f64 = 300.0;
 const MAX_FILE: u64 = 1024 * 1024;
+/// The most an owner is given at once, below the 1 MB it takes. Pages from 3 printers are more only with long names in
+/// other scripts.
+const MAX_TAKEN: usize = 900 * 1024;
 /// The most releases remembered.
 const MAX_RELEASES: usize = 16;
 
@@ -186,17 +189,25 @@ impl Carrier {
     pub fn take(&self, kind: Kind, pages: Vec<Read>) -> Result<bool, Refused> {
         // The same change often comes from more than one.
         let mut seen = BTreeSet::new();
-        let mut changes = Vec::new();
+        let mut calls: Vec<Vec<Value>> = Vec::new();
+        let mut size = 0;
         for change in pages.iter().flat_map(|read| &read.page.changes) {
-            if seen.insert(change.to_string()) {
-                changes.push(change.clone());
+            let text = pyjson::dumps(change);
+            if calls.is_empty() || size + text.len() > MAX_TAKEN {
+                calls.push(Vec::new());
+                size = 0;
+            }
+            size += text.len() + 2;
+            if let (Some(call), true) = (calls.last_mut(), seen.insert(text)) {
+                call.push(change.clone());
             }
         }
         let mut new = false;
-        if let (Some(first), false) = (pages.first(), changes.is_empty()) {
+        let from = pages.first().map_or_else(String::new, |read| read.printer.to_string());
+        for changes in calls {
             let owner = self.owner(kind).ok_or_else(odd)?;
-            let taken = owner.take(&first.printer.to_string(), Value::Array(changes))?;
-            new = ["taken", "waiting"]
+            let taken = owner.take(&from, Value::Array(changes))?;
+            new |= ["taken", "waiting"]
                 .iter()
                 .any(|count| taken[count].as_u64().unwrap_or(0) > 0);
         }

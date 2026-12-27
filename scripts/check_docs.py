@@ -8,8 +8,8 @@
   every vo_ saved variable Valve Oil's Klipper code reads without writing is one of them or listed in STATE_VARIABLES.
 - Commands: every VO_ command, a [gcode_macro VO_...] or one a module registers, is in docs/settings.md, or listed
   in INTERNAL_COMMANDS. Commands only macros call are named _VO_.
-- Ports: every port vo-peers names (rust/vo-services/src/peers/mod.rs) is in the table under "Network and ports" in
-  docs/paired-printers.md, so an operator can let paired printers through a firewall.
+- Ports: every port vo-peers names (rust/vo-services/src/peers/mod.rs), other than on 127.0.0.1, is in the table under
+  "Network and ports" in docs/paired-printers.md, so an operator can let paired printers through a firewall.
 - Files and services: every vo- systemd unit and .vo_ state file the installer names is in docs/under-the-hood.md.
 """
 from __future__ import annotations
@@ -54,6 +54,7 @@ INTERNAL_COMMANDS = {
 # vo-peers' constants, and each port one names, alone or in an address.
 PEERS = REPO_ROOT / "rust/vo-services/src/peers/mod.rs"
 PORT_CONSTANT = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?const (\w+): ([^=;]+)=([^;]+);", re.MULTILINE)
+LOOPBACK = re.compile(r"127\.0\.0\.1:\d+")
 PORT_NUMBER = re.compile(r"(?:\d+(?:\.\d+){3}|[A-Za-z][\w.-]*|[\]}]):(\d{2,5})\b")  # after an address or a host
 
 problems: list[str] = []
@@ -190,12 +191,12 @@ def check_under_the_hood() -> None:
 
 
 def peer_ports(source: str) -> dict[str, str]:
-    """Each port a constant names, and the constant."""
+    """Each port a constant names, and the constant. One on 127.0.0.1 never leaves the printer, so it isn't among them."""
     ports = {}
     for name, kind, value in PORT_CONSTANT.findall(source):
         # A number of its own or at the end of an address, or the one in an address given as text.
         found = re.findall(r"\d+", value.replace("_", ""))[-1:] if "u16" in kind or "SocketAddr" in kind else \
-            PORT_NUMBER.findall(value)
+            PORT_NUMBER.findall(LOOPBACK.sub("", value))
         ports.update(dict.fromkeys(found, name))
     return ports
 
