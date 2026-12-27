@@ -10,6 +10,7 @@ use super::dry;
 use super::frame::CONTENT;
 use super::preheat;
 use super::print_flow::finished::Slip;
+use super::qbox::spool::grams_ink;
 use super::qbox::BoxAction;
 use super::Action;
 use crate::data::bed_dry;
@@ -492,7 +493,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     }
     let (color, present) = slot.map_or((None, false), |sl| (sl.color, sl.present));
     let left = spool.and_then(|sp| sp.left()).map(|left| left as f32);
-    widgets::spool_left(ui, (inner.x + 27.0, row_y + 27.0), 48.0, color, present, false, left);
+    widgets::spool_left(ui, (inner.x + 27.0, row_y + 27.0), 54.0, color, present, false, left);
     let text_x = inner.x + 54.0 + 12.0;
     let text_w = inner.right() - text_x;
     let name = match slot {
@@ -566,7 +567,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                     crate::data::i18n::Language::Japanese => format!("残り {}", format::weight(left, s.language())),
                 },
                 TextStyle::new(13.0, BOLD),
-                ink,
+                grams_ink(ui, spool, ink),
             );
             if let Some(total) = spool.initial_weight.filter(|w| *w > 0.0) {
                 widgets::text_right(

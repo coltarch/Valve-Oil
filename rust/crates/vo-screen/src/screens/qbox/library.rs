@@ -3,7 +3,7 @@
 //! ([`super::spool`]). VO UI's spool page (`components/spoolman/`) does the same.
 
 use super::parts::{pill, pill_width};
-use super::spool::{self, SpoolAct, SpoolPage};
+use super::spool::{self, grams_ink, SpoolAct, SpoolPage};
 use crate::data::qbox::slot_label;
 use crate::data::spool_library::{count, used};
 use crate::data::spoolman::Spool;
@@ -120,7 +120,8 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
         let (style, small) = (TextStyle::new(22.0, BOLD), TextStyle::new(14.0, REGULAR));
         let below = if sp.remaining_weight.is_some() { lh(14.0) } else { 0.0 };
         let y = inner.center_y() - (lh(22.0) + below) / 2.0;
-        let mut left = widgets::text_right(ui, right, y, lh(22.0), &count(sp, s.language()), style, t.ink);
+        let mut left =
+            widgets::text_right(ui, right, y, lh(22.0), &count(sp, s.language()), style, grams_ink(ui, sp, t.ink));
         if below > 0.0 {
             let text = used(sp, s.language());
             left = left.min(widgets::text_right(ui, right, y + lh(22.0), lh(14.0), &text, small, t.ink_2));

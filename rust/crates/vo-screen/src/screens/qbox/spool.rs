@@ -683,7 +683,7 @@ fn sort_label(key: &str) -> &'static str {
 }
 
 /// "412 g" and "of 1 kg".
-fn amounts(sp: &Spool, language: Language) -> (String, Option<String>) {
+pub fn amounts(sp: &Spool, language: Language) -> (String, Option<String>) {
     let left = sp.remaining_weight.map_or_else(|| "—".to_string(), |w| format::weight(w.max(0.0), language));
     let of = sp.initial_weight.map(|w| match language {
         Language::Hungarian => format!("/ {}", format::weight(w, language)),
@@ -694,6 +694,15 @@ fn amounts(sp: &Spool, language: Language) -> (String, Option<String>) {
         Language::Russian => format!("из {}", format::weight(w, language)),
     });
     (left, of)
+}
+
+/// The color of a spool's grams: the warning color on a low one, else `ink`.
+pub fn grams_ink<A: Clone + PartialEq>(ui: &Ui<A>, spool: &Spool, ink: Color) -> Color {
+    if spool.low() {
+        ui.theme.warn
+    } else {
+        ink
+    }
 }
 
 /// VO UI's `SpoolIcon`: the filament color in a ring showing how much is left, `size` across, centred at (cx, cy).
@@ -1049,7 +1058,7 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
     }
     let (left, of) = if own { (count(sp, language), None) } else { amounts(sp, language) };
     let top = r.center_y() - (lh(16.0) * 0.95 + lh(13.0)) / 2.0;
-    let lw = widgets::text_right(ui, right, top, lh(16.0), &left, TextStyle::new(16.0, BOLD), t.ink);
+    let lw = widgets::text_right(ui, right, top, lh(16.0), &left, TextStyle::new(16.0, BOLD), grams_ink(ui, sp, t.ink));
     let mut amount_w = right - lw;
     if let Some(of) = &of {
         let ow = right

@@ -5,7 +5,7 @@
 //! Sizes are CSS pixels on the upright 800x480 screen, the mockups' units.
 
 use super::frame::Ui;
-use super::step::{filament_radius, Item, Ring, SpoolLook, Step};
+use super::step::{filament_degrees, Item, Ring, SpoolLook, Step};
 use crate::data::printer::TempLog;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
@@ -430,7 +430,7 @@ pub fn spool_left<A: Clone + PartialEq>(
         color,
         present,
         loaded,
-        filament: filament_radius(size / 2.0, left),
+        degrees: filament_degrees(left),
         surface: t.surface,
         ink_3: t.ink_3,
         line_strong: t.line_strong,
