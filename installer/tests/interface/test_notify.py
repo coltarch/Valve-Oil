@@ -336,10 +336,18 @@ class NotifyCase:
         self.assertEqual((question["mine"]["name"], question["theirs"]["name"], question["same"], question["printer"]),
                          ("Phone", "Plus phone", False, OTHER))
         self.assertEqual(question["theirs"]["address"], "ntfys://v...c")
+        # It changes on the other printer while the operator looks at it.
+        self.give({"id": THEIRS, "order": 1001, "value": service("Shed phone", SECRET)})
+        before = self.changes()
+        status, refused = self.call("POST", "/share/v1/notifications/questions",
+                                    {"answers": [{"id": question["id"], "join": "theirs"}]})
+        self.assertEqual((status, list(refused)), (409, ["message"]))
+        self.assertEqual((self.changes(), self.names()), (before, ["Phone", "Mail"]))
+        [question] = self.call("GET", "/share/v1/notifications/questions")[1]["questions"]
         status, left = self.call("POST", "/share/v1/notifications/questions",
                                  {"answers": [{"id": question["id"], "join": "theirs"}]})
         self.assertEqual((status, left["questions"]), (200, []))
-        self.assertEqual(self.names(), ["Plus phone", "Mail"])
+        self.assertEqual(self.names(), ["Shed phone", "Mail"])
         self.assertIn({"joined": min(self.changes())}, [change["value"] for change in self.changes().values()])
         # The printer's messages go there once.
         self.moonraker.status_update({"print_stats": {"state": "printing", "filename": "cube.gcode"}})

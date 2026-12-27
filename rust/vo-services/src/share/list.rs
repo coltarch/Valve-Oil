@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 use vo_common::{jobs, paths};
 
 use super::memory::Rows;
-use super::{root, Arrival, Ask, Change, Item, Log, Table, Verdict, GROUP};
+use super::{outdated, question, root, Arrival, Ask, Change, Item, Log, Refused, Table, Verdict, GROUP};
 use crate::addons;
 
 /// The items the operator said are two although they look the same, in the value printers send.
@@ -43,6 +43,8 @@ pub struct Rules<'a> {
 /// An item from another printer that looks like one in the list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Question {
+    /// Its own ([`question`]), for the two as they are here.
+    pub id: String,
     pub mine: Entry,
     pub theirs: Entry,
     /// The printer that changed it last.
@@ -122,7 +124,7 @@ pub fn idle() -> bool {
 
 /// A question as both UIs read it, with both items as `shown` gives them.
 pub fn asked(question: &Question, shown: &dyn Fn(&Entry) -> Value) -> Value {
-    json!({"id": question.theirs.id, "mine": shown(&question.mine), "theirs": shown(&question.theirs),
+    json!({"id": question.id, "mine": shown(&question.mine), "theirs": shown(&question.theirs),
            "same": question.mine.value == question.theirs.value, "printer": question.printer})
 }
 
@@ -161,6 +163,8 @@ impl List {
     fn item(&self, id: &str) -> Option<(Item, Value, Vec<String>)> {
         let item = done(self.rows.get(&done(root(&self.rows, id))))?;
         let (value, apart) = parted(item.value.as_ref().filter(|_| !item.deleted)?);
+        // One of them may have become another item since.
+        let apart = apart.iter().map(|id| done(root(&self.rows, id))).collect();
         Some((item, value, apart))
     }
 
@@ -252,6 +256,7 @@ impl List {
             });
             match mine {
                 Some(((_, mine), _)) => settled.questions.push(Question {
+                    id: question(&item, self.item(&mine.id).map(|(mine, ..)| mine).as_ref(), me),
                     mine: mine.clone(),
                     theirs,
                     printer: item.by(me).to_string(),
@@ -310,14 +315,26 @@ impl List {
         (state.log, state.last)
     }
 
-    /// Take the operator's answers to `questions`, by the ID of the other printer's item. One that isn't asked any
-    /// more was answered elsewhere.
-    pub fn answer(&mut self, log: &Log, me: &str, questions: &[Question], answers: &[(String, Verdict)]) {
-        for (id, verdict) in answers {
-            let Some(question) = questions.iter().find(|question| question.theirs.id == *id) else {
-                continue;
-            };
+    /// Take the operator's answers to `questions`, by their IDs, or none of them when one is [`outdated`].
+    pub fn answer(
+        &mut self,
+        log: &Log,
+        me: &str,
+        questions: &[Question],
+        answers: &[(String, Verdict)],
+    ) -> Result<(), Refused> {
+        let mut open: BTreeMap<&str, &Question> = questions
+            .iter()
+            .map(|question| (question.id.as_str(), question))
+            .collect();
+        let answers: Option<Vec<(&Question, &Verdict)>> = answers
+            .iter()
+            .map(|(id, verdict)| Some((open.remove(id.as_str())?, verdict)))
+            .collect();
+        for (question, verdict) in answers.ok_or_else(outdated)? {
             let (mine, theirs) = (&question.mine, &question.theirs);
+            // The one here may have got another printer's values by an earlier one of these answers.
+            let held = self.item(&mine.id).map(|(_, value, _)| value);
             let value = match verdict {
                 Verdict::Keep(_) => {
                     if let Some((item, value, mut apart)) = self.item(&theirs.id) {
@@ -326,7 +343,7 @@ impl List {
                     }
                     continue;
                 }
-                Verdict::JoinMine => &mine.value,
+                Verdict::JoinMine => held.as_ref().unwrap_or(&mine.value),
                 Verdict::JoinTheirs => &theirs.value,
             };
             let mut apart = Vec::new();
@@ -340,6 +357,7 @@ impl List {
                 self.change(log, &stays, Some(with_apart(value, &apart)));
             }
         }
+        Ok(())
     }
 }
 
@@ -447,9 +465,9 @@ mod tests {
             let questions = self.settled().questions;
             let answers: Vec<_> = questions
                 .iter()
-                .map(|question| (question.theirs.id.clone(), verdict.clone()))
+                .map(|question| (question.id.clone(), verdict.clone()))
                 .collect();
-            self.shared.answer(&self.log, &self.me, &questions, &answers);
+            self.shared.answer(&self.log, &self.me, &questions, &answers).unwrap();
         }
     }
 
@@ -595,6 +613,62 @@ mod tests {
             assert_eq!(printer.list.len(), 1);
             assert_eq!(printer.list[0].id, uuid_of(1));
             assert_eq!(printer.names(), three[0].names());
+        }
+    }
+
+    #[test]
+    fn an_answer_is_only_for_the_values_that_were_asked_about() {
+        for theirs_changes in [false, true] {
+            let mut both = pair(
+                vec![item(1, "PLA", 220), item(2, "ABS", 270)],
+                vec![item(3, "PLA", 215), item(4, "ABS", 265)],
+            );
+            let ids: Vec<String> = both[0]
+                .settled()
+                .questions
+                .into_iter()
+                .map(|question| question.id)
+                .collect();
+            assert_eq!(ids.len(), 2);
+            let changed = usize::from(theirs_changes);
+            both[changed].list[0].value["heat"] = json!(230);
+            meet(&mut both);
+            let one = &mut both[0];
+            let (questions, before) = (one.settled().questions, one.shared.clone());
+            let answer = |one: &mut Printer, ids: &[&String]| {
+                let answers: Vec<_> = ids.iter().map(|id| (id.to_string(), Verdict::JoinTheirs)).collect();
+                one.shared.answer(&one.log, &one.me, &questions, &answers)
+            };
+            // The other question is as it was, and isn't answered either.
+            assert_eq!(answer(one, &[&ids[1], &ids[0]]).unwrap_err().0, 409);
+            assert_eq!(answer(one, &[&ids[1], &ids[1]]).unwrap_err().0, 409);
+            assert_eq!(one.shared, before);
+            answer(one, &[&ids[1]]).unwrap();
+            assert_eq!(one.settled().questions.len(), 1);
+        }
+    }
+
+    #[test]
+    fn answers_about_one_item_in_one_call_add_up() {
+        for last in [Verdict::JoinMine, Verdict::Keep(None)] {
+            let mut one = Printer::new(1, vec![item(5, "PLA", 220)]);
+            for (number, heat) in [(2, 215), (3, 210)] {
+                one.ask(&mut Printer::new(number, vec![item(number, "PLA", heat)]));
+            }
+            let questions = one.settled().questions;
+            let answers: Vec<_> = questions
+                .iter()
+                .map(|question| question.id.clone())
+                .zip([Verdict::JoinTheirs, last.clone()])
+                .collect();
+            one.shared.answer(&one.log, &one.me, &questions, &answers).unwrap();
+            assert_eq!(one.look().questions, []);
+            let kept = if last == Verdict::JoinMine {
+                &[("PLA", 215)][..]
+            } else {
+                &[("PLA", 215), ("PLA", 210)]
+            };
+            assert_eq!(one.names(), kept);
         }
     }
 

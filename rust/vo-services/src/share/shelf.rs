@@ -285,7 +285,7 @@ impl<H: Home> Owner for Shelf<H> {
     fn answer(&self, answers: &[(String, Verdict)]) -> Answer {
         let mut round = self.round()?;
         let questions = round.settled.questions.clone();
-        round.change(|list, inner, group, _| list.answer(&inner.log, &group.me, &questions, answers))?;
+        round.change(|list, inner, group, _| list.answer(&inner.log, &group.me, &questions, answers))??;
         drop(round);
         Ok(self.round()?.questions())
     }
