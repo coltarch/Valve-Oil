@@ -152,7 +152,7 @@ impl World {
         });
         let others: Vec<Value> = others.collect();
         let list = json!({"id": me.id.to_string(), "count": 1, "sign": me.sign.text(), "run": 0,
-                          "cookie": Secret::new().text(), "share": {}, "since": {}, "printers": others, "former": [],
+                          "share": {}, "since": {}, "printers": others, "former": [],
                           "accepted": null, "dismissed": []});
         std::fs::write(me.folder.join("printers.json"), list.to_string()).unwrap();
     }

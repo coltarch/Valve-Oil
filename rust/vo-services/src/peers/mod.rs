@@ -642,7 +642,6 @@ impl Service {
                     Err(error) => return Refusal::new(error.status, error.message).reply(),
                 };
                 match (method.as_str(), parts) {
-                    ("POST", ["enter"]) => return self.enter(),
                     ("POST", ["questions", kind]) => self.answer_questions(kind, &Value::Object(body)),
                     (method, parts) => self.act(method, parts, &body).map(|()| {
                         self.push();
@@ -728,31 +727,16 @@ impl Service {
         Ok(answer?)
     }
 
-    /// Give a browser that got through Moonraker's login the cookie for `/printer/`.
-    fn enter(&self) -> Reply {
-        let mut inner = self.lock();
-        match inner.book.group() {
-            Ok(group) => Reply::json(200, &json!({})).header("Set-Cookie", &access::cookie(&group.cookie)),
-            Err(why) => Refusal::new(500, why).reply(),
-        }
-    }
-
     /// Whether, and to which address, nginx passes a browser on for `/printer/<id>/`.
     fn route(&self, request: &Request, id: &str) -> Reply {
-        let secret = match self.lock().book.group() {
-            Ok(group) => group.cookie.clone(),
-            Err(why) => return Refusal::new(503, why).reply(),
-        };
-        if !request
-            .header("Cookie")
-            .is_some_and(|cookie| access::has_cookie(&secret, cookie))
-        {
-            let from: Option<IpAddr> = request.header("X-Real-IP").and_then(|from| from.trim().parse().ok());
-            match from.map_or(Some(false), |from| self.trust.lets_in(from)) {
-                Some(true) => {}
-                Some(false) => return Reply::empty(401),
-                None => return Reply::empty(503),
-            }
+        if let Err(why) = self.lock().book.group() {
+            return Refusal::new(503, why).reply();
+        }
+        let from: Option<IpAddr> = request.header("X-Real-IP").and_then(|from| from.trim().parse().ok());
+        match from.map_or(Some(false), |from| self.trust.lets_in(from)) {
+            Some(true) => {}
+            Some(false) => return Reply::empty(401),
+            None => return Reply::empty(503),
         }
         let refused = |reason| Reply::empty(403).header("X-VO-Reason", reason);
         let known = |id: &Id| {
