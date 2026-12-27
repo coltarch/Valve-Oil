@@ -16,7 +16,7 @@ use crate::screens::print_flow::{
 };
 use crate::screens::Action;
 use crate::ui::keypad::{self, Key};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::time::Instant;
 
 /// The least time between moves of the toolhead marker on Objects. Klipper reports the toolhead once a second, so the
@@ -119,6 +119,7 @@ impl App {
                 self.view.print.toolhead = Some((at, now));
             }
         }
+        self.read_outlines(showing);
         // The subscription follows `extra` at the end of the loop's pass (App::subscription_tick).
         if showing == !self.state.printer.extra.is_empty() {
             return;
@@ -129,6 +130,18 @@ impl App {
         } else {
             printer.extra = Map::new();
             printer.status.remove("toolhead");
+        }
+    }
+
+    /// Asks for the objects' outlines as Objects opens and when its objects change, unless the subscription has them.
+    fn read_outlines(&mut self, showing: bool) {
+        let objects = self.state.printer.get("exclude_object", "objects");
+        if !showing || !objects::outline_missing(objects) {
+            self.outlines_for = None;
+        } else if self.outlines_for.as_ref() != Some(objects) {
+            self.outlines_for = Some(objects.clone());
+            let query = json!({"objects": {"exclude_object": ["objects"]}});
+            self.request("printer.objects.query", query, Req::Outlines);
         }
     }
 

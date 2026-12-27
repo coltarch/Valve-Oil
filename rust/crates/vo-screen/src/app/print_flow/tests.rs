@@ -503,6 +503,42 @@ fn objects_by_the_print_title_opens_objects() {
     assert!(!frame(&a).hits.iter().any(|(_, hit)| *hit == Action::Print(PrintAction::Objects)));
 }
 
+/// QIDI's Moonraker leaves the outlines out of the subscription (issue #935), so Objects queries them.
+#[test]
+fn objects_reads_the_outlines_the_subscription_lacks() {
+    let mut a = app();
+    (a.state, a.view) = crate::fixture::load(Path::new("tests/fixtures/objects-dots.json")).unwrap();
+    let asked = |a: &App| a.pending.values().filter(|r| matches!(r, Req::Outlines)).count();
+    let shapes = |a: &App| frame(a).items.iter().filter(|i| matches!(i.step, Step::Polygon { .. })).count();
+    let page = a.view.print.page;
+    a.view.print.page = Page::Main;
+    a.print_tick(Instant::now());
+    assert_eq!(asked(&a), 0, "only while Objects shows");
+
+    a.view.print.page = page;
+    a.print_tick(Instant::now());
+    a.print_tick(Instant::now());
+    assert_eq!((asked(&a), shapes(&a)), (1, 0));
+
+    let mut objects = a.state.printer.get("exclude_object", "objects").clone();
+    let count = objects.as_array().unwrap().len();
+    for o in objects.as_array_mut().unwrap() {
+        let (x, y) = (o["center"][0].as_f64().unwrap(), o["center"][1].as_f64().unwrap());
+        o["polygon"] = json!([[x - 4.0, y - 4.0], [x + 4.0, y - 4.0], [x + 4.0, y + 4.0], [x - 4.0, y + 4.0]]);
+    }
+    a.pending.clear();
+    a.reply(Req::Outlines, json!({"status": {"exclude_object": {"objects": objects}}}));
+    a.print_tick(Instant::now());
+    assert_eq!((asked(&a), shapes(&a)), (0, count));
+
+    // Another object defined, as the file's start is read.
+    let mut more = a.state.printer.get("exclude_object", "objects").clone();
+    more.as_array_mut().unwrap().push(json!({"name": "Z", "center": [50, 50]}));
+    a.state.printer.merge(&json!({"exclude_object": {"objects": more}}));
+    a.print_tick(Instant::now());
+    assert_eq!((asked(&a), shapes(&a)), (1, count));
+}
+
 #[test]
 fn heater_keypad_opens_from_the_chart_and_goes_back_to_it() {
     let mut a = app();
