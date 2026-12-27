@@ -67,7 +67,7 @@ Paired printers talk to each other directly on your network. **No port has to be
 | TCP 443 | Each printer to GitHub | Checking for updates, and downloading one that no paired printer has | Yes |
 | TCP 7140 | Inside each printer only | The pairing service | It can't be reached from the network |
 
-Printers send the UDP announcements every 5 seconds whether they are paired or not, because QIDI's apps find printers by them. They hold the printer's name, model, and address.
+Printers send a UDP announcement every 5 seconds, to one of the two ports in turn, whether they are paired or not. QIDI's apps find printers by them, and paired printers listen for the same ones. Each holds the printer's name, model, IP address, serial number, MAC address, Wi-Fi signal, and whether it's printing, and any device on the network can read it.
 
 Any device on your network can ask a printer for its name, model, Valve Oil version, and whether it can pair. Everything else is only for the paired printers. Each pair of printers has its own key, which never leaves them.
 
