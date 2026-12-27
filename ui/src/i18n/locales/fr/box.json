@@ -119,6 +119,7 @@
       "feed_length": "Longueur d’alimentation"
     },
     "reset_all_confirm": "Remettre tous les réglages de mouvement de la Box et toutes les valeurs par emplacement aux valeurs par défaut ?",
+    "reset_field": "Remettre {{name}} à {{value}}",
     "reset_slot": "Réinitialiser l’emplacement",
     "reset_slot_confirm": "Effacer toutes les valeurs propres à l’emplacement {{slot}} ?",
     "slot_same": "Comme tous les emplacements",
