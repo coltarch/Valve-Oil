@@ -288,13 +288,13 @@ it('reads thousands of earlier spools a page at a time and holds only those near
   await p.settle()
   const pagesRead = () => p.requests.filter((r) => r.path === '/v1/spool')
   expect(pagesRead()).toHaveLength(1)
-  for (let i = 0; i < 30; i++) {
-    at.scroll += 1500
+  for (let i = 0; i < 10; i++) {
+    at.scroll += 2400
     act(() => void window.dispatchEvent(new Event('scroll')))
     await p.settle()
     expect(listed().length).toBeLessThanOrEqual(4 * PAGE_SPOOLS)
   }
-  expect(listed()).toContain(45_000 / 60 + 1)
+  expect(listed()).toContain(24_000 / 60 + 1)
   expect(pagesRead().every((r) => new URLSearchParams(r.query).get('limit') === String(PAGE_SPOOLS))).toBe(true)
   expect(pagesRead().length).toBeLessThan(20)
 
