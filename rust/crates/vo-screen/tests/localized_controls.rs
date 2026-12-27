@@ -497,7 +497,7 @@ fn crowded_dots_have_no_names_and_take_their_own_taps() {
             _ => None,
         })
         .collect();
-    let parts = objects::parts(&state.printer);
+    let parts = objects::parts(&state.printer, &state.outlines);
     assert_eq!(dots.len(), parts.len());
     for ((x, y), (part, left_out)) in dots.iter().zip(&parts) {
         for (dx, dy) in [(0.0, 0.0), (-6.0, 0.0), (6.0, 0.0), (0.0, -6.0), (0.0, 6.0)] {
@@ -510,5 +510,41 @@ fn crowded_dots_have_no_names_and_take_their_own_taps() {
     let list = frame.items.iter().filter(|i| matches!(&i.step, Step::Text { text, .. } if text.starts_with("DOWEL")));
     for item in list {
         assert!(item.bounds.x > 500, "a name is drawn over the map: {:?}", item.bounds);
+    }
+}
+
+/// The same parts with their outlines, small ones and ones that run into each other: a tap on a part's middle is its own.
+#[test]
+fn crowded_outlines_take_their_own_taps() {
+    let renderer = Renderer::new();
+    for half in [4.0, 20.0] {
+        let (mut state, view) = fixture::load(&path("objects-dots")).expect("fixture");
+        let dots = screens::build(&state, &Look::new(&state.identity), &view, &renderer.fonts, None);
+        let mut outlines = state.printer.get("exclude_object", "objects").clone();
+        for o in outlines.as_array_mut().expect("objects") {
+            let (x, y) = (o["center"][0].as_f64().unwrap(), o["center"][1].as_f64().unwrap());
+            o["polygon"] = serde_json::json!([
+                [x - half, y - half],
+                [x + half, y - half],
+                [x + half, y + half],
+                [x - half, y + half]
+            ]);
+        }
+        state.outlines = outlines;
+        let frame = screens::build(&state, &Look::new(&state.identity), &view, &renderer.fonts, None);
+        let centers = dots.items.iter().filter_map(|item| match item.step {
+            Step::Circle { cx, cy, r: 6.0, fill: Some(_), .. } => Some((cx, cy)),
+            _ => None,
+        });
+        let parts = objects::parts(&state.printer, &state.outlines);
+        for ((x, y), (part, left_out)) in centers.zip(&parts) {
+            assert_eq!(part.polygon.len(), 4);
+            if *left_out != PartState::LeftOut {
+                for (dx, dy) in [(0.0, 0.0), (-6.0, 0.0), (6.0, 0.0), (0.0, -6.0), (0.0, 6.0)] {
+                    let own = Action::Print(PrintAction::Ask(part.name.clone()));
+                    assert_eq!(frame.hit_at(x + dx, y + dy), Some(own), "{} at {dx}, {dy}", part.name);
+                }
+            }
+        }
     }
 }

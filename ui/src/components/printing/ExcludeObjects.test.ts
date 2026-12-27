@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-// A file can give an object's centre without its outline (issue #935). Its dot on the map works as an outline does.
+// QIDI's Moonraker reports an object's centre without its outline (issue #935), and Klipper can have none after a power-loss
+// resume. Its dot on the map then works as an outline does.
 import { createElement, Fragment } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, button, click, render } from '../../test/dom'
@@ -8,7 +9,7 @@ const sent = vi.hoisted(() => [] as string[])
 vi.mock('../control/common', async (original) => ({ ...(await original<typeof import('../control/common')>()), send: (g: string) => void sent.push(g) }))
 
 vi.stubGlobal('location', { search: '', origin: 'http://localhost', protocol: 'http:', host: 'localhost' })
-const { printer } = await import('../../state/printer')
+const { client, printer } = await import('../../state/printer')
 const { AskHost } = await import('../ui')
 const { ExcludeObjectsDialog } = await import('./ExcludeObjects')
 
@@ -18,6 +19,48 @@ function map() {
   const shape = (name: string) => [...svg.querySelectorAll('g')].find((g) => g.querySelector('title')?.textContent === name)!
   return { svg, shape }
 }
+// QIDI's Moonraker takes the outlines out of the subscription, so they're queried (state/object-outlines.ts).
+describe('the outlines the subscription lacks', () => {
+  const square = (x: number, y: number) => [[x - 4, y - 4], [x + 4, y - 4], [x + 4, y + 4], [x - 4, y + 4]]
+  const define = (objects: object[]) => printer.set((s) => ({ ...s, klippy: 'ready', status: { ...s.status, exclude_object: { objects, excluded_objects: [], current_object: null } } }))
+  const show = () => act(async () => void render(createElement(ExcludeObjectsDialog, { onClose: () => {} })))
+  const query = (answer: () => Promise<unknown>) => vi.spyOn(client, 'call').mockImplementation(answer as never)
+  const answer = (objects: object[]) => async () => ({ status: { exclude_object: { objects } } })
+
+  it('are queried once for a list of objects, and drawn', async () => {
+    const call = query(answer([{ name: 'A', center: [50, 50], polygon: square(50, 50) }, { name: 'B', center: [90, 90], polygon: square(90, 90) }]))
+    define([{ name: 'A', center: [50, 50] }, { name: 'B', center: [90, 90] }])
+    await show()
+    expect(call.mock.calls).toEqual([['printer.objects.query', { objects: { exclude_object: ['objects'] } }]])
+    expect(map().svg.querySelectorAll('polygon')).toHaveLength(2)
+    expect(map().svg.querySelector('circle')).toBeNull()
+    await act(async () => printer.set((s) => ({ ...s, status: { ...s.status, exclude_object: { ...s.status.exclude_object, current_object: 'A' } } })))
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('are queried again for the next print, and never drawn for an object somewhere else', async () => {
+    query(() => new Promise(() => {}))
+    define([{ name: 'A', center: [70, 70] }, { name: 'B', center: [90, 90] }])
+    await show()
+    expect(map().shape('A').querySelector('circle')).not.toBeNull()
+    expect(map().shape('B').querySelector('polygon')).not.toBeNull()
+  })
+
+  it('stay dots when the query fails', async () => {
+    query(() => Promise.reject(new Error('Klippy Host not connected')))
+    define([{ name: 'C', center: [50, 50] }])
+    await show()
+    expect(map().svg.querySelectorAll('circle')).toHaveLength(1)
+  })
+
+  it('aren’t queried when the subscription has them', async () => {
+    const call = query(answer([]))
+    define([{ name: 'A', center: [50, 50], polygon: square(50, 50) }])
+    await show()
+    expect(call).not.toHaveBeenCalled()
+  })
+})
+
 const pick = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
 describe('an object without an outline on the exclude map', () => {

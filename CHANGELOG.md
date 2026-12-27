@@ -1,5 +1,8 @@
 # Changelog
 
+## 26.12.26.1
+- **Exclude objects** in Valve Oil UI, the G-code preview during a print, and **Objects** on the VO screen now show each object's shape. Before, every object was a dot, because QIDI's software leaves the shapes out of what it sends. After a print resumes from a power loss, its objects are still dots, and you can exclude them the same way. See [issue #935](https://github.com/thelegendtubaguy/valve-oil/issues/935).
+
 ## 26.12.24.1
 - Valve Oil now moves the QIDI Box's filament itself, the same way on the Max 4, Plus 5, Smart 5, Q2, and Q2C. It runs loads, unloads, ejects, tool changes, the run to the hub after you insert filament, tag reads, runouts, and the feed during a print. QIDI's own Box code did these differently on each printer, and Valve Oil could only work around its faults. The buttons, console commands, and slicer G-code stay the same, and uninstalling Valve Oil gives the Box back to QIDI's code. Fluidd's Box card no longer follows a load or unload while it runs, so watch it, retry it, or stop it in Valve Oil UI or on the VO screen. See [QIDI Box](docs/qidi-box.md) and [issue #856](https://github.com/thelegendtubaguy/valve-oil/issues/856).
 - A QIDI Box now needs the Valve Oil Box firmware on every printer. The update flashes every USB Box that this release supports, as before. A Box without it, such as one you put back on QIDI's firmware with `./box-firmware.sh restore`, is left out until it's flashed. You can still unload and eject its slots, and the printer prints from your other Boxes or the external spool. Valve Oil UI and the VO screen say which Box it is and what to do. See [A Box that's left out](docs/qidi-box.md#a-box-thats-left-out).

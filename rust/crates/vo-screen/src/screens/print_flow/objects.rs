@@ -43,12 +43,30 @@ pub enum PartState {
     LeftOut,
 }
 
+/// Whether any of `exclude_object`'s objects came without its outline. QIDI's Moonraker takes the outlines out of the
+/// subscription (klippy_connection.py, the same on every printer) but not out of a query, which the app then asks.
+pub fn outline_missing(objects: &Value) -> bool {
+    objects.as_array().is_some_and(|a| a.iter().any(|o| o.get("polygon").is_none()))
+}
+
 fn point(v: &Value) -> Option<(f64, f64)> {
     Some((v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
 }
 
-/// `useExcludeObject`: the objects, with each one's state.
-pub fn parts(p: &Printer) -> Vec<(Part, PartState)> {
+fn polygon(o: &Value) -> Vec<(f64, f64)> {
+    o.get("polygon").and_then(Value::as_array).map_or(Vec::new(), |a| a.iter().filter_map(point).collect())
+}
+
+/// `useExcludeObject` and `useOutlines`: the objects, with each one's state, and their outlines from `outlines`, the
+/// objects as queried, where the subscription has none. The next print can define an object of the same name somewhere
+/// else, so the center has to match too.
+pub fn parts(p: &Printer, outlines: &Value) -> Vec<(Part, PartState)> {
+    let queried = |i: usize, o: &Value| {
+        let same = |q: &&Value| q.get("name") == o.get("name") && q.get("center") == o.get("center");
+        // Klipper sorts both lists by name, so an object is nearly always at the same place in each.
+        let found = outlines.get(i).filter(same).or_else(|| outlines.as_array()?.iter().find(same));
+        found.map_or(Vec::new(), polygon)
+    };
     let excluded: Vec<&str> = p
         .get("exclude_object", "excluded_objects")
         .as_array()
@@ -58,12 +76,10 @@ pub fn parts(p: &Printer) -> Vec<(Part, PartState)> {
         .as_array()
         .map(|a| {
             a.iter()
-                .filter_map(|o| {
+                .enumerate()
+                .filter_map(|(i, o)| {
                     let name = o.get("name")?.as_str()?.to_string();
-                    let polygon = o
-                        .get("polygon")
-                        .and_then(Value::as_array)
-                        .map_or(Vec::new(), |a| a.iter().filter_map(point).collect());
+                    let polygon = if o.get("polygon").is_some() { polygon(o) } else { queried(i, o) };
                     let state = if excluded.contains(&name.as_str()) {
                         PartState::LeftOut
                     } else if name == current {
@@ -128,7 +144,7 @@ fn color(ui: &Ui<Action>, state: PartState) -> Color {
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let p = &s.printer;
-    let all = parts(p);
+    let all = parts(p, &s.outlines);
     let map_card = Rect::new(CONTENT.x, CONTENT.y, MAP + 20.0, CONTENT.h);
     widgets::card(ui, map_card);
     let picked = match &view.overlay {
@@ -174,9 +190,8 @@ fn plate(
     let ox = m.x as f64 + 10.0 + ((span - (x1 - x0)) * scale) / 2.0;
     let oy = m.y as f64 + 10.0 + ((span - (y1 - y0)) * scale) / 2.0;
     let at = |(x, y): (f64, f64)| (((x - x0) * scale + ox) as f32, ((y1 - y) * scale + oy) as f32);
-    // The objects drawn as dots, whose touch targets share the space between them.
-    let dots: Vec<(f32, f32)> =
-        all.iter().filter(|(p, _)| p.polygon.len() < 3).filter_map(|(p, _)| p.center.map(at)).collect();
+    // The objects' centers, whose touch targets share the space between them.
+    let centers: Vec<(f32, f32)> = all.iter().filter_map(|(p, _)| p.center.map(at)).collect();
     for (part, state) in all {
         let c = color(ui, *state);
         let gone = *state == PartState::LeftOut;
@@ -207,8 +222,18 @@ fn plate(
             let dot = at(center);
             ui.push(Step::Circle { cx: dot.0, cy: dot.1, r: 6.0, fill: Some(c), stroke: None });
             if !gone {
-                ui.hit(dot_target(dot, &dots), ask(&part.name));
+                ui.hit(center_target(dot, (0.0, 0.0), &centers), ask(&part.name));
             }
+        }
+    }
+    // Over the outlines' own targets, which overlap on a crowded plate.
+    for (part, _) in all.iter().filter(|(p, state)| p.polygon.len() >= 3 && *state != PartState::LeftOut) {
+        if let Some(center) = part.center.map(at) {
+            let (mut rx, mut ry) = (0.0_f32, 0.0_f32);
+            for (x, y) in part.polygon.iter().map(|v| at(*v)) {
+                (rx, ry) = (rx.max((x - center.0).abs()), ry.max((y - center.1).abs()));
+            }
+            ui.hit(center_target(center, (rx, ry), &centers), ask(&part.name));
         }
     }
     // The toolhead: a ring and dot with crosshairs, on whole pixels, where the app last read it (once a second).
@@ -227,11 +252,13 @@ fn plate(
     }
 }
 
-/// A dot's touch target: up to 20 px each way, and no farther than halfway to each other dot along the axis they are
-/// farther apart on, so a tap goes to the dot it's on and never to a neighbour drawn after it.
-fn dot_target((x, y): (f32, f32), dots: &[(f32, f32)]) -> Rect {
-    let (mut left, mut top, mut right, mut bottom) = (x - 20.0, y - 20.0, x + 20.0, y + 20.0);
-    for (ox, oy) in dots {
+/// The touch target around an object's center: `reach` each way, how far its outline goes, or 20 px if that's more, and
+/// no farther than halfway to each other object's center along the axis they are farther apart on, so a tap on an
+/// object's middle never goes to a neighbour drawn after it.
+fn center_target((x, y): (f32, f32), reach: (f32, f32), centers: &[(f32, f32)]) -> Rect {
+    let (rx, ry) = (reach.0.max(20.0), reach.1.max(20.0));
+    let (mut left, mut top, mut right, mut bottom) = (x - rx, y - ry, x + rx, y + ry);
+    for (ox, oy) in centers {
         let (dx, dy) = (ox - x, oy - y);
         let (mx, my) = (x + dx / 2.0, y + dy / 2.0);
         if dx.abs() >= dy.abs() {
@@ -339,7 +366,7 @@ mod tests {
             "excluded_objects": ["clip_3"],
             "current_object": "stand"
         }}));
-        let all = parts(&p);
+        let all = parts(&p, &Value::Null);
         assert_eq!(
             all.iter().map(|(o, st)| (o.name.as_str(), *st)).collect::<Vec<_>>(),
             vec![("stand", PartState::Now), ("clip_1", PartState::Printing), ("clip_3", PartState::LeftOut)]
@@ -351,13 +378,32 @@ mod tests {
     }
 
     #[test]
+    fn queried_outlines_go_to_the_same_object_in_the_same_place() {
+        let square = json!([[0, 0], [10, 0], [10, 10]]);
+        let mut p = Printer::default();
+        p.merge(&json!({"exclude_object": {"objects": [
+            {"name": "a", "center": [1, 2]}, {"name": "b", "center": [3, 4]}, {"name": "c", "center": [5, 6]}
+        ]}}));
+        // Of the print before: a stood somewhere else, and c isn't at the same place in the list.
+        let outlines = json!([
+            {"name": "a", "center": [9, 9], "polygon": square},
+            {"name": "c", "center": [5, 6], "polygon": square}
+        ]);
+        let corners = |outlines: &Value| parts(&p, outlines).iter().map(|(o, _)| o.polygon.len()).collect::<Vec<_>>();
+        assert_eq!(corners(&outlines), vec![0, 0, 3]);
+        assert_eq!(corners(&Value::Null), vec![0, 0, 0]);
+        assert!(outline_missing(p.get("exclude_object", "objects")));
+        assert!(!outline_missing(&json!([{"name": "a", "polygon": []}])) && !outline_missing(&Value::Null));
+    }
+
+    #[test]
     fn the_count_is_the_parts() {
         let mut p = Printer::default();
         p.merge(&json!({"exclude_object": {
             "objects": [{"name": "a"}, {"center": [1, 2]}, {"name": "b"}, {"name": "c"}],
             "excluded_objects": ["b", "gone", "c"],
         }}));
-        let all = parts(&p);
+        let all = parts(&p, &Value::Null);
         let out = all.iter().filter(|(_, st)| *st == PartState::LeftOut).count();
         assert_eq!(count(&p), (all.len(), out));
         assert_eq!(count(&p), (3, 2));
