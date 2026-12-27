@@ -6,6 +6,7 @@ import { CancelButton, Dialog, Field, Loading, Notice, confirmDelete } from '../
 import { attempt } from '../toast'
 import { Spool as SlotIcon } from '../Spool'
 import { useBusy } from '../../lib/browser'
+import { usePrinterNames } from '../../state/peers'
 import { useKlippyReady } from '../../state/printer'
 import type { QidiBoxSlot } from '../../state/box'
 import { brandedName, slotTitle } from '../box/filament-choices'
@@ -14,7 +15,7 @@ import { EarlierSpools } from './EarlierSpools'
 import { SpoolIcon } from './SpoolIcon'
 import { newSpoolCommand, spoolCounts, spoolName, weightFields, type WeightEntry } from './library'
 import { changeSlotSpool, deleteSpool, saveWeights, useSlotSpool } from './library-store'
-import type { Spool } from './spoolman'
+import { spoolNumber, type Spool } from './spoolman'
 
 export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () => void }) {
   const held = useSlotSpool(slot.index)
@@ -24,6 +25,7 @@ export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () =>
   const [entry, setEntry] = useState<({ spool: Spool } & WeightEntry) | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [busy, whileBusy] = useBusy()
+  const nameOf = usePrinterNames()
   const spool = !entry || held?.spool?.id === entry.spool.id ? held?.spool : entry.spool
   const fields = spool && weightFields(spool, entry ?? {})
 
@@ -38,7 +40,7 @@ export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () =>
     if (await run(() => changeSlotSpool(slot.index, newSpoolCommand(slot.index)))) setEntry(null)
   }
   const remove = async () => {
-    if (!spool || !(await confirmDelete(t('spoolman.library.delete_title', { id: spool.id }), spoolName(spool)))) return
+    if (!spool || !(await confirmDelete(t('spoolman.library.delete_title', { number: spoolNumber(spool, nameOf) }), spoolName(spool)))) return
     if (await run(() => deleteSpool(spool.id))) onClose()
   }
 
@@ -72,7 +74,7 @@ export function SpoolPage({ slot, onClose }: { slot: QidiBoxSlot; onClose: () =>
             {spool ? <SpoolIcon spool={spool} size={56} /> : <SlotIcon slot={slot} size={56} label={false} />}
             <div className="min-w-0">
               <div className="text-[17px] font-bold [overflow-wrap:anywhere]">{spool ? spoolName(spool) : name ? brandedName(slot.vendor, name) : t('box.unknown_filament')}</div>
-              {spool && <div className="text-ink-3">{[`#${spool.id}`, spool.filament.material].filter(Boolean).join(' · ')}</div>}
+              {spool && <div className="text-ink-3">{[spoolNumber(spool, nameOf), spool.filament.material].filter(Boolean).join(' · ')}</div>}
               <div className="num text-ink-2">{spool ? spoolCounts(spool).join(' · ') : t('spoolman.library.nothing')}</div>
             </div>
           </div>

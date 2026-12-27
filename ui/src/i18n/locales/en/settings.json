@@ -93,6 +93,10 @@
       "label": "Network",
       "sub": "Wi-Fi and Ethernet"
     },
+    "printers": {
+      "label": "Paired printers",
+      "sub": "Shared filaments, spools, and updates"
+    },
     "touchscreen": {
       "label": "Touchscreen",
       "sub": "Brightness, sleep, and screensaver"

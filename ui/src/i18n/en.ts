@@ -15,6 +15,7 @@ import tune from './locales/en/tune.json'
 import motion from './locales/en/motion.json'
 import settings from './locales/en/settings.json'
 import system from './locales/en/system.json'
+import printers from './locales/en/printers.json'
 import updates from './locales/en/updates.json'
 
-export const en = { common, app, home, control, files, preview, editor, history, console: consoleMessages, box, spoolman, tune, motion, settings, system, updates }
+export const en = { common, app, home, control, files, preview, editor, history, console: consoleMessages, box, spoolman, tune, motion, settings, system, printers, updates }

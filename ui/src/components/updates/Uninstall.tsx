@@ -5,6 +5,7 @@ import { CardRow } from './CardRow'
 import { LogoMark } from '../Logo'
 import { JobView, RunningBox } from '../settings/job-view'
 import { rootUrl } from '../../lib/links'
+import { usePrinterOrigin } from '../../state/peers'
 import { voSentence, VO_UPDATE_NOW_BLOCKERS, type VoStatusBlocker } from '../../qidi/vo-status'
 import { useValveOil, type ValveOilState } from '../../state/valve-oil'
 import {
@@ -116,6 +117,7 @@ export function UninstallScreen() {
   const job = u.job ?? (s.status?.job?.kind === 'uninstall' ? s.status.job : null)
   const phase = u.phase ?? 'running'
 
+  const origin = usePrinterOrigin()
   useEffect(() => {
     if (phase !== 'running') return
     let stopped = false
@@ -156,8 +158,8 @@ export function UninstallScreen() {
             </JobView>
           )}
         </div>
-        {phase === 'done' && (
-          <a className="btn btn-primary btn-lg" href={rootUrl()}>
+        {phase === 'done' && origin && (
+          <a className="btn btn-primary btn-lg" href={rootUrl(origin)}>
             <ExternalLink size={16} /> {t('app.nav.open_fluidd')}
           </a>
         )}
