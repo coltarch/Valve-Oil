@@ -29,7 +29,7 @@ Operators with several printers set each one up by hand and keep a browser tab o
 ## Impact
 
 - **Depends on `add-spool-library`,** which has to be merged and archived first.
-- **A new service, `vo-peers`,** in `vo-services`, with its unit and nginx routes. It needs no new crate, since `ring` is already in the program.
+- **A new service, `vo-peers`,** in `vo-services`, with its unit and nginx routes. It adds one library, `foca`, for the gossip between printers. `ring`, which is already in the program, does the encryption.
 - **`vo-services filaments` and `notify`** give and take shared changes.
 - **The updater** asks paired printers for a release before GitHub.
 - **Valve Oil UI** works under a path as well as at the root, and keeps each printer's browser data apart.
