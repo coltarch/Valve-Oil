@@ -472,11 +472,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     // The spool, its name, and what's left open the loaded slot's spool page; the link says so. The printer's own
     // library shows only a spool it counts, and asks for nothing.
     let own = s.own_spools();
-    let spool = match slot {
-        Some(sl) if own => s.slots().and_then(|ss| s.slot_spools.get(ss.spools.get(&sl.index)?)),
-        Some(_) if s.spoolman() => s.spool.as_ref(),
-        _ => None,
-    };
+    let spool = slot.and_then(|sl| s.loaded_spool(sl.index));
     let spool_link = slot.filter(|_| s.spoolman() || spool.is_some()).map(|sl| sl.index);
     if spool_link.is_some() {
         let text = match spool {
@@ -495,7 +491,8 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         });
     }
     let (color, present) = slot.map_or((None, false), |sl| (sl.color, sl.present));
-    widgets::spool(ui, inner.x + 27.0, row_y + 27.0, 48.0, color, present, false);
+    let left = spool.and_then(|sp| sp.left()).map(|left| left as f32);
+    widgets::spool_left(ui, (inner.x + 27.0, row_y + 27.0), 48.0, color, present, false, left);
     let text_x = inner.x + 54.0 + 12.0;
     let text_w = inner.right() - text_x;
     let name = match slot {

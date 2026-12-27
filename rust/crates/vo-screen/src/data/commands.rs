@@ -138,7 +138,7 @@ pub fn spools_status() -> Call {
 }
 
 /// One page of the library's spools, from `before`, matching the search and material.
-pub fn earlier_spools(before: Option<&str>, search: &str, material: Option<&str>) -> Call {
+pub fn spools_page(before: Option<&str>, search: &str, material: Option<&str>) -> Call {
     let mut query = format!("limit={}", super::spool_library::PAGE);
     for (key, value) in [("before", before), ("search", Some(search)), ("material", material)] {
         if let Some(value) = value.filter(|v| !v.is_empty()) {
@@ -620,11 +620,11 @@ mod tests {
     #[test]
     fn library_calls_match_the_service() {
         assert_eq!(new_spool(16), Call::gcode("VO_SPOOL_LIBRARY SLOT=16 NEW=1".into()));
-        let first = earlier_spools(None, "", None);
+        let first = spools_page(None, "", None);
         assert_eq!((first.method, &first.params["path"]), ("server.spoolman.proxy", &json!("/v1/spool")));
         assert_eq!(first.params["query"], "limit=50");
         assert_eq!(first.params["use_v2_response"], true);
-        let next = earlier_spools(Some("17:9"), "катушка & 1", Some("PLA+"));
+        let next = spools_page(Some("17:9"), "катушка & 1", Some("PLA+"));
         assert_eq!(
             next.params["query"],
             "limit=50&before=17%3A9&search=%D0%BA%D0%B0%D1%82%D1%83%D1%88%D0%BA%D0%B0%20%26%201&material=PLA%2B"

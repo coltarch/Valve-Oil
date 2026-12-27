@@ -641,10 +641,9 @@ impl<'a> Canvas<'a> {
         if area.is_empty() {
             return;
         }
-        let n = (area.w * area.h) as usize;
-        let icons = self.icons;
-        let mut cov = coverage(icons, n);
         if let Some(color) = fill {
+            let icons = self.icons;
+            let mut cov = coverage(icons, (area.w * area.h) as usize);
             let (inside, outside) = ((r - 0.5).max(0.0).powi(2), (r + 0.5).powi(2));
             for py in area.y..area.bottom() {
                 let dy = py as f32 + 0.5 - cy;
@@ -666,39 +665,51 @@ impl<'a> Canvas<'a> {
         if let Some((color, width, dash)) = stroke {
             let half = width / 2.0;
             let (near, far) = ((r - half - 0.5).max(0.0).powi(2), (r + half + 0.5).powi(2));
+            let (stride, ox, oy) = (self.region.w as usize, self.region.x, self.region.y);
+            let (src, ca) = (pack(color), color.a as f32);
+            let pixels = self.pixels();
             for py in area.y..area.bottom() {
                 let dy = py as f32 + 0.5 - cy;
-                for px in area.x..area.right() {
-                    let dx = px as f32 + 0.5 - cx;
-                    let d2 = dx * dx + dy * dy;
-                    let mut c = 0.0;
-                    if d2 > near && d2 < far {
-                        c = (half + 0.5 - (d2.sqrt() - r).abs()).clamp(0.0, 1.0);
-                        if let Some((on, off)) = dash {
-                            if c > 0.0
-                                && (dy.atan2(dx).rem_euclid(std::f32::consts::TAU) * r).rem_euclid(on + off) >= on
-                            {
-                                c = 0.0;
-                            }
+                let row = &mut pixels[(py - oy) as usize * stride..][..stride];
+                // Only the two ends of the row that the ring crosses, a pixel more each way.
+                let across = |d2: f32| (d2 - dy * dy).max(0.0).sqrt();
+                let (outer, hollow) = (across(far) + 1.0, (across(near) - 2.0).max(0.0));
+                let left = ((cx - outer).floor() as i32, (cx - hollow).ceil() as i32);
+                let right = (((cx + hollow).floor() as i32).max(left.1), (cx + outer).ceil() as i32);
+                for (from, to) in [left, right] {
+                    for px in from.max(area.x)..to.min(area.right()) {
+                        let dx = px as f32 + 0.5 - cx;
+                        let d2 = dx * dx + dy * dy;
+                        if d2 <= near || d2 >= far {
+                            continue;
+                        }
+                        let c = (half + 0.5 - (d2.sqrt() - r).abs()).clamp(0.0, 1.0);
+                        let gap = |(on, off): (f32, f32)| {
+                            (dy.atan2(dx).rem_euclid(std::f32::consts::TAU) * r).rem_euclid(on + off) >= on
+                        };
+                        if c > 0.0 && !dash.is_some_and(gap) {
+                            let p = &mut row[(px - ox) as usize];
+                            *p = blend(*p, src, (c * ca + 0.5) as u32);
                         }
                     }
-                    cov[((py - area.y) * area.w + px - area.x) as usize] = c;
                 }
             }
-            self.blend_coverage(area, &cov, color);
         }
     }
 
     /// A circle filled with white fading from `alpha` at (fx, fy) to nothing at `fade` of `gr` from it, as the
     /// spool's highlight (a radial gradient) draws it.
     pub fn highlight(&mut self, cx: f32, cy: f32, r: f32, (fx, fy, gr): (f32, f32, f32), alpha: f32, fade: f32) {
+        let reach = fade * gr;
         let area = Rect::new(cx - r - 1.0, cy - r - 1.0, 2.0 * r + 2.0, 2.0 * r + 2.0).outer().intersect(&self.region);
+        // Nothing shows past where it has faded.
+        let area = area.intersect(&Rect::new(fx - reach, fy - reach, 2.0 * reach, 2.0 * reach).outer());
         if area.is_empty() {
             return;
         }
         let icons = self.icons;
         let mut cov = coverage(icons, (area.w * area.h) as usize);
-        let reach = (fade * gr).powi(2);
+        let reach = reach.powi(2);
         for py in area.y..area.bottom() {
             for px in area.x..area.right() {
                 let (x, y) = (px as f32 + 0.5, py as f32 + 0.5);

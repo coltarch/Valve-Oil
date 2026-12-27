@@ -5,7 +5,7 @@
 //! Sizes are CSS pixels on the upright 800x480 screen, the mockups' units.
 
 use super::frame::Ui;
-use super::step::{Item, Ring, SpoolLook, Step};
+use super::step::{filament_radius, Item, Ring, SpoolLook, Step};
 use crate::data::printer::TempLog;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
@@ -399,7 +399,7 @@ pub fn swatch<A: Clone + PartialEq>(ui: &mut Ui<A>, x: f32, y: f32, color: Color
     ui.push(Step::Box { r: Rect::new(x, y, 4.0, 18.0), radius: 2.0, fill: color, ring: None });
 }
 
-/// A spool `size` across (VO UI's `Spool`, without the 3 px padding), centred at (cx, cy).
+/// A full spool `size` across (VO UI's `Spool`, without the 3 px padding), centred at (cx, cy).
 pub fn spool<A: Clone + PartialEq>(
     ui: &mut Ui<A>,
     cx: f32,
@@ -409,6 +409,19 @@ pub fn spool<A: Clone + PartialEq>(
     present: bool,
     loaded: bool,
 ) {
+    spool_left(ui, (cx, cy), size, color, present, loaded, None);
+}
+
+/// [`spool`] with what's `left` of its filament, 0 to 1, or None when that isn't known.
+pub fn spool_left<A: Clone + PartialEq>(
+    ui: &mut Ui<A>,
+    (cx, cy): (f32, f32),
+    size: f32,
+    color: Option<Color>,
+    present: bool,
+    loaded: bool,
+    left: Option<f32>,
+) {
     let t = ui.theme;
     ui.push(Step::Spool(SpoolLook {
         cx,
@@ -417,6 +430,7 @@ pub fn spool<A: Clone + PartialEq>(
         color,
         present,
         loaded,
+        filament: filament_radius(size / 2.0, left),
         surface: t.surface,
         ink_3: t.ink_3,
         line_strong: t.line_strong,

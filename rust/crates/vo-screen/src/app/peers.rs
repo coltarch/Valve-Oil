@@ -460,6 +460,7 @@ impl App {
                         items.retain(|q| !done(q));
                     }
                 }
+                let again = refused.is_some();
                 if let Some(why) = refused {
                     let why = self.peers_why(why);
                     self.toast(Toast::error(why, Instant::now()));
@@ -467,6 +468,10 @@ impl App {
                 let answered = self.peers_same().is_some_and(|same| same.items.as_ref().is_some_and(Vec::is_empty));
                 if let Some(page) = self.peers_page().filter(|_| answered) {
                     (page.same, page.top) = (None, 0);
+                }
+                // An item that changed since it was read is refused, and is another question now.
+                if again && self.peers_same().is_some() {
+                    self.peers_read_same();
                 }
                 self.peers_settle();
             }
@@ -592,6 +597,9 @@ mod tests {
                 assert!(r.y >= shown(&app.state, &app.view).unwrap().area().bottom() || *a == Action::Stop);
             }
         }
+        let strip = shown(&app.state, &app.view).unwrap().area();
+        let temps: Vec<_> = app.hits.iter().filter(|(_, a)| *a == Action::Temps).map(|(r, _)| *r).collect();
+        assert!(!temps.is_empty() && temps.iter().all(|r| r.x > strip.right()), "nor are the temperatures covered");
         tap(&mut app, Action::Cancel);
         assert_eq!(shown(&app.state, &app.view), None, "it waits for the question about the print");
         tap(&mut app, Action::Dismiss);
@@ -626,6 +634,30 @@ mod tests {
             app.view.standby && app.state.peers.as_ref().map(|p| &p.pairing) == request.as_ref().map(|p| &p.pairing)
         );
         assert!(!app.hits.iter().any(|(_, a)| matches!(a, Action::Peers(_))));
+    }
+
+    #[test]
+    fn the_question_names_what_is_shared_and_the_switches_are_in_settings_from_the_start() {
+        let switches = |app: &App| app.hits.iter().filter(|(_, a)| matches!(a, Action::Peers(Act::Switch(..)))).count();
+        let line = |name: &str| {
+            let app = load(name);
+            assert_eq!(switches(&app), 0, "{name}");
+            screens::peers::sharing(app.state.peers.as_ref().unwrap(), Language::English)
+        };
+        let place = "Change this in Settings → Network → Paired printers.";
+        let all = "filaments, spools, temperature presets, notification services, alerts, and update downloads";
+        assert_eq!(line("pair-asked"), Some(format!("They'll share {all}. {place}")));
+        let some = line("pair-asked-some").unwrap();
+        assert!(some.ends_with(place) && !some.contains("temperature presets"), "{some}");
+        assert_eq!(line("pair-asked-none-shared"), None);
+        // A printer that was only found is enough to set them, and none at all isn't.
+        assert_eq!(switches(&load("paired-found-sharing")), 6);
+        let mut app = load("paired-found-sharing");
+        let mut v = fixture("paired-found-sharing")["peers"].clone();
+        v["found"] = json!([]);
+        state(&mut app, v);
+        assert_eq!(switches(&app), 0);
+        assert!(at(&app, &Act::Add.into()).is_some());
     }
 
     #[test]
@@ -786,6 +818,17 @@ mod tests {
         assert_eq!(toast(&app), Some("The disk is full."));
         let same = app.view.settings.peers.as_ref().unwrap().same.as_ref().unwrap();
         assert_eq!((same.sending, same.items.as_ref().unwrap().len()), (false, 8), "nothing is lost");
+        // One had changed: the items are read again and the old one's answer goes with it.
+        let run = app.peers.run;
+        let item = json!({"name": "Shop PETG", "entry": {}});
+        let v = json!({"questions": [{"id": "f1@2", "mine": item, "theirs": item, "same": true, "join": false}]});
+        app.peers_reply(Reply::Questions(run, Ok(vec![(Kind::Filaments, v)])));
+        app.draw(Instant::now());
+        let same = app.view.settings.peers.as_ref().unwrap().same.as_ref().unwrap();
+        assert_eq!(same.answered(), [], "one that can only stay apart waits for its name");
+        tap(&mut app, Act::Item(Some((Kind::Filaments, "f1@2".into()))));
+        assert_eq!(at(&app, &Act::Choose(Choice::Mine).into()), None);
+        assert!(at(&app, &Act::Choose(Choice::Keep).into()).is_some());
     }
 
     #[test]
