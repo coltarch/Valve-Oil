@@ -58,10 +58,11 @@
 # - the run to the hub after an insert, and RELOAD_ALL's, with
 #   auto_read_rfid 1.
 #
-# INIT_BOX_STATE puts saved slot_sync right at start-up as QIDI's did
-# (harness, 2026-11-23), without arming the feed, which arms itself, and
-# without the error that shut Klipper down on a slot_sync that isn't a
-# slot name.
+# Saved slot_sync is put right START_CHECK seconds after Klipper is ready, on
+# every printer, as QIDI's INIT_BOX_STATE did (harness, 2026-11-23), without
+# arming the feed, which arms itself, and without the error that shut Klipper
+# down on a slot_sync that isn't a slot name. INIT_BOX_STATE itself does
+# nothing: the Q2's start-up macro doesn't run it.
 #
 # RELOAD_ALL FIRST=<n> grabs the slot as an insert does. RELOAD_ALL alone,
 # between prints with the hub clear, runs each slot saved 3 or -1 with
@@ -93,6 +94,9 @@ READ_SPEED = 60.
 # slot's motion (2026-12-26).
 CLEAR_LENGTH = 120.
 WAIT_STEP = .25
+# When the saved slot_sync is checked, s after Klipper is ready, as QIDI's
+# INIT_GLOBALS ran INIT_BOX_STATE.
+START_CHECK = 5.
 PRINTING = ("printing", "paused")
 
 
@@ -129,6 +133,7 @@ class InsertMotion:
         self.gcode.register_command("_VO_BOX_HUB_RUN", self.cmd_HUB_RUN,
                                     desc=self.cmd_HUB_RUN_help)
         self.timer = None
+        self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._shutdown)
 
     # ------------------------------------------------------------- the Box
@@ -175,6 +180,20 @@ class InsertMotion:
                                                      self.reactor.NOW)
         else:
             self.reactor.update_timer(self.timer, self.reactor.NOW)
+
+    def _ready(self):
+        # vo-actor: Klipper start, once; saves slot_sync slot-1 when no slot is
+        # loaded, and moves nothing.
+        self.reactor.register_timer(
+            self._start_check, self.reactor.monotonic() + START_CHECK)
+
+    def _start_check(self, eventtime):
+        try:
+            self.check_saved_slot()
+        except Exception:
+            logging.exception("vo_box_motion: checking slot_sync at start-up "
+                              "failed")
+        return self.reactor.NEVER
 
     def _shutdown(self):
         self.idle_inserts.clear()
@@ -522,10 +541,18 @@ class InsertMotion:
         gcmd.respond_info("The start-up Box tag read finished after %.0f s."
                           % (self.reactor.monotonic() - start,))
 
-    cmd_INIT_BOX_STATE_help = "Check the saved QIDI Box state at Klipper start"
+    cmd_INIT_BOX_STATE_help = ("Does nothing; Valve Oil checks the saved Box "
+                               "state itself at Klipper start")
 
     def cmd_INIT_BOX_STATE(self, gcmd):
+        pass
+
+    def check_saved_slot(self):
+        """Save slot_sync slot-1 unless a Box slot is loaded through the hub to
+        the toolhead. A Box flow under way saves it itself."""
         engine = self.engine
+        if not self._slots() or engine.flow is not None:
+            return
         variables = self._variables()
         synced = variables.get("slot_sync", "slot-1")
         if synced == "slot-1":

@@ -398,15 +398,11 @@ class BoxExtrasQ2(BoxExtras):
         """Its klippy:ready handler, which only this build uses to set slot_sync up again (harness, 2026-12-27; a
         Q2's klippy.log the same day). With filament at the toolhead it runs slot_sync(True) on the slot saved
         slot_sync names, whatever the hub, enable_box, and last_load_slot say, which gears it to the extruder. With
-        none there it saves 'slot-1'. A slot_sync that names no configured slot does nothing."""
+        none there it runs slot_sync(False). A slot_sync that names no configured slot does nothing."""
         vendor = self.vendor
         stepper = vendor.steppers.get(vendor.variables().get("slot_sync"))
-        if stepper is None:
-            return
-        if vendor.toolhead_detects():
-            stepper.slot_sync(True)
-        else:
-            vendor.save("slot_sync", "slot-1")
+        if stepper is not None:
+            stepper.slot_sync(vendor.toolhead_detects())
 
 
 class BoxStepper:
@@ -563,8 +559,9 @@ class BoxStepper:
         from stock saved variables), with no abort first, and save slot_sync as the slot. No slot motor is geared to
         the extruder: the Box feeds the slot whenever the buffer asks. With sync_to_extruder too, it aborts the
         auto-feed first and gears the slot to the extruder. With False: unbind every slot and abort the auto-feed. The
-        Q2's build knows no auto-feed: True gears the slot to the extruder, with [box_autofeed] in box.cfg or without
-        (harness, 2026-12-23 and 2026-12-27, box_stepper.so a4605558...)."""
+        Q2's build knows no auto-feed: True gears the slot to the extruder, with [box_autofeed] in box.cfg or without,
+        and False saves slot_sync 'slot-1', which the Max 4's doesn't (harness, 2026-12-23 and 2026-12-27,
+        box_stepper.so a4605558...)."""
         vendor = self.vendor
         autofeed = vendor.printer.lookup_object("box_autofeed", None)
         if vendor.box_extras_q2:
@@ -574,6 +571,8 @@ class BoxStepper:
         for stepper in vendor.steppers.values():
             stepper.sync_unbind_extruder()
         if not value:
+            if vendor.box_extras_q2:
+                vendor.save("slot_sync", "slot-1")
             return
         if sync_to_extruder:
             self.extruder_stepper.sync_to_extruder("extruder")

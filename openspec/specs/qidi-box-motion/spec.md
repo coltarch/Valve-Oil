@@ -552,6 +552,10 @@ Valve Oil SHALL save each slot's state (`slot<n>`), `last_load_slot`, `slot_sync
 - **WHEN** an unload or eject takes the loaded slot's filament out of the toolhead
 - **THEN** no saved value names that slot as loaded, and filament put back into an ejected slot runs to the hub as in any empty slot
 
+#### Scenario: Klipper starts with a saved slot that isn't loaded
+- **WHEN** Klipper starts on any printer with `slot_sync` naming a slot, and the hub or the toolhead has no filament
+- **THEN** Valve Oil saves that no slot is loaded in `slot_sync`, without QIDI's start-up code or macros
+
 #### Scenario: Uninstall after a load
 - **WHEN** Valve Oil is uninstalled with a Box slot loaded
 - **THEN** QIDI's Box code finds that slot loaded at the toolhead and can unload it
