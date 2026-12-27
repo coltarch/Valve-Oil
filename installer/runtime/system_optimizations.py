@@ -365,6 +365,15 @@ GUARDED_FILE_PATCHES = {
         skip_unrecognized=True,
         create_if_missing=True,
     ),
+    moonraker_fixes.SPOOL_LIBRARY_OPERATION: _GuardedFilePatch(
+        label="Moonraker spool library component",
+        file=lambda spec: moonraker_fixes.SPOOL_LIBRARY_FILE,
+        patch=moonraker_fixes.patch_spool_library,
+        restart_service=moonraker_fixes.RESTART_SERVICE,
+        missing_message=None,
+        skip_unrecognized=True,
+        create_if_missing=True,
+    ),
     moonraker_fixes.MODULE_OPERATION: _GuardedFilePatch(
         label="Moonraker fixes module",
         file=lambda spec: moonraker_fixes.MODULE_FILE,
@@ -1660,7 +1669,8 @@ def _moonraker_env_present(root: Path) -> bool:
 
 def _moonraker_fixes_module_current(root: Path) -> bool:
     for file, source in ((moonraker_fixes.MODULE_FILE, moonraker_fixes.module_source),
-                         (moonraker_fixes.MQTT_FILE, moonraker_fixes.mqtt_source)):
+                         (moonraker_fixes.MQTT_FILE, moonraker_fixes.mqtt_source),
+                         (moonraker_fixes.SPOOL_LIBRARY_FILE, moonraker_fixes.spool_library_source)):
         module = _map_path(root, file)
         try:
             if module.is_symlink() or module.read_text(encoding="utf-8") != source():
@@ -2861,6 +2871,7 @@ def apply_system_optimizations(
                 moonraker_speedups.PATH_OPERATION: lambda: _moonraker_env_present(root) and _moonraker_speedups_current(spec, root),
                 moonraker_speedups.KLIPPER_PATH_OPERATION: lambda: _klippy_env_present(root) and _moonraker_speedups_current(spec, root),
                 moonraker_fixes.MQTT_OPERATION: lambda: _moonraker_env_present(root),
+                moonraker_fixes.SPOOL_LIBRARY_OPERATION: lambda: _moonraker_env_present(root),
                 moonraker_fixes.MODULE_OPERATION: lambda: _moonraker_env_present(root),
                 moonraker_fixes.PATH_OPERATION: lambda: _moonraker_env_present(root) and _moonraker_fixes_module_current(root),
                 klipper_jinja_cache.MODULE_OPERATION: lambda: _klippy_env_present(root),
@@ -5194,9 +5205,10 @@ def _selected_operation_ids(spec: SystemOptimizationsSpec, policy: dict[str, Any
         MOONRAKER_SPEEDUPS_OPERATION,
         moonraker_speedups.PATH_OPERATION,
         moonraker_speedups.KLIPPER_PATH_OPERATION,
-        # The path file imports the module, which loads the MQTT component, so each goes after what it loads and
-        # restoration removes it first.
+        # The path file imports the module, which loads the MQTT component and the spool library, so each goes after
+        # what it loads and restoration removes it first.
         moonraker_fixes.MQTT_OPERATION,
+        moonraker_fixes.SPOOL_LIBRARY_OPERATION,
         moonraker_fixes.MODULE_OPERATION,
         moonraker_fixes.PATH_OPERATION,
         # The path file imports the module, so it goes after it and restoration removes it first.
@@ -5290,8 +5302,9 @@ def _desired(operation_id: str, spec: SystemOptimizationsSpec) -> dict[str, Any]
         moonraker_klippy_apis.OPERATION, moonraker_spoolman.OPERATION, moonraker_allowed_services.OPERATION,
         moonraker_used_extruders.OPERATION, klipper_chelper.OPERATION,
         moonraker_speedups.PATH_OPERATION,
-        moonraker_speedups.KLIPPER_PATH_OPERATION, moonraker_fixes.MQTT_OPERATION, moonraker_fixes.MODULE_OPERATION,
-        moonraker_fixes.PATH_OPERATION, klipper_jinja_cache.MODULE_OPERATION, klipper_jinja_cache.PATH_OPERATION,
+        moonraker_speedups.KLIPPER_PATH_OPERATION, moonraker_fixes.MQTT_OPERATION,
+        moonraker_fixes.SPOOL_LIBRARY_OPERATION, moonraker_fixes.MODULE_OPERATION, moonraker_fixes.PATH_OPERATION,
+        klipper_jinja_cache.MODULE_OPERATION, klipper_jinja_cache.PATH_OPERATION,
         restart_on_exit.MOONRAKER_OPERATION, restart_on_exit.KLIPPER_OPERATION,
         webcam_id.OPERATION, wifi_wait.OPERATION, wifi_wait.RULE_OPERATION, usb_tag_reader_access.OPERATION, *service_priority.SERVICES, *cpu_tuning.FILES, ethernet_mac.OPERATION, mainboard_id.OPERATION, zram_swap.UNIT_OPERATION, cpu_governor.OPERATION,
         adb_usb_only.OPERATION, sshd_limits.OPERATION, remote_screen.UNIT_OPERATION, remote_screen.SERVER_OPERATION,
@@ -5484,6 +5497,7 @@ def _host_operation_ids(spec: SystemOptimizationsSpec) -> frozenset[str]:
             moonraker_speedups.PATH_OPERATION,
             moonraker_speedups.KLIPPER_PATH_OPERATION,
             moonraker_fixes.MQTT_OPERATION,
+            moonraker_fixes.SPOOL_LIBRARY_OPERATION,
             moonraker_fixes.MODULE_OPERATION,
             moonraker_fixes.PATH_OPERATION,
             klipper_jinja_cache.MODULE_OPERATION,
