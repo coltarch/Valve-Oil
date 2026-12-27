@@ -43,6 +43,23 @@ Nginx gets three routes in the package's block:
 
 The service listens for the announcements on UDP 5729 and on multicast 239.255.255.250 port 5863. It asks an address it hasn't heard of for its greeting, and again after an hour if there was none. The announcements themselves stay as QIDI's app sends them. A printer's group identity is a UUID made on first use, not the serial number, so a swapped mainboard or a wiped printer is a new one. When an announcement or a message comes from a known printer at a new address, the address is saved once its key has been checked there.
 
+### What goes over the network
+
+Everything between paired printers uses the port 80 each printer already serves, so pairing opens no new TCP port.
+
+| Port | Direction | For | Protection |
+|---|---|---|---|
+| TCP 80, `/vo-peer/` | Each printer to each other one | Greeting, pairing, sharing, releases, alerts | Sealed, except the greeting and the pairing request |
+| TCP 80, `/printer/<id>/` | The printer the browser is on to the one it shows | Another printer's Valve Oil UI | Plain HTTP, as when that printer is opened directly |
+| UDP 5729, broadcast | From each printer, every 5 seconds, taken in by the others | Finding printers | None. It is the announcement QIDI's apps already use |
+| UDP 5863, multicast 239.255.255.250 | The same | The same | The same |
+| TCP 443 | Out to GitHub | Checksums, and releases no paired printer has | HTTPS, as today |
+| TCP 7140, loopback | On the printer only | `vo-peers`, behind nginx | Not reachable from the network |
+
+Listening on the two UDP ports is new. Sending to them isn't. With TCP 80 alone allowed both ways, a printer added by its address does everything but be found by itself.
+
+`docs/paired-printers.md` has this for operators, and `scripts/check_docs.py` compares its ports with those in the service's source, so a port can't be added without being documented.
+
 ### Pairing
 
 The printers agree on a key with X25519. The asking printer first sends a hash of its public key, and sends the key only after it has the other's. The six digits come from both keys, so nobody in between can search for a key that gives the same digits. A request lasts 5 minutes and is kept in memory alone.
