@@ -74,7 +74,9 @@ SETTINGS = (
     ("park_length", "vo_box_park_length", 260, 1000, "mm"),
     ("park_speed", "vo_box_park_speed", 10, 150, "mm/s"),
     ("park_accel", "vo_box_park_accel", 20, 400, ACCEL_UNIT),
-    ("feed_speed", "vo_box_feed_speed", 10, 150, "mm/s"),
+    # Ranges the Box firmware can feed at every length (vo_box_motion_feed).
+    ("feed_speed", "vo_box_feed_speed", 10, 26, "mm/s"),
+    ("feed_accel", "vo_box_feed_accel", 20, 100, ACCEL_UNIT),
     ("feed_length", "vo_box_feed_length", 5, 120, "mm"),
 )
 FIELDS = tuple(key for key, *_rest in SETTINGS)
@@ -86,17 +88,22 @@ FIELDS = tuple(key for key, *_rest in SETTINGS)
 # of 120 mm (the Plus 5's 100 mm), the pull back to the hub at 100 mm/s and
 # 50 mm/s² (the Max 4 at 65 then 85 mm/s and 100 mm/s², the Smart 5 at
 # 65 mm/s), the park 260 mm behind the hub at 80 mm/s and 50 mm/s², and the
-# feed of 18 mm a push at 40 mm/s (slot_sync's auto_start). fast_length
-# comes from the printer profile. Valve Oil's defaults, the same on every
-# printer, differ for every move but the feed, and for the extruder's retract,
-# which only limits how far an unload's pull may go (vo_box_motion_load's
-# PULL_PAST).
+# feed of 18 mm a push at 40 mm/s and 40 mm/s² (slot_sync's auto_start), which
+# peaks at 26.8 mm/s. fast_length comes from the printer profile. Valve Oil's
+# defaults, the same on every printer, differ for every move but the feed,
+# whose 26 mm/s is that peak, and for the extruder's retract, which only limits
+# how far an unload's pull may go (vo_box_motion_load's PULL_PAST).
 DEFAULTS = {
     "hub_speed": 150, "hub_accel": 300, "fast_speed": 150,
     "approach_speed": 25, "load_accel": 300, "unload_extruder_length": 55,
     "unload_speed": 150, "unload_accel": 300, "park_length": 260,
-    "park_speed": 150, "park_accel": 300, "feed_speed": 40, "feed_length": 18,
+    "park_speed": 150, "park_accel": 300, "feed_speed": 26, "feed_accel": 40,
+    "feed_length": 18,
 }
+FEED_LENGTH_WARNING = (
+    "Warning: FEED_LENGTH is %d mm instead of %d. A longer push can overfill "
+    "the Box's buffer and a shorter one can leave it empty, and either can "
+    "stop a print. FEED_LENGTH=%s puts it back.")
 # The Plus 5's QIDI fast push and approach limit, for a profile without them.
 PROFILE_FALLBACK = {"box_fast_length": 720, "box_approach_length": 250}
 USE_GLOBAL = "global"
@@ -1920,7 +1927,17 @@ class BoxMotion:
                 self._save(name, value)
         if changes:
             self._reported.clear()
-        gcmd.respond_info(self._describe(slot))
+        message = self._describe(slot)
+        length = changes.get(self._saved_name("feed_length", slot))
+        if length not in (None, DEFAULTS["feed_length"]):
+            message += "\n" + FEED_LENGTH_WARNING % (
+                length, DEFAULTS["feed_length"],
+                USE_DEFAULT if slot is None else USE_GLOBAL)
+        gcmd.respond_info(message)
+
+    def _saved_name(self, key, slot):
+        name = self.settings.names[key]
+        return name if slot is None else self.settings.slot_name(name, slot)
 
     def _slot_param(self, gcmd):
         raw = gcmd.get("SLOT").strip().lower()
