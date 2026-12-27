@@ -200,12 +200,18 @@ fn own_kinds() -> Protocols {
         .collect()
 }
 
-fn own_protocols() -> Value {
-    let kinds: Map<String, Value> = Kind::ALL
-        .into_iter()
-        .map(|kind| (kind.name().to_string(), json!(kind.protocols())))
-        .collect();
-    Value::Object(kinds)
+/// The kinds this printer shares now. Spools that are kept elsewhere have no switch.
+fn shared_kinds(group: &group::Group, own: &own::Own) -> Protocols {
+    let mut kinds = own_kinds();
+    kinds.retain(|kind, _| group.shares(*kind) && (*kind != Kind::Spools || own.spools));
+    kinds
+}
+
+fn protocols_json(kinds: &Protocols) -> Value {
+    let named = kinds
+        .iter()
+        .map(|(kind, known)| (kind.name().to_string(), json!(known)));
+    Value::Object(named.collect())
 }
 
 /// Why something an operator asked for wasn't done, in words for them.
@@ -812,7 +818,7 @@ impl Service {
         let ended = inner.pairings.ended.as_ref();
         json!({"id": group.me.to_string(), "name": own.name, "model": own.model, "state": own.state,
                "progress": own.progress, "color": own.color, "share": share, "printers": printers, "found": found,
-               "pairing": inner.pairings.shown(),
+               "pairing": inner.pairings.shown(&shared_kinds(group, &own)),
                "ended": ended.map(|(reason, printer)| json!({"reason": reason, "printer": printer})),
                "questions": questions, "not_shared": not_shared})
     }
