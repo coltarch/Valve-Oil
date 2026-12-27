@@ -25,6 +25,7 @@ import json
 import os
 import pwd
 import re
+import select
 import shutil
 import subprocess
 import tarfile
@@ -32,7 +33,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePosixPath
@@ -782,8 +783,13 @@ PEER_ANSWER_SECONDS = 30
 # While a paired printer is still downloading the release, it is asked for again this often, for this long.
 PEER_RETRY_SECONDS = 10
 PEER_WAIT_SECONDS = 10 * 60
-# Under the installer lock, where vo-peers has just said it is there, a copy that says nothing for this long is given up,
-# and so is one that brings less than this over a minute, or more than any release has.
+# A copy is written to this file, which is there only while release_wait is held. Between pieces, or after this long, the
+# run looks whether it can go on, with the piece on the storage, so little is left to write when a print starts.
+PEER_COPY = f"{CACHE_DIRECTORY}/release-copy.tar.gz"
+PEER_PIECE_BYTES = 4 << 20
+PEER_LOOK_SECONDS = 5
+# A copy that says nothing for this long is given up, and so is one that brings less than this over a minute, or more
+# than any release has.
 PEER_SILENT_SECONDS = 10
 PEER_SLOWEST_BYTES_PER_SECOND = 200_000
 PEER_SPEED_SECONDS = 60
@@ -796,15 +802,15 @@ RELEASE_MIN_FREE_BYTES = 10**9
 
 @dataclass(frozen=True)
 class PairedCopy:
-    """What the paired printers answered about a release, before the run that installs it took the installer lock."""
+    """What the paired printers gave of a release, before the run that installs it took the installer lock."""
     checksum: str
-    # One of them has it.
-    there: bool = False
-    # They may want the archive this run ends up with.
+    # The archive with that checksum, or None for GitHub's.
+    file: Path | None = None
+    # The paired printers may want the archive this run ends up with.
     keep: bool = False
-    # One was still downloading it, and this run waited, so everything read before is old.
+    # This run waited for one that was still downloading it, or copied, so everything read before is old.
     waited: bool = False
-    # Why the wait ended before it was over, for a later check to install the release.
+    # Why that ended early, for a later check to install the release.
     left: str | None = None
 
 
@@ -824,12 +830,14 @@ def installation(paths: RuntimePaths) -> tuple[object, bytes | None]:
 
 @contextmanager
 def release_wait(paths: RuntimePaths) -> Iterator[bool]:
-    """Held while a run asks the paired printers for a release and waits for one that is downloading it, which it does
-    without the installer lock, so prints start and installs run meanwhile. Yields whether this run has it: only one
-    waits, an automatic run leaves the release to it, and Update now goes straight to GitHub.
+    """Held while a run waits for a paired printer that is downloading a release and copies it, which it does without
+    the installer lock, so prints start and installs run meanwhile, and until it has used the copy. Yields whether this
+    run has it: only one does, an automatic run leaves the release to it, and Update now goes straight to GitHub.
 
-    It is a lock on the cache directory, so nothing is left of it when the run or the printer stops. The status service
-    (rust/vo-services/src/status/live.rs) reads it, and doesn't hold Update now or Check now for a check that waits."""
+    It is a lock on the cache directory, so nothing is left of it when the run or the printer stops, and the next check
+    clears the copy such a run left. The status service (rust/vo-services/src/status/live.rs) reads it, and doesn't hold
+    Update now or Check now for a check that waits."""
+    copy = paths.printer_data_root.parent / PEER_COPY
     cache = paths.printer_data_root.parent / CACHE_DIRECTORY
     try:
         cache.mkdir(parents=True, exist_ok=True)
@@ -842,35 +850,56 @@ def release_wait(paths: RuntimePaths) -> Iterator[bool]:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             yield False
-        else:
+            return
+        try:
+            _remove_file(copy)
             yield True
+        finally:
+            _remove_file(copy)
     finally:
         os.close(handle)
 
 
-def ask_paired_printers(paths: RuntimePaths, checksum: str, *, held: Callable[[], str | None],
-                        urlopen: UrlOpenFn = urllib.request.urlopen) -> PairedCopy:
-    """Ask vo-peers for the release, and wait up to 10 minutes while a paired printer is downloading it. Call it with
-    release_wait and without the installer lock. `held` says why the update can't go on now, which ends the wait."""
+def _remove_file(path: Path) -> None:
+    with suppress(OSError):
+        path.unlink(missing_ok=True)
+
+
+def copy_from_paired_printer(paths: RuntimePaths, checksum: str, *, held: Callable[[], str | None],
+                             urlopen: UrlOpenFn = urllib.request.urlopen) -> PairedCopy:
+    """Copy the release from a paired printer, after waiting up to 10 minutes while one is downloading it. Call it with
+    release_wait and without the installer lock. `held` says why the update can't go on now, which ends either within
+    seconds. Whatever else goes wrong leaves GitHub's archive."""
     before = installation(paths)
+
+    def stopped() -> str | None:
+        return messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN if installation(paths) != before else held()
+
+    target = paths.printer_data_root.parent / PEER_COPY
     give_up = time.monotonic() + PEER_WAIT_SECONDS
-    waited = False
-    while True:
-        try:
+    keep = waited = False
+    try:
+        while True:
             with urlopen(PEER_RELEASE_URL + checksum, timeout=PEER_ANSWER_SECONDS) as response:
-                status, keep = response.status, response.headers.get(KEEP_HEADER) == "1"
-        except urllib.error.HTTPError as exc:
-            with exc:
-                status, keep = exc.code, exc.headers.get(KEEP_HEADER) == "1"
-        except (OSError, http.client.HTTPException, ValueError):
-            return PairedCopy(checksum, waited=waited)
-        if status != 202 or time.monotonic() >= give_up:
-            return PairedCopy(checksum, there=status == 200, keep=keep, waited=waited)
-        time.sleep(PEER_RETRY_SECONDS)
-        waited = True
-        left = messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN if installation(paths) != before else held()
-        if left is not None:
-            return PairedCopy(checksum, waited=True, left=left)
+                keep = response.headers.get(KEEP_HEADER) == "1"
+                if response.status == 200:
+                    waited = True
+                    if _receive_copy(response, target, stopped) == checksum:
+                        return PairedCopy(checksum, file=target, keep=keep, waited=True, left=stopped())
+                    _remove_file(target)
+                    return PairedCopy(checksum, keep=keep, waited=True, left=stopped())
+            if response.status != 202 or time.monotonic() >= give_up:
+                return PairedCopy(checksum, keep=keep, waited=waited)
+            time.sleep(PEER_RETRY_SECONDS)
+            waited = True
+            if (left := stopped()) is not None:
+                return PairedCopy(checksum, waited=True, left=left)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            return PairedCopy(checksum, keep=exc.headers.get(KEEP_HEADER) == "1", waited=waited)
+    except (OSError, http.client.HTTPException, ValueError):
+        _remove_file(target)
+        return PairedCopy(checksum, keep=keep, waited=waited, left=stopped() if waited else None)
 
 
 def printer_held(paths: RuntimePaths, *, urlopen: UrlOpenFn = urllib.request.urlopen) -> str | None:
@@ -889,8 +918,8 @@ def printer_held(paths: RuntimePaths, *, urlopen: UrlOpenFn = urllib.request.url
 
 def copy_before_update(paths: RuntimePaths, channel: UpdateChannel, latest: tuple[str, str | None] | AutoUpdateError, *,
                        urlopen: UrlOpenFn = urllib.request.urlopen) -> PairedCopy | None:
-    """For an automatic run that hasn't taken the installer lock: ask the paired printers when it looks like it will
-    install the release. The run decides under the lock, and downloads from GitHub what wasn't asked for here."""
+    """For an automatic run that hasn't taken the installer lock: copy the release from a paired printer when it looks
+    like the run will install it. The run decides under the lock, and downloads from GitHub what isn't here."""
     from . import valve_oil_status
 
     def held() -> str | None:
@@ -912,7 +941,7 @@ def copy_before_update(paths: RuntimePaths, channel: UpdateChannel, latest: tupl
         return None
     if state.get("refused_checksum") == checksum or older_release(version, in_place) or held() is not None:
         return None
-    return ask_paired_printers(paths, checksum, held=held, urlopen=urlopen)
+    return copy_from_paired_printer(paths, checksum, held=held, urlopen=urlopen)
 
 
 def staging_root(paths: RuntimePaths) -> Path:
@@ -935,8 +964,8 @@ def run_latest_installer(
     The cache is outside /tmp, which a QIDI firmware update the installer starts empties. Keep the previous bundle
     until the candidate succeeds, restore it on failure, and remove the staging directory when the run finishes.
 
-    A paired printer's copy is used when `copy` says one is there and it has the checksum, which is GitHub's, and
-    GitHub's archive otherwise. The archive is kept instead of removed while paired printers may want it.
+    A paired printer's copy is used when `copy` has one with the checksum, which is GitHub's, and GitHub's archive
+    otherwise. The archive is kept instead of removed while paired printers may want it.
     """
     # An install that stopped before it retired the earlier folder leaves the update check running from there.
     if paths.bundle_root.name not in (BUNDLE_ROOT_NAME, LEGACY_BUNDLE_ROOT_NAME):
@@ -948,8 +977,7 @@ def run_latest_installer(
     try:
         archive_path = stage / "bundle.tar.gz"
         extract_root = stage / "extract"
-        if not (copy is not None and copy.there and copy.checksum == expected_checksum
-                and _copy_from_paired_printer(expected_checksum, archive_path, urlopen=urlopen)):
+        if copy is None or not _take_copy(copy, expected_checksum, archive_path):
             digest = _download_archive(archive_url, archive_path, urlopen=urlopen)
             _verify_archive_checksum(archive_path, expected_checksum, digest=digest)
         _extract_validated_archive(archive_path, extract_root)
@@ -1084,36 +1112,56 @@ def _download_archive(archive_url: str, archive_path: Path, *, urlopen: UrlOpenF
     return digest.hexdigest()
 
 
-def _copy_from_paired_printer(checksum: str, archive_path: Path, *, urlopen: UrlOpenFn) -> bool:
-    """Write a paired printer's copy of the release to `archive_path`, and return whether it has the checksum. Whatever
-    goes wrong, the caller goes on to GitHub."""
-    try:
-        with urlopen(PEER_RELEASE_URL + checksum, timeout=PEER_SILENT_SECONDS) as response:
-            return response.status == 200 and _receive_copy(response, archive_path) == checksum
-    except (OSError, http.client.HTTPException, ValueError):
+def _take_copy(copy: PairedCopy, checksum: str, archive_path: Path) -> bool:
+    """Move a paired printer's copy to where the run unpacks it, when it is the release GitHub names now."""
+    if copy.file is None or copy.checksum != checksum:
         return False
+    try:
+        os.replace(copy.file, archive_path)
+    except OSError:
+        return False
+    return True
 
 
-def _receive_copy(response, archive_path: Path) -> str | None:
-    """Write the copy and return its SHA-256, or None for one that is too slow or too large. One that ends early has
-    another checksum."""
+def _receive_copy(response, target: Path, stopped: Callable[[], str | None]) -> str | None:
+    """Write the copy and return its SHA-256, or None for one that was given up."""
+    size = int(response.headers.get("Content-Length") or PEER_LARGEST_BYTES)
+    if size > PEER_LARGEST_BYTES or shutil.disk_usage(target.parent).free < size + RELEASE_MIN_FREE_BYTES:
+        return None
     digest = hashlib.sha256()
-    total = received = 0
-    since = time.monotonic()
-    with archive_path.open("wb") as handle:
-        # One read of the connection at a time, so a trickle is noticed too.
-        while chunk := response.read1(1 << 16):
+    total = piece = received = silent = 0
+    since = looked = time.monotonic()
+    with target.open("wb") as handle:
+        while total < size:
+            if piece >= PEER_PIECE_BYTES or time.monotonic() - looked >= PEER_LOOK_SECONDS:
+                handle.flush()
+                os.fsync(handle.fileno())
+                if stopped() is not None:
+                    return None
+                piece, looked = 0, time.monotonic()
+            # The first read has what came with the answer's head. After it nothing is held back, and the socket tells.
+            if total and not select.select([response], [], [], PEER_LOOK_SECONDS)[0]:
+                silent += PEER_LOOK_SECONDS
+                if silent >= PEER_SILENT_SECONDS:
+                    return None
+                continue
+            # One read of the connection at a time, so a trickle is noticed too.
+            chunk = response.read1(1 << 16)
+            if not chunk:
+                break
             digest.update(chunk)
             handle.write(chunk)
+            silent = 0
             total += len(chunk)
+            piece += len(chunk)
             received += len(chunk)
             elapsed = time.monotonic() - since
-            if total > PEER_LARGEST_BYTES:
-                return None
             if elapsed >= PEER_SPEED_SECONDS:
                 if received < PEER_SLOWEST_BYTES_PER_SECOND * elapsed:
                     return None
                 since, received = time.monotonic(), 0
+        handle.flush()
+        os.fsync(handle.fileno())
     return digest.hexdigest()
 
 
@@ -1151,7 +1199,8 @@ def prune_kept_releases(paths: RuntimePaths) -> None:
 
 
 def remove_kept_releases(paths: RuntimePaths) -> None:
-    """Uninstall: the archives kept for paired printers."""
+    """Uninstall: the archives kept for paired printers, and a copy a stopped run left."""
+    _remove_file(paths.printer_data_root.parent / PEER_COPY)
     bundle_swap.remove_tree(paths.printer_data_root.parent / RELEASE_DIRECTORY)
 
 
