@@ -704,6 +704,9 @@ export function boxMotionCommand(m: BoxMotion, scope: BoxMotionScope, drafts: Re
   return params.length ? motionCommand(scope, params) : ''
 }
 
+/** Unsets one setting of the scope, leaving the others as saved. */
+export const boxMotionFieldResetCommand = (scope: BoxMotionScope, field: string) => motionCommand(scope, [`${field.toUpperCase()}=${clearWord(scope)}`])
+
 /**
  * Unsets every saved value of the scope; for all slots, every slot's own values too. Null when nothing is saved, so
  * there is nothing to reset.

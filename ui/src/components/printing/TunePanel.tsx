@@ -11,7 +11,7 @@ import { t, type MessageKey } from '../../i18n'
 // and Z offset, then the part, aux, and exhaust fans, each as − value +. Heater targets are on Home's Temperatures card.
 // Quiet hours slow the moves themselves and leave M220 alone, so the speed tile still shows the operator's own factor.
 
-const Z_STEPS = [0.005, 0.01, 0.05]
+const Z_STEPS = [0.001, 0.005, 0.01, 0.05]
 
 // QIDI's fans and the M106 P index the printer's own fan macro takes for each; P2 drives both auxiliary fans. Labels
 // are message keys, looked up while rendering.
@@ -26,7 +26,7 @@ const PART_FAN_ONLY = [{ obj: 'fan', labelKey: null, p: -1 }]
 const NO_FANS: typeof PART_FAN_ONLY = []
 
 export function TuneDialog({ onClose }: { onClose: () => void }) {
-  const [zStep, setZStep] = useState(Z_STEPS[0])
+  const [zStep, setZStep] = useState(Z_STEPS[1])
   const hasPa = usePrinter((s) => typeof s.status.extruder?.pressure_advance === 'number')
   const fans = usePrinter((s) => {
     const qidi = QIDI_FANS.filter((f) => s.objects.includes(f.obj))

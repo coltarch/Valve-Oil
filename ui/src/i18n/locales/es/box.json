@@ -119,6 +119,7 @@
       "feed_length": "Longitud de alimentación"
     },
     "reset_all_confirm": "¿Restablecer todos los ajustes de movimiento del Box y cada ajuste por ranura a los valores predeterminados?",
+    "reset_field": "Restablecer {{name}} a {{value}}",
     "reset_slot": "Restablecer ranura",
     "reset_slot_confirm": "¿Borrar todos los ajustes propios de la ranura {{slot}}?",
     "slot_same": "Igual que todas las ranuras",

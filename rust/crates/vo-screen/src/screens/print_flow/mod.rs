@@ -33,7 +33,9 @@ use crate::ui::keypad::Key;
 use std::time::{Duration, Instant};
 
 /// Tune's Z offset steps, in millimetres.
-pub const Z_STEPS: [f64; 3] = [0.005, 0.01, 0.05];
+pub const Z_STEPS: [f64; 4] = [0.001, 0.005, 0.01, 0.05];
+/// The step Tune opens with, as an index into [`Z_STEPS`].
+pub const Z_STEP: usize = 1;
 /// Tune's pressure advance step, VO UI's.
 pub const PA_STEP: f64 = 0.001;
 /// The heaters' chart's target step, in degrees. The keypad sets any other target.
@@ -103,7 +105,7 @@ pub struct Pending {
 }
 
 /// The print screens' state while the operator uses them.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PrintView {
     pub page: Page,
     pub slip: Option<(f64, SlipPage)>,
@@ -122,6 +124,24 @@ pub struct PrintView {
     pub recovery: runout::Recovery,
     /// The toolhead on Objects' plate, read from Klipper once a second while it shows (None: as Klipper has it).
     pub toolhead: Option<((f64, f64), Instant)>,
+}
+
+impl Default for PrintView {
+    fn default() -> Self {
+        PrintView {
+            page: Page::default(),
+            slip: None,
+            overlay: None,
+            z_step: Z_STEP,
+            pending: Vec::new(),
+            list_top: 0,
+            drag_from: None,
+            cancel_hold: None,
+            resume_sent: None,
+            recovery: runout::Recovery::default(),
+            toolhead: None,
+        }
+    }
 }
 
 impl PrintView {
@@ -611,7 +631,9 @@ mod tests {
         assert_eq!(next(&s, &v, &Knob::Speed, true), Some(110.0), "the next tap steps from the tapped value");
         assert_eq!(next(&s, &v, &Knob::Flow, false), Some(97.0));
         assert_eq!(next(&s, &v, &Knob::ZOffset, true), Some(-0.015));
-        v.z_step = 2;
+        v.z_step = 0;
+        assert_eq!(next(&s, &v, &Knob::ZOffset, true), Some(-0.019));
+        v.z_step = 3;
         assert_eq!(next(&s, &v, &Knob::ZOffset, false), Some(-0.07));
         assert_eq!(next(&s, &v, &Knob::Heater("extruder".into()), true), Some(255.0));
         assert_eq!(next(&s, &v, &Knob::Fan("fan_generic cooling_fan".into()), true), Some(90.0));

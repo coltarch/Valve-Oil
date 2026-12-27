@@ -193,7 +193,7 @@ VO_BOX_MOTION HUB_SPEED=85 PARK_SPEED=80
 
 Settings take effect the next time the Box moves filament that way. A value outside the allowed range is refused. If a saved setting isn't valid, the Box uses its default and the console says which setting and why.
 
-- **One setting back to its default:** `PARAM=default`, for example `HUB_SPEED=default`.
+- **One setting back to its default:** the reset arrow above it in Valve Oil UI, or `PARAM=default` in the console, for example `HUB_SPEED=default`. The others keep their values.
 - **Everything back to the defaults,** including slot settings and the values the installer saved: `VO_BOX_MOTION RESET=1`. Updates don't save the installer's values again after that.
 
 ### Per-slot settings
@@ -204,7 +204,7 @@ Every setting can also be set for one slot. For example, to load slot 2 more gen
 VO_BOX_MOTION SLOT=2 FAST_SPEED=60 APPROACH_SPEED=8
 ```
 
-Slots are numbered from 0, so 1A is slot 0 and 2A is slot 4. `VO_BOX_MOTION SLOT=2` shows slot 2's settings. `SLOT=2 FAST_SPEED=global` makes slot 2 follow the all-slots setting again, and `SLOT=2 RESET=1` clears all of slot 2's settings.
+Slots are numbered from 0, so 1A is slot 0 and 2A is slot 4. `VO_BOX_MOTION SLOT=2` shows slot 2's settings. `SLOT=2 FAST_SPEED=global`, or the reset arrow above that setting in Valve Oil UI, makes slot 2 follow the all-slots setting again, and `SLOT=2 RESET=1` clears all of slot 2's settings.
 
 ### Slots that join before the hub
 

@@ -1,10 +1,11 @@
 // Valve Oil's Box load and unload motion: reads vo_box_motion and edits only through VO_BOX_MOTION. Every printer has
 // the same settings, for all slots and for each slot.
 import { useState } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { confirm, SectionLabel, Notice } from '../ui'
 import { qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { runGcode, usePrinter, useKlippyReady } from '../../state/printer'
-import { boxMotion, boxMotionCommand, boxMotionResetCommand, motionBlank, motionDraftInvalid, motionOwn, motionSaved, motionSavedInvalid, type BoxMotion as Motion, type BoxMotionScope as Scope } from '../../state/box-model'
+import { boxMotion, boxMotionCommand, boxMotionFieldResetCommand, boxMotionResetCommand, motionBlank, motionDraftInvalid, motionOwn, motionSaved, motionSavedInvalid, type BoxMotion as Motion, type BoxMotionScope as Scope } from '../../state/box-model'
 import { t, type MessageKey } from '../../i18n'
 import { useJobActive } from '../../state/job'
 import { errorText } from '../../lib/browser'
@@ -37,19 +38,26 @@ export function BoxMotion() {
     return `${l.min}–${l.max} ${l.unit}`.trim()
   }
 
-  // The refused command's reason comes back with the request, so it's shown beside the fields.
-  const run = async (scope: Scope, script: string, ask?: string) => {
+  // The refused command's reason comes back with the request, so it's shown beside the fields. A reset of one `field`
+  // keeps what's typed in the others.
+  const run = async (scope: Scope, script: string, field?: string) => {
     if (locked) return
-    if (ask && !(await confirm({ title: t('box.motion.title'), body: ask, confirm: t('common.reset'), danger: true }))) return
     setPending(true)
     setErrors(({ [key(scope)]: _, ...rest }) => rest)
     try {
       await runGcode(script)
-      setDrafts(({ [key(scope)]: _, ...rest }) => rest)
+      setDrafts(({ [key(scope)]: typed, ...rest }) => {
+        if (!field) return rest
+        const { [field]: _, ...others } = typed ?? {}
+        return { ...rest, [key(scope)]: others }
+      })
     } catch (e) {
       setErrors((x) => ({ ...x, [key(scope)]: errorText(e) }))
     }
     setPending(false)
+  }
+  const resetAll = async (scope: Scope, script: string, ask: string) => {
+    if (await confirm({ title: t('box.motion.title'), body: ask, confirm: t('common.reset'), danger: true })) await run(scope, script)
   }
   const toggle = (slot: number) => {
     if (open != null) {
@@ -69,24 +77,33 @@ export function BoxMotion() {
           const bad = !(f in d) && motionSavedInvalid(motion, f, saved[f])
           const value = f in d ? d[f] : saved[f] != null && !bad ? String(saved[f]) : ''
           const wrong = f in d && motionDraftInvalid(motion, f, d[f])
+          const reset = saved[f] != null && t('box.motion.reset_field', { name: label(f), value: `${motionBlank(motion, scope, f) ?? ''} ${motion.limits[f].unit}`.trim() })
           return (
-            <label key={f} className="grid min-w-0 content-start gap-1">
-              <span className="lbl truncate">{label(f)}</span>
-              <span className="relative">
-                <input
-                  className="field num pr-12"
-                  style={wrong || bad ? { boxShadow: 'inset 0 0 0 1.5px var(--crimson)' } : undefined}
-                  type="number"
-                  inputMode="numeric"
-                  disabled={locked}
-                  placeholder={String(motionBlank(motion, scope, f) ?? '')}
-                  value={value}
-                  onChange={(e) => setDrafts((x) => ({ ...x, [key(scope)]: { ...x[key(scope)], [f]: e.target.value } }))}
-                />
-                <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{motion.limits[f].unit}</span>
-              </span>
-              {(bad || wrong) && <span className="text-[11px] text-bad">{bad ? t('box.motion.saved_invalid', { value: String(saved[f]) }) : t('box.motion.whole_number', { range: limitText(f) })}</span>}
-            </label>
+            <div key={f} className="relative min-w-0">
+              <label className="grid content-start gap-1">
+                <span className={`lbl truncate ${reset ? 'pr-7' : ''}`}>{label(f)}</span>
+                <span className="relative">
+                  <input
+                    className="field num pr-12"
+                    style={wrong || bad ? { boxShadow: 'inset 0 0 0 1.5px var(--crimson)' } : undefined}
+                    type="number"
+                    inputMode="numeric"
+                    disabled={locked}
+                    placeholder={String(motionBlank(motion, scope, f) ?? '')}
+                    value={value}
+                    onChange={(e) => setDrafts((x) => ({ ...x, [key(scope)]: { ...x[key(scope)], [f]: e.target.value } }))}
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{motion.limits[f].unit}</span>
+                </span>
+                {(bad || wrong) && <span className="text-[11px] text-bad">{bad ? t('box.motion.saved_invalid', { value: String(saved[f]) }) : t('box.motion.whole_number', { range: limitText(f) })}</span>}
+              </label>
+              {/* Outside the label, whose clicks go to the field. */}
+              {reset && (
+                <button type="button" className="iconbtn absolute -top-1 right-0 h-6 w-6" disabled={locked} title={reset} aria-label={reset} onClick={() => run(scope, boxMotionFieldResetCommand(scope, f), f)}>
+                  <RotateCcw size={13} />
+                </button>
+              )}
+            </div>
           )
         })}
       </div>
@@ -108,7 +125,7 @@ export function BoxMotion() {
         )}
         <div className="flex flex-wrap justify-end gap-2">
           {resetScript && (
-            <button className="btn btn-sm btn-ghost" disabled={locked} onClick={() => run(scope, resetScript, ask)}>
+            <button className="btn btn-sm btn-ghost" disabled={locked} onClick={() => resetAll(scope, resetScript, ask)}>
               {reset}
             </button>
           )}
