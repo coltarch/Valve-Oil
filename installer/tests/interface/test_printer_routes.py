@@ -238,7 +238,9 @@ class PrinterRouteTests(unittest.TestCase):
             while (line := stream.readline().strip()):
                 name, _, value = line.decode().partition(": ")
                 headers[name.lower()] = value
-            return status, headers, stream.read()
+            # A refused WebSocket leaves the connection open for the next request.
+            length = headers.get("content-length")
+            return status, headers, stream.read() if length is None else stream.read(int(length))
 
     def ask(self, path: str, headers: dict[str, str] | None = None, *, method: str = "GET",
             body: bytes = b"") -> tuple[int, dict[str, str], bytes]:
