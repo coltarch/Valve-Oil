@@ -115,6 +115,20 @@ pub fn merged(connection: &Connection) -> Result<Vec<Filament>, Refusal> {
     Ok(out)
 }
 
+/// A filament's name, vendor, and type by its ID, None when it isn't in the library.
+pub fn described(connection: &Connection, id: &str) -> Result<Option<[Option<String>; 3]>, Refusal> {
+    let row = connection
+        .query_row("SELECT name, entry FROM merged WHERE id = ?1", [id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .optional()?;
+    Ok(row.map(|(name, entry)| {
+        let entry: Value = serde_json::from_str(&entry).unwrap_or_default();
+        let text = |key: &str| entry[key].as_str().map(str::to_string);
+        [Some(name), text("filament_vendor"), text("type")]
+    }))
+}
+
 /// The QIDI shape: the merged view as one object of display name to entry, in view order.
 pub fn qidi_shape(filaments: Vec<Filament>) -> Value {
     let named = |filament: Filament| (filament.name, Value::Object(filament.entry));
@@ -569,11 +583,13 @@ fn requested_id(body: &Map<String, Value>) -> Result<String, Refusal> {
     }
 }
 
-/// `POST /api/delete`: deletes an own or retired filament no saved slot holds.
+/// `POST /api/delete`: deletes an own or retired filament no saved slot holds, after `before` has let go of its ID,
+/// which [`allocate`] gives out again.
 pub fn delete(
     connection: &mut Connection,
     body: &Map<String, Value>,
     slots: &[(u32, String)],
+    before: impl FnOnce(&str) -> Result<(), Refusal>,
 ) -> Result<String, Refusal> {
     let id = requested_id(body)?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -596,6 +612,7 @@ pub fn delete(
     if !using.is_empty() {
         return Err(Refusal::InUse(using));
     }
+    before(&id)?;
     transaction.execute("DELETE FROM operator WHERE id = ?1", [&id])?;
     transaction.commit()?;
     Ok(id)
@@ -701,6 +718,14 @@ pub(crate) mod tests {
         let dir = std::env::temp_dir().join(format!("vo-filaments-{name}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn delete(
+        connection: &mut Connection,
+        body: &Map<String, Value>,
+        slots: &[(u32, String)],
+    ) -> Result<String, Refusal> {
+        super::delete(connection, body, slots, |_| Ok(()))
     }
 
     fn setup(name: &str) -> Connection {
