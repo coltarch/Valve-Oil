@@ -667,7 +667,7 @@ const more = (to: string, text: string, external?: boolean) => (
 function NotReady({ connecting }: { connecting: boolean }) {
   const away = useAwayPrinter()
   return (
-    <NoPrinter title={away ? t('printers.away', { name: away.name }) : connecting ? t('app.conn.connecting') : t('app.conn.unreachable')} detail={t('app.conn.trying', { url: client.wsUrl })}>
+    <NoPrinter title={away ? t('printers.away', { name: away.name }) : connecting ? t('app.conn.connecting') : t('app.conn.unreachable')} detail={away ? undefined : t('app.conn.trying', { url: client.wsUrl })}>
       {away && !away.first && <OtherPrinters />}
     </NoPrinter>
   )
@@ -683,7 +683,7 @@ function ConnStrip() {
   return (
     <Strip role="status">
       <Notice tone="bad" icon={<LoaderCircle size={16} className="spin" />}>
-        <b>{away ? t('printers.away', { name: away.name }) : t('app.conn.unreachable')}</b> <span className="text-ink-2">{t('app.conn.trying', { url: client.wsUrl })}</span>
+        <b>{away ? t('printers.away', { name: away.name }) : t('app.conn.unreachable')}</b> {!away && <span className="text-ink-2">{t('app.conn.trying', { url: client.wsUrl })}</span>}
       </Notice>
     </Strip>
   )

@@ -61,6 +61,7 @@ export function install(fake) {
   let down = false
   let timer
   const pages = new Set()
+  const passing = new Set()
 
   if (second) ((((fake.state.database ??= {}).fluidd ??= {}).uiSettings ??= {}).general ??= {}).instanceName = self.name
 
@@ -107,6 +108,7 @@ export function install(fake) {
       down = true
       fake.closeMoonrakerSockets()
       for (const ws of pages) ws.terminate()
+      for (const socket of passing) socket.destroy()
       setTimeout(() => (down = false), 15_000)
       return 'Paired printers: this printer restarts'
     }
@@ -240,7 +242,8 @@ export function install(fake) {
     })
     on.on('error', () => socket.destroy())
     socket.on('error', () => on.destroy())
-    socket.on('close', () => on.destroy())
+    passing.add(socket)
+    socket.on('close', () => (passing.delete(socket), on.destroy()))
     return true
   })
 
