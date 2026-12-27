@@ -4,15 +4,19 @@ the service hands `installer/system/vo_notify.py` and answers as it does; test_v
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import stat
 import sys
 import threading
 import time
 import unittest
+import zipfile
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from installer.tests.interface.harness import WAIT, FakeMoonraker, Printer, Service, for_each_implementation, port
+from installer.tests.interface.status_printer import StatusCase
 
 DESTINATIONS = "/home/qidi/printer_data/valve_oil/notifications.json"
 CACHE = "/home/qidi/.cache/valve-oil/notify"
@@ -398,6 +402,51 @@ class NotifyCase:
                          dict.fromkeys(before, False))
         self.assertEqual(sorted(self.names()), ["Mail", "Phone"])
 
+    def test_a_damaged_earlier_or_downgraded_list_changes_nothing_on_the_others(self) -> None:
+        self.pair()
+        self.start()
+        self.add()
+        self.add(name="Mail", url="ntfys://mail")
+        self.changes()
+        earlier = self.printer.read(DESTINATIONS)
+        self.post("/api/save", {"id": 1, "name": "My phone", "url": None, "events": ["finished"], "photo": False})
+        self.post("/api/delete", {"id": 2})
+        self.add(name="Workshop", url="ntfys://workshop")
+        self.give({"id": THEIRS, "value": service("Shed", "shed")})
+        shared = self.changes()
+        self.assertEqual(sorted(self.names()), ["My phone", "Shed", "Workshop"])
+        saved = json.loads(self.printer.read(DESTINATIONS))["destinations"]
+        # A release before paired printers knows no mark and no UUID, and drops what it can't read.
+        downgraded = [{field: value for field, value in {**one, "name": "Phone"}.items() if field != "uuid"}
+                      for one in saved[:2]]
+        for what, text in (("unreadable", "{"), ("damaged in part", json.dumps({"destinations": [saved[0], {"id": 2}]})),
+                           ("no list", "{}"), ("earlier", earlier),
+                           ("downgraded", json.dumps({"destinations": downgraded}))):
+            with self.subTest(what=what):
+                self.service.stop()
+                self.printer.write(DESTINATIONS, text)
+                self.start()
+                self.assertEqual(self.changes(), shared)
+                self.assertEqual(sorted(self.names()), ["My phone", "Shed", "Workshop"])
+                self.assertEqual(self.changes(), shared)
+        # From then on its changes are the operator's again.
+        self.post("/api/delete", {"id": next(one["id"] for one in self.shown() if one["name"] == "Shed")})
+        self.assertTrue(self.changes()[THEIRS]["deleted"])
+
+    def test_what_only_a_later_release_knows_of_a_service_stays(self) -> None:
+        self.pair()
+        self.start()
+        later = {**service("Workshop", "x"), "events": ["layer", "finished"], "sound": "bell"}
+        self.give({"id": THEIRS, "value": later})
+        [shown] = self.shown()
+        self.assertEqual((shown["events"], "sound" in shown), (["finished"], False))
+        self.service.stop()
+        self.start()
+        self.assertEqual(self.changes()[THEIRS]["value"], later)
+        self.assertEqual(self.changes()[THEIRS]["by"], OTHER)
+        self.post("/api/save", {"id": shown["id"], "name": "Workshop", "url": None, "events": ["failed"], "photo": False})
+        self.assertEqual(self.changes()[THEIRS]["value"], {**later, "events": ["failed", "layer"]})
+
     def test_a_failed_test_says_why(self) -> None:
         (self.printer.fake_dir / "failing").write_text("1")
         self.start()
@@ -504,7 +553,40 @@ class NotifyCase:
         self.assertEqual(len(self.messages()), 1)
 
 
+class SupportBundleCase(StatusCase):
+    def setUp(self) -> None:
+        """The printer has what vo-notify keeps of two services, one of them from a paired printer."""
+        keeper = type("Keeper", (NotifyCase, unittest.TestCase), {
+            "implementation": replace(self.implementation, service="notify"), "runTest": lambda _self: None})()
+        self.addCleanup(keeper.doCleanups)
+        keeper.setUp()
+        keeper.pair()
+        keeper.start()
+        keeper.add()
+        keeper.give({"id": THEIRS, "value": service("Shed", "their-secret-topic")})
+        self.kept = {path: keeper.printer.read(path) for path in (DESTINATIONS, SHARED)}
+        keeper.doCleanups()
+        super().setUp()
+        # A damaged list is set aside beside the new one.
+        for path, text in {**self.kept, f"{DESTINATIONS}.unreadable": self.kept[DESTINATIONS]}.items():
+            self.printer.write(path, text)
+
+    def test_a_support_bundle_has_no_services_address(self) -> None:
+        secrets = [SECRET, "their-secret-topic"]
+        for path, text in self.kept.items():
+            self.assertTrue(all(secret in text for secret in secrets), path)
+        self.start()
+        status, _, data = self.call("GET", "/api/support-bundle")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+            held = {name: bundle.read(name) for name in bundle.namelist()}
+        self.assertTrue(held)
+        for secret in secrets:
+            self.assertEqual([name for name, text in held.items() if secret.encode() in text], [])
+
+
 for_each_implementation("notify", globals(), NotifyCase)
+for_each_implementation("status", globals(), SupportBundleCase)
 
 if __name__ == "__main__":
     unittest.main()
