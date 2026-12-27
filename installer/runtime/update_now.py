@@ -15,8 +15,9 @@ import urllib.request
 from pathlib import Path
 
 from . import firmware_update, safety, valve_oil_status
-from .auto_update import (KIND_ENV, selected_update_channel, record_available_build, record_installed_build, release_archive_url,
-                          release_checksum_url, run_latest_installer, write_state, fetch_latest_checksum)
+from .auto_update import (KIND_ENV, selected_update_channel, record_available_build, record_fetched_release,
+                          record_installed_build, release_archive_url, release_checksum_url, run_latest_installer,
+                          write_state, fetch_latest_release)
 from .errors import InstallerError
 from .locking import acquire
 from .models import RuntimePaths
@@ -73,7 +74,8 @@ def run_update_now(*, paths: RuntimePaths, reporter, environ: dict[str, str], ur
             valve_oil_status.set_run_step(paths, record.id, step="download", step_label="Downloading the latest Valve Oil release")
             reporter.line("Downloading the latest Valve Oil release...")
             channel = selected_update_channel(paths)
-            checksum = fetch_latest_checksum(release_checksum_url(environ, channel), urlopen=urlopen)
+            checksum, version = fetch_latest_release(release_checksum_url(environ, channel), urlopen=urlopen)
+            record_fetched_release(paths, channel, checksum, version)
             record_available_build(paths, checksum, channel)
             valve_oil_status.set_run_step(paths, record.id, step="install", step_label="Installing the latest Valve Oil release")
             reporter.line("Installing the latest Valve Oil release...")
