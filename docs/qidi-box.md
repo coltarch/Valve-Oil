@@ -334,6 +334,25 @@ When you uninstall, the filaments your Box slots and external spool use are adde
 
 The pickers and spool tags leave out filaments whose maximum nozzle temperature is above the printer's nozzle limit, the `max_temp` of its `[extruder]`, since loading one would stop with an error. On the Smart 5, at 315 °C, that's QIDI's PAHT-CF, PAHT-GF, UltraPA-CF25, PET-CF, PET-GF, PPS-CF, and PPS-GF, and 7 of the spool brands' filaments. The Max 4 and Plus 5 lose none. The **Filaments** page still lists them, marked as beyond the nozzle.
 
+## The spool library
+
+The printer counts the filament each spool uses, for every QIDI Box slot and the external spool, with or without a Box. There's nothing to set up. In Valve Oil UI and on the VO screen, the slot shows how many grams its spool has used, or how many are left once you give the spool a weight.
+
+- **A spool with a tag** the Box or a [USB tag reader](usb-tag-reader.md) reads is remembered for good. Put it back in any slot, however much later, and its count carries on.
+- **A spool without a tag** is counted until you take it out of its slot. Give it a weight and it's kept, and you can pick it from **Earlier spools** when you put it back.
+- **The external spool** has no sensor that tells the printer you changed it. For a spool without a tag, press **New spool** when you put another one on, or it's counted as the last one.
+
+Click the count on a slot or on the External spool card to open its spool. Before a slot has a count, open its spool from the slot's details.
+
+- **Starting weight** and **Left** are in grams, without the empty spool. For a full spool, enter the starting weight. For a part-used one, weigh it, take off the weight of the empty spool, and enter what's left.
+- **New spool** starts again from 0. In a slot whose spool has a tag, the tag becomes the new spool's.
+- **Earlier spools** lists the spools the printer knows, the last used first. Search by number, brand, name, or material, and pick one to give it to the slot with its filament.
+- **Delete** removes the spool and its count.
+
+The grams are an estimate from the length of filament used and a typical density for its material. After weighing a spool, enter what's left to correct it.
+
+The library stays on the printer through Valve Oil and QIDI firmware updates, and when you uninstall Valve Oil. It isn't in Valve Oil's [backups](troubleshooting.md). To keep your spools in Spoolman instead, or to turn counting off, see [Where spools are kept](spoolman.md#where-spools-are-kept).
+
 ## Spool tags
 
 With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the installer puts on every USB Box, the Box reads **Anycubic**, **Elegoo**, **Bambu Lab**, **Creality**, **TigerTag**, **OpenTag3D**, **OpenSpool**, and **Snapmaker** spool tags as well as QIDI's. They read as QIDI spools do, when you insert filament or with **Read RFID** on the touchscreen. A Box on QIDI's firmware is [left out](#a-box-thats-left-out), so it reads no tags.
@@ -344,7 +363,7 @@ With the [Valve Oil Box firmware](firmware.md#qidi-box-firmware), which the inst
 - A slot whose spool was read from its tag shows a gold chip in Valve Oil UI and on the VO screen, and the slot's details name the tag's format. The chip goes when the slot's filament comes out, or a read of the slot finds no tag it can use. A spool read on an empty slot's rollers keeps it until filament you feed into the slot comes out again. If you change a spool with the printer off and the Box setting **Detection on startup** is off, the chip stays until the slot is read again or its filament comes out.
 - Each reader serves two slots, 1A with 1B and 1C with 1D. A slot takes only a tag that turns with its own spool. When the other slot is parked with its tag at the reader, the Box first pulls it back 120 mm, out of the way. When the only tag at the reader is the other slot's, the slot keeps its filament and spool, and the console says its tag wasn't read. A spool may need a full turn before it reads.
 - At each Klipper start the Box reads every slot with filament. A slot whose last two reads found no tag is left out while its filament stays in, and the console names it. Pulling the filament out, or a read of the slot that finds a tag, puts it back. If you change that spool with the printer off, read the slot with **Read RFID**.
-- With [Spoolman](spoolman.md#spools-with-tags), a tag also brings its spool to the slot.
+- A tag also brings its spool to the slot, from the [spool library](#the-spool-library) or from [Spoolman](spoolman.md#spools-with-tags).
 - The external spool's tag can be read on a [USB tag reader](usb-tag-reader.md).
 
 ### Finding a spool's tag
