@@ -7,22 +7,33 @@
 //! - `POST spool/slot`: Klipper asks for the spool of a slot.
 //! - WebSocket `spool`: every change ([`events`]).
 //!
+//! `/share/v1/spools/` gives and takes the changes of paired printers, for vo-peers alone ([`crate::share`],
+//! [`Sharing`]).
+//!
 //! Only Moonraker asks here, and the UIs through it. Nginx passes `/vo-filaments/` to this port too, so a request must
 //! be sent to the loopback address itself.
 
 mod density;
 mod events;
+mod shared;
 mod store;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use vo_http::{websocket, Reply, Request};
 
+use crate::share::sqlite::{self, Rows};
+use crate::share::{self, Ask, Change, Owner, Refused, Table};
 use store::{Action, Failed, Filament, Page, SlotRequest, Store, Use};
 
 const PREFIX: &str = "/spools/";
+/// What spools are among what paired printers share.
+pub const KIND: &str = "spools";
+/// What every printer knows a filament of Valve Oil's by, before its ID.
+const SHIPPED: &str = "shipped:";
 const MAX_BODY: usize = 64 * 1024;
 /// The Box's 16 slots, and 16 for the external spool.
 const LAST_SLOT: i64 = 16;
@@ -116,9 +127,10 @@ impl Spools {
         self.store.spool(id)
     }
 
-    /// Take a filament library ID off the spools, before the library gives it to another filament.
-    pub fn forget_filament(&self, id: &str) -> Result<(), String> {
-        self.store.forget_filament(id).map_err(|failed| match failed {
+    /// Take a filament library ID off the spools, before the library gives it to another filament. `now` is the ID of the
+    /// filament it was joined to.
+    pub fn forget_filament(&self, id: &str, now: Option<&str>) -> Result<(), String> {
+        self.store.forget_filament(id, now).map_err(|failed| match failed {
             Failed::Storage(error) => format!("the spool library couldn't be saved: {error}"),
             other => format!("{other:?}"),
         })
@@ -235,6 +247,81 @@ impl Spools {
     }
 }
 
+/// The spools as paired printers share them. `filaments` gives the filament library for one call, taken before the
+/// spools are, as a filament's deletion takes them in that order.
+pub struct Sharing<'a, F> {
+    pub spools: &'a Spools,
+    pub filaments: F,
+}
+
+impl<H, F: Fn() -> Library<H>> Sharing<'_, F> {
+    fn call(&self, work: impl FnOnce(&Store, &Library<H>) -> Answer) -> share::Answer {
+        if !self.spools.store.shares() {
+            return Err(Refused(409, "This printer doesn't share its spools.".into()));
+        }
+        work(&self.spools.store, &(self.filaments)()).map_err(|failed| match failed {
+            Failed::Storage(error) => Refused(500, unsaved_message(&error)),
+            other => Refused(500, format!("{other:?}")),
+        })
+    }
+}
+
+impl<H, F: Fn() -> Library<H>> Owner for Sharing<'_, F> {
+    fn changes(&self, ask: &Ask) -> share::Answer {
+        self.call(|store, filaments| store.changes(ask, filaments))
+    }
+
+    fn take(&self, _: &str, changes: &[Change]) -> share::Answer {
+        self.call(|store, filaments| store.take(changes, filaments))
+    }
+}
+
+/// The filament library, None when it can't be opened, with a hold that keeps each filament's ID its own meanwhile.
+pub struct Library<H> {
+    pub connection: Option<Connection>,
+    pub _hold: H,
+}
+
+impl<H> Library<H> {
+    /// Whether the library here has the ID, and whether that is the operator's own filament.
+    fn own(&self, library: &str) -> Option<bool> {
+        let origin = "SELECT origin = 'own' FROM merged WHERE id = ?1";
+        let own = self.connection.as_ref()?.query_row(origin, [library], |row| row.get(0));
+        own.optional().ok().flatten()
+    }
+
+    fn items(&self) -> Option<Rows<'_>> {
+        self.connection
+            .as_ref()
+            .filter(|connection| sqlite::exists(connection).unwrap_or(false))
+            .map(Rows)
+    }
+}
+
+impl<H> shared::Filaments for Library<H> {
+    fn shared_id(&self, library: &str) -> Option<String> {
+        if !self.own(library)? {
+            return Some(format!("{SHIPPED}{library}"));
+        }
+        let items = self.items()?;
+        let item = items.local(library).ok()?.into_iter().find(|item| !item.deleted)?;
+        // One joined to another filament keeps its ID until no print needs it.
+        share::root(&items, &item.id)
+            .ok()
+            .filter(|id| share::uuid_bytes(id).is_some())
+    }
+
+    fn library_id(&self, shared: &str) -> Option<String> {
+        if let Some(library) = shared.strip_prefix(SHIPPED) {
+            return self.own(library).filter(|own| !own).map(|_| library.to_string());
+        }
+        let items = self.items()?;
+        let item = items.get(&share::root(&items, shared).ok()?).ok()??;
+        item.local
+            .filter(|library| !item.deleted && self.own(library) == Some(true))
+    }
+}
+
 fn bad(message: &str) -> Failed {
     Failed::Bad(message.to_string())
 }
@@ -244,7 +331,11 @@ fn refusal(status: u16, message: &str) -> Reply {
 }
 
 fn unsaved(error: &impl std::fmt::Display) -> Reply {
-    refusal(500, &format!("The spool library couldn't be read or saved: {error}"))
+    refusal(500, &unsaved_message(error))
+}
+
+fn unsaved_message(error: &impl std::fmt::Display) -> String {
+    format!("The spool library couldn't be read or saved: {error}")
 }
 
 fn now() -> i64 {
@@ -304,11 +395,18 @@ fn filament(value: &Value) -> Result<Filament, Failed> {
     }
     Ok(Filament {
         library: text("library")?,
+        elsewhere: None,
         vendor: text("vendor")?,
         name: text("name")?,
         material: text("material")?,
         colors,
     })
+}
+
+/// A filament's colors as text, from 3 bytes each.
+fn colors_text(colors: &[u8]) -> Vec<String> {
+    let text = |color: &[u8]| color.iter().map(|byte| format!("{byte:02X}")).collect();
+    colors.chunks_exact(3).map(text).collect()
 }
 
 fn hex(text: &str) -> Option<Vec<u8>> {
@@ -357,6 +455,71 @@ mod tests {
     use std::net::TcpStream;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn a_filament_is_known_by_its_id_when_valve_oil_ships_it_and_else_by_its_uuid() {
+        use shared::Filaments;
+        let database = crate::filaments::library::tests::temp("spools-library").join("filaments.db");
+        let connection = crate::filaments::library::tests::create(&database);
+        let library = || Library {
+            connection: Connection::open(&database).ok(),
+            _hold: (),
+        };
+        let names = |id: &str| library().shared_id(id);
+        // One of the operator's has no UUID before filaments were shared.
+        connection
+            .execute_batch(
+                "INSERT INTO operator (id, name, entry, origin, position) VALUES ('QFJ00', 'Shop', '{}', 'own', 1), \
+                 ('QFJ01', 'Attic', '{}', 'own', 2), ('QFB01', 'Generic PETG', '{}', 'edited', 3);",
+            )
+            .unwrap();
+        assert_eq!((names("QFJ00"), names("QFJ09")), (None, None));
+        assert_eq!(names("QFA00").as_deref(), Some("shipped:QFA00"));
+        assert_eq!(names("QFB01").as_deref(), Some("shipped:QFB01"));
+        assert_eq!(library().library_id("shipped:QFB01").as_deref(), Some("QFB01"));
+        assert!(library().library_id("shipped:QFJ00").is_none());
+
+        sqlite::create(&connection).unwrap();
+        let (low, high) = (
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+        );
+        let log = share::Log::default();
+        for (id, local) in [(low, "QFJ00"), (high, "QFJ01")] {
+            let item = share::Item {
+                local: Some(local.into()),
+                ..share::Item::new(id, Some(json!({})))
+            };
+            log.change(&mut Rows(&connection), item).unwrap();
+        }
+        assert_eq!(names("QFJ01").as_deref(), Some(high));
+        assert_eq!(library().library_id(high).as_deref(), Some("QFJ01"));
+        log.join(&mut Rows(&connection), low, low, high, &mut |_, _| Ok(false))
+            .unwrap();
+        assert_eq!(names("QFJ01").as_deref(), Some(low));
+        assert_eq!(library().library_id(high).as_deref(), Some("QFJ00"));
+        let gone = Library {
+            connection: None,
+            _hold: (),
+        };
+        assert_eq!((gone.shared_id("QFA00"), gone.library_id(low)), (None, None));
+    }
+
+    #[test]
+    fn a_printer_that_isnt_paired_shares_nothing() {
+        let database = crate::filaments::library::tests::temp("spools-unpaired").join("spools.db");
+        let spools = Spools::new(database.clone(), "127.0.0.1:0");
+        let sharing = Sharing {
+            spools: &spools,
+            filaments: || Library {
+                connection: None,
+                _hold: (),
+            },
+        };
+        assert_eq!(sharing.changes(&Ask::default()).unwrap_err().0, 409);
+        assert_eq!(sharing.take("", &[]).unwrap_err().0, 409);
+        assert!(!database.exists());
+    }
 
     /// The library served on a port of its own, beside a filament library that knows only QFJ00.
     struct Served {

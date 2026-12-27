@@ -25,6 +25,7 @@ mod qidi_agent;
 mod qidi_block;
 mod remote_screen;
 mod shaketune;
+mod share;
 mod shares;
 mod ssh_console;
 mod status;
