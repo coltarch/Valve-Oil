@@ -246,6 +246,32 @@ class SpoolLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(library.spool_id)
         self.assertEqual(library.pending_reports, {})
 
+    async def test_a_spool_the_library_no_longer_has_leaves_its_slot(self):
+        """Klipper may have been down when it was deleted. Only the library's 404 says so, and any other answer keeps
+        the use for the next report."""
+        for status, gone in ((404, True), (500, False), (503, False), (403, False), (400, False)):
+            with self.subTest("the use report", status=status):
+                server, library = await self.connected()
+                server.remote_methods["vo_spool_library_set_active"](spool_id=17)
+                library.pending_reports.update({17: 12.5, 18: 3.0})
+                server.answer = Response(status, {"message": "no"})
+                await library.report_extrusion(0.)
+                await asyncio.gather(*library._vo_slot_tasks)
+                self.assertEqual(server.klippy_apis.gcode,
+                                 ["VO_SPOOL_LIBRARY FORGET=17", "VO_SPOOL_LIBRARY FORGET=18"] if gone else [])
+                self.assertEqual(library.pending_reports, {} if gone else {17: 12.5, 18: 3.0})
+                self.assertEqual(library.spool_id, None if gone else 17)
+            with self.subTest("the check on connecting", status=status):
+                server, library = await self.connected()
+                server.remote_methods["vo_spool_library_set_active"](spool_id=17)
+                library.pending_reports[17] = 12.5
+                server.http_client.response = Response(status, {"message": "no"})
+                await library._check_spool_deleted()
+                await asyncio.gather(*library._vo_slot_tasks)
+                self.assertEqual(server.klippy_apis.gcode, ["VO_SPOOL_LIBRARY FORGET=17"] if gone else [])
+                self.assertEqual(library.pending_reports, {} if gone else {17: 12.5})
+                self.assertEqual(library.spool_id, None if gone else 17)
+
 
 if __name__ == "__main__":
     unittest.main()
