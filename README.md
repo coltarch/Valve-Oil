@@ -75,6 +75,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 - Edit QIDI's filament list from Fluidd, including brands such as Bambu, Overture, and Polymaker.
 - Read Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, OpenTag3D, OpenSpool, and Snapmaker spool tags, with Anycubic's, Elegoo's, Bambu Lab's, Creality's, and Snapmaker's filaments in QIDI's list, and [write your own spool tags](docs/qidi-box.md#writing-spool-tags).
 - Read the external spool's tag on a [USB NFC reader](docs/usb-tag-reader.md), from [Valve Tag](https://github.com/brandonblock/valve-tag).
+- See how much filament each spool has used and what's left, with a [spool library](docs/qidi-box.md#the-spool-library) on the printer that remembers every tagged spool.
 
 [QIDI Box →](docs/qidi-box.md)
 
