@@ -48,6 +48,8 @@ export type RawSpool = {
   lot_nr?: string
   comment?: string
   archived: boolean
+  /** A spool another printer started, with its number there. `id` is this printer's own, which every call takes. */
+  started_on?: { id: string; name?: string; spool: number }
 }
 
 /** A spool with the values Fluidd derives: its display name, colors, lengths from weights, and how full it is. */
@@ -102,6 +104,15 @@ export function toSpool(spool: RawSpool): Spool {
   }
 }
 
+/**
+ * A spool's number as the operator knows it: "#17", or "Max 4 #17" for one started on another printer, which `nameOf`
+ * names as it's called now while the two are paired.
+ */
+export function spoolNumber({ id, started_on: from }: Pick<Spool, 'id' | 'started_on'>, nameOf: (printer: string) => string | undefined): string {
+  const name = from && (nameOf(from.id) ?? from.name)
+  return name ? `${name} #${from.spool}` : `#${id}`
+}
+
 // ---- Moonraker's proxy ----
 
 export const isSpoolId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
@@ -154,15 +165,16 @@ export function isLoopback(hostname: string) {
 
 /**
  * Spoolman's address from moonraker.conf's [spoolman] server, as the browser reaches it. A loopback address means
- * Spoolman runs on the printer, so it's the printer's address from here.
+ * Spoolman runs on the printer, so it's the printer's address from here, and there is none until that is known.
  */
-export function spoolmanUrl(server: string | undefined, moonrakerOrigin: string): string | undefined {
+export function spoolmanUrl(server: string | undefined, printerOrigin: string | null | undefined): string | undefined {
   if (typeof server !== 'string' || !server.trim()) return undefined
   try {
     const url = new URL(/^https?:\/\//.test(server) ? server : `http://${server}`)
     if (url.username || url.password || url.search || url.hash) return undefined
     if (isLoopback(url.hostname)) {
-      const api = new URL(moonrakerOrigin).hostname
+      if (!printerOrigin) return undefined
+      const api = new URL(printerOrigin).hostname
       if (!isLoopback(api)) url.hostname = api
     }
     return url.toString()

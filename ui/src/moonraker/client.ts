@@ -1,6 +1,8 @@
 // Minimal Moonraker JSON-RPC websocket client with reconnect.
 import { t } from '../i18n'
 import { readLocal, saveLocal } from '../lib/browser'
+import { printerBase } from '../lib/page'
+import { socketUrl } from '../lib/socket-url'
 import { isRecord, num, record, text } from '../lib/json'
 
 export type ConnectionState = 'connecting' | 'open' | 'closed'
@@ -48,10 +50,11 @@ export class MoonrakerClient {
   private watching = false
   state: ConnectionState = 'closed'
 
-  constructor(origin: string) {
-    const url = new URL(origin)
-    this.httpBase = `${url.protocol}//${url.host}`
-    this.wsUrl = `${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}/websocket`
+  /** `base` is where the printer's web server starts, which has a path when the page comes through a paired printer. */
+  constructor(base: string) {
+    const url = new URL(base)
+    this.httpBase = `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`
+    this.wsUrl = socketUrl('/websocket', this.httpBase, '')
   }
 
   connect() {
@@ -206,16 +209,16 @@ export class MoonrakerClient {
   }
 }
 
-/** Where Moonraker is: same origin by default, or `?moonraker=host:port` (remembered) for development. */
+/** Where Moonraker is: the web server that served the page by default, or `?moonraker=host:port` (remembered) for development. */
 export function resolveMoonrakerOrigin(): string {
-  // A production page only talks to its own origin. Honouring the parameter there would let a link to the
+  // A production page only talks to the address that served it. Honouring the parameter there would let a link to the
   // printer send the SSH console's password, uploads, and commands to another host.
-  if (!import.meta.env.DEV) return location.origin
+  if (!import.meta.env.DEV) return printerBase()
   const q = new URLSearchParams(location.search).get('moonraker')
   if (q) {
     const origin = q.includes('://') ? q : `http://${q}`
     saveLocal('vo-moonraker', origin)
     return origin
   }
-  return readLocal('vo-moonraker') || location.origin
+  return readLocal('vo-moonraker') || printerBase()
 }

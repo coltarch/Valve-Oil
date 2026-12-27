@@ -93,6 +93,10 @@
       "label": "Hálózat",
       "sub": "Wi-Fi és Ethernet"
     },
+    "printers": {
+      "label": "Párosított nyomtatók",
+      "sub": "Közös filamentek, tekercsek és frissítések"
+    },
     "touchscreen": {
       "label": "Érintőkijelző",
       "sub": "Fényerő, alvás, képernyővédő"

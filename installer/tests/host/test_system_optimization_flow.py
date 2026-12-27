@@ -26,7 +26,7 @@ from installer.runtime import fluidd_box_filaments as fluidd_patch
 from installer.runtime import moonraker_allowed_services, moonraker_spoolman, moonraker_used_extruders
 from installer.runtime import moonraker_speedups
 from installer.runtime import addons_service
-from installer.runtime import auto_update, filaments_service, notify_service, shares_service, ssh_console, status_service
+from installer.runtime import auto_update, filaments_service, notify_service, peers_service, shares_service, ssh_console, status_service
 from installer.runtime import remote_screen
 from installer.runtime import adb_usb_only
 from installer.runtime import cpu_governor
@@ -260,6 +260,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 status_service.UNIT,
                 filaments_service.UNIT,
                 notify_service.UNIT,
+                peers_service.UNIT,
                 ssh_console.SOCKET,
                 shares_service.SOCKET,
                 auto_update.TIMER_NAME,
@@ -665,6 +666,14 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             # The template cache Klipper wrote goes with the module that reads it.
             (paths.printer_data_root / klipper_jinja_cache.CACHE_NAME).write_bytes(b"cache")
 
+            # What another printer copied from this one goes, and its pairing stays for a later install.
+            kept = printer_root.parent / auto_update.RELEASE_DIRECTORY / f"{'a' * 64}.tar.gz"
+            kept.parent.mkdir(parents=True)
+            kept.write_bytes(b"archive")
+            group = printer_root / peers_service.GROUP_FILE
+            group.parent.mkdir(exist_ok=True)
+            group.write_text("{}", encoding="utf-8")
+
             # Enrollment goes before the check's timer, so a check that outlives the uninstall can't install anything.
             auto_update.enable_auto_updates(paths=paths, reporter=PlainReporter(io.StringIO()))
             enrolled_when_timer_stopped = []
@@ -737,6 +746,8 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertFalse(any((paths.printer_data_root / name).exists() for name in klipper_tree.STATE_FILES))
             self.assertFalse(any(path.exists() for path in monitor_files))
             self.assertFalse(check_service.exists() or check_timer.exists())
+            self.assertFalse(kept.parent.exists())
+            self.assertTrue(group.exists())
             self.assertEqual(enrolled_when_timer_stopped, [False])
             self.assertFalse(fixes_module.exists())
             self.assertFalse(fixes_path.exists())
@@ -1051,6 +1062,50 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             urlopen=moonraker_urlopen(), environ=env, run=host_run,
         )
         self.assertEqual(nginx_site.read_bytes(), q2)
+
+    def test_a_site_nginx_cant_use_is_taken_back_out(self):
+        """nginx would be stopped, and the printer without its web page, before a restart found the line it can't read."""
+        printer_root = copy_base_runtime(homing_patched=True)
+        root = fake_system_root(include_nginx_site=True)
+        site = root / remote_screen.NGINX_SITE.lstrip("/")
+        stock = site.read_bytes()
+        env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+        env[SYSTEM_ROOT_ENV] = str(root)
+        paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=env)
+        manifest = with_valve_oil_ui(with_fluidd_build(load_manifest(REPO_ROOT / "installer/package.yaml")))
+        restarts, ledger = [], {"policy": {"system_optimizations": "disabled", "ai_detection": "unset"},
+                                "restore_preimages": {}, "actions": []}
+
+        def host(command, **kwargs):
+            if list(command)[-3:] == ["systemctl", "restart", "nginx.service"]:
+                restarts.append(site.read_bytes())
+            return fake_host_run(root)(command, **kwargs)
+
+        def apply(ledger):
+            output = io.StringIO()
+            ledger = apply_system_optimizations(
+                paths=paths, spec=manifest.system_optimizations, ledger=ledger, reporter=PlainReporter(output),
+                input_stream=None, environ=env, source="yes_install", run=host, urlopen=moonraker_urlopen())
+            return ledger, output.getvalue()
+
+        def rejected():
+            (root / "nginx.reject").write_text('nginx: [emerg] unknown directive "x" in fluidd:9\n', encoding="utf-8")
+
+        rejected()
+        ledger, said = apply(ledger)
+        # Its CPU priority, new too, restarts nginx on the site that works.
+        self.assertEqual((site.read_bytes(), restarts), (stock, [stock]))
+        self.assertIn('rejected the Fluidd nginx site (nginx: [emerg] unknown directive "x" in fluidd:9)', said)
+        self.assertNotIn(remote_screen.NGINX_OPERATION, ledger["restore_preimages"])
+        # The next run tries again, and an update whose site is rejected keeps the one that works.
+        (root / "nginx.reject").unlink()
+        with mock.patch.object(remote_screen, "NGINX_BLOCK", EARLIER_SCREEN_BLOCKS[-1].read_text(encoding="utf-8")):
+            ledger, _ = apply(ledger)
+        earlier = site.read_bytes()
+        self.assertEqual(restarts, [stock, earlier])
+        rejected()
+        apply(ledger)
+        self.assertEqual((site.read_bytes(), restarts), (earlier, [stock, earlier]))
 
     def test_moonraker_cache_admission_and_restart_failure_preserve_source(self):
         for fault in ("unknown", "unknown_metascan", "symlink", "restart", "concurrent"):

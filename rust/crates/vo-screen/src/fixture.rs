@@ -59,6 +59,10 @@
 //! Settings → Calibration → Bed screws goes in `view.bed_screws` (see `screens::bed_screws::from_fixture`), and its
 //! questions are `view.dialog` `bed_screws_check` and `bed_screws_by_hand`.
 //!
+//! The pairing service's state goes in `peers`, as it answers `state`, `false` or nothing for one that's stopped, and
+//! `view.peers` opens Settings → Network's Paired printers page (see `screens::peers::from_fixture`), with the items that
+//! look the same in `peer_questions`, by kind, as the service answers `questions`.
+//!
 //! Thumbnail paths are relative to the file; an `.svg` thumbnail is drawn as a PNG one would be. The screensavers'
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
 
@@ -226,6 +230,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         }
         settings.motion.tick(now, true);
     }
+    s.peers = v["peers"].is_object().then(|| crate::data::peers::Peers::parse(&v["peers"]));
+    settings.peers = crate::screens::peers::from_fixture(&v["view"]["peers"], &v["peer_questions"], s.peers.as_ref());
     let standby = v["view"]["standby"].as_bool().unwrap_or(false);
     // `view.toast`: `{"text": "...", "tone": "ok" | "error"}`.
     let toast = v["view"]["toast"]["text"].as_str().map(|text| {
@@ -268,6 +274,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             toast,
             probe_notice,
             blank_tag,
+            peers: Default::default(),
         },
     )
 }

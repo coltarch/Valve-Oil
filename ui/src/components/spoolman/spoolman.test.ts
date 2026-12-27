@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignmentKey, isLoopback, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
+import { assignmentKey, isLoopback, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, spoolmanUrl, spoolNumber, toSpool, unwrapProxy, wholeGrams, type RawSpool } from './spoolman'
 
 it('uses the printer registration settings and keeps catalog weight separate from an explicit starting weight', () => {
   expect(registration({ spools: {} })).toBeNull()
@@ -58,6 +58,14 @@ describe("Spoolman's address", () => {
     for (const h of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]', '::ffff:127.0.0.1', '::ffff:7f00:1']) expect(isLoopback(h), h).toBe(true)
     for (const h of ['192.168.1.50', 'spoolman.lan', '::ffff:c0a8:132', '128.0.0.1']) expect(isLoopback(h), h).toBe(false)
   })
+})
+
+it("calls a spool from another printer by that printer's current name, the one it had, or its number here", () => {
+  const from = { id: 'p5', name: 'Old name', spool: 17 }
+  expect(spoolNumber({ id: 4, started_on: from }, () => 'Plus 5')).toBe('Plus 5 #17')
+  expect(spoolNumber({ id: 4, started_on: from }, () => undefined)).toBe('Old name #17')
+  expect(spoolNumber({ id: 4, started_on: { id: 'p5', spool: 17 } }, () => undefined)).toBe('#4')
+  expect(spoolNumber({ id: 4 }, () => 'Plus 5')).toBe('#4')
 })
 
 describe('selectableSpools', () => {

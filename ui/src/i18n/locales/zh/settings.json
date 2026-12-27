@@ -93,6 +93,10 @@
       "label": "网络",
       "sub": "Wi-Fi 与以太网"
     },
+    "printers": {
+      "label": "已配对的打印机",
+      "sub": "共享耗材、料盘和更新"
+    },
     "touchscreen": {
       "label": "触摸屏",
       "sub": "亮度、休眠和屏保"
