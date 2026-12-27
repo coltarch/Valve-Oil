@@ -31,12 +31,16 @@ class Webhooks:
 
     def __init__(self):
         self.connected, self.finds_tags, self.active, self.calls, self.finds = True, False, None, 0, []
+        self.located = 0
 
     def call_remote_method(self, method, **params):
         if not self.connected or (method == spoolman.FIND_TAG_METHOD and not self.finds_tags):
             raise CommandError("Remote method '%s' not registered" % (method,))
         if method == spoolman.FIND_TAG_METHOD:
             self.finds.append(params)
+            return
+        if method == spoolman.LOCATIONS_METHOD:
+            self.located += 1
             return
         self.active, self.calls = params["spool_id"], self.calls + 1
 
@@ -397,7 +401,7 @@ class SpoolmanTests(unittest.TestCase):
         self.slot(RESET=1)
         self.read(1, THIRD)
         self.assertEqual(self.status(module), {"loaded_slot": "slot1", "spools": {}, "needs_spool": [], "tag_reads": {},
-                                               "auto_create": False, "starting_weight": 0})
+                                               "auto_create": False, "starting_weight": 0, "locations": False})
 
     def test_clearing_the_last_spool_clears_the_active_spool(self):
         """A spool cleared from the loaded slot, as the last spool anywhere, stayed Moonraker's active spool, so
@@ -537,6 +541,25 @@ class SpoolmanTests(unittest.TestCase):
         self.assertEqual((self.status(module)["auto_create"], self.status(module)["starting_weight"]), (True, 1000))
         self.slot(AUTO_CREATE=1, WEIGHT=0)
         self.assertEqual(self.status(module)["starting_weight"], 0)
+
+    def test_moonraker_is_told_when_slots_change_only_while_locations_are_on(self):
+        module = self.module(vo_spoolman_spools={"slot1": 30}, slot0=1)
+        webhooks = self.printer.webhooks
+        self.slot(SLOT=0, SPOOL=29)
+        self.assertEqual(webhooks.located, 0)
+        self.slot(LOCATIONS=1)
+        self.assertTrue(self.status(module)["locations"])
+        self.assertEqual(webhooks.located, 1)
+        self.save(last_load_slot="slot0")  # a filament change moves no spool
+        self.assertEqual(webhooks.located, 1)
+        self.save(slot0=0)
+        self.save(slot0=1, last_load_slot="slot1")
+        self.assertEqual((self.status(module)["spools"], webhooks.located), ({"slot1": 30}, 2))
+        module = self.restart()
+        self.assertTrue(self.status(module)["locations"])
+        self.printer.webhooks.connected = False
+        self.slot(LOCATIONS=0)
+        self.assertFalse(self.status(module)["locations"])
 
     def test_moonraker_unavailable_retries_without_errors(self):
         self.module(vo_spoolman_spools={"slot1": 30})

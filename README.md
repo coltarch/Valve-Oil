@@ -80,6 +80,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 
 ### Spoolman
 - Each QIDI Box slot can have its own Spoolman spool, and filament use is charged to the loaded slot's spool.
+- [FilaMan](docs/spoolman.md#using-filaman) works in place of Spoolman.
 
 [Spoolman →](docs/spoolman.md)
 

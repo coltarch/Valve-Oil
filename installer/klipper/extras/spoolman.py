@@ -47,11 +47,19 @@
 # it. Without SLOT it sets the loaded slot's spool, which is how the
 # installer's Moonraker patch passes on a spool picked in Fluidd. With no
 # parameters it lists the spools.
+#
+# VO_SPOOLMAN_SLOT LOCATIONS=1 has each slot's spool show that slot as its
+# location in Spoolman. Moonraker's Spoolman component is told whenever the
+# slots' spools or the choice change, reads both from this module's status,
+# and puts a spool's earlier location back once no slot has it. It reads them
+# again itself whenever Klipper or Spoolman connects, so a call it misses
+# needs no retry.
 
 import logging
 import os
 
 AUTO_VARIABLE = "vo_spoolman_auto_create"
+LOCATIONS_VARIABLE = "vo_spoolman_locations"
 SPOOLS_VARIABLE = "vo_spoolman_spools"
 TAGS_VARIABLE = "vo_spoolman_tags"
 UNTRACKED_VARIABLE = "vo_spoolman_untracked"
@@ -63,6 +71,7 @@ EXTERNAL_SLOT = 16
 SET_ACTIVE_METHOD = "spoolman_set_active_spool"
 SLOT_READ_EVENT = "vo_box_rfid:slot_read"
 FIND_TAG_METHOD = "vo_spoolman_find_tag"
+LOCATIONS_METHOD = "vo_spoolman_locations"
 FIND_TAG_SECONDS = 15.0
 CHECK_INTERVAL = 0.5
 HEX_DIGITS = "0123456789ABCDEF"
@@ -297,11 +306,23 @@ class Spoolman:
         if spools != old_spools:
             self._save_variable(SPOOLS_VARIABLE, dict(
                 ("slot%d" % slot, spool) for slot, spool in sorted(spools.items())))
+            if self._locations():
+                self._update_locations()
         if tags is not None and tags != self.tags():
             links, slots = tags
             self._save_variable(TAGS_VARIABLE, {
                 "links": dict(sorted(links.items())),
                 "slots": dict(("slot%d" % slot, tag) for slot, tag in sorted(slots.items()))})
+
+    def _locations(self):
+        """Whether each slot's spool shows the slot as its location."""
+        return self._variables().get(LOCATIONS_VARIABLE) is True
+
+    def _update_locations(self):
+        try:
+            self.webhooks.call_remote_method(LOCATIONS_METHOD)
+        except self.printer.command_error:
+            pass  # Moonraker reads the slots itself once it connects.
 
     def loaded_slot(self):
         """The slot QIDI records as feeding the toolhead, or None."""
@@ -547,6 +568,7 @@ class Spoolman:
         return {
             "auto_create": on,
             "starting_weight": weight,
+            "locations": self._locations(),
             "loaded_slot": None if slot is None else "slot%d" % slot,
             "spools": dict(("slot%d" % slot, spool)
                            for slot, spool in spools.items()),
@@ -570,6 +592,14 @@ class Spoolman:
                               "every tag's spool. %sThe active spool no "
                               "longer follows the loaded slot."
                               % ("No spool is active. " if cleared else ""))
+            return
+        locations = gcmd.get_int("LOCATIONS", None, minval=0, maxval=1)
+        if locations is not None:
+            self._save_variable(LOCATIONS_VARIABLE, locations == 1)
+            self._update_locations()
+            gcmd.respond_info("Spoolman: %s." % (
+                "each slot's spool has the slot as its location" if locations
+                else "spools keep their own locations",))
             return
         auto = gcmd.get_int("AUTO_CREATE", None, minval=0, maxval=1)
         weight = gcmd.get_int("WEIGHT", None, minval=0, maxval=100000)

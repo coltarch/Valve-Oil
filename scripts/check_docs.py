@@ -38,6 +38,7 @@ STATE_VARIABLES = {
     "vo_spoolman_untracked": "VO_SPOOLMAN_SLOT SPOOL=0: the new tag each slot goes without a spool for",
     "vo_spoolman_slot_filament": "whether each Box slot held filament when vo_spoolman last looked",
     "vo_spoolman_auto_create": "VO_SPOOLMAN_SLOT AUTO_CREATE: whether new spools are created, and their starting grams (0 for the catalog)",
+    "vo_spoolman_locations": "VO_SPOOLMAN_SLOT LOCATIONS: whether each slot's spool has the slot as its location in Spoolman",
 }
 # VO_ macros only other macros call. They predate the _VO_ rule; new ones are named _VO_ instead.
 INTERNAL_COMMANDS = {
