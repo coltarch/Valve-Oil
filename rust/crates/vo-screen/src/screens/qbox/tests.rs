@@ -1822,3 +1822,66 @@ fn stop_goes_while_a_retry_waits() {
     assert!(!targets(&s, &v).contains(&BoxAction::StopFlow.into()));
     assert!(act(&mut v, &mut s, BoxAction::StopFlow).is_empty());
 }
+
+/// The color `text` is drawn in, whole or as the end of a line.
+fn ink_of(s: &State, v: &View, text: &str) -> crate::gfx::color::Color {
+    let fonts = Fonts::new();
+    let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+    let frame = crate::screens::build(s, &look, v, &fonts, None);
+    let found = frame.items.iter().find_map(|item| match &item.step {
+        crate::ui::step::Step::Text { text: t, color, .. } if t == text => Some(*color),
+        _ => None,
+    });
+    found.unwrap_or_else(|| panic!("no {text}: {:?}", texts(s, v)))
+}
+
+#[test]
+fn a_low_spool_has_its_grams_in_the_warning_color_everywhere() {
+    let theme = Theme::dark(None);
+    let weighed = |s: &mut State, left: Option<f64>| {
+        for sp in s.slot_spools.values_mut() {
+            (sp.initial_weight, sp.remaining_weight) = (left.map(|_| 1000.0), left);
+            sp.used_weight = Some(1000.0 - left.unwrap_or(915.0));
+        }
+        s.spool = s.spool.take().map(|sp| crate::data::state::Spool { remaining_weight: left, ..sp });
+    };
+    for (left, own, low) in [
+        (Some(99.0), "99 g left", true),
+        (Some(100.0), "100 g left", false),
+        (Some(0.0), "0 g left", true),
+        (None, "85 g used", false),
+    ] {
+        let ink = |normal| if low { theme.warn } else { normal };
+        // The printer's own library: a slot's tile and its spool, the spool's page, Home, and the lists.
+        let (mut s, mut v) = load("spool-library-box.json");
+        weighed(&mut s, left);
+        assert_eq!(ink_of(&s, &v, own), ink(theme.ink_2), "{own} on a tile");
+        act(&mut v, &mut s, BoxAction::OpenSpool(1));
+        assert_eq!(ink_of(&s, &v, own), ink(theme.ink), "{own} on its page");
+        let (mut s, v) = load("spool-left-home.json");
+        weighed(&mut s, left);
+        assert_eq!(ink_of(&s, &v, own), ink(theme.ink), "{own} on Home");
+        // Spoolman's.
+        let shown = left.map(|w| crate::data::format::weight(w, s.language()));
+        let (mut s, v) = load("spoolman-box.json");
+        weighed(&mut s, left);
+        assert_eq!(ink_of(&s, &v, shown.as_deref().unwrap_or("—")), ink(theme.ink_2), "{left:?} from Spoolman");
+        if let Some(shown) = shown {
+            let (mut s, v) = load("spoolman-home.json");
+            weighed(&mut s, left);
+            assert_eq!(ink_of(&s, &v, &format!("{shown} left")), ink(theme.ink), "{shown} on Home");
+        }
+    }
+    for name in ["spools.json", "spool-library-choose.json"] {
+        let (mut s, v) = load(name);
+        assert_eq!(ink_of(&s, &v, "240 g left"), theme.ink, "{name}");
+        let pages = s.library.pages.as_mut().unwrap();
+        let low = crate::data::state::Spool { remaining_weight: Some(99.0), ..pages.find(8).unwrap().clone() };
+        pages.update(&low);
+        assert_eq!(ink_of(&s, &v, "99 g left"), theme.warn, "{name}");
+    }
+    let (mut s, v) = load("spoolman-pick.json");
+    let crate::data::state::SpoolList::Loaded(list) = &mut s.spool_list else { panic!("no list") };
+    list.iter_mut().for_each(|sp| sp.remaining_weight = Some(99.0));
+    assert_eq!(ink_of(&s, &v, "99 g"), theme.warn);
+}
