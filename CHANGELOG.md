@@ -1,6 +1,11 @@
 # Changelog
 
 ## 26.12.27.1
+- You can now pair the Valve Oil printers on your network and control all of them from the address of any one. Each printer finds the others, and pairing has to be accepted on both. See [Paired printers](docs/paired-printers.md) and [issue #498](https://github.com/thelegendtubaguy/valve-oil/issues/498).
+- Paired printers share your own filaments, spools, temperature presets, and notification services, with a switch for each in **Settings → Paired printers**. Valve Oil UI also tells you when another printer's print finishes, fails, or pauses.
+- A tagged spool you move to another paired printer keeps its count, and what each printer uses is taken off on all of them.
+- A new Valve Oil release is downloaded once and copied to your other paired printers, which still check it against GitHub's checksum. Each printer updates only when its own settings say so.
+- Pairing uses only the web port the printers already have. See [Network and ports](docs/paired-printers.md#network-and-ports).
 - The printer now counts the filament each spool uses, for every QIDI Box slot and the external spool, with nothing to set up. Valve Oil UI and the VO screen show the grams used on the slot, or the grams left once you enter the spool's weight. A spool with a tag keeps its count when you take it out and put it back later, in any slot. The grams are an estimate, and you can correct them after weighing. See [The spool library](docs/qidi-box.md#the-spool-library) and [issue #859](https://github.com/thelegendtubaguy/valve-oil/issues/859).
 - For a spool without a tag on the external holder, press **New spool** when you put another one on, since the printer can't tell.
 - **Settings → Add-ons** in Valve Oil UI now has **Keep spools**, with **On the printer**, **Spoolman server**, and **Off**. A printer connected to Spoolman stays on it, and every other one uses the spool library. See [Where spools are kept](docs/spoolman.md#where-spools-are-kept).
