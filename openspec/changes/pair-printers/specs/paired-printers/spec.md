@@ -302,6 +302,7 @@ While printers share update downloads, one that sees a new release SHALL tell th
 #### Scenario: Both update at once
 - **WHEN** the Plus 5 starts to install a release the Max 4 is still downloading
 - **THEN** it waits for the Max 4 for at most 10 minutes and then downloads it itself
+- **AND** a print can start while it waits or copies, which leaves the update for a later check
 
 #### Scenario: The copy can't be had
 - **WHEN** no paired printer has the release, the one that has it is printing or paused, or the copy stops, is too slow, or doesn't match the checksum
