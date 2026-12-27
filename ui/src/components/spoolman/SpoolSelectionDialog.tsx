@@ -26,7 +26,24 @@ function Registration() {
   const status = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready' && s.server?.components.includes('spoolman') ? s.status.vo_spoolman : undefined)
   const current = registration(status)
   if (!current) return null
-  return <RegistrationRow key={`${current.on}-${current.grams}`} {...current} />
+  return (
+    <div className="mb-3 grid gap-3 border-b border-line pb-3">
+      <RegistrationRow key={`${current.on}-${current.grams}`} {...current} />
+      {typeof status?.locations === 'boolean' && <LocationsRow on={status.locations} />}
+    </div>
+  )
+}
+
+/** Each slot's spool shows the slot as its location in Spoolman. */
+function LocationsRow({ on }: { on: boolean }) {
+  const [busy, whileBusy] = useBusy()
+  const label = t('spoolman.select.locations')
+  return (
+    <label className="flex items-center gap-3 justify-self-start font-semibold">
+      {label}
+      <Toggle label={label} checked={on} disabled={busy} onChange={(v) => void whileBusy(() => send(`VO_SPOOLMAN_SLOT LOCATIONS=${v ? 1 : 0}`))} />
+    </label>
+  )
 }
 
 function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
@@ -39,7 +56,7 @@ function RegistrationRow({ on, grams }: { on: boolean; grams: number }) {
   }
   const label = t('spoolman.select.auto_create')
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="flex items-center gap-3 font-semibold">
         {label}
         <Toggle label={label} checked={on} disabled={busy} onChange={(v) => save(registrationCommand(v))} />
