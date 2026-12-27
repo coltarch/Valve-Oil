@@ -85,9 +85,11 @@ pub struct TimelapsePage {
     pub drag_from: Option<usize>,
 }
 
-/// A list of choices open over Printer, its Timelapse page, or Updates.
+/// A list of choices open over Screen, Printer, its Timelapse page, or Updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choose {
+    /// The VO screen's language.
+    Language,
     /// The load alert's tune.
     Tune,
     /// The skew profile prints use.
@@ -232,8 +234,8 @@ impl Local {
             top: t["top"].as_u64().unwrap_or(0) as usize,
             drag_from: None,
         });
-        // `timelapse`: `{"group": "parking", "top": 2}`; `choose`: `tune`, `skew`, `camera`, `park_position`,
-        // `quiet_start`, `quiet_end`, or `check_hours`.
+        // `timelapse`: `{"group": "parking", "top": 2}`; `choose`: `language`, `tune`, `skew`, `camera`,
+        // `park_position`, `quiet_start`, `quiet_end`, or `check_hours`.
         let tl = &v["timelapse"];
         let timelapse = tl.is_object().then(|| TimelapsePage {
             group: match tl["group"].as_str() {
@@ -245,6 +247,7 @@ impl Local {
             drag_from: None,
         });
         let choose = match v["choose"].as_str() {
+            Some("language") => Some(Choose::Language),
             Some("tune") => Some(Choose::Tune),
             Some("skew") => Some(Choose::Skew),
             Some("camera") => Some(Choose::Camera),
@@ -464,7 +467,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
     segments::segments(ui, title.x, title.center_y() - 22.0, 38.0, pad, tabs);
     match local.pane {
         // The scrolling rows are drawn before the frame; titles, lists and dialogs stay above it.
-        Pane::Screen => {}
+        Pane::Screen => screen::choices(ui, s, local.choose),
         Pane::Updates => {
             updates::usb_sheet(ui, s);
             updates::choices(ui, s, local.choose);

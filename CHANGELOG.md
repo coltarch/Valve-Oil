@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.27.1
+## 26.12.27.2
 - You can now pair the Valve Oil printers on your network and control all of them from the address of any one. Each printer finds the others, and pairing has to be accepted on both. See [Paired printers](docs/paired-printers.md) and [issue #498](https://github.com/thelegendtubaguy/valve-oil/issues/498).
 - Paired printers share your own filaments, spools, temperature presets, and notification services, with a switch for each in **Settings → Paired printers**. Valve Oil UI also tells you when another printer's print finishes, fails, or pauses.
 - A tagged spool you move to another paired printer keeps its count, and what each printer uses is taken off on all of them.
@@ -9,8 +9,13 @@
 - The printer now counts the filament each spool uses, for every QIDI Box slot and the external spool, with nothing to set up. Valve Oil UI and the VO screen show the grams used on the slot, or the grams left once you enter the spool's weight. A spool with a tag keeps its count when you take it out and put it back later, in any slot. The grams are an estimate, and you can correct them after weighing. See [The spool library](docs/qidi-box.md#the-spool-library) and [issue #859](https://github.com/thelegendtubaguy/valve-oil/issues/859).
 - For a spool without a tag on the external holder, press **New spool** when you put another one on, since the printer can't tell.
 - **Settings → Add-ons** in Valve Oil UI now has **Keep spools**, with **On the printer**, **Spoolman server**, and **Off**. A printer connected to Spoolman stays on it, and every other one uses the spool library. See [Where spools are kept](docs/spoolman.md#where-spools-are-kept).
+- **Library** in Valve Oil UI's sidebar has every spool the printer knows, where you can set a spool's weight or delete it without putting it in a slot, and the filament library that the Box card's pencil opens. The VO screen has the spools under **Spools**.
+- The spools on the Box card and the VO screen now show how much filament is left on them once their weight is known, also with Spoolman.
 - `VO_SPOOLMAN_SLOT` is now `VO_SPOOL_LIBRARY`. The old name still works.
 - A spool deleted in Spoolman now leaves the slot it was in, and its tags.
+
+## 26.12.27.1
+- **Settings → Screen → Language** on the VO screen now shows the current language, and tapping it opens a list of them all. Before, every language had its own button on the row, and they covered the row's name.
 
 ## 26.12.26.2
 - **History → Timelapse** in Valve Oil UI can now select several timelapses, or all of them, to download as one zip or delete together. See [issue #953](https://github.com/thelegendtubaguy/valve-oil/issues/953).
