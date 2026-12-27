@@ -1847,6 +1847,8 @@ fn a_low_spool_has_its_grams_in_the_warning_color_everywhere() {
     };
     for (left, own, low) in [
         (Some(99.0), "99 g left", true),
+        (Some(99.4), "99 g left", true),
+        (Some(99.6), "100 g left", false),
         (Some(100.0), "100 g left", false),
         (Some(0.0), "0 g left", true),
         (None, "85 g used", false),
