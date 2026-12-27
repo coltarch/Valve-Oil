@@ -716,9 +716,10 @@ impl Service {
         let kind = Kind::from_name(kind).ok_or_else(|| Refusal::new(404, "Not found."))?;
         let owner = self.carrier.owner(kind).filter(|_| self.shares(kind));
         let owner = owner.ok_or_else(|| Refusal::new(409, "These aren't shared any more."))?;
-        let answer = owner.answer(body)?;
+        let answer = owner.answer(body);
+        // Also when it was refused, as the pages show what the owner has now.
         self.changed();
-        Ok(answer)
+        Ok(answer?)
     }
 
     /// Give a browser that got through Moonraker's login the cookie for `/printer/`.
