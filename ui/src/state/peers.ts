@@ -16,9 +16,6 @@ const API = '/vo-peers/api/v1'
 const ASK_MS = 5000
 const RETRY_FIRST_MS = 1000
 const RETRY_LAST_MS = 10_000
-// The cookie for the way through another printer is good for a day. The computer can sleep through a longer timer.
-const ENTER_AGAIN_MS = 6 * 3600_000
-const ENTER_CHECK_MS = 60_000
 
 class PeersError extends Error {
   readonly status: number
@@ -209,46 +206,18 @@ const unpairedFrom = (s: Link) => through != null && s.away === false && s.peers
  */
 const leaveUnpaired = () => leaveFor(`${pageOrigin()}/`)
 
-/** Gives a browser that logged in on the first printer the cookie for the way through it. One that can't have it is let in or sent back by the way through itself. */
-const enter = () => request(pageOrigin(), '/enter', { method: 'POST', signal: AbortSignal.timeout(ASK_MS) }).catch(() => {})
-
-/**
- * Keeps that cookie good on a page that came through the first printer: each time the first printer answers after it
- * was away, when its list of printers changes, as an unpairing ends every cookie, and every few hours. What was refused
- * without it retries by itself. One that fails waits for the next of these.
- */
-function cookieKeeper() {
-  let list = ''
-  let at = 0
-  return ({ peers, away }: Link) => {
-    if (away) list = ''
-    if (!through || away !== false || !peers?.listed) return
-    const now = peers.printers.map((p) => p.id).join()
-    if (now === list && Date.now() - at < ENTER_AGAIN_MS) return
-    list = now
-    at = Date.now()
-    void enter()
-  }
-}
-
 /** Follows the first printer, on every page. The one shown for a printer that isn't answering follows it alone. */
 export function followFirst() {
   let leaving = false
-  const keepCookie = cookieKeeper()
   const stop = first.store.subscribe(() => {
     const state = first.store.get()
     if (state.away === false) saveMenu(state.peers)
-    if (leaving) return
-    if (!unpairedFrom(state)) return keepCookie(state)
+    if (leaving || !unpairedFrom(state)) return
     leaving = true
     leaveUnpaired()
   })
-  const timer = through ? setInterval(() => keepCookie(first.store.get()), ENTER_CHECK_MS) : undefined
   void first.check()
-  return () => {
-    stop()
-    clearInterval(timer)
-  }
+  return () => void stop()
 }
 
 export function startPeers() {
@@ -336,7 +305,9 @@ export async function openPrinter(id: string, hash = screenHash(location.hash)) 
   closeAlerts((a) => a.printer === id)
   const { peers } = first.store.get()
   if (id === peers?.id) return location.assign(`${pageOrigin()}/${hash}`)
-  await enter()
+  // Gives a browser that logged in here the cookie for the way through. One that can't have it is let in or sent back
+  // by the way through itself.
+  await request(pageOrigin(), '/enter', { method: 'POST', signal: AbortSignal.timeout(ASK_MS) }).catch(() => {})
   location.assign(`${pageOrigin()}/printer/${encodeURIComponent(id)}/valve-oil/${hash}`)
 }
 
