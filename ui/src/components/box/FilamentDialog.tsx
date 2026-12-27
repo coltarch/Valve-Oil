@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react'
 import { Nfc } from 'lucide-react'
 import { Dialog, DialogActions, SectionLabel } from '../ui'
-import { Spool } from '../Spool'
+import { DrawnSlotSpool } from '../spoolman/DrawnSlotSpool'
 import { useStore } from '../../lib/store'
 import { boxCommands, filamentLists, slotActions, QIDI_BOX_EXTERNAL_SLOT, type BoxState, type QidiBoxSlot } from '../../state/box'
 import { useNozzleFilaments } from '../../state/filament-library'
@@ -60,7 +60,7 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
       }
     >
       <div className="mb-4 flex items-center gap-3">
-        <Spool slot={{ label: slot.label, present: true, color, reading: false }} size={44} label={false} />
+        <DrawnSlotSpool index={slot.index} slot={{ label: slot.label, present: true, color, reading: false }} size={44} label={false} />
         <div className="min-w-0">
           <div className="text-[15px] font-semibold">{nameOf(filament)}</div>
           <div className="text-ink-3">{colorLabel(color)}</div>
@@ -75,7 +75,7 @@ export function FilamentDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
                 const on = s.filamentId === filament && sameColor(s.color, color)
                 return (
                   <button key={s.index} type="button" disabled={busy} aria-pressed={on} onClick={() => copy(s)} className={`btn h-auto! flex-none justify-start! gap-2.5! py-2! pr-4! pl-2! text-left ${on ? 'tool-on' : ''}`}>
-                    <Spool slot={{ label: s.label, present: true, color: s.color, reading: false }} size={34} label />
+                    <DrawnSlotSpool index={s.index} slot={{ label: s.label, present: true, color: s.color, reading: false }} size={34} label />
                     <span className="grid leading-tight">
                       <span className="text-[13px] font-semibold whitespace-nowrap">{nameOf(s.filamentId, s.name ?? s.filamentId)}</span>
                       <span className="text-[12px] whitespace-nowrap text-ink-3">{colorLabel(s.color)}</span>
