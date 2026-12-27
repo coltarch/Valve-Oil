@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{json, Value};
 use vo_common::{files, jobs};
@@ -69,7 +69,6 @@ pub fn kinds(value: &Value) -> Option<Vec<Kind>> {
 pub struct Store {
     path: PathBuf,
     destinations: Mutex<Vec<Destination>>,
-    added: Condvar,
 }
 
 impl Store {
@@ -91,7 +90,6 @@ impl Store {
         Store {
             path,
             destinations: Mutex::new(destinations),
-            added: Condvar::new(),
         }
     }
 
@@ -113,17 +111,6 @@ impl Store {
         self.lock().is_empty()
     }
 
-    /// Wait until there is a destination.
-    pub fn wait_for_any(&self) {
-        let mut destinations = self.lock();
-        while destinations.is_empty() {
-            destinations = self
-                .added
-                .wait(destinations)
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-        }
-    }
-
     /// Change the destinations and save them; one that couldn't be saved leaves them as they were.
     pub fn change<T>(&self, change: impl FnOnce(&mut Vec<Destination>) -> T) -> io::Result<T> {
         let mut destinations = self.lock();
@@ -135,7 +122,6 @@ impl Store {
         }
         files::replace(&self.path, json!({"destinations": saved}).to_string().as_bytes(), 0o600)?;
         *destinations = next;
-        self.added.notify_all();
         Ok(answer)
     }
 }
