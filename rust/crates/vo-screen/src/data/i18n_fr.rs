@@ -582,7 +582,7 @@ pub fn french(source: &str) -> &str {
         "Starting the USB installer" => "Lancement de l’installeur USB",
         "Starting the printer again" => "Redémarrage de l’imprimante",
         "Starting the update…" => "Lancement de la mise à jour…",
-        "Starting weight" => "Poids initial",
+        "Starting weight" => "Poids de départ",
         "Starting…" => "Démarrage…",
         "Stats" => "Statistiques",
         "Steady" => "Stable",
