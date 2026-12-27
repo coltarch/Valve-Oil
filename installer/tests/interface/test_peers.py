@@ -1,0 +1,366 @@
+"""vo-services peers: finding printers, pairing two of them, and what pages get (openspec/changes/pair-printers). Each
+printer is a service of its own on this machine, with `peers_printer.py`'s stand-ins around it."""
+from __future__ import annotations
+
+import hashlib
+import json
+import stat
+import time
+
+from installer.tests.interface.harness import for_each_implementation
+from installer.tests.interface.peers_printer import (ACTION, BUILDS, FEED, GROUP, KEPT, KINDS, PRINTERS, Network,
+                                                     PeerPrinter, until)
+
+MAX4, PLUS5, SMART5 = "10.0.0.4", "10.0.0.5", "10.0.0.6"
+MODELS = {MAX4: ("Max 4", "max4"), PLUS5: ("Plus 5", "plus5"), SMART5: ("Smart 5", "smart5")}
+
+
+class PeersCase:
+    def setUp(self) -> None:
+        self.network = Network()
+        self.addCleanup(self.network.close)
+
+    def printer(self, address: str, *, start: bool = True, **options) -> PeerPrinter:
+        printer = PeerPrinter(self.implementation, self.network, address, *MODELS[address], reaches=MODELS, **options)
+        self.addCleanup(printer.close)
+        return printer.start() if start else printer
+
+    def two(self, **options) -> tuple[PeerPrinter, PeerPrinter]:
+        return self.printer(MAX4, **options), self.printer(PLUS5, **options)
+
+    def ask(self, asker: PeerPrinter, asked: PeerPrinter) -> dict:
+        """Ask to pair, and return the question on the asked printer."""
+        status, state = asker.ui("POST", "pair", {"address": asked.address})
+        self.assertEqual(status, 200, state)
+        return until(lambda: asked.state()["pairing"], "the question")
+
+    def pair(self, asker: PeerPrinter, asked: PeerPrinter) -> None:
+        self.ask(asker, asked)
+        self.assertEqual(asked.ui("POST", "pair/accept")[0], 200)
+        for one, other in ((asker, asked), (asked, asker)):
+            until(lambda: any(printer["name"] == other.name and printer["online"] for printer in one.state()["printers"]),
+                  f"{one.name} reaching {other.name}")
+
+    def ended(self, printer: PeerPrinter) -> dict:
+        return until(lambda: printer.state()["ended"], "the end of the pairing")
+
+
+class FindingCase(PeersCase):
+    def test_a_printer_that_announces_itself_is_offered_until_its_turned_down(self) -> None:
+        one, other = self.two()
+        page = one.page()
+        self.addCleanup(page.close)
+        self.assertEqual(page.json()["state"]["found"], [])
+        one.announce(PLUS5)
+        found = page.json()["state"]["found"]
+        self.assertEqual(found, [{"id": other.state()["id"], "name": "Plus 5", "model": "plus5", "address": PLUS5,
+                                  "version": "26.12.30.1", "offer": True}])
+        status, state = one.ui("POST", f"found/{found[0]['id']}/dismiss")
+        self.assertEqual((status, state["found"][0]["offer"]), (200, False))
+        one.restart()
+        one.announce(PLUS5)
+        self.assertFalse(until(lambda: one.state()["found"], "finding it again")[0]["offer"])
+
+    def test_a_stock_printer_and_other_packets_arent_shown(self) -> None:
+        one = self.printer(MAX4)
+        # Nothing answers for Valve Oil there, or it isn't an address of a local network.
+        for address in (SMART5, "8.8.8.8", "not an address", MAX4):
+            one.announce(address)
+        self.printer(PLUS5)
+        until(lambda: one.announce(PLUS5) or one.state()["found"], "finding the Valve Oil printer")
+        self.assertEqual([printer["address"] for printer in one.state()["found"]], [PLUS5])
+
+    def test_a_greeting_has_nothing_more_than_the_page_that_offers_it_shows(self) -> None:
+        one = self.printer(MAX4)
+        status, hello = one.request("GET", "/peer/v1/hello")
+        self.assertEqual((status, hello), (200, {
+            "id": one.state()["id"], "name": "Max 4", "model": "max4", "version": "26.12.30.1", "pair": True,
+            "protocol": 1, "kinds": {kind: [1] for kind in KINDS}}))
+
+
+class PairingCase(PeersCase):
+    def test_accepted(self) -> None:
+        one, other = self.two()
+        question = self.ask(one, other)
+        asking = one.state()["pairing"]
+        self.assertEqual((asking["side"], question["side"]), ("asking", "asked"))
+        self.assertRegex(question["digits"], r"^\d{6}$")
+        self.assertEqual(asking["digits"], question["digits"])
+        self.assertEqual((asking["printer"]["name"], question["printer"]["name"]), ("Plus 5", "Max 4"))
+        self.assertGreater(question["expires"], time.time() - 5)
+        self.assertEqual(one.state()["printers"], [])
+        other.ui("POST", "pair/accept")
+        for printer, its in ((one, other), (other, one)):
+            state = until(lambda: next((state for state in [printer.state()]
+                                        if state["printers"] and state["printers"][0]["online"]), None), "pairing")
+            self.assertEqual((state["pairing"], state["ended"]), (None, None))
+            self.assertEqual({key: state["printers"][0][key] for key in ("name", "model", "address", "version")},
+                             {"name": its.name, "model": its.model, "address": its.address, "version": "26.12.30.1"})
+            self.assertEqual(state["printers"][0]["id"], its.state()["id"])
+            public = json.loads(printer.read(GROUP))
+            self.assertEqual((public["id"], public["name"]), (state["id"], printer.name))
+            self.assertEqual(public["printers"], [{"id": its.state()["id"], "name": its.name}])
+            self.assertEqual(set(public["since"]), set(KINDS))
+
+    def test_the_keys_stay_in_a_file_of_the_printers_own_user(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        keys = one.keys() | other.keys()
+        shown = [json.dumps(printer.state()) + printer.read(GROUP) for printer in (one, other)]
+        for printer in (one, other):
+            self.assertEqual(stat.S_IMODE(printer.path(PRINTERS).stat().st_mode), 0o600)
+            printer.stop()
+            shown.append(printer.output)
+        passed = b"".join(request + answer for *_, request, answer in self.network.passed)
+        for key in keys:
+            self.assertNotIn(key.encode(), passed)
+            self.assertNotIn(bytes.fromhex(key), passed)
+            self.assertFalse(any(key in text for text in shown))
+
+    def test_declined_is_ignored_for_ten_minutes(self) -> None:
+        one, other = self.two(time_scale=0.02)
+        self.ask(one, other)
+        other.ui("POST", "pair/decline")
+        self.assertEqual(self.ended(one), {"reason": "declined", "printer": "Plus 5"})
+        self.assertIsNone(other.state()["pairing"])
+        time.sleep(0.2)  # Past the least time between two requests.
+        status, answer = one.ui("POST", "pair", {"address": PLUS5})
+        self.assertEqual(status, 409)
+        self.assertIn("declined", answer["message"])
+        self.assertIsNone(other.state()["pairing"])
+        # Ten minutes are 12 s here.
+        until(lambda: one.ui("POST", "pair", {"address": PLUS5})[0] == 200, "asking again", 20)
+
+    def test_nobody_answers(self) -> None:
+        one, other = self.two(time_scale=0.01)
+        self.ask(one, other)
+        self.assertEqual(self.ended(one), {"reason": "timeout", "printer": "Plus 5"})
+        until(lambda: other.state()["pairing"] is None, "the question going away")
+        self.assertEqual(other.ui("POST", "pair/accept")[0], 409)
+        self.assertEqual((one.state()["printers"], other.state()["printers"]), ([], []))
+        # Closing the message keeps it closed.
+        self.assertIsNone(one.ui("POST", "pair/cancel")[1]["ended"])
+
+    def test_cancelled_by_the_printer_that_asked(self) -> None:
+        one, other = self.two()
+        self.ask(one, other)
+        self.assertIsNone(one.ui("POST", "pair/cancel")[1]["pairing"])
+        until(lambda: other.state()["pairing"] is None, "the question going away")
+        self.assertIsNone(one.state()["ended"])
+
+    def test_either_printer_restarts_first(self) -> None:
+        one, other = self.two()
+        self.ask(one, other)
+        other.restart()
+        self.assertEqual(self.ended(one), {"reason": "restarted", "printer": "Plus 5"})
+        self.assertIsNone(other.state()["pairing"])
+        self.ask(one, other)
+        one.restart()
+        self.assertEqual(one.state()["ended"], {"reason": "restarted", "printer": "Plus 5"})
+        until(lambda: other.state()["pairing"] is None, "the question going away")
+        self.assertEqual((one.state()["printers"], other.state()["printers"]), ([], []))
+        # It is said once.
+        one.restart()
+        self.assertIsNone(one.state()["ended"])
+
+    def test_the_asked_printer_restarts_right_after_it_accepted(self) -> None:
+        one, other = self.two()
+        self.ask(one, other)
+        self.network.off.add(MAX4)
+        other.ui("POST", "pair/accept")
+        other.restart()
+        self.network.off.clear()
+        for printer in (one, other):
+            until(lambda: printer.state()["printers"], "the pairing going on")
+
+    def test_a_device_that_keeps_asking_gets_one_question_shown(self) -> None:
+        one, other = self.two()
+        smart = self.printer(SMART5)
+        question = self.ask(one, other)
+        status, answer = smart.ui("POST", "pair", {"address": PLUS5})
+        self.assertEqual(status, 409)
+        self.assertIn("being paired already", answer["message"])
+        for _ in range(20):
+            self.assertEqual(other.request("POST", "/peer/v1/pair/ask", {"id": "x"})[0], 409)
+        self.assertEqual(other.state()["pairing"], question)
+
+    def test_something_in_between_changes_what_they_send(self) -> None:
+        one, other = self.two()
+
+        def rename(path: str, body: bytes) -> bytes:
+            return body.replace(b"Max 4", b"Max 5") if path == "pair/ask" else body
+
+        self.network.change_request = rename
+        status, answer = one.ui("POST", "pair", {"address": PLUS5})
+        self.assertEqual(status, 502)
+        self.assertIn("changed", answer["message"])
+        self.assertIsNone(other.state()["pairing"])
+        self.assertEqual((one.state()["printers"], other.state()["printers"]), ([], []))
+
+    def test_an_address_without_a_printer_that_can_pair_is_refused_with_why(self) -> None:
+        one = self.printer(MAX4)
+        for address, status, words in ((SMART5, 502, "Nothing answers"), (MAX4, 409, "own address"),
+                                       ("8.8.8.8", 400, "local network"), ("", 400, "IP address")):
+            answer = one.ui("POST", "pair", {"address": address})
+            self.assertEqual(answer[0], status, answer)
+            self.assertIn(words, answer[1]["message"])
+            self.assertIsNone(one.state()["pairing"])
+
+
+class PagesCase(PeersCase):
+    def test_a_write_needs_the_header_and_a_json_body(self) -> None:
+        one = self.printer(MAX4)
+        json_only = {"Content-Type": "application/json"}
+        for headers in ({}, json_only, {**ACTION, "Origin": "http://elsewhere", "Host": MAX4}):
+            status, answer = one.request("PATCH", "/api/v1/share", {"spools": False}, headers)
+            self.assertGreaterEqual(status, 400)
+            self.assertIn("message", answer)
+        self.assertEqual(one.ui("PATCH", "share", {"nonsense": True})[0], 400)
+        self.assertEqual(one.state()["share"], dict.fromkeys(KINDS, True))
+        self.assertFalse(one.ui("PATCH", "share", {"spools": False})[1]["share"]["spools"])
+        one.restart()
+        self.assertEqual(one.state()["share"], {**dict.fromkeys(KINDS, True), "spools": False})
+
+    def test_spools_kept_elsewhere_have_no_switch(self) -> None:
+        one = self.printer(MAX4, start=False)
+        one.components = ["spoolman"]
+        one.start()
+        self.assertNotIn("spools", one.state()["share"])
+
+    def test_calls_for_this_printer_alone_need_its_own_host(self) -> None:
+        one = self.printer(MAX4)
+        local = {"Host": f"127.0.0.1:{one.ports[7140]}"}
+        self.assertEqual(one.request("POST", "/share/v1/news", {"kind": "filaments"}, local)[0], 200)
+        for path, body in (("/share/v1/news", {"kind": "filaments"}), (f"/release/{'0' * 64}", None)):
+            method = "POST" if body else "GET"
+            self.assertEqual(one.request(method, path, body, {"Host": MAX4})[0], 404)
+
+    def test_what_the_printer_does_is_in_the_state(self) -> None:
+        one = self.printer(MAX4, start=False)
+        one.settings = {("fluidd", "uiSettings.general.instanceName"): "Garage", ("valve_oil_ui", "identity.color"): "#FF8800"}
+        one.print_state, one.progress = "printing", 0.4242
+        one.start()
+        state = one.state()
+        self.assertEqual([state[key] for key in ("name", "color", "state", "progress")],
+                         ["Garage", "#ff8800", "printing", 0.42])
+
+    def test_questions_pass_to_the_service_that_keeps_the_items(self) -> None:
+        one, other = self.two()
+        self.assertEqual(one.ui("GET", "questions/filaments"), (200, {"questions": []}))
+        asked = {"questions": [{"id": "a", "mine": {"name": "Shop PETG"}, "theirs": {"name": "Shop PETG"}, "same": True}],
+                 "not_shared": [{"name": "Telegram", "reason": "full"}]}
+        one.questions["filaments"] = asked
+        self.assertEqual(one.owner_calls, [])  # An unpaired printer asks no one.
+        self.pair(one, other)
+        state = until(lambda: next((s for s in [one.state()] if s["questions"]), None), "the count of questions")
+        self.assertEqual(state["questions"], {"filaments": 1})
+        self.assertEqual(state["not_shared"], [{"kind": "filaments", "name": "Telegram", "reason": "full"}])
+        self.assertEqual(one.ui("GET", "questions/filaments"), (200, asked))
+        answers = {"answers": [{"id": "a", "join": "mine"}]}
+        one.questions.clear()
+        self.assertEqual(one.ui("POST", "questions/filaments", answers)[0], 200)
+        self.assertIn(("POST", "filaments/questions", answers), one.owner_calls)
+        until(lambda: one.state()["questions"] == {}, "the questions going away")
+
+    def test_a_browser_is_passed_on_only_with_this_printers_access(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        path = f"/api/v1/route/{other.state()['id']}"
+        browser = {"X-Real-IP": "10.0.0.99", "Host": MAX4}
+        status, headers, _ = one.request("GET", path, headers=browser, raw=True)
+        self.assertEqual((status, headers["X-VO-Printer"]), (204, PLUS5))
+        for unknown in ("nonsense", one.state()["id"]):
+            self.assertEqual(one.request("GET", f"/api/v1/route/{unknown}", headers=browser)[0], 403)
+        one.trusted = False
+        stranger = {"X-Real-IP": "10.0.0.98", "Host": MAX4}
+        self.assertEqual(one.request("GET", path, headers=stranger)[0], 401)
+        # Nginx lets a browser that logged in reach this one, which gives it the cookie.
+        _, headers, _ = one.request("POST", "/api/v1/enter", {}, ACTION, raw=True)
+        cookie = headers["Set-Cookie"].split(";")[0]
+        one.restart()
+        until(lambda: one.state()["printers"][0]["online"], "reaching it again")
+        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie})[0], 204)
+        self.assertEqual(one.request("GET", path, headers={**stranger, "Cookie": cookie[:-1] + "x"})[0], 401)
+
+
+class ReleaseCase(PeersCase):
+    ARCHIVE = bytes(range(256)) * 1000 + b"end"  # 4 pieces
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.checksum = hashlib.sha256(self.ARCHIVE).hexdigest()
+
+    def keep(self, printer: PeerPrinter) -> None:
+        printer.write(FEED, json.dumps({"at": "2026-12-27T00:00:00Z", "channel": "release", "checksum": self.checksum,
+                                        "version": "26.12.31.1"}))
+        kept = printer.path(f"{KEPT}/{self.checksum}.tar.gz")
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(self.ARCHIVE)
+
+    def get(self, printer: PeerPrinter) -> tuple[int, dict, bytes]:
+        return printer.request("GET", f"/release/{self.checksum}", headers={"Host": f"127.0.0.1:{printer.ports[7140]}"},
+                               raw=True)
+
+    def test_copied_from_the_printer_that_has_it(self) -> None:
+        one, other = self.two()
+        self.assertEqual(self.get(other)[0], 404)
+        self.assertNotIn("X-VO-Keep", self.get(other)[1])
+        self.pair(one, other)
+        self.keep(one)
+        status, headers, archive = self.get(other)
+        self.assertEqual((status, headers["X-VO-Keep"]), (200, "1"))
+        self.assertEqual(archive, self.ARCHIVE)
+        # What went over the network doesn't show it.
+        self.assertNotIn(self.ARCHIVE[:256], b"".join(answer for *_, answer in self.network.passed))
+        # A printer that prints or is paused has none.
+        for state in ("printing", "paused"):
+            one.print_state = state
+            self.assertEqual(self.get(other)[0], 404)
+
+    def test_a_copy_that_changed_on_the_way_or_was_cut_ends_short(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        self.keep(one)
+
+        def changed(path: str, body: bytes) -> bytes:
+            return body[:-100] + bytes([body[-100] ^ 1]) + body[-99:] if path == "release" else body
+
+        for change in (changed, lambda path, body: body[:-100] if path == "release" else body):
+            self.network.change_answer = change
+            with self.assertRaises((ConnectionError, OSError, Exception)) as caught:
+                self.get(other)
+            self.assertNotIsInstance(caught.exception, AssertionError)
+
+    def test_one_that_downloads_it_makes_the_others_wait(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        self.assertEqual(self.get(one)[0], 404)  # Now it downloads the release itself.
+        self.assertEqual(self.get(other)[0], 202)
+        self.keep(one)
+        self.assertEqual(self.get(other)[0], 200)
+
+    def test_word_of_a_release_makes_the_other_ask_github_once(self) -> None:
+        one, other = self.two(time_scale=0.02)
+        self.keep(one)
+        other.print_state = "printing"
+        self.pair(one, other)
+        time.sleep(0.5)
+        self.assertEqual(other.checks, 0)
+        other.print_state = "standby"
+        until(lambda: other.checks, "asking GitHub")
+        time.sleep(2)
+        self.assertEqual((one.checks, other.checks), (0, 1))
+
+    def test_the_copy_goes_once_every_printer_has_it(self) -> None:
+        one, other = self.two(time_scale=0.02)
+        self.pair(one, other)
+        self.keep(one)
+        kept = one.path(f"{KEPT}/{self.checksum}.tar.gz")
+        time.sleep(1.5)
+        self.assertTrue(kept.exists())
+        other.write(BUILDS, json.dumps({"installed_checksum": self.checksum}))
+        until(lambda: not kept.exists(), "deleting the copy")
+
+
+for case in (FindingCase, PairingCase, PagesCase, ReleaseCase):
+    for_each_implementation("peers", globals(), case)
