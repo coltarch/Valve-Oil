@@ -12,6 +12,7 @@
 
 mod density;
 mod events;
+mod shared;
 mod store;
 
 use std::path::PathBuf;
@@ -304,11 +305,18 @@ fn filament(value: &Value) -> Result<Filament, Failed> {
     }
     Ok(Filament {
         library: text("library")?,
+        elsewhere: None,
         vendor: text("vendor")?,
         name: text("name")?,
         material: text("material")?,
         colors,
     })
+}
+
+/// A filament's colors as text, from 3 bytes each.
+fn colors_text(colors: &[u8]) -> Vec<String> {
+    let text = |color: &[u8]| color.iter().map(|byte| format!("{byte:02X}")).collect();
+    colors.chunks_exact(3).map(text).collect()
 }
 
 fn hex(text: &str) -> Option<Vec<u8>> {
