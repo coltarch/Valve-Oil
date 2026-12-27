@@ -4,7 +4,7 @@
 
 [Spoolman](https://github.com/Donkie/Spoolman) keeps an inventory of your spools and how much filament is left on each. QIDI's Moonraker can already report filament use to it, but only for one spool at a time. With this project, each QIDI Box slot, and the external spool, can have its own spool, and the spool being charged follows the slot that's loaded.
 
-You don't need Spoolman to see how much filament your spools have used. The printer counts it in its own [spool library](qidi-box.md#the-spool-library) unless you connect Spoolman. Spoolman is for an inventory with prices, locations, and other printers.
+You don't need Spoolman to see how much filament your spools have used. The printer counts it in its own [spool library](qidi-box.md#the-spool-library) unless you connect Spoolman. [Paired printers](paired-printers.md) can share it. Spoolman is for an inventory with prices and locations, and for printers without Valve Oil.
 
 ## Where spools are kept
 
