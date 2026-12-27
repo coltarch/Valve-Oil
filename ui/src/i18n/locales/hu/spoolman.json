@@ -76,7 +76,7 @@
     "starting_weight": "Kezdőtömeg",
     "left_label": "Maradék",
     "earlier": "Korábbi tekercsek",
-    "delete_title": "Törlöd a(z) #{{id}} tekercset?",
+    "delete_title": "Törlöd ezt a tekercset: {{number}}?",
     "deleted": "Ezt a tekercset törölték.",
     "no_answer": "A tekercstár nem válaszolt. Próbáld újra.",
     "unavailable": "A tekercstár nem érhető el.",

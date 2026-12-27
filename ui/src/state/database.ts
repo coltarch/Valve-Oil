@@ -11,7 +11,7 @@ export const FLUIDD = 'fluidd'
 export const VALVE_OIL_UI = 'valve_oil_ui'
 
 /** What Moonraker answers over JSON-RPC for a key that isn't there. It turns its HTTP 404 into this code. */
-const KEY_NOT_FOUND = -32601
+export const KEY_NOT_FOUND = -32601
 
 export async function getItem<T>(namespace: string, key?: string): Promise<T | undefined> {
   try {

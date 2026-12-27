@@ -93,6 +93,10 @@
       "label": "Réseau",
       "sub": "Wi-Fi et Ethernet"
     },
+    "printers": {
+      "label": "Imprimantes associées",
+      "sub": "Filaments, bobines et mises à jour partagés"
+    },
     "touchscreen": {
       "label": "Écran tactile",
       "sub": "Luminosité, veille et économiseur d’écran"

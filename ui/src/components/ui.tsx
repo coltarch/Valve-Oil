@@ -258,6 +258,15 @@ export function Notice({ tone, icon, action, onClose, role, children, className 
   )
 }
 
+/** A strip across the top of every screen, under the top bar. */
+export function Strip({ className = '', role, children }: { className?: string; role?: 'status'; children: ReactNode }) {
+  return (
+    <div className={`border-b border-line bg-page px-3.5 py-2 md:px-[18px] ${className}`} role={role}>
+      {children}
+    </div>
+  )
+}
+
 /** An error with a button that closes it, or nothing while there's none. */
 export function ErrorNotice({ error, onClose }: { error: string; onClose: () => void }) {
   return error ? <Notice tone="bad" onClose={onClose}>{error}</Notice> : null
@@ -528,7 +537,7 @@ export function Spinner({ size = 16, className = '' }: { size?: number; classNam
 }
 
 /** A button that opens a small menu below it. Items close the menu when picked. */
-export function MenuButton({ button, items, align = 'right', className = 'iconbtn', menuClassName = '', label, title }: { button: ReactNode; items: ({ label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean } | null | false)[]; align?: 'left' | 'right'; className?: string; menuClassName?: string; label?: string; title?: string }) {
+export function MenuButton({ button, items, align = 'right', className = 'iconbtn', menuClassName = '', label, title }: { button: ReactNode; items: ({ label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; current?: boolean } | null | false)[]; align?: 'left' | 'right'; className?: string; menuClassName?: string; label?: string; title?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   // An item's dialog takes its opener from the focused element, and the item itself goes when the menu closes.
@@ -617,6 +626,7 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
                 key={i}
                 type="button"
                 role="menuitem"
+                aria-current={item.current || undefined}
                 disabled={item.disabled}
                 className={item.danger ? 'danger' : ''}
                 onClick={() => {
