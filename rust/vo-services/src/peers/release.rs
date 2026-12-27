@@ -1,0 +1,432 @@
+//! Telling paired printers of a release, and copying one from a printer that has it.
+//!
+//! A printer tells the others which release GitHub last named for its update feed. One that hasn't seen it has
+//! vo-status ask GitHub, once, while no print runs. So a paired printer can cause a question and never an answer.
+//!
+//! The updater asks `GET /release/<checksum>` on loopback before it downloads. The archive comes from a printer that
+//! kept it, in pieces that are each sealed, so it is never held whole and a cut is noticed. A printer that prints or is
+//! paused has none, also when its print starts midway, as reading 74 MB would compete with Klipper for the storage. The
+//! updater checks the archive against GitHub's own checksum, whoever it came from.
+
+use std::fs::File;
+use std::io::{self, Read};
+use std::os::fd::AsRawFd;
+use std::path::PathBuf;
+use std::time::{Duration, Instant, SystemTime};
+
+use serde_json::{json, Value};
+use vo_common::paths::host;
+use vo_common::{clock, jobs, net};
+use vo_http::Reply;
+
+use super::seal::{self, Head, Id, Pieces, Secret, Use, SALT, TAG};
+use super::web::Body;
+use super::{log, Kind, Service};
+
+/// GitHub's last answer, which the update check writes.
+const LATEST: &str = "/home/qidi/.cache/valve-oil/latest-release.json";
+/// The builds the update check recorded, with the installed one's checksum.
+const BUILDS: &str = "/home/qidi/printer_data/config/vo_auto_update_state.json";
+/// There while the printer follows the dev prerelease.
+const EXPERIMENTAL: &str = "/home/qidi/printer_data/.vo_experimental_updates";
+/// Where the updater keeps an archive that passed the test.
+const KEPT: &str = "/home/qidi/.cache/valve-oil/release";
+const STATUS_SERVICE: &str = "http://127.0.0.1:7133";
+/// The bytes in each sealed piece.
+const PIECE: usize = 64 * 1024;
+/// How long an archive is kept.
+const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
+/// The least free space an archive is kept with.
+const FREE: u64 = 1_000_000_000;
+/// The largest archive taken.
+const MAX_ARCHIVE: u64 = 1_000_000_000;
+/// How long this printer may take to download a release itself, in seconds, while others wait for it.
+const DOWNLOADING: f64 = 600.0;
+/// How often a print that starts is noticed while an archive is sent, in seconds.
+const LOOK: f64 = 5.0;
+/// How long the updater waits for the start of an answer, less some room.
+const ANSWER: Duration = Duration::from_secs(25);
+const PRINTER_WAIT: Duration = Duration::from_secs(8);
+
+fn is_checksum(text: &str) -> bool {
+    seal::unhex::<32>(text).is_some()
+}
+
+fn feed() -> &'static str {
+    match host(EXPERIMENTAL).is_file() {
+        true => "dev",
+        false => "release",
+    }
+}
+
+/// What this printer tells of its releases: its feed, the feed's latest one, and the one it has installed.
+pub fn known() -> Value {
+    let feed = feed();
+    let read = |path: &str| jobs::read_json(&host(path), 256 * 1024).unwrap_or_default();
+    let latest = read(LATEST);
+    let checksum = |value: &Value| value.as_str().filter(|text| is_checksum(text)).map(str::to_string);
+    let latest = (latest["channel"] == feed)
+        .then(|| checksum(&latest["checksum"]))
+        .flatten();
+    json!({"feed": feed, "latest": latest, "installed": checksum(&read(BUILDS)["installed_checksum"])})
+}
+
+fn archive(checksum: &str) -> PathBuf {
+    host(KEPT).join(format!("{checksum}.tar.gz"))
+}
+
+/// The kept archive's checksum, if there is one.
+fn kept() -> Option<String> {
+    let entries = std::fs::read_dir(host(KEPT)).ok()?;
+    entries.flatten().find_map(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let checksum = name.strip_suffix(".tar.gz").filter(|name| is_checksum(name))?;
+        entry.file_type().ok()?.is_file().then(|| checksum.to_string())
+    })
+}
+
+/// The bytes free for this user on the storage the archives are on.
+fn free_space() -> Option<u64> {
+    let folder = File::open(host(KEPT)).ok()?;
+    // SAFETY: a zeroed statvfs is a valid one, which fstatvfs fills for the open folder.
+    let mut found: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: as above.
+    if unsafe { libc::fstatvfs(folder.as_raw_fd(), &mut found) } != 0 {
+        return None;
+    }
+    #[allow(clippy::unnecessary_cast)]
+    Some(found.f_bavail as u64 * found.f_frsize as u64)
+}
+
+/// What a printer answers that is asked for an archive.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Has {
+    None,
+    /// It is downloading the release itself, or sending it to another printer.
+    Soon,
+    Here(u64),
+}
+
+impl Has {
+    fn json(self) -> Value {
+        match self {
+            Has::None => json!({"has": "none"}),
+            Has::Soon => json!({"has": "soon"}),
+            Has::Here(size) => json!({"has": "here", "size": size}),
+        }
+    }
+
+    fn parse(value: &Value) -> Option<Has> {
+        Some(match value["has"].as_str()? {
+            "none" => Has::None,
+            "soon" => Has::Soon,
+            "here" => Has::Here(value["size"].as_u64().filter(|size| (1..=MAX_ARCHIVE).contains(size))?),
+            _ => return None,
+        })
+    }
+}
+
+/// One archive being sent, so there is one at a time.
+struct Sending(std::sync::Arc<Service>);
+
+impl Drop for Sending {
+    fn drop(&mut self) {
+        self.0.lock().sending = false;
+    }
+}
+
+/// An archive as it goes to another printer: the answer's random bytes, the sealed [`Has`], and the sealed pieces.
+struct Sealing {
+    file: File,
+    left: u64,
+    pieces: Pieces,
+    ready: Vec<u8>,
+    at: usize,
+    looked: Instant,
+    sending: Sending,
+}
+
+impl Read for Sealing {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.at == self.ready.len() {
+            if self.left == 0 {
+                return Ok(0);
+            }
+            if self.looked.elapsed() >= clock::seconds(LOOK) {
+                if !self.sending.0.own.idle() {
+                    return Err(io::Error::other("a print started"));
+                }
+                self.looked = Instant::now();
+            }
+            let length = self.left.min(PIECE as u64);
+            self.left -= length;
+            self.ready.resize(length as usize, 0);
+            self.file.read_exact(&mut self.ready)?;
+            self.pieces.seal(&mut self.ready, self.left == 0);
+            self.at = 0;
+        }
+        let count = buffer.len().min(self.ready.len() - self.at);
+        buffer[..count].copy_from_slice(&self.ready[self.at..self.at + count]);
+        self.at += count;
+        Ok(count)
+    }
+}
+
+/// The length of what follows the answer's head for an archive of `size` bytes.
+fn sealed_length(size: u64) -> u64 {
+    size + size.div_ceil(PIECE as u64) * TAG as u64
+}
+
+/// An archive as it comes from another printer.
+struct Opening {
+    body: Body,
+    left: u64,
+    pieces: Pieces,
+    ready: Vec<u8>,
+    at: usize,
+}
+
+impl Read for Opening {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.at == self.ready.len() {
+            if self.left == 0 {
+                return Ok(0);
+            }
+            let length = self.left.min(PIECE as u64);
+            self.left -= length;
+            self.ready.resize(length as usize + TAG, 0);
+            self.body.read_exact(&mut self.ready)?;
+            self.pieces
+                .open(&mut self.ready, self.left == 0)
+                .ok_or_else(|| io::Error::other("a piece wasn't the printer's"))?;
+            self.at = 0;
+        }
+        let count = buffer.len().min(self.ready.len() - self.at);
+        buffer[..count].copy_from_slice(&self.ready[self.at..self.at + count]);
+        self.at += count;
+        Ok(count)
+    }
+}
+
+/// The start of an answer: the random bytes, the length of the sealed [`Has`], and that.
+const LENGTH: usize = 2;
+
+impl Service {
+    /// Answer another printer's sealed request for an archive, which opened with `secret` and holds `ask`.
+    pub fn send_release(&self, secret: &Secret, head: &Head, ask: &Value) -> Reply {
+        let checksum = ask["checksum"].as_str().filter(|text| is_checksum(text)).unwrap_or("");
+        let (has, file) = self.has_release(head.from, checksum);
+        let me = head.to;
+        let (salt, mut pieces) = seal::answering(secret, Use::Release, me, head.from, &head.salt);
+        let mut said = has.json().to_string().into_bytes();
+        pieces.seal(&mut said, matches!(has, Has::None | Has::Soon));
+        let mut start = salt.to_vec();
+        start.extend_from_slice(&(said.len() as u16).to_be_bytes());
+        start.extend_from_slice(&said);
+        let kind = "application/octet-stream";
+        match (has, file) {
+            (Has::Here(size), Some((file, sending))) => {
+                log(&format!("Sending a release to {}", head.from));
+                let length = start.len() as u64 + sealed_length(size);
+                let body = Sealing {
+                    file,
+                    left: size,
+                    pieces,
+                    ready: start,
+                    at: 0,
+                    looked: Instant::now(),
+                    sending,
+                };
+                Reply::stream(200, kind, Box::new(body), length as usize)
+            }
+            _ => Reply::bytes(200, kind, start),
+        }
+    }
+
+    fn has_release(&self, to: Id, checksum: &str) -> (Has, Option<(File, Sending)>) {
+        let shared = self.shares_with(to, Kind::Downloads);
+        if !shared || checksum.is_empty() {
+            return (Has::None, None);
+        }
+        let open = File::open(archive(checksum)).ok();
+        let size = open
+            .as_ref()
+            .and_then(|file| file.metadata().ok())
+            .filter(|found| found.is_file())
+            .map_or(0, |found| found.len());
+        let Some(file) = open.filter(|_| (1..=MAX_ARCHIVE).contains(&size)) else {
+            let inner = self.lock();
+            let downloading = inner
+                .downloading
+                .as_ref()
+                .is_some_and(|(known, since)| known == checksum && since.elapsed() < clock::seconds(DOWNLOADING));
+            return (if downloading { Has::Soon } else { Has::None }, None);
+        };
+        if !self.own.idle() {
+            return (Has::None, None);
+        }
+        let mut inner = self.lock();
+        if inner.sending {
+            return (Has::Soon, None);
+        }
+        inner.sending = true;
+        (Has::Here(size), Some((file, Sending(self.handle()))))
+    }
+
+    /// Ask a printer for an archive.
+    fn ask_release(&self, id: Id, checksum: &str) -> Option<(Has, Option<Opening>)> {
+        let mut answer = self.request_release(id, &json!({"checksum": checksum}), PRINTER_WAIT)?;
+        let mut start = [0u8; SALT + LENGTH];
+        answer.body.read_exact(&mut start).ok()?;
+        let mut pieces = answer.opening(&start[..SALT]);
+        let mut said = vec![0u8; usize::from(u16::from_be_bytes([start[SALT], start[SALT + 1]]))];
+        answer.body.read_exact(&mut said).ok()?;
+        // Only an archive follows the first piece, so a cut after it is noticed.
+        let mut last = said.clone();
+        let whole = pieces.open(&mut last, true).is_some();
+        if !whole {
+            pieces.open(&mut said, false)?;
+        }
+        let has = Has::parse(&serde_json::from_slice(if whole { &last } else { &said }).ok()?)?;
+        match has {
+            Has::Here(size) if !whole => {
+                let opening = Opening {
+                    body: answer.body,
+                    left: size,
+                    pieces,
+                    ready: Vec::new(),
+                    at: 0,
+                };
+                Some((has, Some(opening)))
+            }
+            Has::Here(_) => None,
+            _ => Some((has, None)),
+        }
+    }
+
+    /// Answer the updater: 200 and the archive, 202 while a paired printer downloads it, or 404. `X-VO-Keep` says that
+    /// a paired printer may want it from this one.
+    pub fn release(&self, checksum: &str) -> Reply {
+        if !is_checksum(checksum) {
+            return Reply::json(404, &json!({"message": "Not found."}));
+        }
+        let sharing = self.sharing_with(Kind::Downloads);
+        let keep = |reply: Reply| match sharing.is_empty() {
+            true => reply,
+            false => reply.header("X-VO-Keep", "1"),
+        };
+        let until = Instant::now() + ANSWER;
+        let mut soon = false;
+        let online = |id: &&Id| self.lock().peers.get(id).is_some_and(|peer| peer.online);
+        for id in sharing.iter().filter(online) {
+            if Instant::now() + PRINTER_WAIT > until {
+                break;
+            }
+            match self.ask_release(*id, checksum) {
+                Some((Has::Here(size), Some(archive))) => {
+                    log(&format!("Copying a release from {id}"));
+                    return keep(Reply::stream(200, "application/gzip", Box::new(archive), size as usize));
+                }
+                Some((Has::Soon, _)) => soon = true,
+                _ => {}
+            }
+        }
+        if soon {
+            return keep(Reply::json(
+                202,
+                &json!({"message": "A paired printer is downloading it."}),
+            ));
+        }
+        // The updater now downloads it, and the others wait for that.
+        self.lock().downloading = Some((checksum.to_string(), Instant::now()));
+        keep(Reply::json(404, &json!({"message": "No paired printer has it."})))
+    }
+
+    /// Take a paired printer's word of a release: one on this printer's feed that it hasn't seen is asked about.
+    pub fn heard_release(&self, told: &Value) {
+        let own = known();
+        for checksum in [&own["latest"], &own["installed"]]
+            .iter()
+            .filter_map(|own| own.as_str())
+        {
+            self.carrier.release_asked(checksum);
+        }
+        let latest = told["latest"].as_str().filter(|text| is_checksum(text));
+        if let Some(latest) = latest.filter(|_| told["feed"] == own["feed"]) {
+            if !self.carrier.knows_release(latest) {
+                self.lock().ask_github = Some(latest.to_string());
+            }
+        }
+    }
+
+    /// Have vo-status ask GitHub about a release a paired printer saw, unless a print runs or is paused. Tried again
+    /// later when it can't now.
+    pub fn check_release(&self) {
+        let Some(checksum) = self.lock().ask_github.clone() else {
+            return;
+        };
+        if !self.own.idle() {
+            return;
+        }
+        let asked = self.web.post_local(
+            &format!("{}/api/check-now", net::local(STATUS_SERVICE)),
+            &[("X-Valve-Oil", "status")],
+            &json!({}),
+            Duration::from_secs(20),
+        );
+        if !matches!(asked, Ok(_) | Err(super::web::Error::Status(202, _))) {
+            return;
+        }
+        log("Checking for a release a paired printer saw");
+        self.carrier.release_asked(&checksum);
+        self.lock().ask_github.take_if(|waiting| *waiting == checksum);
+    }
+
+    /// Delete the kept archive once nobody needs it: every printer that shares downloads has the release, none does, it
+    /// is a week old, or the storage is getting full.
+    pub fn tidy_releases(&self) {
+        let Some(checksum) = kept() else {
+            return;
+        };
+        let path = archive(&checksum);
+        let sharing = self.sharing_with(Kind::Downloads);
+        let needed = {
+            let inner = self.lock();
+            if inner.sending {
+                return;
+            }
+            sharing.iter().any(|id| {
+                inner.peers.get(id).is_none_or(|peer| {
+                    peer.told
+                        .as_ref()
+                        .is_none_or(|told| told.installed.as_deref() != Some(&checksum))
+                })
+            })
+        };
+        let old = std::fs::metadata(&path)
+            .and_then(|found| found.modified())
+            .is_ok_and(|made| SystemTime::now().duration_since(made).is_ok_and(|age| age > KEEP));
+        let full = free_space().is_some_and(|free| free < FREE);
+        if !needed || old || full {
+            match std::fs::remove_file(&path) {
+                Ok(()) => log("Deleted the release kept for the paired printers"),
+                Err(error) => log(&format!("Couldn't delete {}: {error}", path.display())),
+            }
+        }
+    }
+}
+
+/// The start of a printer's answer about an archive.
+pub struct Answered {
+    pub body: Body,
+    pub secret: Secret,
+    pub from: Id,
+    pub to: Id,
+    pub salt: [u8; SALT],
+}
+
+impl Answered {
+    fn opening(&self, salt: &[u8]) -> Pieces {
+        seal::answered(&self.secret, Use::Release, self.from, self.to, &self.salt, salt)
+    }
+}

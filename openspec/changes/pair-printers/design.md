@@ -49,7 +49,7 @@ Everything between paired printers uses the port 80 each printer already serves,
 
 | Port | Direction | For | Protection |
 |---|---|---|---|
-| TCP 80, `/vo-peer/` | Each printer to each other one | Greeting, pairing, sharing, releases, alerts | Sealed, except the greeting and the pairing request |
+| TCP 80, `/vo-peer/` | Each printer to each other one | Greeting, pairing, gossip, sharing, releases, alerts | Sealed, except the greeting, the pairing request, and the signed key exchange |
 | TCP 80, `/printer/<id>/` | The printer the browser is on to the one it shows | Another printer's Valve Oil UI | Plain HTTP, as when that printer is opened directly |
 | UDP 5729, broadcast | From each printer, every 5 seconds, taken in by the others | Finding printers | None. It is the announcement QIDI's apps already use |
 | UDP 5863, multicast 239.255.255.250 | The same | The same | The same |
@@ -64,9 +64,20 @@ Listening on the two UDP ports is new. Sending to them isn't. With TCP 80 alone 
 
 The printers agree on a key with X25519. The asking printer first sends a hash of its public key, and sends the key only after it has the other's. The six digits come from both keys, so nobody in between can search for a key that gives the same digits. A request lasts 5 minutes and is kept in memory alone.
 
-Every two printers in a group have a key of their own. The printer that accepted makes a key for each remaining pair of old and new members and gives each printer its own over the connections that exist. One that is off gets its keys and the new list when it is back. The list of members carries a counter for each entry, and a removal is an entry too, so an old copy can't bring a printer back.
+Each printer has an Ed25519 key of its own, made on first use, and the list of members holds everyone's public one. Two members that haven't talked agree on a key for the two of them with X25519, each signing its part, so any two can talk at once without a third printer handing out keys. The list carries a counter for each entry, and a removal is an entry too, so an old copy can't bring a printer back.
 
-A key shared by the group was rejected, because removing a printer would mean changing it everywhere at once.
+A key shared by the group was rejected, because removing a printer would mean changing it everywhere at once. So was a key for each pair handed out by the printer that accepted, which grows with the square of the group and waits for that printer to be on.
+
+### Members and news go by gossip
+
+Printers of a group keep up with each other by SWIM gossip, as Consul does, through the `foca` library (MPL-2.0). It needs no async runtime and leaves sending to `vo-peers`, so its messages are sealed and go to TCP 80 like everything else. There is no leader and no majority to reach, because printers are switched off all the time.
+
+- **Who is on** comes from `foca`. A printer that stops answering is asked through others before it counts as away, and one that comes back is found again without the operator. Who belongs to the group is the list above, never what `foca` has heard, and a message from anyone else isn't handed to it.
+- **News** is small and rides on the gossip. It says that a printer's log of a kind has grown, that it has a release, or what it's doing for the menu. Newer news of the same thing from the same printer replaces older.
+- **Changes** aren't put in the gossip. A printer reads the logs of at most 3 others, which it picks from those that are on so that every printer is reached through them, and picks another when one goes away. In a group of 4 or fewer that is all of them. News makes it read at once, and it reads every 60 seconds anyway.
+- **Work stays level.** What a printer sends in a minute, its threads, and its connections depend on those 3 and on the gossip's fixed pace, not on the size of the group. Changes that arrive together are stored in one write.
+
+A group holds up to 16 printers, which is one constant. Nothing in the messages or the files depends on it, so a later release can raise it once a larger group has been measured. Raft was rejected, as it stops without a majority and writes every change at once. A hub that keeps everything for the others was rejected, because it is one more computer to run.
 
 ### Messages
 
@@ -94,7 +105,7 @@ Every shared item has a number that goes up by one past the highest its printer 
 
 Each owner also numbers its changes in the order it stored them, whoever made them. Another printer asks for what comes after the last one it has, in pages, so a printer that is on passes on changes between two that never are at the same time. The numbering has a UUID that is made with the database. A printer that asks with an unknown one, or for a number past the end, as after a backup is put back, gets everything again, which changes nothing it already has.
 
-A change is announced to the others at once, and each asks every 60 seconds anyway.
+A change is news for the others at once, and each reads the logs it follows every 60 seconds anyway (see Members and news go by gossip).
 
 ### Identity
 
