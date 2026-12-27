@@ -1,6 +1,8 @@
 # Changelog
 
 ## 26.12.27.1
+- A Z offset you change while a print is paused is now kept when it resumes, and saved when the print ends. Before, **Resume** put back the offset from before the pause.
+- The Z offset can now be adjusted in steps of 0.001 mm, in **Tune** in Valve Oil UI and on the VO screen, and on Home and **Control → Move** in Valve Oil UI. Before, the smallest step was 0.005 mm.
 - **Files** in Valve Oil UI now has **Select all** in the Grid view and on phones, and every file in the Grid view and under **History → Timelapse** shows its checkbox. Before, a checkbox showed only with the mouse over its file, so selecting several files to delete, move, or download was easy to miss. See [issue #958](https://github.com/thelegendtubaguy/valve-oil/issues/958).
 - Each QIDI Box **Load/unload motion** setting you changed now has its own reset arrow in Valve Oil UI, which puts back that setting and keeps the others. In a slot's own settings, it goes back to the value for all slots. See [issue #959](https://github.com/thelegendtubaguy/valve-oil/issues/959).
 - **Settings → Screen → Language** on the VO screen now shows the current language, and tapping it opens a list of them all. Before, every language had its own button on the row, and they covered the row's name.

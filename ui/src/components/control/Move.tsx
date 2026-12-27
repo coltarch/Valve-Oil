@@ -432,7 +432,7 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // ---- Z offset ----
-export const Z_STEPS = [0.005, 0.01, 0.025, 0.05]
+export const Z_STEPS = [0.001, 0.005, 0.01, 0.025, 0.05]
 
 /** Z offset changes, which move the nozzle too once Z is homed, and the save commands the printer has. */
 export function useZOffsetControls() {
@@ -451,12 +451,12 @@ export function ZOffsetCard() {
   const printing = usePrinting()
   const ready = useKlippyReady()
   const { probe, endstop, adjust, clear } = useZOffsetControls()
-  const [step, setStep] = useState(Z_STEPS[1])
+  const [step, setStep] = useState(Z_STEPS[2])
   const saveDisabled = printing || !ready || z === 0
   return (
     <Card title={t('home.tune.z_offset')} icon={<ArrowDown size={14} />} aside={<span className="num text-[15px] font-bold text-ink">{`${z >= 0 ? '+' : ''}${z.toFixed(3)} mm`}</span>}>
       <div className="grid gap-3">
-        <div className="max-w-[280px] [&_.choice]:px-0 [&>.flex]:grid [&>.flex]:grid-cols-4">
+        <div className="max-w-[280px] [&_.choice]:px-0 [&>.flex]:grid [&>.flex]:grid-cols-5">
           <div className="section-label mb-1.5">{t('control.z_offset.step')}</div>
           <Choices value={step} options={Z_STEPS.map((v) => ({ value: v, label: `${v}` }))} onChange={setStep} />
         </div>
