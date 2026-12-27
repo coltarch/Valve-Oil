@@ -300,8 +300,8 @@ NGINX_BLOCK = NGINX_START + """\
         if ($request_uri !~ "^/printer/(?<vo_printer_id>[0-9a-f-]+)(?<vo_printer_path>/.*)$") {
             return 404;
         }
-        # vo-peers lets the browser through as this printer's Moonraker would, and says the address of a paired printer.
-        # Nothing else gives $vo_printer_address, so nothing else can be reached.
+        # vo-peers lets a browser through whose address this printer's Moonraker lets in without a login, and says the
+        # address of a paired printer. Nothing else gives $vo_printer_address, so nothing else can be reached.
         auth_request /vo-printer-auth;
         auth_request_set $vo_printer_address $upstream_http_x_vo_printer;
         auth_request_set $vo_printer_reason $upstream_http_x_vo_reason;
@@ -346,13 +346,14 @@ NGINX_BLOCK = NGINX_START + """\
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        # The browser's login and token are for the other printer.
+        # Only the browser's address counts here. Its login and token are for the other printer.
         proxy_set_header Authorization "";
         proxy_set_header X-Api-Key "";
+        proxy_set_header Cookie "";
     }
 
-    # A page this printer won't pass on is its own, which has the login. 401 is only ever the other printer's. vo-peers
-    # also refuses a paired printer that hasn't answered with its key, since another device may have its address.
+    # A page this printer won't pass on becomes its own. 401 is only ever the other printer's. vo-peers also refuses a
+    # paired printer that hasn't answered with its key, since another device may have its address.
     location @vo-printer-refused {
         absolute_redirect off;
         access_log off;

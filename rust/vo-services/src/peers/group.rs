@@ -154,8 +154,6 @@ pub struct Group {
     sign: Secret,
     /// The highest run this printer had in the gossip ([`super::gossip::Name`]).
     pub run: u64,
-    /// What the cookie for `/printer/` is signed with.
-    pub cookie: Secret,
     /// The kinds shared, by [`Kind`]'s order.
     share: [bool; Kind::ALL.len()],
     /// A UUID for each kind shared now, made when its switch was turned on or the first printer was paired. The
@@ -185,7 +183,6 @@ impl Group {
             count: 1,
             sign: Secret::new(),
             run: 0,
-            cookie: Secret::new(),
             share: [true; Kind::ALL.len()],
             since: BTreeMap::new(),
             members: BTreeMap::new(),
@@ -566,8 +563,7 @@ impl Group {
                    "printers": accepted.joined.as_ref().map(list)})
         });
         json!({"id": self.me.to_string(), "count": self.count, "sign": self.sign.text(), "run": self.run,
-               "cookie": self.cookie.text(), "share": share, "since": since,
-               "printers": members, "former": former, "accepted": accepted,
+               "share": share, "since": since, "printers": members, "former": former, "accepted": accepted,
                "dismissed": self.dismissed.iter().map(Id::to_string).collect::<Vec<_>>()})
     }
 
@@ -580,7 +576,6 @@ impl Group {
             count: value["count"].as_u64()?.clamp(1, MAX_COUNT),
             sign: key(&value["sign"])?,
             run: value["run"].as_u64()?,
-            cookie: key(&value["cookie"])?,
             ..Group::new()
         };
         for kind in Kind::ALL {
@@ -699,11 +694,6 @@ impl Book {
         let mut group = self.group()?.clone();
         let made = change(&mut group);
         group.renew_since();
-        let stays = |(id, _): (Id, &Member)| group.printer(id).is_some();
-        if !self.group()?.printers().all(stays) {
-            // A browser that went on to the others has to log in here again.
-            group.cookie = Secret::new();
-        }
         if self.group.as_ref() != Ok(&group) {
             save(&self.path, &group, self.write)?;
             self.group = Ok(group);
@@ -1031,7 +1021,8 @@ pub mod tests {
             .collect();
         assert_eq!(list.len(), MAX_PRINTERS + MAX_REMOVED);
         let others = vec!["\u{10FFFF}".repeat(MAX_NAME); MAX_PRINTERS - 1];
-        let text = json!({"cancel": false, "others": others, "printers": list}).to_string();
+        let share = super::super::protocols_json(&super::super::own_kinds());
+        let text = json!({"cancel": false, "others": others, "share": share, "printers": list}).to_string();
         let (sealed, _) = super::super::seal::request(
             &Secret::new(),
             super::super::seal::Use::Pairing,
@@ -1040,23 +1031,6 @@ pub mod tests {
             text.as_bytes(),
         );
         assert!(sealed.len() <= super::super::MAX_PAIR_BODY, "{}", sealed.len());
-    }
-
-    #[test]
-    fn unpairing_ends_the_cookies_and_pairing_doesnt() {
-        let dir = folder("cookies");
-        let mut book = book(&dir);
-        let (mut other, mut third) = (Group::new(), Group::new());
-        let cookie = book.group().unwrap().cookie.clone();
-        book.change(|group| pair(group, &mut other)).unwrap();
-        book.change(|group| pair(group, &mut third)).unwrap();
-        assert!(book.group().unwrap().cookie == cookie);
-        book.change(|group| group.remove(other.me)).unwrap();
-        let second = book.group().unwrap().cookie.clone();
-        assert!(second != cookie);
-        book.change(|group| group.leave(0)).unwrap();
-        assert!(book.group().unwrap().cookie != second);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

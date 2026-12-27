@@ -128,16 +128,19 @@ Valve Oil UI SHALL have a menu of the paired printers with each one's name, colo
 - **THEN** the page says that the first printer isn't answering, carries on once it is back, and the other printer's print isn't touched
 
 ### Requirement: Reaching a printer through another needs the first one's access
-A printer SHALL pass a browser on to a paired printer only when its own Moonraker would let that browser in. Only the addresses of paired printers SHALL be reached this way.
+A printer SHALL pass a browser on to a paired printer only when its own Moonraker lets the browser's address in without a login. Only the addresses of paired printers SHALL be reached this way.
 
 #### Scenario: A browser without access
-- **WHEN** a browser that the first printer's Moonraker would ask to log in opens another printer through it
-- **THEN** nothing reaches the other printer until it has logged in on the first
-- **AND** that login serves for the others a day at a time, and no longer once a printer is unpaired
+- **WHEN** a browser that the first printer's Moonraker wouldn't let in without a login opens another printer through it
+- **THEN** no page, command, or WebSocket of it reaches the other printer, whatever login or cookie it sends
 
 #### Scenario: The other printer wants a login
-- **WHEN** the printer picked asks for a login of its own
-- **THEN** its login shows and works as at its own address
+- **WHEN** the Moonraker of the printer picked doesn't let the first printer's address in without a login
+- **THEN** it refuses the browser too, unless the browser sends a login of that printer, as at its own address
+
+#### Scenario: Only the first printer trusts the browser
+- **WHEN** the first printer's Moonraker trusts the browser's address, and the other printer's trusts the first printer's address and not the browser's
+- **THEN** the browser gets through, as the other printer sees the first one's address
 
 #### Scenario: Another website
 - **WHEN** a page from another website sends a paired printer a command through the first
@@ -163,7 +166,8 @@ Settings → Paired printers and the VO screen SHALL each have a switch for fila
 
 #### Scenario: Turned off before pairing
 - **WHEN** temperature presets are turned off on a printer before it is paired
-- **THEN** the pairing question leaves them out of what will be shared, and no preset is exchanged
+- **THEN** the pairing question on both printers leaves them out of what will be shared, and no preset is exchanged
+- **AND** a switch changed on either printer while the question is open changes it on both
 
 #### Scenario: Turned on again
 - **WHEN** a switch that was off is turned on

@@ -32,7 +32,8 @@ CI = "GITHUB_ACTIONS" in os.environ
 STOCK = (FIXTURES / "nginx_fluidd_site.conf").read_bytes().decode()
 PLUS5 = "0b7ff3de-5c0e-4bd2-9b6e-3f0f6a1f2c11"
 OFF, STRANGER, NO_ANSWER, UNPROVEN = (f"0b7ff3de-5c0e-4bd2-9b6e-3f0f6a1f2c{n}" for n in (12, 13, 14, 15))
-COOKIE = "vo_printers=let-me-in"
+# No cookie opens the way through, and none goes with a request.
+COOKIE = "vo_printer=1766822400.0011223344556677.let-me-in"
 PAGE = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 LARGE = 64 << 20
 CHUNK = bytes(1 << 16)
@@ -132,7 +133,7 @@ class Peers(StandIn):
         address = self.server.addresses.get(self.path[len(route):])
         if self.path == route + NO_ANSWER:
             self.close_connection = True
-        elif not self.server.trusts and COOKIE not in (self.headers.get("Cookie") or ""):
+        elif not self.server.trusts:
             self.answer(401)
         elif self.path == route + UNPROVEN:
             self.answer(403, X_VO_Reason="offline")
@@ -158,7 +159,7 @@ class OtherPrinter(StandIn):
         elif path == "/login" and self.headers.get("Authorization") != "Bearer theirs":
             self.answer(401, b"log in here")
         elif path == "/tricks":
-            self.answer(200, b"the other printer", Set_Cookie="vo_printers=stolen", X_Accel_Redirect="/vo-printer-away")
+            self.answer(200, b"the other printer", Set_Cookie="vo_printer=stolen", X_Accel_Redirect="/vo-printer-away")
         elif path == "/broken":
             self.answer(502, b"its Moonraker is away")
         elif self.command == "POST" and self.headers.get("Origin") not in (None, f"http://{self.headers['Host']}"):
@@ -265,9 +266,9 @@ class PrinterRouteTests(unittest.TestCase):
                                         "X-Real-IP": "10.0.0.9"})
         asked = self.peers.seen[-1]
         self.assertEqual((asked.method, asked.path), ("GET", f"/api/v1/route/{PLUS5}"))
-        self.assertEqual((asked.headers["Cookie"], asked.headers["X-Real-IP"]), (COOKIE, "127.0.0.1"))
-        self.assertIsNone(asked.headers["Authorization"])
-        self.assertIsNone(asked.headers["X-Api-Key"])
+        self.assertEqual(asked.headers["X-Real-IP"], "127.0.0.1")
+        for name in ("Authorization", "X-Api-Key", "Cookie"):
+            self.assertIsNone(asked.headers[name], name)
 
     def test_cookies_stay_with_their_printer(self):
         status, headers, body = self.ask(f"/printer/{PLUS5}/tricks", {"Cookie": COOKIE})
@@ -314,24 +315,23 @@ class PrinterRouteTests(unittest.TestCase):
 
     def test_a_browser_without_access_gets_nothing_from_the_other_printer(self):
         self.peers.trusts = False
-        for method in ("GET", "POST"):
-            status, headers, _ = self.ask(f"/printer/{PLUS5}/files", PAGE, method=method)
-            self.assertEqual((status, headers["location"]), (302, "/"))
-            # 401 would make the other printer's page ask for that printer's login.
-            status, _, body = self.ask(f"/printer/{PLUS5}/server/info", {"Authorization": "Bearer theirs"}, method=method)
-            self.assertEqual(status, 403)
-            self.assertNotIn(b"other printer", body)
+        websocket = {"Upgrade": "websocket", "Connection": "Upgrade"}
+        for sent in ({}, {"Cookie": COOKIE}, {"Authorization": "Bearer theirs"}):
+            for method in ("GET", "POST"):
+                with self.subTest(sent=sent, method=method):
+                    status, headers, _ = self.ask(f"/printer/{PLUS5}/files", {**PAGE, **sent}, method=method)
+                    self.assertEqual((status, headers["location"]), (302, "/"))
+                    # 401 would make the other printer's page ask for that printer's login.
+                    status, _, body = self.ask(f"/printer/{PLUS5}/server/info", sent, method=method)
+                    self.assertEqual(status, 403)
+                    self.assertNotIn(b"other printer", body)
+            with self.subTest(sent=sent, method="WebSocket"):
+                self.assertEqual(self.ask(f"/printer/{PLUS5}/websocket?token=theirs", {**websocket, **sent})[0], 403)
         self.assertEqual(self.other.seen, [])
-        self.assertEqual(self.ask(f"/printer/{PLUS5}/", {"Cookie": COOKIE})[2], b"the other printer")
 
     def test_the_other_printers_login_works_through_this_one(self):
-        for trusts in (True, False):
-            with self.subTest(this_printer_wants_a_login=not trusts):
-                self.peers.trusts = trusts
-                cookie = {} if trusts else {"Cookie": COOKIE}
-                self.assertEqual(self.ask(f"/printer/{PLUS5}/login", cookie)[::2], (401, b"log in here"))
-                status = self.ask(f"/printer/{PLUS5}/login", {**cookie, "Authorization": "Bearer theirs"})[0]
-                self.assertEqual(status, 200)
+        self.assertEqual(self.ask(f"/printer/{PLUS5}/login")[::2], (401, b"log in here"))
+        self.assertEqual(self.ask(f"/printer/{PLUS5}/login", {"Authorization": "Bearer theirs"})[0], 200)
 
     def test_another_websites_post_is_refused_as_at_the_printers_own_address(self):
         for origin, status in (("http://evil.example", 403), (f"http://127.0.0.1:{self.port}", 200)):
