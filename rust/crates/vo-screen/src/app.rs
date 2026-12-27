@@ -329,7 +329,7 @@ pub struct App {
     outlines_for: Option<Value>,
     /// The spools `vo_spool_library` last said the slots have, to notice when that changes.
     slot_spool_ids: std::collections::BTreeSet<u64>,
-    /// The last list of the library's earlier spools read.
+    /// The last list of the library's spools read.
     library_run: u64,
 }
 
@@ -580,7 +580,7 @@ impl App {
 
     fn draw(&mut self, now: Instant) {
         self.files_fetch();
-        self.earlier_fetch();
+        self.pages_fetch();
         self.dirty = false;
         // The frame shows Klipper's status as it is now, whatever it's drawn for.
         self.pace.drew(now);
@@ -921,6 +921,10 @@ impl App {
                 self.view.dry = None;
                 self.files_tab();
                 self.leave_print_pages();
+                if tab == Tab::Spools {
+                    self.view.qbox.page = qbox::Page::Spool(qbox::spool::SpoolPage::library());
+                    self.pages_read();
+                }
                 if tab == Tab::Box {
                     // The rail opens the Box tab on its slots, never on a page left open earlier.
                     self.view.qbox.page = qbox::Page::Slots;
@@ -1150,7 +1154,7 @@ impl App {
                 }
                 Effect::GiveSpool(slot, spool) => self.give_spool(slot, spool),
                 Effect::DeleteSpool(id) => self.delete_spool(id),
-                Effect::EarlierSpools => self.earlier_read(),
+                Effect::LibraryPages => self.pages_read(),
                 Effect::Sort(order) => {
                     self.send(commands::spool_sort(&order));
                     self.state.spool_sort = order;
@@ -1201,8 +1205,8 @@ impl App {
         }
         self.state.library.gone.remove(&spool.id);
         self.state.library.error = None;
-        if let Some(earlier) = &mut self.state.library.earlier {
-            earlier.update(&spool);
+        if let Some(pages) = &mut self.state.library.pages {
+            pages.update(&spool);
         }
         if let SpoolList::Loaded(list) = &mut self.state.spool_list {
             if let Some(row) = list.iter_mut().find(|r| r.id == spool.id) {
@@ -1218,7 +1222,10 @@ impl App {
         if !showing && self.state.spool_list != SpoolList::Closed {
             self.state.spool_list = SpoolList::Closed;
         }
-        self.earlier_left();
+        if self.view.tab != Tab::Spools && matches!(&self.view.qbox.page, qbox::Page::Spool(p) if p.slot.is_none()) {
+            self.view.qbox.page = qbox::Page::Slots;
+        }
+        self.pages_left();
     }
 
     /// A tag write's command ended: its card says how, or a toast does when the card was closed.
@@ -1423,6 +1430,11 @@ impl App {
                 if matches!(&self.view.qbox.page, qbox::Page::Spool(p) if !p.shows(&self.state)) {
                     self.view.qbox.page = qbox::Page::Slots;
                 }
+                // The Spools tab goes with the library.
+                if self.view.tab == Tab::Spools && !self.state.own_spools() {
+                    self.view.tab = Tab::Home;
+                }
+                self.spool_page_left();
                 if self.state.own_spools() {
                     self.state.spool = None;
                     self.library_status_ask();

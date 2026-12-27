@@ -1011,7 +1011,7 @@ fn the_spool_button_opens_the_slots_spool_page_and_reads_spoolman() {
     v.tab = Tab::Home;
     assert_eq!(act(&mut v, &mut s, BoxAction::OpenSpool(2)), vec![Effect::SpoolPage]);
     assert_eq!((v.tab, v.qbox.selected), (Tab::Box, Some(2)));
-    assert_eq!(spool_page(&v).slot, 2);
+    assert_eq!(spool_page(&v).slot, Some(2));
     assert!(!spool_page(&v).active_only, "vo_spool_library is there");
     // Without Spoolman there's no page.
     let (mut s, mut v) = load("box.json");
@@ -1322,9 +1322,13 @@ fn every_spool_page_draws() {
         "spool-library-starting-weight.json",
         "spool-library-delete.json",
         "spool-library-stopped.json",
-        "spool-library-earlier.json",
-        "spool-library-earlier-none-found.json",
-        "spool-library-earlier-empty.json",
+        "spool-library-choose.json",
+        "spool-library-choose-none-found.json",
+        "spool-library-choose-empty.json",
+        "spools.json",
+        "spools-opened.json",
+        "spools-weight.json",
+        "spools-delete.json",
     ] {
         let (s, v) = load(name);
         assert!(!targets(&s, &v).is_empty(), "{name}");
@@ -1351,7 +1355,7 @@ fn a_library_slot_shows_its_count_and_nothing_while_the_library_is_stopped() {
     }
     // A slot with nothing counted still opens its spool.
     act(&mut v, &mut s, BoxAction::Select(0));
-    assert!(texts(&s, &v).contains(&"Spool".to_string()));
+    assert!(texts(&s, &v).contains(&"0 g used".to_string()));
     assert!(targets(&s, &v).contains(&BoxAction::OpenSpool(0).into()));
     s.library.up = false;
     assert!(!texts(&s, &v).iter().any(|t| t.contains("85 g used")));
@@ -1363,7 +1367,7 @@ fn a_library_spools_page_offers_what_applies() {
     use spool::SpoolAct::*;
     let (mut s, mut v) = load("spool-library-spool.json");
     let all = offered(&s, &v);
-    for a in [WeighStart(17), Weigh(17), New, Earlier, Delete(17)] {
+    for a in [WeighStart(17), Weigh(17), New, ChooseAnother, Delete(17)] {
         assert!(all.contains(&a), "{a:?}");
     }
     // Automatic creation is a Spoolman server's, and the library asks nothing about a new tag.
@@ -1379,10 +1383,10 @@ fn a_library_spools_page_offers_what_applies() {
     // Klipper gives slots their spools, and the weights need only the library.
     s.printer.unanswered = true;
     let left = offered(&s, &v);
-    assert!(!left.contains(&New) && !left.contains(&Earlier) && left.contains(&Weigh(17)), "{left:?}");
+    assert!(!left.contains(&New) && !left.contains(&ChooseAnother) && left.contains(&Weigh(17)), "{left:?}");
     let (s, v) = load("spool-library-spool-uncounted.json");
     let few = offered(&s, &v);
-    assert!(few.contains(&New) && few.contains(&Earlier), "{few:?}");
+    assert!(few.contains(&New) && few.contains(&ChooseAnother), "{few:?}");
     assert!(!few.iter().any(|a| matches!(a, Weigh(_) | WeighStart(_) | Delete(_))), "nothing to weigh or delete");
 }
 
@@ -1407,31 +1411,52 @@ fn a_library_spools_weight_keeps_the_entry_until_its_saved() {
     }
     assert!(spool_act(&mut v, &mut s, WeighKey(Key::Set)).is_empty());
     act(&mut v, &mut s, BoxAction::Back);
-    // Without a starting weight a full spool is offered, and 0 isn't one.
+    // Without a starting weight a full spool is suggested, and nothing is saved until one is typed. 0 isn't one.
     s.slot_spools.get_mut(&17).unwrap().initial_weight = None;
     s.slot_spools.get_mut(&17).unwrap().remaining_weight = None;
     spool_act(&mut v, &mut s, WeighStart(17));
-    assert_eq!(entry(&v).as_deref(), Some("1000"));
+    assert_eq!(entry(&v).as_deref(), Some(""));
+    assert!(texts(&s, &v).contains(&"1000".to_string()));
+    assert!(spool_act(&mut v, &mut s, WeighKey(Key::Set)).is_empty());
     spool_act(&mut v, &mut s, WeighKey(Key::Digit(0)));
     assert!(spool_act(&mut v, &mut s, WeighKey(Key::Set)).is_empty());
 }
 
 #[test]
-fn an_earlier_spool_is_given_with_one_tap_and_search_is_the_librarys() {
+fn another_spool_is_given_with_one_tap_and_search_is_the_librarys() {
     use spool::SpoolAct::*;
-    let (mut s, mut v) = load("spool-library-earlier.json");
+    let (mut s, mut v) = load("spool-library-choose.json");
     assert!(offered(&s, &v).contains(&Choose(Some(9))));
-    assert_eq!(spool_act(&mut v, &mut s, Material(Some("PLA".into()))), vec![Effect::EarlierSpools]);
+    assert_eq!(spool_act(&mut v, &mut s, Material(Some("PLA".into()))), vec![Effect::LibraryPages]);
     assert!(spool_act(&mut v, &mut s, Material(Some("PLA".into()))).is_empty(), "the same list isn't read again");
     let effects = spool_act(&mut v, &mut s, Choose(Some(9)));
     assert!(matches!(&effects[..], [Effect::GiveSpool(1, Some(sp))] if sp.id == 9), "{effects:?}");
     assert!(!spool_page(&v).lists(), "back on the slot's spool");
     // Back from the list returns to the slot's spool, then to the slots.
-    assert_eq!(spool_act(&mut v, &mut s, Earlier), vec![Effect::EarlierSpools]);
+    assert_eq!(spool_act(&mut v, &mut s, ChooseAnother), vec![Effect::LibraryPages]);
     act(&mut v, &mut s, BoxAction::Back);
     assert!(!spool_page(&v).lists());
     act(&mut v, &mut s, BoxAction::Back);
     assert_eq!(v.qbox.page, Page::Slots);
+}
+
+#[test]
+fn a_spool_opened_on_the_spools_tab_has_only_its_weights_and_delete() {
+    use spool::SpoolAct::*;
+    let (mut s, mut v) = load("spools.json");
+    let list = offered(&s, &v);
+    assert!(list.contains(&Open(17)), "one in a slot is there too");
+    assert!(!list.iter().any(|a| matches!(a, Choose(_) | New | ChooseAnother)), "{list:?}");
+    assert!(texts(&s, &v).contains(&"1B".to_string()), "with its slot");
+    assert!(spool_act(&mut v, &mut s, Open(9)).iter().all(|e| !matches!(e, Effect::GiveSpool(..))));
+    let page = offered(&s, &v);
+    assert!([WeighStart(9), Weigh(9), Delete(9)].iter().all(|a| page.contains(a)), "{page:?}");
+    assert!(page.iter().all(|a| matches!(a, WeighStart(9) | Weigh(9) | Delete(9))), "{page:?}");
+    // Back is the list again, where it was.
+    act(&mut v, &mut s, BoxAction::Back);
+    assert!(offered(&s, &v).contains(&Open(9)));
+    s.library.pages.as_mut().unwrap().failed = Some(String::new());
+    assert!(!offered(&s, &v).iter().any(|a| matches!(a, Material(_))), "nothing to filter while it's unavailable");
 }
 
 fn backup_contract(s: &mut State, order: &[usize], candidates: &[usize]) {
