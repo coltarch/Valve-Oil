@@ -8,6 +8,10 @@
 //!
 //! The owner saves a `List` before it replaces the list and again after, so a stop in between neither repeats nor
 //! loses a change.
+//!
+//! A list can also be an earlier copy that was put back, or be lost. What it differs in then isn't what the operator
+//! did, and would delete or undo others' changes on every printer. So each list has a mark beside it, another one after
+//! every change, and one with a mark that isn't known here ([`List::earlier`]) only gives items nobody has.
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -17,7 +21,7 @@ use serde_json::{json, Map, Value};
 use vo_common::{jobs, paths};
 
 use super::memory::Rows;
-use super::{outdated, question, root, Arrival, Ask, Change, Item, Log, Refused, Table, Verdict, GROUP};
+use super::{outdated, question, root, uuid, Arrival, Ask, Change, Item, Log, Refused, Table, Verdict, GROUP};
 use crate::addons;
 
 /// The items the operator said are two although they look the same, in the value printers send.
@@ -150,6 +154,31 @@ impl List {
                "since": self.since, "own": self.own})
     }
 
+    /// Whether a list with this mark is an earlier copy, a new one, or one a release without marks wrote.
+    pub fn earlier(&self, mark: Option<&str>) -> bool {
+        let known = ["mark", "last_mark"].map(|name| self.own.get(name).and_then(Value::as_str));
+        known[0].is_some() && !known.contains(&mark)
+    }
+
+    /// Give the list another mark. The one it has now stays known until [`List::marked`].
+    pub fn mark(&mut self, now: Option<&str>) {
+        self.own.insert("last_mark".into(), json!(now));
+        self.own.insert("mark".into(), json!(uuid()));
+    }
+
+    /// The mark to put beside the list, when that isn't the one there.
+    pub fn to_mark(&self, now: Option<&str>) -> Option<String> {
+        let mark = self.own.get("mark").and_then(Value::as_str);
+        mark.filter(|mark| Some(*mark) != now).map(str::to_string)
+    }
+
+    /// The list has its mark.
+    pub fn marked(&mut self) {
+        if let Some(mark) = self.own.get("mark").cloned() {
+            self.own.insert("last_mark".into(), mark);
+        }
+    }
+
     /// The items the list last held, by their IDs.
     pub fn last(&self) -> Vec<Entry> {
         let entry = |(id, value): (&String, &Value)| Entry {
@@ -179,6 +208,7 @@ impl List {
     pub fn noticed(
         &mut self,
         log: &Log,
+        me: &str,
         list: &[Entry],
         alike: &dyn Fn(&Value, &Value) -> bool,
         since: &str,
@@ -196,7 +226,15 @@ impl List {
                 // Two that were here together are two.
                 let others = list[..at].iter().filter(|other| alike(&other.value, &entry.value));
                 let apart: Vec<String> = others.map(|other| other.id.clone()).collect();
-                self.change(log, &id, Some(with_apart(&entry.value, &apart)));
+                // In the lowest order, as when the log was lost and another printer has the item with later changes.
+                let first = Change {
+                    id,
+                    order: 0,
+                    by: me.to_string(),
+                    deleted: false,
+                    value: with_apart(&entry.value, &apart),
+                };
+                self.take(log, me, &[first]);
             } else if !put_back && !as_before(self, &entry.id) {
                 let known = self.item(&id);
                 if known.as_ref().is_none_or(|(_, value, _)| *value != entry.value) {
@@ -415,7 +453,8 @@ mod tests {
         }
 
         fn notice(&mut self) {
-            self.shared.noticed(&self.log, &self.list, &alike, self.since, false);
+            self.shared
+                .noticed(&self.log, &self.me, &self.list, &alike, self.since, false);
         }
 
         /// A look at the list while nothing prints.
@@ -673,6 +712,26 @@ mod tests {
     }
 
     #[test]
+    fn an_earlier_list_whose_log_is_lost_undoes_nothing_on_the_others() {
+        // A log goes on from a random place after a start, so an order alone could win or lose by chance.
+        for _ in 0..60 {
+            let mut both = pair(vec![item(1, "PLA", 220), item(2, "ABS", 270)], vec![]);
+            let earlier = both[0].list.clone();
+            both[1].list[0].value["heat"] = json!(230);
+            both[1].list.remove(1);
+            both[1].list.push(item(3, "TPU", 230));
+            meet(&mut both);
+            both[0].shared = List::default();
+            both[0].list = earlier;
+            both[0].restart();
+            meet(&mut both);
+            for printer in &both {
+                assert_eq!(printer.names(), [("PLA", 230), ("TPU", 230)]);
+            }
+        }
+    }
+
+    #[test]
     fn two_of_one_printer_with_one_name_are_two() {
         let both = pair(vec![item(1, "PLA", 220), item(2, "PLA", 215)], vec![]);
         assert_eq!(both[1].names(), [("PLA", 220), ("PLA", 215)]);
@@ -748,7 +807,7 @@ mod tests {
         other.ask(&mut one);
         one.list = copy;
         one.list.push(item(4, "PC", 280));
-        one.shared.noticed(&one.log, &one.list, &alike, "one", true);
+        one.shared.noticed(&one.log, &one.me, &one.list, &alike, "one", true);
         let mut both = [one, other];
         meet(&mut both);
         for printer in &both {

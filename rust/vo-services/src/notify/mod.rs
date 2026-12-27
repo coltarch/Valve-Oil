@@ -199,6 +199,8 @@ impl Service {
         if known.is_none() && self.store.all().len() >= MAX_DESTINATIONS {
             return Err(wrong("Remove a notification service before adding another."));
         }
+        // What a later release on a paired printer knows of it stays.
+        let (later, more) = known.as_ref().map(Destination::unknown).unwrap_or_default();
         let mut destination = match (body.get("url").and_then(Value::as_str).map(str::trim), known) {
             (Some(url), known) if !url.is_empty() => {
                 if !valid_url(url) {
@@ -220,15 +222,16 @@ impl Service {
                     service: text("service"),
                     takes_photo: checked["photo"] == json!(true),
                     address: text("address"),
-                    kinds: Vec::new(),
+                    events: Vec::new(),
                     photo: false,
+                    more,
                 }
             }
             (_, Some(known)) => known,
             _ => return Err(wrong("Give the service's address.")),
         };
         destination.name = name;
-        destination.kinds = kinds;
+        destination.events = kinds.iter().map(|kind| kind.id().to_string()).chain(later).collect();
         destination.photo = photo && destination.takes_photo;
         let id = self
             .store
