@@ -1,6 +1,7 @@
 # Changelog
 
 ## 26.12.27.1
+- **Files** in Valve Oil UI now has **Select all** in the Grid view and on phones, and every file in the Grid view and under **History → Timelapse** shows its checkbox. Before, a checkbox showed only with the mouse over its file, so selecting several files to delete, move, or download was easy to miss. See [issue #958](https://github.com/thelegendtubaguy/valve-oil/issues/958).
 - Each QIDI Box **Load/unload motion** setting you changed now has its own reset arrow in Valve Oil UI, which puts back that setting and keeps the others. In a slot's own settings, it goes back to the value for all slots. See [issue #959](https://github.com/thelegendtubaguy/valve-oil/issues/959).
 - **Settings → Screen → Language** on the VO screen now shows the current language, and tapping it opens a list of them all. Before, every language had its own button on the row, and they covered the row's name.
 - A dry run no longer mentions files of QIDI's Fluidd that the install won't use, such as `would preserve Fluidd service worker`. The line looked like a problem to fix before installing, and it wasn't one.
