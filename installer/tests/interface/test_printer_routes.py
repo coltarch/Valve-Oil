@@ -27,6 +27,8 @@ from installer.tests.interface.harness import free_ports
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 NGINX = shutil.which("nginx") or shutil.which("nginx", path="/usr/sbin:/usr/local/sbin")
+# GitHub's Ubuntu has nginx. Without it these tests fail there rather than going unnoticed.
+CI = "GITHUB_ACTIONS" in os.environ
 STOCK = (FIXTURES / "nginx_fluidd_site.conf").read_bytes().decode()
 PLUS5 = "0b7ff3de-5c0e-4bd2-9b6e-3f0f6a1f2c11"
 OFF, STRANGER, NO_ANSWER, UNPROVEN = (f"0b7ff3de-5c0e-4bd2-9b6e-3f0f6a1f2c{n}" for n in (12, 13, 14, 15))
@@ -173,7 +175,7 @@ def until(ready, what: str) -> None:
     raise AssertionError(f"never happened: {what}")
 
 
-@unittest.skipUnless(NGINX, "nginx isn't installed here, so its routes for paired printers aren't checked")
+@unittest.skipUnless(NGINX or CI, "nginx isn't installed here, so its routes for paired printers aren't checked")
 class PrinterRouteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -417,7 +419,7 @@ class PrinterRouteTests(unittest.TestCase):
         self.assertEqual(self.peers.seen, [])
 
 
-@unittest.skipUnless(NGINX, "nginx isn't installed here, so the sites Valve Oil makes aren't checked")
+@unittest.skipUnless(NGINX or CI, "nginx isn't installed here, so the sites Valve Oil makes aren't checked")
 class SiteTests(unittest.TestCase):
     def test_nginx_takes_every_printers_site_and_each_upgrade(self):
         """The Q2's site differs from the other printers' in its root. An update over an earlier block makes the same
