@@ -22,6 +22,8 @@ const NAMED = [
   [null, 'Prusament', 'Prusament PETG Galaxy Black', 'PETG', ['26262B'], 1000, 333, 200],
   ['QFA40', 'Overture', 'Overture PLA Silk', 'PLA', ['C9A227', 'B23A4B'], 1000, 811, 400],
   [null, null, null, null, ['EB6834'], null, 40, 700],
+  // Started on a paired Plus 5, which has it as its #17.
+  ['QFB12', 'Polymaker', 'Polymaker PETG', 'PETG', ['3AA0FF'], 1000, 220, 8, { id: '22222222-2222-4222-8222-222222222222', name: 'Plus 5', spool: 17 }],
 ]
 const SLOTS = { slot0: 1, slot1: 2, slot4: 3, slot5: 4, slot6: 5, slot16: 6 }
 
@@ -29,14 +31,14 @@ export function spoolLibrary(count, changed) {
   const now = Date.now()
   const spools = new Map()
   let nextId = 1
-  const add = ([library, vendor, name, material, colors, start, used, hours]) => {
+  const add = ([library, vendor, name, material, colors, start, used, hours, from]) => {
     const last = hours == null ? null : now - hours * HOUR
-    const spool = { id: nextId++, filament: { library, vendor, name, material, colors }, start, used, first: last && last - 40 * HOUR, last, loose: false }
+    const spool = { id: nextId++, filament: { library, vendor, name, material, colors }, start, used, first: last && last - 40 * HOUR, last, loose: false, from }
     spools.set(spool.id, spool)
     return spool
   }
   NAMED.forEach(add)
-  const kinds = NAMED.filter(([library]) => library)
+  const kinds = NAMED.filter(([library, , , , , , , , from]) => library && !from)
   for (let i = 0; i < count; i++) {
     const [library, vendor, name, material] = kinds[(i * 5) % kinds.length]
     add([library, vendor, name, material, [((i * 2654435761) & 0xffffff).toString(16).padStart(6, '0').toUpperCase()], i % 3 ? 1000 : null, (i * 37) % 1000, 800 + i])
@@ -46,7 +48,7 @@ export function spoolLibrary(count, changed) {
     const { library, vendor, name, material, colors } = s.filament
     const registered = iso(s.first ?? 0)
     return {
-      id: s.id, archived: false, registered,
+      id: s.id, archived: false, registered, ...(s.from ? { started_on: s.from } : {}),
       ...(s.first ? { first_used: iso(s.first) } : {}), ...(s.last ? { last_used: iso(s.last) } : {}),
       ...(s.start != null ? { initial_weight: s.start, remaining_weight: Math.max(0, s.start - s.used) } : {}),
       used_weight: s.used,
@@ -69,7 +71,7 @@ export function spoolLibrary(count, changed) {
     const rows = [...spools.values()]
       .filter((s) => !s.loose && ((s.last ?? 0) < last || ((s.last ?? 0) === last && s.id < id)))
       .filter((s) => !material || s.filament.material === material)
-      .filter((s) => !q || [String(s.id), s.filament.vendor, s.filament.name, s.filament.material].some((v) => v?.toLowerCase().includes(q)))
+      .filter((s) => !q || [`#${s.id}`, s.from ? `#${s.from.spool}` : null, s.filament.vendor, s.filament.name, s.filament.material].some((v) => v?.toLowerCase().includes(q)))
       .sort((a, b) => (b.last ?? 0) - (a.last ?? 0) || b.id - a.id)
     const shown = rows.slice(0, limit)
     const end = shown.at(-1)
