@@ -50,7 +50,7 @@
   "share": {"filaments": true, "spools": true, "presets": true, "notifications": true, "alerts": true, "downloads": true},
   "printers": [{"id": "5c1f7a52-0a51-4a47-9a3e-222222222222", "name": "Garage", "model": "smart5", "address": "192.168.1.60", "online": true, "last_seen": 1796900000, "state": "idle", "progress": null, "release": "26.12.27.1", "update_needed": null}],
   "found": [],
-  "pairing": {"side": "asked", "printer": {"id": "5c1f7a52-0a51-4a47-9a3e-111111111111", "name": "Plus 5", "model": "plus5", "address": "192.168.1.52"}, "group": ["Q2", "Workshop Max 4"], "digits": "482913", "until": 1796900120},
+  "pairing": {"side": "asked", "printer": {"id": "5c1f7a52-0a51-4a47-9a3e-111111111111", "name": "Plus 5", "model": "plus5", "address": "192.168.1.52"}, "group": ["Q2", "Workshop Max 4"], "digits": "482913", "share": ["filaments", "spools", "presets", "notifications", "alerts", "downloads"], "until": 1796900120},
   "ended": null,
   "questions": {},
   "not_shared": []
