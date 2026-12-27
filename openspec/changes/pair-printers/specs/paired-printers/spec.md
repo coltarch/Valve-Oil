@@ -31,7 +31,7 @@ A printer SHALL notice other Valve Oil printers on its network without being set
 - **THEN** everything between them works except finding each other, and no other port is needed
 
 ### Requirement: Pairing is accepted on both printers
-Two printers SHALL be paired only after an operator starts it on one and accepts it on the other, in Valve Oil UI or on the VO screen. Both SHALL show the same six digits, which differ if anything between the printers changed what they sent. The question SHALL say that whoever can open one printer will be able to control the other, and what the printers will share.
+Two printers SHALL be paired only after an operator starts it on one and accepts it on the other, in Valve Oil UI or on the VO screen. Both SHALL show the same six digits, which differ if anything between the printers changed what they sent. The question SHALL say that whoever can open one printer will be able to control the other, and what the printers will share. Accepting SHALL count only for the request whose digits the operator saw.
 
 #### Scenario: Accepted
 - **WHEN** an operator starts pairing on a Max 4 and accepts on the Plus 5, which shows the same digits
@@ -44,6 +44,10 @@ Two printers SHALL be paired only after an operator starts it on one and accepts
 #### Scenario: Repeated requests
 - **WHEN** a device on the network keeps asking to pair
 - **THEN** a printer shows one request at a time, and after one is declined it ignores that device's for 10 minutes
+
+#### Scenario: Another request takes its place
+- **WHEN** a request ends and another arrives just before the operator presses Accept
+- **THEN** nothing is accepted, and the printer says which one is asking now
 
 #### Scenario: Asked during a print
 - **WHEN** a request arrives while a print runs
@@ -71,12 +75,20 @@ An operator SHALL be able to unpair any printer of the group from any other, or 
 - **WHEN** a printer is unpaired while it is off, and is later turned on
 - **THEN** the others refuse it, and it says it was unpaired
 
+#### Scenario: Unpaired while another is off
+- **WHEN** a printer is unpaired while a third one is off, and gets to that one before the others do
+- **THEN** it can't undo its removal there, and only pairing again brings it back
+
 ### Requirement: Only paired printers take part
-Whatever paired printers send each other SHALL be readable and changeable only by them, and SHALL NOT be accepted twice. Other devices SHALL learn from a printer only its name, model, Valve Oil version, and whether it can pair. The keys SHALL be readable only by the printer's own user, and no log, page, or support bundle SHALL hold one.
+Whatever paired printers send each other SHALL be readable and changeable only by them, and SHALL NOT be accepted twice. Other devices SHALL learn from a printer only its name, model, Valve Oil version, a random ID, and whether and how it can pair. The keys SHALL be readable only by the printer's own user, and no log, page, or support bundle SHALL hold one.
 
 #### Scenario: A device that isn't paired
 - **WHEN** another device sends a printer a change, asks for its shared data, or repeats what it saw a paired printer send
 - **THEN** it is refused, and nothing changes
+
+#### Scenario: A device that asks to pair
+- **WHEN** a device asks to pair with a printer of a group and nobody accepts it
+- **THEN** it has learned what the paired printers are called, and neither their IDs nor a key
 
 #### Scenario: Another device takes a printer's address
 - **WHEN** another device answers at a paired printer's address
@@ -117,6 +129,7 @@ A printer SHALL pass a browser on to a paired printer only when its own Moonrake
 #### Scenario: A browser without access
 - **WHEN** a browser that the first printer's Moonraker would ask to log in opens another printer through it
 - **THEN** nothing reaches the other printer until it has logged in on the first
+- **AND** that login serves for the others a day at a time, and no longer once a printer is unpaired
 
 #### Scenario: The other printer wants a login
 - **WHEN** the printer picked asks for a login of its own

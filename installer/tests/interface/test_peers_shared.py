@@ -104,6 +104,10 @@ class WholePrinter(PresetsPrinter):
     def services(self) -> list[str]:
         return [item["name"] for item in self.ask(7136, "GET", "/api/destinations")["destinations"]]
 
+    def save(self, *presets: dict) -> None:
+        self.presets = [*self.presets, *presets]
+        self.look()
+
     def prints(self, state: str) -> None:
         self.moonraker.status_update({"print_stats": {"state": state, "filename": "cube.gcode", "message": ""}})
 
@@ -141,6 +145,68 @@ class SharedCase(PeersCase):
         self.assertEqual((one.state()["questions"], other.state()["questions"]), ({}, {}))
         for *_, request, answer in self.network.passed:
             self.assertNotIn(SECRET.encode(), request + answer)
+
+    def test_an_unpaired_printer_keeps_its_items_and_gets_no_more(self) -> None:
+        one, other = self.two()
+        one.save_filament("Shop PETG")
+        one.insert(1, None, UID)
+        one.presets = [preset("PLA", 1, extruder=220)]
+        one.add_service("Phone")
+        self.pair(one, other)
+
+        def has(printer: WholePrinter) -> list:
+            return [sorted(printer.filaments()), len(printer.spools()), printer.names, printer.services()]
+
+        everything = [["Shop PETG"], 1, ["PLA"], ["Phone"]]
+        until(lambda: has(other) == everything, "everything on the other printer")
+        self.assertEqual(one.ui("DELETE", f"printers/{other.service_id}")[0], 200)
+        until(lambda: other.state()["printers"] == [], "the other printer hearing of it")
+        spool = one.spools()[0]["id"]
+        one.use(spool, 40)
+        one.save_filament("Later")
+        one.save(preset("Later", 1, extruder=200))
+        one.add_service("Later")
+        other.save_filament("Its own")
+        time.sleep(3.5)  # More than a minute there.
+        self.assertEqual(has(other), [["Its own", "Shop PETG"], *everything[1:]])
+        self.assertEqual(other.spools()[0]["used_weight"], 0)
+        self.assertEqual(sorted(one.filaments()), ["Later", "Shop PETG"])
+
+    def test_services_that_stop_during_a_print_cost_neither_the_print_nor_a_change(self) -> None:
+        one, other = self.two()
+        petg = one.save_filament("Shop PETG")
+        spool = one.insert(1, petg, UID)
+        self.pair(one, other)
+        [arrived] = until(other.spools, "the spool")
+        until(lambda: "Shop PETG" in other.filaments(), "the filament")
+        other.print_state = "printing"
+        other.prints("printing")
+        # Each service of the printing printer stops while the other one changes what they share, and starts again.
+        others = other.filaments()["Shop PETG"]
+        for number, service in enumerate([other.service, *other.owners.values()]):
+            service.stop()
+            one.use(spool["id"], 10)
+            one.save_filament(f"Shop PETG {number}", petg)
+            other.away = number == 1  # Moonraker too, once.
+            time.sleep(0.3)
+            other.away = False
+            service.start()
+        until(other.listens, "the service listening")
+        one.stop()
+        until(lambda: not other.state()["printers"][0]["online"], "the other printer being away", 20)
+        one.service.start()
+        # Use is added once, and what the print has stays as it was until it ends.
+        until(lambda: other.spools()[0]["used_weight"] == 30, "what the other printer used", 20)
+        time.sleep(1)
+        self.assertEqual((other.spools()[0]["id"], other.spools()[0]["used_weight"]), (arrived["id"], 30))
+        self.assertEqual(other.filaments(), {"Shop PETG": others})
+        # Nothing was asked of Klipper but what it does.
+        asked = {method for _, method, _ in other.moonraker.calls}
+        self.assertLessEqual(asked, {"printer.objects.subscribe", "server.info", "server.connection.identify"})
+        other.print_state = "complete"
+        other.prints("complete")
+        until(lambda: other.filaments() == {"Shop PETG 2": others}, "the last change after the print", 20)
+        self.assertEqual(other.spools()[0]["used_weight"], 30)
 
     def test_an_alert_shows_on_the_paired_printers_page(self) -> None:
         one, other = self.two()

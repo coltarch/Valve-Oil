@@ -2,7 +2,8 @@
 //!
 //! An announcement says nothing of Valve Oil, so an address is asked for its greeting when a printer first announces
 //! itself there, and again after an hour. A printer on QIDI's software has none and is never shown. Anything on the
-//! network can send an announcement, so at most one address a second is asked, and only so many are remembered.
+//! network can send any number of announcements, so at most one address a second is asked, only so many are remembered,
+//! the rest of the service hears of each every few seconds at most, and no more packets are read than printers send.
 //!
 //! One thread listens on both ports and asks. A port that is taken, or a printer without a network, is tried again.
 
@@ -18,7 +19,7 @@ use vo_common::{clock, net, paths};
 
 use super::seal::Id;
 use super::web::{allowed, Error, Web};
-use super::{group, log, own, Protocols, ANNOUNCED_TO, PORT_BROADCAST, PORT_MULTICAST};
+use super::{group, log, own, ANNOUNCED_TO, PORT_BROADCAST, PORT_MULTICAST};
 
 /// How long until an address is asked again, in seconds, and one that didn't answer, as while a printer starts.
 const ASK_AGAIN: f64 = 3600.0;
@@ -29,6 +30,11 @@ const ASK_GAP: f64 = 1.0;
 const FORGET: f64 = 180.0;
 /// How long the listener waits before it looks at the network again, in seconds.
 const LOOK: f64 = 30.0;
+/// The least time between two times the service hears of the same address, in seconds. Printers announce themselves every
+/// 5 seconds.
+const TELL_GAP: f64 = 4.0;
+/// The least time between two packets read. What comes faster is dropped by the system.
+const PACKET_GAP: Duration = Duration::from_millis(20);
 const MAX_ADDRESSES: usize = 64;
 const MAX_GREETING: usize = 4096;
 const GREETING_WAIT: Duration = Duration::from_secs(5);
@@ -44,7 +50,6 @@ pub struct Greeting {
     pub pair: bool,
     /// Whether its messages are ones this release knows.
     pub known: bool,
-    pub kinds: Protocols,
 }
 
 impl Greeting {
@@ -56,7 +61,6 @@ impl Greeting {
             version: group::text(&value["version"]),
             pair: value["pair"].as_bool()?,
             known: value["protocol"].as_u64()? == super::PROTOCOL,
-            kinds: super::protocols(&value["kinds"]),
         })
     }
 
@@ -78,6 +82,8 @@ struct Heard {
     /// How long `greeting` serves, in seconds.
     serves: f64,
     heard: Instant,
+    /// When the service last heard of it.
+    told: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -124,13 +130,14 @@ impl Finder {
             .collect()
     }
 
-    /// Take an announcement: the greeting known for the address, or None when it has to be asked.
-    fn known(&self, address: Ipv4Addr, serial: &str) -> Option<Option<Greeting>> {
+    /// Take an announcement. Returns whether the address was asked for its greeting, so it needn't be now.
+    fn knows(&self, address: Ipv4Addr, serial: &str) -> bool {
         let mut table = self.lock();
-        let heard = table.get_mut(&address)?;
+        let Some(heard) = table.get_mut(&address) else {
+            return false;
+        };
         heard.heard = Instant::now();
-        let current = heard.serial == serial && heard.asked.elapsed() < clock::seconds(heard.serves);
-        current.then(|| heard.greeting.clone())
+        heard.serial == serial && heard.asked.elapsed() < clock::seconds(heard.serves)
     }
 
     fn keep(&self, address: Ipv4Addr, serial: String, greeting: Option<Greeting>, serves: f64) {
@@ -151,11 +158,24 @@ impl Finder {
             serves,
             asked: now,
             heard: now,
+            told: None,
         };
         table.insert(address, heard);
     }
 
-    /// Listen for as long as the service runs. `heard` is told of each printer with a greeting whenever it announces
+    /// The printer at an address that announced itself, when the service is to hear of it.
+    fn tells(&self, address: Ipv4Addr) -> Option<Greeting> {
+        let mut table = self.lock();
+        let heard = table.get_mut(&address)?;
+        let greeting = heard.greeting.clone()?;
+        if heard.told.is_some_and(|told| told.elapsed() < clock::seconds(TELL_GAP)) {
+            return None;
+        }
+        heard.told = Some(Instant::now());
+        Some(greeting)
+    }
+
+    /// Listen for as long as the service runs. `heard` is told of each printer with a greeting as it announces
     /// itself, and `looked` every so often, also without a network.
     pub fn run(&self, web: &Web, heard: impl Fn(Ipv4Addr, &Greeting), looked: impl Fn()) -> ! {
         let mut listening = Listening::default();
@@ -164,26 +184,25 @@ impl Finder {
             listening.open();
             let until = Instant::now() + clock::seconds(LOOK);
             while let Some(packet) = listening.next(until) {
+                std::thread::sleep(PACKET_GAP);
                 let Some((address, serial)) = announcement(&packet) else {
                     continue;
                 };
                 if listening.own.contains(&address) {
                     continue;
                 }
-                let greeting = match self.known(address, &serial) {
-                    Some(greeting) => greeting,
-                    None if asked.is_some_and(|asked| asked.elapsed() < clock::seconds(ASK_GAP)) => continue,
-                    None => {
-                        asked = Some(Instant::now());
-                        let (greeting, serves) = match Greeting::ask(web, address) {
-                            Ok(greeting) => (greeting, ASK_AGAIN),
-                            Err(_) => (None, ASK_AGAIN_AWAY),
-                        };
-                        self.keep(address, serial, greeting.clone(), serves);
-                        greeting
+                if !self.knows(address, &serial) {
+                    if asked.is_some_and(|asked| asked.elapsed() < clock::seconds(ASK_GAP)) {
+                        continue;
                     }
-                };
-                if let Some(greeting) = greeting {
+                    asked = Some(Instant::now());
+                    let (greeting, serves) = match Greeting::ask(web, address) {
+                        Ok(greeting) => (greeting, ASK_AGAIN),
+                        Err(_) => (None, ASK_AGAIN_AWAY),
+                    };
+                    self.keep(address, serial, greeting, serves);
+                }
+                if let Some(greeting) = self.tells(address) {
                     heard(address, &greeting);
                 }
             }
@@ -364,12 +383,12 @@ mod tests {
     fn a_stock_printer_isnt_found_and_isnt_asked_again() {
         let finder = Finder::default();
         let address = Ipv4Addr::new(192, 168, 1, 20);
-        assert_eq!(finder.known(address, "one"), None);
+        assert!(!finder.knows(address, "one"));
         finder.keep(address, "one".into(), None, ASK_AGAIN);
-        assert_eq!(finder.known(address, "one"), Some(None));
+        assert!(finder.knows(address, "one") && finder.tells(address).is_none());
         assert!(finder.found().is_empty());
         // Another printer that has the address now is asked.
-        assert_eq!(finder.known(address, "two"), None);
+        assert!(!finder.knows(address, "two"));
     }
 
     #[test]
@@ -382,17 +401,38 @@ mod tests {
     }
 
     #[test]
+    fn a_flood_of_announcements_is_told_of_once_in_a_while() {
+        let finder = Finder::default();
+        let addresses = [20, 21].map(|last| Ipv4Addr::new(192, 168, 1, last));
+        for address in addresses {
+            let greeting = Greeting {
+                id: Id::new(),
+                name: "Plus 5".into(),
+                model: "plus5".into(),
+                version: "26.12.30.1".into(),
+                pair: true,
+                known: true,
+            };
+            finder.keep(address, "one".into(), Some(greeting), ASK_AGAIN);
+        }
+        let told = |address: Ipv4Addr| (0..1000).filter(|_| finder.tells(address).is_some()).count();
+        // One printer's flood doesn't hide another.
+        assert_eq!(addresses.map(told), [1, 1]);
+        finder.lock().get_mut(&addresses[0]).unwrap().told = Some(Instant::now() - clock::seconds(TELL_GAP));
+        assert_eq!(addresses.map(told), [1, 0]);
+    }
+
+    #[test]
     fn a_greeting_is_a_whole_one() {
         let id = Id::new();
         let value = serde_json::json!({"id": id.to_string(), "name": "Shop\u{7}", "model": "max4",
                                        "version": "26.12.30.1", "pair": true, "protocol": 1,
-                                       "kinds": {"filaments": [1, 2], "other": [1]}});
+                                       "later": {"filaments": [1, 2]}});
         let greeting = Greeting::parse(&value).unwrap();
         assert_eq!(
             (greeting.id, greeting.name.as_str(), greeting.known),
             (id, "Shop", true)
         );
-        assert_eq!(greeting.kinds.len(), 1);
         assert_eq!(Greeting::parse(&serde_json::json!({"id": "x"})), None);
         assert_eq!(Greeting::parse(&serde_json::json!("<html>")), None);
     }

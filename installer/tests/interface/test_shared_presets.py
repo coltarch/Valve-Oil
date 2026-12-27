@@ -137,6 +137,18 @@ class SharedPresetsCase(PeersCase):
         until(lambda: preset("PLA", other.presets[0]["id"], extruder=365) in third.presets, "the edit")
         self.assertEqual(len(third.presets), 4)
 
+    def test_one_printer_of_three_that_doesnt_share_them_keeps_its_own(self) -> None:
+        one, other, third = self.printer(MAX4), self.printer(PLUS5), self.printer(SMART5, preset("Own", 1, extruder=200))
+        third.ui("PATCH", "share", {"presets": False})
+        self.pair(one, other)
+        self.pair(third, one)
+        self.together(one, other, third)
+        self.save(one, preset("PLA", 1, extruder=220))
+        self.save(third, *third.presets, preset("ABS", 2, extruder=270))
+        until(lambda: other.names == ["PLA"], "the preset on the one that shares them")
+        time.sleep(3.5)  # More than a minute there.
+        self.assertEqual((one.names, other.names, third.names), (["PLA"], ["PLA"], ["Own", "ABS"]))
+
     def test_changes_of_others_wait_for_the_print_klipper_and_moonraker(self) -> None:
         one, other = self.paired(preset("PLA", PLA, extruder=220))
         for value, (what, away, back) in enumerate((("print_state", "printing", "complete"),

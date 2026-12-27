@@ -286,6 +286,40 @@ fn a_spool_goes_on_with_its_count_on_another_printer() {
 }
 
 #[test]
+fn a_paired_printer_writes_a_spools_use_once_for_each_minutes_charge() {
+    let mut all: [Printer; 3] = printers("writes");
+    let spool = all[0].start(TAG);
+    meet(&mut all);
+    // Another connection sees each write another one made.
+    let seen: Vec<Connection> = all
+        .iter()
+        .map(|printer| Connection::open(&printer.path).unwrap())
+        .collect();
+    let writes = || -> Vec<i64> {
+        let version = |seen: &Connection| seen.query_row("PRAGMA data_version", [], |row| row.get(0));
+        seen.iter().map(|seen| version(seen).unwrap()).collect()
+    };
+    for minute in 1..=5 {
+        // Moonraker charges a spool once a minute. The change then comes from each printer that has it.
+        let before = writes();
+        all[0].charge(spool, 2, minute * 60);
+        meet(&mut all);
+        let after = writes();
+        let made: Vec<i64> = after
+            .iter()
+            .zip(&before)
+            .map(|(after, before)| after - before)
+            .collect();
+        assert_eq!(made, [1, 1, 1], "in minute {minute}");
+        // Nothing is written while nothing is used, however often they ask.
+        meet(&mut all);
+        assert_eq!(writes(), after);
+    }
+    same_on_all(&all);
+    assert_eq!(weights(&all[2].find(TAG).unwrap()).0, 10.0);
+}
+
+#[test]
 fn use_while_apart_is_added_once_whatever_arrives_when() {
     let mut three: [Printer; 3] = printers("apart");
     let id = three[0].start(TAG);

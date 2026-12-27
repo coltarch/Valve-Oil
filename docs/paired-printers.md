@@ -9,7 +9,7 @@ Nothing is shared until you pair printers, and pairing has to be accepted on bot
 ## Pair two printers
 
 1. Turn both printers on, on the same network. Valve Oil UI and the VO screen offer to pair when they find another one. You can also open **Settings → Paired printers** and press **Pair** beside it.
-2. The other printer asks whether to pair. Check that both show the same six digits.
+2. The other printer asks whether to pair, and names every printer that will be paired. Check that both show the same six digits.
 3. Press **Accept** on the other printer, in Valve Oil UI or on its touchscreen. The request ends by itself after 5 minutes.
 
 If the digits differ, press **Decline**. Something between the printers changed what they sent.
@@ -24,7 +24,7 @@ With printers paired, Valve Oil UI has a menu of them, with what each is doing. 
 
 - Each printer shows its own Valve Oil UI, so two printers on different releases can look a little different.
 - The first printer has to be on. If it's off, open any other printer's address.
-- If Moonraker asks you to log in, log in on the printer whose address you opened first.
+- If Moonraker asks you to log in, log in on the printer whose address you opened first. That lets you go on to the others for a day at a time, and ends when a printer is unpaired.
 - Another printer's camera shows still pictures rather than video.
 
 ## Choose what to share
@@ -60,16 +60,16 @@ Paired printers talk to each other directly on your network. **No port has to be
 
 | Port | From and to | Used for | Encrypted |
 |---|---|---|---|
-| TCP 80 | Between paired printers, both ways | Pairing, everything they share, alerts, and copies of updates | Yes, except the first greeting and the pairing request |
+| TCP 80 | Between paired printers, both ways | Pairing, everything they share, alerts, and copies of updates | Yes, except the first greeting, the pairing request, and how two printers of a group agree on a key when they first talk. They sign that, so nothing can take a printer's place. |
 | TCP 80 | From the printer you opened to the one you picked | Showing the other printer's Valve Oil UI | No, as when you open that printer yourself |
 | UDP 5729 | Each printer to the whole network (broadcast) | Finding printers | No |
 | UDP 5863 | Each printer to 239.255.255.250 (multicast) | Finding printers | No |
 | TCP 443 | Each printer to GitHub | Checking for updates, and downloading one that no paired printer has | Yes |
 | TCP 7140 | Inside each printer only | The pairing service | It can't be reached from the network |
 
-Printers send a UDP announcement every 5 seconds, to one of the two ports in turn, whether they are paired or not. QIDI's apps find printers by them, and paired printers listen for the same ones. Each holds the printer's name, model, IP address, serial number, MAC address, Wi-Fi signal, and whether it's printing, and any device on the network can read it.
+Printers send a UDP announcement every 5 seconds, to one of the two ports in turn, whether they are paired or not. QIDI's apps find printers by them, and every Valve Oil printer listens for them, paired or not. Each holds the printer's name, model, IP address, serial number, MAC address, Wi-Fi signal, and whether it's printing, and any device on the network can read it.
 
-Any device on your network can ask a printer for its name, model, Valve Oil version, and whether it can pair. Everything else is only for the paired printers. Each pair of printers has its own key, which never leaves them.
+Any device on your network can ask a printer for its name, model, Valve Oil version, whether it can pair, and the random ID paired printers know it by. One that asks to pair also gets the names of the printers already paired, since the question on both printers names them. Everything else is only for the paired printers. Each pair of printers has its own key, which never leaves them.
 
 ### Firewalls and separate networks
 

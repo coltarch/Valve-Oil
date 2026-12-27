@@ -3,7 +3,9 @@
 //!
 //! A browser gets through when this printer's Moonraker would let it in by its address, as it does on a home network. A
 //! browser that had to log in here has a cookie from `POST /api/v1/enter`, which nginx passes on only after Moonraker
-//! took the login. The cookie is signed, so it holds after a restart of this service, and nothing is kept for it.
+//! took the login. The page asks for another each time it goes to a printer. The cookie is signed, so it holds after a
+//! restart of this service, and nothing is kept for it. It ends after a day, and all of them end when a printer is
+//! unpaired, as the key they are signed with changes then ([`super::group::Book::change`]).
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -19,7 +21,7 @@ use super::web::{Error, Web};
 
 const COOKIE: &str = "vo_printer";
 /// How long a cookie is good for, in seconds. The browser drops it when it's closed.
-const COOKIE_LASTS: u64 = 30 * 24 * 3600;
+const COOKIE_LASTS: u64 = 24 * 3600;
 /// How long Moonraker's answer for an address serves, in seconds. A page asks for dozens of files at once.
 const SERVES: f64 = 10.0;
 const MAX_KNOWN: usize = 64;

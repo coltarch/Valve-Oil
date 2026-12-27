@@ -1,11 +1,18 @@
 //! Pairing two printers that share nothing yet.
 //!
-//! 1. The asking printer makes an X25519 key for this pairing alone and sends who it is, whose group it's in, and a
-//!    hash of its public key ([`Asking::new`]).
-//! 2. The asked printer answers with who it is, its group, and a public key it just made ([`Asked::new`]).
+//! 1. The asking printer makes an X25519 key for this pairing alone and sends its greeting and a hash of its public
+//!    key ([`Asking::new`]).
+//! 2. The asked printer answers with its greeting and a public key it just made ([`Asked::new`]).
 //! 3. The asking printer sends its public key, which has to have that hash ([`Asked::finish`]).
-//! 4. Both make the six digits from everything sent in these steps, their own Ed25519 keys included, and their key from
-//!    the X25519 agreement and the same. Everything after that is sealed with the key.
+//! 4. Both make the six digits from everything sent in these steps, and their key from the X25519 agreement and the
+//!    same. Everything after that is sealed with the key.
+//! 5. The asking printer asks for the outcome every second ([`Service::outcome`]). Each tells the other what the
+//!    printers of its group are called, since both operators are asked about all of them.
+//! 6. Once the asked printer's operator accepted, it answers with its list of printers, whose IDs and public keys
+//!    nobody gets before. The asking printer sends its own, gets the list of both, and is in the group.
+//!
+//! So a device that asks to pair learns no more than a greeting says and, if it goes through with it, the names of the
+//! other paired printers.
 //!
 //! A device in between that puts its own keys in place gets two sets of digits that differ. It has to choose its key
 //! for the asking printer while it knows only the hash of that printer's key, and its key for the asked printer before
@@ -27,7 +34,7 @@ use vo_common::clock;
 
 use super::find::Greeting;
 use super::group::{self, Accepted, Entry, Group};
-use super::seal::{self, derive, hex, same, unhex, Head, Id, Public, Secret, Use};
+use super::seal::{self, derive, hex, same, unhex, Head, Id, Secret, Use};
 use super::web::{self, Error};
 use super::{log, unix_time, Inner, Refusal, Service, PROTOCOL};
 
@@ -47,51 +54,31 @@ const SILENT: f64 = 30.0;
 const MAX_IGNORED: usize = 64;
 const WAIT: Duration = Duration::from_secs(10);
 
-/// A printer in a pairing.
+/// A printer in a pairing, which says no more of itself than its greeting.
 #[derive(Clone, Debug, PartialEq)]
 pub struct About {
     pub id: Id,
-    /// Its own public key, so the digits are of that too.
-    pub public: Public,
     pub name: String,
     pub model: String,
     pub version: String,
-    /// The others in its group, which come with it.
-    pub group: Vec<(Id, String)>,
 }
 
 impl About {
     fn json(&self) -> Value {
-        let group: Vec<Value> = self
-            .group
-            .iter()
-            .map(|(id, name)| json!({"id": id.to_string(), "name": name}))
-            .collect();
-        json!({"protocol": PROTOCOL, "id": self.id.to_string(), "public": hex(&self.public), "name": self.name, "model": self.model,
-               "version": self.version, "group": group})
+        json!({"protocol": PROTOCOL, "id": self.id.to_string(), "name": self.name, "model": self.model,
+               "version": self.version})
     }
 
     fn parse(value: &Value) -> Option<About> {
         if value["protocol"].as_u64() != Some(PROTOCOL) {
             return None;
         }
-        let group = value["group"]
-            .as_array()?
-            .iter()
-            .map(|printer| Some((Id::parse(printer["id"].as_str()?)?, group::text(&printer["name"]))))
-            .collect::<Option<_>>()?;
         Some(About {
             id: Id::parse(value["id"].as_str()?)?,
-            public: unhex(value["public"].as_str()?)?,
             name: group::text(&value["name"]),
             model: group::text(&value["model"]),
             version: group::text(&value["version"]),
-            group,
         })
-    }
-
-    fn all(&self) -> impl Iterator<Item = Id> + '_ {
-        std::iter::once(self.id).chain(self.group.iter().map(|(id, _)| *id))
     }
 }
 
@@ -149,6 +136,14 @@ fn agree(private: EphemeralPrivateKey, other: &[u8; 32], seen: [u8; 32], them: A
 
 fn seen(ask: &[u8], answer: &[u8], public: &[u8; 32]) -> [u8; 32] {
     hash(b"valve-oil peers 1 pairing", &[ask, answer, public])
+}
+
+/// What the asking printer sends sealed.
+enum Ask {
+    Wait,
+    Cancel,
+    /// Its own list, for the asked printer that accepted.
+    Join(Vec<Entry>),
 }
 
 /// The asking printer, until it has the other's answer.
@@ -244,8 +239,8 @@ pub struct Pairing {
     pub expires: u64,
     /// When the other printer last asked or answered.
     heard: Instant,
-    /// The asking printer's list, sealed.
-    list: Vec<Entry>,
+    /// What the others in its group are called, which come with it.
+    others: Vec<String>,
 }
 
 /// The pairings of this printer now, all in memory alone.
@@ -294,18 +289,16 @@ impl Pairings {
         Some(pairing)
     }
 
-    /// The pairing going on now, for the UIs on printer `me`.
-    pub fn shown(&self, me: Id) -> Option<Value> {
+    /// The pairing going on now, for the UIs.
+    pub fn shown(&self) -> Option<Value> {
         let now = self.now.as_ref().filter(|now| now.shown)?;
         let them = &now.agreed.them;
-        let group = them.group.iter().filter(|(id, _)| *id != me);
-        let group: Vec<&String> = group.map(|(_, name)| name).collect();
         let side = if now.asking.is_some() { "asking" } else { "asked" };
         let address = now.asking.or(now.from).map(|address| address.to_string());
         Some(json!({"side": side,
                     "printer": {"id": them.id.to_string(), "name": called(them), "model": them.model,
                                 "version": them.version, "address": address},
-                    "group": group, "digits": now.agreed.digits, "expires": now.expires, "accepted": now.accepted}))
+                    "group": now.others, "digits": now.agreed.digits, "expires": now.expires, "accepted": now.accepted}))
     }
 
     /// End a pairing nobody answered, or whose other printer went away. Returns whether one was going on.
@@ -349,36 +342,46 @@ fn called(about: &About) -> String {
     }
 }
 
-/// The entries of `list` are those a printer named when it asked or answered, with the public key it sent then.
-fn as_named(about: &About, list: &[Entry]) -> bool {
-    let mut listed: Vec<Id> = list
-        .iter()
-        .filter(|entry| !entry.removed)
-        .map(|entry| entry.id)
-        .collect();
-    let mut named: Vec<Id> = about.all().collect();
+/// The printers in the list `about` sent are itself and those it said its group has.
+fn as_named(about: Id, others: &[String], list: &[Entry]) -> bool {
+    let listed = list.iter().filter(|entry| !entry.removed);
+    let (its, rest): (Vec<_>, Vec<_>) = listed.partition(|entry| entry.id == about);
+    let mut listed: Vec<&String> = rest.iter().map(|entry| &entry.name).collect();
+    let mut named: Vec<&String> = others.iter().collect();
     listed.sort();
     named.sort();
-    listed == named && has_key(about, list)
+    its.len() == 1 && listed == named
 }
 
-fn has_key(about: &About, list: &[Entry]) -> bool {
-    let its = list.iter().find(|entry| entry.id == about.id);
-    its.is_some_and(|entry| entry.public == about.public && !entry.removed)
+fn json(list: &[Entry]) -> Vec<Value> {
+    list.iter().map(Entry::json).collect()
 }
 
 impl Inner {
-    fn about(&mut self, own: &super::own::Own) -> Result<About, String> {
-        let group = self.book.group()?;
-        Ok(About {
+    /// This printer as it asks and answers, and its group.
+    fn about(&mut self, own: &super::own::Own) -> Result<(About, &Group), String> {
+        let group = self.pairable()?;
+        let about = About {
             id: group.me,
-            public: group.signer().public(),
             name: own.name.clone(),
             model: own.model.clone(),
             version: own.version.clone(),
-            group: group.printers().map(|(id, member)| (id, member.name.clone())).collect(),
-        })
+        };
+        Ok((about, group))
     }
+
+    /// The group, with an identity that another can take in.
+    pub fn pairable(&mut self) -> Result<&Group, String> {
+        if self.book.group()?.is_spent() {
+            self.book.change(Group::renew_spent)?;
+        }
+        self.book.group()
+    }
+}
+
+/// What the others of a group are called.
+fn others(group: &Group) -> Vec<String> {
+    group.printers().map(|(_, member)| member.name.clone()).collect()
 }
 
 impl Service {
@@ -397,7 +400,7 @@ impl Service {
         let asked = self.agree_with(address, wanted);
         let mut inner = self.lock();
         inner.pairings.busy = false;
-        let (agreed, me) = asked?;
+        let (agreed, me, others) = asked?;
         let name = called(&agreed.them);
         let now = Instant::now();
         inner.pairings.now = Some(Pairing {
@@ -409,7 +412,7 @@ impl Service {
             until: now + clock::seconds(LASTS),
             expires: unix_time() + clock::seconds(LASTS).as_secs(),
             heard: now,
-            list: Vec::new(),
+            others,
         });
         drop(inner);
         self.keep_asked(Some(&name));
@@ -420,7 +423,7 @@ impl Service {
         Ok(())
     }
 
-    fn agree_with(&self, address: Ipv4Addr, wanted: Option<Id>) -> Result<(Agreed, Id), Refusal> {
+    fn agree_with(&self, address: Ipv4Addr, wanted: Option<Id>) -> Result<(Agreed, Id, Vec<String>), Refusal> {
         let own = self.own.read();
         let none = || Refusal::new(502, format!("No Valve Oil printer that can pair answers at {address}."));
         let greeting: Greeting = Greeting::ask(&self.web, address)
@@ -441,11 +444,11 @@ impl Service {
         }
         let me = {
             let mut inner = self.lock();
-            let me = inner.about(&own).map_err(|why| Refusal::new(500, why))?;
+            let (me, group) = inner.about(&own).map_err(|why| Refusal::new(500, why))?;
             if greeting.id == me.id {
                 return Err(Refusal::new(409, "That is this printer's own address."));
             }
-            if me.group.iter().any(|(id, _)| *id == greeting.id) {
+            if group.printer(greeting.id).is_some() {
                 return Err(Refusal::new(409, format!("{name} is paired already.")));
             }
             me
@@ -478,24 +481,26 @@ impl Service {
         if agreed.them.id != greeting.id {
             return Err(changed());
         }
-        let everyone: std::collections::BTreeSet<Id> = me.all().chain(agreed.them.all()).collect();
-        if everyone.len() > group::MAX_PRINTERS {
-            return Err(Refusal::new(409, full()));
-        }
         self.web.post(address, "pair/key", &reveal, WAIT).map_err(refused)?;
         // Opens only when both printers saw the same bytes, so a change on the way ends here rather than with digits.
-        match self.ask_outcome(address, me.id, &agreed, false) {
-            Ok(_) => Ok((agreed, me.id)),
+        match self.ask_outcome(address, me.id, &agreed, &Ask::Wait) {
+            Ok(answer) if answer["state"] == "full" => Err(Refusal::new(409, full())),
+            Ok(answer) => Ok((agreed, me.id, group::names(&answer["others"]))),
             Err(Error::Status(200 | 403, _)) => Err(changed()),
             Err(_) => Err(refused(Error::Away(String::new()))),
         }
     }
 
-    /// Ask the asked printer how its operator decided, or tell it that this one's cancelled.
-    fn ask_outcome(&self, address: Ipv4Addr, me: Id, agreed: &Agreed, cancel: bool) -> Result<Value, Error> {
-        let entries = self.entries().unwrap_or_default();
-        let entries: Vec<Value> = entries.iter().map(Entry::json).collect();
-        let text = json!({"cancel": cancel, "printers": entries}).to_string();
+    /// Ask the asked printer how its operator decided, or tell it what `ask` says.
+    fn ask_outcome(&self, address: Ipv4Addr, me: Id, agreed: &Agreed, ask: &Ask) -> Result<Value, Error> {
+        let mut text = json!({"cancel": matches!(ask, Ask::Cancel)});
+        if let Some(group) = self.lock().book.known() {
+            text["others"] = json!(others(group));
+        }
+        if let Ask::Join(list) = ask {
+            text["printers"] = json!(json(list));
+        }
+        let text = text.to_string();
         let them = agreed.them.id;
         let (body, salt) = seal::request(&agreed.secret, Use::Pairing, me, them, text.as_bytes());
         let answer = self.web.post(address, "pair/result", &body, WAIT)?;
@@ -510,26 +515,28 @@ impl Service {
             std::thread::sleep(clock::seconds(POLL));
             let Some((until, heard)) = self.still_asking(&agreed) else {
                 // Cancelled here.
-                let _ = self.ask_outcome(address, me, &agreed, true);
+                let _ = self.ask_outcome(address, me, &agreed, &Ask::Cancel);
                 return;
             };
-            match self.ask_outcome(address, me, &agreed, false) {
+            match self.ask_outcome(address, me, &agreed, &Ask::Wait) {
                 Ok(answer) => match answer["state"].as_str() {
-                    Some("accepted") => match self.join(address, &agreed, &answer["printers"]) {
+                    Some("accepted") => match self.join(address, me, &agreed, &answer["printers"]) {
                         Ok(true) => return self.keep_asked(None),
-                        // Cancelled while the answer came, which the next round tells the other printer.
+                        // The next round asks again, or tells the other printer that it was cancelled here.
                         Ok(false) => {}
                         Err(reason) => break reason,
                     },
                     Some("declined") => break "declined",
                     Some("timeout") => break "timeout",
-                    Some("changed") => break "changed",
+                    // One that filled up meanwhile isn't the group the operators were asked about either.
+                    Some("changed" | "full") => break "changed",
                     // The asked printer decides, so its last moment counts here too.
                     _ if Instant::now() > until + clock::seconds(POLL * 5.0) => break "timeout",
                     _ => {
                         let mut inner = self.lock();
                         if let Some(now) = &mut inner.pairings.now {
                             now.heard = Instant::now();
+                            now.others = group::names(&answer["others"]);
                         }
                     }
                 },
@@ -559,13 +566,26 @@ impl Service {
             .map(|now| (now.until, now.heard))
     }
 
-    /// The asked printer's operator accepted, and this printer is in its group from here on. False when it was cancelled
-    /// here meanwhile, or why it can't be.
-    fn join(&self, address: Ipv4Addr, agreed: &Agreed, list: &Value) -> Result<bool, &'static str> {
-        let entries = Entry::list(list)
-            .filter(|list| has_key(&agreed.them, list))
-            .ok_or("changed")?;
+    /// The asked printer's operator accepted and it sent its list, so it gets this printer's, and this printer is in its
+    /// group from here on. False when it was cancelled here meanwhile or has to be asked again, or why it can't be.
+    fn join(&self, address: Ipv4Addr, me: Id, agreed: &Agreed, list: &Value) -> Result<bool, &'static str> {
         let them = agreed.them.id;
+        let has = |list: &[Entry], id| list.iter().any(|entry| entry.id == id && !entry.removed);
+        let theirs = Entry::list(list).filter(|list| has(list, them)).ok_or("changed")?;
+        let mine = self.entries().map_err(|_| "unsaved")?;
+        // It joins the two just the same.
+        if Group::too_many(&Group::joined(&mine, &theirs, [me, them])) {
+            return Err("changed");
+        }
+        let answer = match self.ask_outcome(address, me, agreed, &Ask::Join(mine)) {
+            Ok(answer) if answer["state"] == "joined" => answer,
+            Ok(answer) if answer["state"] == "waiting" => return Ok(false),
+            Ok(_) => return Err("changed"),
+            Err(_) => return Ok(false),
+        };
+        let entries = Entry::list(&answer["printers"])
+            .filter(|list| has(list, them) && has(list, me))
+            .ok_or("changed")?;
         let joined = {
             let mut inner = self.lock();
             let mine = inner.pairings.now.as_ref();
@@ -573,7 +593,7 @@ impl Service {
                 return Ok(false);
             }
             let joined = inner.book.change(|group| {
-                let merged = group.merge(&entries);
+                let merged = group.join(&entries);
                 group.pair(them, agreed.secret.clone());
                 if let Some(member) = group.printer_mut(them) {
                     // The key was checked here, with the digits.
@@ -611,7 +631,6 @@ impl Service {
     pub fn asked_to_pair(&self, body: &[u8], from: Option<Ipv4Addr>) -> Result<Vec<u8>, &'static str> {
         let own = self.own.read();
         let mut inner = self.lock();
-        let me = inner.about(&own).map_err(|_| "unavailable")?;
         let gap = |last: Instant| last.elapsed() < clock::seconds(ASK_GAP);
         if !inner.pairings.free() || inner.pairings.last_ask.is_some_and(gap) {
             return Err("busy");
@@ -624,14 +643,14 @@ impl Service {
             return Err("declined");
         }
         inner.pairings.last_ask = Some(Instant::now());
-        let asked = Asked::new(&me, body).ok_or("unknown")?;
-        if id == me.id || me.group.iter().any(|(known, _)| *known == id) {
+        let (me, group) = inner.about(&own).map_err(|_| "unavailable")?;
+        if id == me.id || group.printer(id).is_some() {
             return Err("paired");
         }
-        let everyone: std::collections::BTreeSet<Id> = me.all().chain(asked.them.all()).collect();
-        if everyone.len() > group::MAX_PRINTERS {
+        if is_full(group, 1) {
             return Err("full");
         }
+        let asked = Asked::new(&me, body).ok_or("unknown")?;
         let answer = asked.answer().to_vec();
         inner.pairings.asked = Some((asked, from, Instant::now()));
         Ok(answer)
@@ -661,7 +680,7 @@ impl Service {
             until: now + clock::seconds(LASTS),
             expires: unix_time() + clock::seconds(LASTS).as_secs(),
             heard: now,
-            list: Vec::new(),
+            others: Vec::new(),
         });
         drop(inner);
         self.wake();
@@ -670,8 +689,11 @@ impl Service {
 
     /// Answer the asking printer's sealed request for the outcome; None when no pairing here made its key.
     pub fn outcome(&self, head: &Head, held: &[u8]) -> Option<Vec<u8>> {
+        let own = self.own.last();
         let mut inner = self.lock();
-        let me = inner.book.group().ok()?.me;
+        let group = inner.book.group().ok()?;
+        let (me, names) = (group.me, others(group));
+        let mine = group.entries(&own.name, &own.model);
         if head.to != me {
             return None;
         }
@@ -701,6 +723,8 @@ impl Service {
             .find_map(|secret| Some((secret.clone(), seal::open_request(&secret, Use::Pairing, head, held)?)))?;
         let ask: Value = serde_json::from_slice(&text).ok()?;
         let cancel = ask["cancel"] == true;
+        let more = 1 + group::names(&ask["others"]).len();
+        let full = inner.book.known().is_some_and(|group| is_full(group, more));
         let mut answer = json!({"state": "waiting"});
         let ended = inner.pairings.ends.iter().find(|(_, made, ..)| *made == secret);
         if let Some((_, _, outcome, _)) = ended {
@@ -711,24 +735,34 @@ impl Service {
             .and_then(|group| group.accepted.clone())
             .filter(|made| made.key == secret)
         {
+            let list = Entry::list(&ask["printers"]);
             if cancel {
                 let _ = inner.book.change(|group| group.accepted = None);
                 inner.pairings.now = None;
             } else {
-                let entries: Vec<Value> = accepted.entries.iter().map(Entry::json).collect();
-                answer = json!({"state": "accepted", "printers": entries});
+                answer = match list {
+                    None => json!({"state": "accepted", "printers": json(&mine)}),
+                    Some(theirs) => match inner.join_accepted(&accepted, &mine, &theirs) {
+                        Ok(joined) => json!({"state": "joined", "printers": json(&joined)}),
+                        Err(why) => json!({"state": why}),
+                    },
+                };
             }
         } else if let Some(now) = &mut inner.pairings.now {
-            let list = Entry::list(&ask["printers"]);
+            let its = group::names(&ask["others"]);
             now.heard = Instant::now();
             if cancel {
                 inner.pairings.now = None;
-            } else if !list.as_ref().is_some_and(|list| as_named(&now.agreed.them, list)) {
+            } else if now.shown && now.others != its {
                 // Its group changed since it asked, and the operator is shown the one it named.
                 inner.pairings.end("changed");
+            } else if full {
+                inner.pairings.end("full");
+                answer = json!({"state": "full"});
             } else {
                 now.shown = true;
-                now.list = list.unwrap_or_default();
+                now.others = its;
+                answer["others"] = json!(names);
                 inner.pairings.ended = None;
             }
         }
@@ -744,14 +778,11 @@ impl Service {
         ))
     }
 
-    /// The operator accepts the printer that asked. It is in the group once it has used its key.
-    pub fn accept_pairing(&self) -> Result<(), Refusal> {
-        let own = self.own.read();
+    /// The operator accepts the printer that asked and whose `digits` they saw. It is in the group once it has used its
+    /// key.
+    pub fn accept_pairing(&self, digits: &str) -> Result<(), Refusal> {
         let mut inner = self.lock();
-        let mine = match inner.book.group() {
-            Ok(group) => group.entries(&own.name, &own.model),
-            Err(why) => return Err(Refusal::new(500, why)),
-        };
+        inner.book.group().map_err(|why| Refusal::new(500, why))?;
         let Some(now) = inner
             .pairings
             .now
@@ -760,18 +791,21 @@ impl Service {
         else {
             return Err(Refusal::new(409, "No printer is asking to pair any more."));
         };
+        if now.agreed.digits != digits {
+            let name = called(&now.agreed.them);
+            return Err(Refusal::new(
+                409,
+                format!("{name} is asking to pair now. Compare the digits again."),
+            ));
+        }
         if now.accepted {
             return Ok(());
         }
-        let them = now.agreed.them.id;
-        let entries = Group::joined(&mine, &now.list, [mine[0].id, them]);
-        if Group::too_many(&entries) {
-            return Err(Refusal::new(409, full()));
-        }
         let accepted = Accepted {
-            id: them,
+            id: now.agreed.them.id,
             key: now.agreed.secret.clone(),
-            entries,
+            others: now.others.clone(),
+            joined: None,
         };
         let saved = inner.book.change(|group| group.accepted = Some(accepted));
         saved.map_err(|why| Refusal::new(500, why))?;
@@ -793,6 +827,38 @@ impl Service {
     }
 }
 
+impl Inner {
+    /// Join the list of the printer accepted here with this one's, and keep both until it has used its key. Or why the
+    /// pairing ends.
+    fn join_accepted(
+        &mut self,
+        accepted: &Accepted,
+        mine: &[Entry],
+        theirs: &[Entry],
+    ) -> Result<Vec<Entry>, &'static str> {
+        let me = self.book.known().ok_or("changed")?.me;
+        let joined = Group::joined(mine, theirs, [me, accepted.id]);
+        if !as_named(accepted.id, &accepted.others, theirs) || Group::too_many(&joined) {
+            let _ = self.book.change(|group| group.accepted = None);
+            self.pairings.now = None;
+            return Err("changed");
+        }
+        let kept = Accepted {
+            joined: Some(joined.clone()),
+            ..accepted.clone()
+        };
+        let saved = self.book.change(|group| group.accepted = Some(kept));
+        // Asked again until it can be saved.
+        saved.map_err(|_| "waiting")?;
+        Ok(joined)
+    }
+}
+
+/// Whether a group has no room for `more` printers.
+fn is_full(group: &Group, more: usize) -> bool {
+    group.printers().count() + 1 + more > group::MAX_PRINTERS
+}
+
 fn full() -> String {
     format!("A group holds at most {} printers.", group::MAX_PRINTERS)
 }
@@ -809,11 +875,9 @@ mod tests {
     fn about(name: &str) -> About {
         About {
             id: Id::new(),
-            public: seal::random(),
             name: name.into(),
             model: "max4".into(),
             version: "26.12.30.1".into(),
-            group: vec![(Id::new(), "Smart 5".into())],
         }
     }
 
@@ -868,13 +932,6 @@ mod tests {
         let second = asked.finish(&reveal).unwrap();
         assert_ne!(first.secret, second.secret);
         assert_ne!(first.digits, second.digits);
-        // Another key of its own.
-        let asking = Asking::new(&one);
-        let mut ask: Value = serde_json::from_slice(asking.ask()).unwrap();
-        ask["public"] = json!(hex(&seal::random::<32>()));
-        let asked = Asked::new(&two, ask.to_string().as_bytes()).unwrap();
-        let (reveal, first) = asking.finish(one.id, asked.answer()).unwrap();
-        assert_ne!(first.digits, asked.finish(&reveal).unwrap().digits);
         // A key that isn't the one the hash was of.
         let (asking, other) = (Asking::new(&one), Asking::new(&one));
         let asked = Asked::new(&two, asking.ask()).unwrap();
@@ -889,18 +946,111 @@ mod tests {
             .is_none());
     }
 
+    /// A printer that is paired with two others.
+    fn paired(name: &str) -> (std::sync::Arc<Service>, Vec<Entry>) {
+        use super::super::{carry::Carrier, web::Web};
+        let dir = group::tests::folder(name);
+        let mut book = group::Book::open(dir.join("printers.json"), dir.join("group.json"));
+        let others: Vec<Entry> = ["Plus 5", "Smart 5"]
+            .map(|name| Entry {
+                id: Id::new(),
+                count: 1,
+                removed: false,
+                public: seal::random(),
+                name: name.into(),
+                model: "plus5".into(),
+                address: Some(Ipv4Addr::new(192, 168, 1, 77)),
+            })
+            .into();
+        book.change(|group| group.join(&others)).unwrap();
+        let carrier = Carrier::new(dir.join("read.json"), Default::default());
+        (Service::build(Web::new(), book, carrier), others)
+    }
+
+    /// What another device gets for `text` sealed as the asking printer.
+    fn result(service: &Service, me: Id, agreed: &Agreed, text: &Value) -> Value {
+        let them = agreed.them.id;
+        let (body, salt) = seal::request(&agreed.secret, Use::Pairing, me, them, text.to_string().as_bytes());
+        let answer = service
+            .outcome(&Head::read(&body).unwrap(), &body[seal::HEAD..])
+            .unwrap();
+        let text = seal::open_answer(&agreed.secret, Use::Pairing, them, me, &salt, &answer).unwrap();
+        serde_json::from_slice(&text).unwrap()
+    }
+
+    #[test]
+    fn a_device_that_asks_learns_who_the_others_are_only_once_it_is_accepted() {
+        let (service, others) = paired("ask");
+        let me = about("Q2");
+        let asking = Asking::new(&me);
+        let answer = service.asked_to_pair(asking.ask(), None).unwrap();
+        // No more than the greeting, and the key for this.
+        let sent: Value = serde_json::from_slice(&answer).unwrap();
+        let mut fields: Vec<&String> = sent.as_object().unwrap().keys().collect();
+        fields.sort();
+        assert_eq!(fields, ["id", "key", "model", "name", "protocol", "version"]);
+        let (reveal, agreed) = asking.finish(me.id, &answer).unwrap();
+        service.asked_with_key(&reveal).unwrap();
+        assert!(service.lock().pairings.shown().is_none());
+        // The names, sealed, and nothing else, also when it sends a list before its time.
+        let list = json!([{"id": me.id.to_string(), "count": 1, "removed": false, "public": "07".repeat(32), "name": "Q2",
+                           "model": "q2", "address": null}]);
+        for ask in [json!({"others": []}), json!({"others": [], "printers": list})] {
+            let mut waiting = result(&service, me.id, &agreed, &ask);
+            waiting["others"].as_array_mut().unwrap().sort_by_key(Value::to_string);
+            assert_eq!(waiting, json!({"state": "waiting", "others": ["Plus 5", "Smart 5"]}));
+        }
+        // The operator accepts what they saw, and nothing that took its place.
+        let shown = service.lock().pairings.shown().unwrap();
+        assert_eq!(shown["digits"], json!(agreed.digits));
+        let other = if agreed.digits == "000000" { "000001" } else { "000000" };
+        let refused = service.accept_pairing(other).unwrap_err();
+        assert!(refused.message.contains("Q2 is asking to pair now"));
+        assert_eq!(
+            result(&service, me.id, &agreed, &json!({"others": []}))["state"],
+            "waiting"
+        );
+        service.accept_pairing(&agreed.digits).unwrap();
+        let accepted = result(&service, me.id, &agreed, &json!({"others": []}));
+        assert_eq!(
+            (&accepted["state"], accepted["printers"].as_array().unwrap().len()),
+            (&json!("accepted"), 3)
+        );
+        // It isn't in the group before it has sent its own list, which has to be the one the operator was asked about.
+        assert_eq!(service.lock().book.known().unwrap().printers().count(), 2);
+        let joined = result(&service, me.id, &agreed, &json!({"others": [], "printers": list}));
+        assert_eq!(
+            (&joined["state"], joined["printers"].as_array().unwrap().len()),
+            (&json!("joined"), 4)
+        );
+        let mut more = list.clone();
+        more.as_array_mut().unwrap().push(others[0].json());
+        more[1]["id"] = json!(Id::new().to_string());
+        let changed = result(&service, me.id, &agreed, &json!({"others": [], "printers": more}));
+        assert_eq!(changed, json!({"state": "changed"}));
+        assert!(service.lock().book.known().unwrap().accepted.is_none());
+    }
+
+    #[test]
+    fn a_group_without_room_for_all_of_the_other_is_full() {
+        let (service, _) = paired("full");
+        let me = about("Q2");
+        let asking = Asking::new(&me);
+        let answer = service.asked_to_pair(asking.ask(), None).unwrap();
+        let (reveal, agreed) = asking.finish(me.id, &answer).unwrap();
+        service.asked_with_key(&reveal).unwrap();
+        // 3 printers here and 14 there.
+        let ask = json!({"others": vec!["Max 4"; 13]});
+        assert_eq!(result(&service, me.id, &agreed, &ask), json!({"state": "full"}));
+        assert!(service.lock().pairings.shown().is_none());
+        assert!(service.accept_pairing(&agreed.digits).is_err());
+    }
+
     #[test]
     fn a_request_that_isnt_one_is_refused() {
         let me = about("Plus 5");
         let good: Value = serde_json::from_slice(Asking::new(&about("Max 4")).ask()).unwrap();
-        for (field, value) in [
-            ("protocol", json!(2)),
-            ("id", json!("x")),
-            ("commitment", json!("00")),
-            ("public", json!("00")),
-            ("group", json!(null)),
-            ("group", json!([{"id": 5}])),
-        ] {
+        for (field, value) in [("protocol", json!(2)), ("id", json!("x")), ("commitment", json!("00"))] {
             let mut ask = good.clone();
             ask[field] = value;
             assert!(Asked::new(&me, ask.to_string().as_bytes()).is_none(), "{field}");
