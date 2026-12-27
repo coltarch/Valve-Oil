@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, Flame, Play } from 'lucide-react'
-import { Choices, MenuButton, Spinner, Stepper, Toggle, Notice } from '../ui'
+import { Choices, MenuButton, Spinner, Stepper, ToggleLabel, Notice } from '../ui'
+import { useBusy } from '../../lib/browser'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { usePresets } from '../../state/presets'
 import { BED_SOAK_SETTLED_MESHES, bedSoakMilestones, bedSoakStartCommand, type BedSoakRun, type VoBedSoakState } from '../../qidi/vo-bed-soak'
@@ -34,7 +35,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
   const [stopWhenSettled, setStopWhenSettled] = useState(last?.stop_when_settled ?? true)
   const [timeLimit, setTimeLimit] = useState(last?.time_limit ?? 90)
   const [keepHeating, setKeepHeating] = useState(last?.keep_heating ?? false)
-  const [starting, setStarting] = useState(false)
+  const [starting, whileStarting] = useBusy()
   if (!chamberAvailable && chamber !== 0) setChamber(0)
 
   const bedMax = Number(settings.heater_bed?.max_temp ?? 120)
@@ -74,14 +75,12 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
 
   const start = async () => {
     if (!idle || starting) return
-    setStarting(true)
-    await send(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating }))
-    setStarting(false)
+    await whileStarting(() => send(bedSoakStartCommand({ bed, chamber: chamberTarget > 0 ? chamberTarget : null, probeCount, timeLimit, stopWhenSettled, keepHeating })))
   }
 
   return (
     <div className="grid gap-3.5">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid gap-3 @sm:grid-cols-2 @[800px]:grid-cols-4">
         <label className="grid gap-1.5">
           <span className="section-label">{t('common.bed')}</span>
           <Stepper value={bed} onChange={setBed} min={1} max={bedMax} step={5} unit="°C" label={t('common.bed')} />
@@ -94,7 +93,7 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
             <Stepper value={chamber} onChange={setChamber} min={0} max={chamberMax} step={5} unit={chamber > 0 ? '°C' : undefined} label={t('common.chamber')} />
           </label>
         )}
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <span className="section-label">{t('tune.soak.mesh')}</span>
           <Choices
             value={probeCount}
@@ -108,38 +107,38 @@ export function BedSoakSetup({ status, runs }: { status: VoBedSoakState; runs: {
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
-        <label className="flex items-center gap-2.5" title={t('tune.soak.settled_tip', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES })}>
-          <Toggle checked={stopWhenSettled} onChange={setStopWhenSettled} label={t('tune.soak.stop_settled')} />
-          {t('tune.soak.stop_settled')}
-        </label>
-        <label className="flex items-center gap-2.5">
-          <Toggle checked={keepHeating} onChange={setKeepHeating} label={t('tune.soak.keep_heating')} />
-          {t('tune.soak.keep_heating')}
-        </label>
-        <span className="flex-1" />
-        {presetList.length > 0 && (
-          <MenuButton
-            className="btn btn-sm"
-            label={t('tune.soak.presets')}
-            button={
-              <>
-                <Flame size={14} /> {t('tune.soak.presets')} <ChevronDown size={14} />
-              </>
-            }
-            items={presetList.map((p) => ({
-              label: (
-                <span className="flex w-full items-center gap-4">
-                  <span className="flex-1">{p.name}</span>
-                  <span className="text-[12px] text-ink-3">{p.chamber ? `${p.bed} · ${p.chamber} °C` : `${p.bed} °C`}</span>
-                </span>
-              ),
-              onSelect: () => (setBed(p.bed), setChamber(p.chamber || 0)),
-            }))}
-          />
-        )}
-        <button className="btn btn-primary" disabled={!idle || starting} onClick={start}>
-          {starting ? <Spinner size={14} /> : <Play size={14} />} {t('tune.soak.start')}
-        </button>
+        <ToggleLabel
+          title={t('tune.soak.settled_tip', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES })}
+          checked={stopWhenSettled}
+          onChange={setStopWhenSettled}
+          label={t('tune.soak.stop_settled')}
+        />
+        <ToggleLabel checked={keepHeating} onChange={setKeepHeating} label={t('tune.soak.keep_heating')} />
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {presetList.length > 0 && (
+            <MenuButton
+              className="btn btn-sm"
+              label={t('tune.soak.presets')}
+              button={
+                <>
+                  <Flame size={14} /> {t('tune.soak.presets')} <ChevronDown size={14} />
+                </>
+              }
+              items={presetList.map((p) => ({
+                label: (
+                  <span className="flex w-full items-center gap-4">
+                    <span className="flex-1">{p.name}</span>
+                    <span className="text-[12px] text-ink-3">{p.chamber ? `${p.bed} · ${p.chamber} °C` : `${p.bed} °C`}</span>
+                  </span>
+                ),
+                onSelect: () => (setBed(p.bed), setChamber(p.chamber || 0)),
+              }))}
+            />
+          )}
+          <button className="btn btn-primary" disabled={!idle || starting} onClick={start}>
+            {starting ? <Spinner size={14} /> : <Play size={14} />} {t('tune.soak.start')}
+          </button>
+        </span>
       </div>
       <p className="m-0 text-[12.5px] text-ink-3">
         {stopWhenSettled ? t('tune.soak.ends_settled', { speed: speedLimit, count: BED_SOAK_SETTLED_MESHES }) : t('tune.soak.runs_to_limit')}

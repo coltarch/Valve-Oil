@@ -59,11 +59,10 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
 
   // Start from the slot's own filament and colors.
   const savedId = slot.filamentId ?? String(variables[`filament_slot${slot.index}`] ?? '')
-  const [savedColors] = useState(() => savedTagColors(variables[`color_slot${slot.index}`], slot.color))
   // An ID the library lacks, such as an earlier firmware's numeric one, starts on the first filament instead.
   const initial = libraryFilament(database, savedId)
   const [id, setId] = useState(initial?.id ?? database[0]?.id ?? '')
-  const [colors, setColors] = useState<string[]>(savedColors.length ? savedColors.slice(0, 4) : ['#FFFFFF'])
+  const [colors, setColors] = useState(() => savedTagColors(variables[`color_slot${slot.index}`], slot.color))
   // The format starts on the last one written, from here or the VO screen, until one is picked.
   const [storedFormat, saveFormat] = useTagFormat()
   const [pickedFormat, setFormat] = useState<TagFormat | null>(null)
@@ -180,6 +179,7 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
       open
       onClose={close}
       title={title}
+      size="wide"
       footer={
         <>
           <button className="btn" onClick={close}>
@@ -191,26 +191,30 @@ export function TagWriteDialog({ box, slot, onClose }: { box: BoxState; slot: Qi
         </>
       }
     >
-      <div className="grid gap-3.5">
-        <BoxScene slots={box.slots} slot={slot} colors={colors} />
-        <div className="text-ink-2">{t('box.tag.intro')}</div>
-        <FilamentPicker database={database} value={filament?.id ?? null} onChange={setId} />
-        <div className="grid gap-1.5">
-          <span className="section-label">{t('box.tag.format')}</span>
-          <Choices
-            value={format}
-            onChange={setFormat}
-            options={[
-              { value: 'qidi', label: t('box.tag.format_qidi') },
-              { value: 'openspool', label: t('box.tag.format_openspool') },
-            ]}
-          />
-          {format === 'openspool' && <span className="text-[12.5px] text-ink-3">{t('box.tag.openspool_hint')}</span>}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,358px)]">
+        <div className="grid grid-cols-1 content-start gap-3.5">
+          <BoxScene slots={box.slots} slot={slot} colors={colors} />
+          <div className="text-ink-2">{t('box.tag.intro')}</div>
+          <FilamentPicker database={database} value={filament?.id ?? null} onChange={setId} />
         </div>
-        <TagColors colors={colors} onChange={setColors} inUse={inUseColors(box.slots, slot.index)} />
-        <div className="tone-muted flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-          {turns ? <RotateCcw size={16} className="mt-0.5 flex-none" /> : <Hand size={16} className="mt-0.5 flex-none" />}
-          <span className="text-ink-2">{turns ? t('box.tag.turns_hint') : t('box.tag.hand_hint')}</span>
+        <div className="grid grid-cols-1 content-start gap-3.5 md:border-l md:border-line md:pl-6">
+          <div className="grid gap-1.5">
+            <span className="section-label">{t('box.tag.format')}</span>
+            <Choices
+              value={format}
+              onChange={setFormat}
+              options={[
+                { value: 'qidi', label: t('box.tag.format_qidi') },
+                { value: 'openspool', label: t('box.tag.format_openspool') },
+              ]}
+            />
+            {format === 'openspool' && <span className="text-[12.5px] text-ink-3">{t('box.tag.openspool_hint')}</span>}
+          </div>
+          <TagColors colors={colors} onChange={setColors} inUse={inUseColors(box.slots, slot.index)} />
+          <div className="tone-muted flex items-start gap-2.5 rounded-lg px-3 py-2.5">
+            {turns ? <RotateCcw size={16} className="mt-0.5 flex-none" /> : <Hand size={16} className="mt-0.5 flex-none" />}
+            <span className="text-ink-2">{turns ? t('box.tag.turns_hint') : t('box.tag.hand_hint')}</span>
+          </div>
         </div>
       </div>
     </Dialog>

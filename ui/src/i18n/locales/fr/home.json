@@ -28,7 +28,6 @@
     "resuming_button": "Reprise…",
     "resuming_heating": "Chauffe de la buse à {{target}}°",
     "resuming_purging": "Purge et essuyage de la buse",
-    "tune": "Ajuster",
     "cancel_hold": "Annuler <hint>maintenir</hint>",
     "cancel_confirm_title": "Annuler cette impression ?",
     "cancel_confirm_body": "L’imprimante s’arrête et exécute ses étapes d’annulation. Une impression annulée ne peut pas être reprise. Maintenez Annuler pour passer cette question.",
@@ -42,7 +41,6 @@
   },
   "runout": {
     "title": "{{slot}} est vide",
-    "title_external": "La bobine externe est vide",
     "title_tangled": "La Box n’a pas pu alimenter {{slot}}",
     "title_no_slot": "T{{tool}} n’a pas d’emplacement dans la Box",
     "hint": "Continuez avec un emplacement {{family}} de n’importe quelle couleur, la bobine externe, ou une nouvelle bobine dans {{slot}}.",
@@ -59,11 +57,9 @@
     "tangled_note": "Continuer décharge d’abord {{slot}}.",
     "continuing": "Chargement de {{slot}} et reprise de l’impression…",
     "continuing_external": "Chauffe de la buse. Poussez le filament de la bobine externe dans la tête, et l’impression reprend une fois qu’il est chargé.",
-    "external": "Bobine externe",
     "external_sub": "Poussez son filament quand la buse est chaude",
     "suggested": "Suggéré",
     "refilled": "Nouvelle bobine",
-    "unknown_filament": "Filament inconnu",
     "none_family": "Aucun emplacement chargé ne contient de {{family}}. Chargez une bobine pour continuer.",
     "none_loaded": "Aucun emplacement de la Box ne contient de filament. Chargez une bobine pour continuer.",
     "none_external": "Aucun emplacement de la Box ne contient de {{family}}. Chargez la bobine externe et reprenez.",
@@ -99,8 +95,7 @@
   "spool_choice": {
     "title": "Le filament est chargé depuis la bobine externe",
     "body": "La tête contient du filament et le hub de la Box est vide. Imprimez tous les filaments depuis la bobine externe, ou annulez l’impression.",
-    "external": "Imprimer depuis la bobine externe",
-    "cancel": "Annuler l’impression"
+    "external": "Imprimer depuis la bobine externe"
   },
   "ready": {
     "title": "Prête à imprimer",
@@ -131,7 +126,6 @@
     "missed": "L’imprimante était éteinte ou Klipper arrêté à ce moment-là."
   },
   "recent": {
-    "title": "Fichiers récents",
     "all": "Tous les fichiers",
     "none": "Pas encore de fichier."
   },
@@ -146,13 +140,11 @@
   },
   "box": {
     "tools_locked": "L’affectation des outils se change quand l’imprimante est au repos",
-    "use_box_locked": "Utiliser la QIDI Box se change quand l’imprimante est au repos",
-    "filament_library": "Bibliothèque de filaments"
+    "use_box_locked": "Utiliser la QIDI Box se change quand l’imprimante est au repos"
   },
   "exclude": {
     "confirm_title": "Exclure {{name}} ?",
     "confirm_body": "Exclure cet objet de l’impression ? L’imprimante le saute jusqu’à la fin de cette impression, et il ne peut pas être rajouté.",
-    "confirm": "Exclure",
     "title": "Exclure des objets",
     "objects": "Objets",
     "count": "{{left}} sur {{total}}",
@@ -163,7 +155,6 @@
     "map": "Objets sur le plateau"
   },
   "pause_layer": {
-    "button": "Pause à la couche",
     "armed_next": "Pause à la couche suivante",
     "armed_layer": "Pause à la couche {{layer}}",
     "layer_error": "Entrez une couche après la {{current}}, jusqu’à {{total}}.",
@@ -180,7 +171,6 @@
     "z_step": "Pas de l’offset Z",
     "flow": "Débit",
     "z_offset": "Offset Z",
-    "part_fan": "Ventilateur de pièce",
     "aux_fan": "Ventilateur aux.",
     "exhaust_fan": "Extraction",
     "quiet_hours": "Les heures calmes ralentissent cette impression à {{speed}} %."
@@ -240,7 +230,6 @@
     "col_trend": "Tendance",
     "power": "Puissance",
     "window": "Durée affichée",
-    "heaters": "Chauffages",
     "printer": "Imprimante",
     "humidity": "Humidité",
     "humidity_note": "Humidité {{pct}} %",
@@ -256,7 +245,6 @@
     "legend_hint": "Touchez une courbe pour l’afficher, touchez à nouveau pour la mettre en avant, et touchez deux fois pour la masquer."
   },
   "outputs": {
-    "tab_fans": "Ventilateurs",
     "tab_lights": "Éclairage",
     "fans_off": "Ventilateurs éteints",
     "klipper_runs": "Pilotés par Klipper",
@@ -370,11 +358,13 @@
     },
     "sizes": {
       "desktop": "Disposition large",
+      "laptop": "Disposition grande",
       "tablet": "Disposition moyenne",
       "phone": "Disposition étroite"
     },
     "sizes_hint": {
-      "desktop": "Utilisée quand l’Accueil fait 1100 px de large ou plus",
+      "desktop": "Utilisée quand l’Accueil fait 1476 px de large ou plus",
+      "laptop": "Utilisée quand l’Accueil fait de 1100 à 1475 px de large",
       "tablet": "Utilisée quand l’Accueil fait de 600 à 1099 px de large",
       "phone": "Utilisée quand l’Accueil fait moins de 600 px de large"
     }

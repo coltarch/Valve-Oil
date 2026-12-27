@@ -5,7 +5,6 @@
   "saved": "Mentve · {{name}}",
   "saved_restarting_firmware": "Mentve: {{name}}. A firmware újraindul…",
   "saved_restarting": "Mentve: {{name}}. Újraindul: {{service}}…",
-  "read_only": "Csak olvasható",
   "search": "Keresés és csere",
   "search_shortcut": "Keresés és csere (Ctrl+F)",
   "reference": "Beállítási útmutató",
@@ -13,7 +12,6 @@
   "not_while_printing": "Nyomtatás közben nem lehet",
   "save_then_firmware_restart": "Mentés, majd FIRMWARE_RESTART",
   "save_then_restart": "Mentés, majd {{service}} újraindítása",
-  "restart": "Újraindítás",
   "locked": "A nyomtatón a fluidd.cfg csak olvasható. A Valve Oil a gyári QIDI-változatot hagyja meg.",
   "phrases": {
     "find": "Keresés",

@@ -7,7 +7,23 @@ import { FAULT_CHECK_POLL_MS, faultCheckPollDelay, faultReportName, parseFaultCh
 import { answering, statusResponse, stubPage } from '../../state/test-page'
 
 type LiveCase = 'idle' | 'running' | 'network failure' | 'HTTP failure' | 'timeout' | 'malformed payload' | 'stale cache'
-type ActionCase = 'klipper service start' | 'klipper service stop' | 'klipper service restart' | 'moonraker service start' | 'moonraker service restart' | 'VO screen restart' | 'Klipper restart' | 'firmware restart' | 'Klipper service recovery' | 'host reboot' | 'host shutdown'
+type Actions = typeof import('./Services')
+type Unchecked = () => Promise<boolean>
+
+/** Each action, and the request it sends. */
+const ACTIONS: Record<string, { run: (actions: Actions, unchecked: Unchecked) => Promise<unknown>; method: string; service?: string }> = {
+  'klipper service start': { run: (a, unchecked) => a.dispatchServiceAction('klipper', 'start', 'idle', unchecked), method: 'machine.services.start', service: 'klipper' },
+  'klipper service stop': { run: (a, unchecked) => a.dispatchServiceAction('klipper', 'stop', 'idle', unchecked), method: 'machine.services.stop', service: 'klipper' },
+  'klipper service restart': { run: (a, unchecked) => a.dispatchServiceAction('klipper', 'restart', 'idle', unchecked), method: 'machine.services.restart', service: 'klipper' },
+  'moonraker service start': { run: (a, unchecked) => a.dispatchServiceAction('moonraker', 'start', 'idle', unchecked), method: 'machine.services.start', service: 'moonraker' },
+  'moonraker service restart': { run: (a, unchecked) => a.dispatchServiceAction('moonraker', 'restart', 'idle', unchecked), method: 'machine.services.restart', service: 'moonraker' },
+  'VO screen restart': { run: (a, unchecked) => a.dispatchServiceAction('vo-screen', 'restart', 'idle', unchecked), method: 'machine.services.restart', service: 'vo-screen' },
+  'Klipper restart': { run: (a, unchecked) => a.dispatchKlipperAction('restart', 'idle', unchecked), method: 'printer.restart' },
+  'firmware restart': { run: (a, unchecked) => a.dispatchKlipperAction('firmware-restart', 'idle', unchecked), method: 'printer.firmware_restart' },
+  'Klipper service recovery': { run: (a, unchecked) => a.dispatchKlipperAction('service-restart', 'idle', unchecked), method: 'machine.services.restart', service: 'klipper' },
+  'host reboot': { run: (a, unchecked) => a.dispatchHostPowerAction('reboot', 'idle', unchecked), method: 'machine.reboot' },
+  'host shutdown': { run: (a, unchecked) => a.dispatchHostPowerAction('shutdown', 'idle', unchecked), method: 'machine.shutdown' },
+}
 
 async function actionHarness(state: LiveCase) {
   const response = state === 'idle' || state === 'stale cache' ? statusResponse(false)
@@ -29,38 +45,18 @@ async function actionHarness(state: LiveCase) {
   return { actions, call }
 }
 
-async function runAction(action: ActionCase, state: LiveCase, goAheadUnchecked = false) {
+async function runAction(name: string, state: LiveCase, goAheadUnchecked = false) {
   const { actions, call } = await actionHarness(state)
   const unchecked = vi.fn().mockResolvedValue(goAheadUnchecked)
-  if (action === 'klipper service start') await actions.dispatchServiceAction('klipper', 'start', 'idle', unchecked)
-  else if (action === 'klipper service stop') await actions.dispatchServiceAction('klipper', 'stop', 'idle', unchecked)
-  else if (action === 'klipper service restart') await actions.dispatchServiceAction('klipper', 'restart', 'idle', unchecked)
-  else if (action === 'moonraker service start') await actions.dispatchServiceAction('moonraker', 'start', 'idle', unchecked)
-  else if (action === 'moonraker service restart') await actions.dispatchServiceAction('moonraker', 'restart', 'idle', unchecked)
-  else if (action === 'VO screen restart') await actions.dispatchServiceAction('vo-screen', 'restart', 'idle', unchecked)
-  else if (action === 'Klipper restart') await actions.dispatchKlipperAction('restart', 'idle', unchecked)
-  else if (action === 'firmware restart') await actions.dispatchKlipperAction('firmware-restart', 'idle', unchecked)
-  else if (action === 'Klipper service recovery') await actions.dispatchKlipperAction('service-restart', 'idle', unchecked)
-  else if (action === 'host reboot') await actions.dispatchHostPowerAction('reboot', 'idle', unchecked)
-  else await actions.dispatchHostPowerAction('shutdown', 'idle', unchecked)
-  const expectedMethod = action === 'Klipper restart' ? 'printer.restart'
-    : action === 'firmware restart' ? 'printer.firmware_restart'
-      : action === 'host reboot' ? 'machine.reboot'
-        : action === 'host shutdown' ? 'machine.shutdown'
-          : action === 'klipper service start' || action === 'moonraker service start' ? 'machine.services.start'
-            : action === 'klipper service stop' ? 'machine.services.stop'
-              : 'machine.services.restart'
-  const expectedService = action === 'moonraker service start' || action === 'moonraker service restart' ? 'moonraker'
-    : action === 'VO screen restart' ? 'vo-screen'
-    : action === 'klipper service start' || action === 'klipper service stop' || action === 'klipper service restart' || action === 'Klipper service recovery' ? 'klipper'
-      : null
+  const { run, method: expectedMethod, service: expectedService } = ACTIONS[name]
+  await run(actions, unchecked)
   return { sent: call.mock.calls.filter(([method, params]) => method === expectedMethod && (expectedService == null || params?.service === expectedService)), asked: unchecked.mock.calls.length }
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('consequential actions', () => {
-  const actions: ActionCase[] = ['klipper service start', 'klipper service stop', 'klipper service restart', 'moonraker service start', 'moonraker service restart', 'VO screen restart', 'Klipper restart', 'firmware restart', 'Klipper service recovery', 'host reboot', 'host shutdown']
+  const actions = Object.keys(ACTIONS)
 
   const unknownStates: LiveCase[] = ['network failure', 'HTTP failure', 'timeout', 'malformed payload', 'stale cache']
 

@@ -1,7 +1,6 @@
 {
-  "title": "История",
+  "tab_jobs": "Задания",
   "tab_queue": "Очередь",
-  "tab_timelapse": "Таймлапс",
   "sections": "Разделы истории",
   "no_component": "Компонент истории Moonraker не загружен, поэтому история печати не записывается.",
   "status": {
@@ -21,7 +20,6 @@
     "render_minutes_seconds": "{{m}} мин {{s}} с"
   },
   "columns": {
-    "name": "Имя",
     "status": "Статус",
     "start_time": "Начало",
     "end_time": "Конец",
@@ -29,34 +27,11 @@
     "total_duration": "Общее время",
     "filament_used": "Израсходовано филамента",
     "user": "Пользователь",
-    "object_height": "Высота",
-    "first_layer_height": "Высота первого слоя",
-    "layer_height": "Высота слоя",
-    "filament_name": "Название филамента",
-    "filament_colors": "Цвета филамента",
-    "extruder_colors": "Цвета экструдеров",
-    "filament_temps": "Температуры филамента",
-    "filament_type": "Тип филамента",
-    "filament_total": "Филамент",
-    "filament_change_count": "Смены филамента",
-    "filament_weight_total": "Вес филамента",
-    "filament_weights": "Веса филамента",
     "mmu_print": "Печать MMU",
-    "referenced_tools": "Используемые инструменты",
-    "nozzle_diameter": "Диаметр сопла",
-    "slicer": "Слайсер",
-    "slicer_version": "Версия слайсера",
-    "printer_vendor": "Производитель принтера",
     "printer_model": "Модель принтера",
     "printer_variant": "Вариант принтера",
-    "profile_version": "Версия профиля",
-    "estimated_time": "Расчётное время",
     "first_layer_bed_temp": "Темп. стола на первом слое",
-    "first_layer_extr_temp": "Темп. экструдера на первом слое",
-    "chamber_temp": "Темп. термокамеры",
-    "file_processors": "Обработчики файла",
-    "modified": "Изменён",
-    "size": "Размер"
+    "first_layer_extr_temp": "Темп. экструдера на первом слое"
   },
   "jobs": {
     "columns": "Столбцы",
@@ -83,7 +58,6 @@
   "job": {
     "add_to_queue": "Добавить в очередь",
     "added_to_queue": "Добавлено в очередь заданий: {{name}}",
-    "print_again": "Напечатать снова",
     "printer_busy": "Принтер занят",
     "file_deleted": "Файл удалён",
     "file": "Файл",
@@ -145,6 +119,8 @@
     "added": "Добавлено {{time}}",
     "in_queue": "в очереди {{time}}",
     "jump": "В начало очереди",
+    "move_up": "Переместить выше",
+    "move_down": "Переместить ниже",
     "unknown_jobs": "Неизвестные задания: {{n}}",
     "filament": "Филамент: {{length}} / {{weight}}",
     "print_time": "Время печати: {{time}}",
@@ -217,7 +193,6 @@
     "delete_body": "Файл {{file}} будет удалён.",
     "delete_body_paired": "Файл {{file}} и его миниатюра будут удалены.",
     "play": "Воспроизвести {{name}}",
-    "open": "Открыть {{name}}",
     "kind_frames": "кадры",
     "kind_image": "изображение",
     "actions": "Действия с таймлапсом"

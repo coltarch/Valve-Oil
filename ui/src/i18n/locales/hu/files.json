@@ -56,12 +56,6 @@
     "modified": "Módosítva",
     "size": "Méret"
   },
-  "outcome": {
-    "completed": "Elkészült",
-    "cancelled": "Megszakítva",
-    "interrupted": "Megszakadt",
-    "failed": "Sikertelen"
-  },
   "read_only": "Csak olvasható",
   "move": {
     "title_named": "{{name}} áthelyezése",
@@ -76,7 +70,6 @@
     "permissions": "Jogosultságok",
     "read_write": "Írás és olvasás",
     "last_print": "Utolsó nyomtatás",
-    "colors": "Színek",
     "all_metadata": "Minden metaadat"
   },
   "browser": {
@@ -104,8 +97,6 @@
     "preparing_zip": "ZIP készítése…",
     "created": "Létrehozva · {{name}}",
     "queued_named": "Sorba állítva · {{name}}",
-    "queued_files_one": "{{count}} fájl a nyomtatási sorba került",
-    "queued_files_other": "{{count}} fájl a nyomtatási sorba került",
     "refreshed_named": "Metaadatok frissítve · {{name}}",
     "refreshed_files_one": "{{count}} fájl metaadatai frissültek",
     "refreshed_files_other": "{{count}} fájl metaadatai frissültek",
@@ -113,22 +104,19 @@
     "copied": "A beállítások közé másolva: {{name}}",
     "add_file": "Fájl hozzáadása",
     "add_dir": "Mappa hozzáadása",
-    "add_to_queue": "Sorba állítás",
     "move": "Mozgatás",
     "folder": "Mappa",
     "sort_by": "Rendezés",
+    "list_options": "Rendezés, nézet és szűrők",
     "descending": "Csökkenő",
     "ascending": "Növekvő",
     "clear_selection": "Kijelölés törlése",
     "selected_one": "{{count}} kijelölve",
     "selected_other": "{{count}} kijelölve",
-    "more": "Több",
     "search": "Minden mappa keresése",
-    "clear_search": "Keresés törlése",
     "list": "Lista",
     "grid": "Rács",
     "filters": "Szűrők",
-    "columns": "Oszlopok",
     "upload_files": "Fájlok feltöltése",
     "upload_folder": "Mappa feltöltése",
     "upload_and_print": "Feltöltés és nyomtatás",
@@ -146,8 +134,7 @@
     "disk_low": "Kevés a tárhely: {{free}} szabad / {{total}}",
     "disk": "Tárhely: {{free}} szabad / {{total}}",
     "drop_title": "Húzz ide fájlokat és mappákat a feltöltéshez",
-    "drop_to": "ide · {{path}}",
-    "printed": "Nyomtatva"
+    "drop_to": "ide · {{path}}"
   },
   "menu": {
     "print": "Nyomtatás",
@@ -159,8 +146,7 @@
     "refresh_metadata": "Metaadatok frissítése",
     "download_zip": "Letöltés ZIP-ként",
     "create_zip": "ZIP készítése",
-    "copy_to_config": "Másolás a konfigurációba",
-    "duplicate": "Másolat"
+    "copy_to_config": "Másolás a konfigurációba"
   },
   "ops": {
     "locked": "A fluidd.cfg írásvédett. A Valve Oil a gyári QIDI-változatot hagyja meg.",
@@ -174,7 +160,6 @@
     "upload_locked": "A fluidd.cfg írásvédett, így kimaradt a feltöltésből."
   },
   "screen": {
-    "title": "Fájlok",
     "roots": "Gyökérmappák"
   },
   "share": {

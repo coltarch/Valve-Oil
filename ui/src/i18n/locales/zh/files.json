@@ -56,12 +56,6 @@
     "modified": "修改时间",
     "size": "大小"
   },
-  "outcome": {
-    "completed": "已完成",
-    "cancelled": "已取消",
-    "interrupted": "已中断",
-    "failed": "失败"
-  },
   "read_only": "只读",
   "move": {
     "title_named": "移动 {{name}}",
@@ -75,7 +69,6 @@
     "permissions": "权限",
     "read_write": "读写",
     "last_print": "上次打印",
-    "colors": "颜色",
     "all_metadata": "全部元数据"
   },
   "browser": {
@@ -100,28 +93,24 @@
     "preparing_zip": "正在准备 zip 压缩包…",
     "created": "已创建 {{name}}",
     "queued_named": "已将 {{name}} 添加到打印队列",
-    "queued_files_other": "已将 {{count}} 个文件添加到打印队列",
     "refreshed_named": "已刷新 {{name}} 的元数据",
     "refreshed_files_other": "已刷新 {{count}} 个文件的元数据",
     "copy_locked": "fluidd.cfg 为只读，因此不能替换。",
     "copied": "已将 {{name}} 复制到配置",
     "add_file": "添加文件",
     "add_dir": "添加文件夹",
-    "add_to_queue": "添加到队列",
     "move": "移动",
     "folder": "文件夹",
     "sort_by": "排序方式",
+    "list_options": "排序、视图和过滤器",
     "descending": "降序",
     "ascending": "升序",
     "clear_selection": "清除选择",
     "selected_other": "已选择 {{count}} 项",
-    "more": "更多",
     "search": "搜索所有文件夹",
-    "clear_search": "清除搜索",
     "list": "列表",
     "grid": "网格",
     "filters": "过滤器",
-    "columns": "列",
     "upload_files": "上传文件",
     "upload_folder": "上传文件夹",
     "upload_and_print": "上传并打印",
@@ -137,8 +126,7 @@
     "disk_low": "磁盘空间不足：剩余 {{free}}，共 {{total}}",
     "disk": "磁盘：剩余 {{free}}，共 {{total}}",
     "drop_title": "拖放文件和文件夹以上传",
-    "drop_to": "到 {{path}}",
-    "printed": "已打印"
+    "drop_to": "到 {{path}}"
   },
   "menu": {
     "print": "打印",
@@ -150,8 +138,7 @@
     "refresh_metadata": "刷新元数据",
     "download_zip": "下载为 zip",
     "create_zip": "创建 zip 压缩包",
-    "copy_to_config": "复制到配置",
-    "duplicate": "复制"
+    "copy_to_config": "复制到配置"
   },
   "ops": {
     "locked": "fluidd.cfg 为只读。Valve Oil 保持 QIDI 出厂时的设置。",
@@ -164,7 +151,6 @@
     "upload_locked": "fluidd.cfg 为只读，因此未上传。"
   },
   "screen": {
-    "title": "文件",
     "roots": "文件根目录"
   },
   "share": {

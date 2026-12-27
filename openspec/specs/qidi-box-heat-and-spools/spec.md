@@ -378,7 +378,7 @@ On USB QIDI Boxes, Valve Oil configuration SHALL run QIDI's drying start command
 - **THEN** no Box heats or turns a spool until an operator starts it again, including when QIDI's saved drying record says a Box was drying
 
 ### Requirement: Turning empty QIDI Box slots' spools while the Box heats
-While a USB QIDI Box heater has a nonzero target, Valve Oil configuration SHALL turn each empty slot of that Box back 25 mm at 20 mm/s every 300 s, one slot at a time, starting 300 s after the target is set. A slot is empty only when its saved vendor state is `0`, it is neither `slot_sync` nor `last_load_slot`, and its inlet sensor reads no filament. Turns SHALL NOT hold back or reorder toolhead motion.
+While a USB QIDI Box heater has a nonzero target, Valve Oil configuration SHALL turn each empty slot of that Box back 25 mm at 20 mm/s every 300 s, one slot at a time, starting 300 s after the target is set. A slot is empty only when its saved state is `0`, it is neither `slot_sync` nor `last_load_slot`, and its inlet sensor reads no filament. Turns SHALL NOT hold back or reorder toolhead motion.
 
 #### Scenario: Box heat on during a print
 - **WHEN** a print runs from a Box slot with that Box's heater target set, and other slots of the Box hold spools with no filament fed
@@ -386,28 +386,36 @@ While a USB QIDI Box heater has a nonzero target, Valve Oil configuration SHALL 
 - **AND** slots with filament at the inlet, parked at the hub, or loaded do not move
 
 #### Scenario: Turning switched off or not due
-- **WHEN** the Box heater target is 0, the print is paused, or a vendor Box task or tool change is running
+- **WHEN** the Box heater target is 0, the print is paused, or a Box flow or tool change is running
 - **THEN** no slot of that Box starts a turn
 
 #### Scenario: The motor after a turn
 - **WHEN** a turn has run
-- **THEN** the slot motor is handed back to the vendor Box code, disabled again if it was disabled
-- **AND** a motor the vendor Box code took during the turn stays enabled and gets its vendor kinematics back once the vendor's moves have run
+- **THEN** the slot motor is disabled again if it was disabled, and a Box flow that starts during the turn waits for it to finish
 
 ### Requirement: QIDI Box humidity warning
-When a print's vendor Box print start (`BOX_PRINT_START EXTRUDER=`) or tool change (`T_MANAGER T=`) takes a QIDI Box slot whose filament type takes up moisture, while that Box's `aht20_f heater_box<N>` humidity is at or above `vo_box_humidity_threshold`, Valve Oil configuration SHALL warn in the console and as a printer warning, unless `vo_box_humidity_warning` is `0`. The vendor command SHALL run unchanged, and the check SHALL NOT wait, pause, stop, heat, or start drying.
+At print start (`BOX_PRINT_START`) and tool changes (`T_MANAGER`), Valve Oil SHALL warn in the console and printer warnings when the print takes a slot with a known filament type covered by the check and the Box reads at or above `vo_box_humidity_threshold`, unless `vo_box_humidity_warning` is `0`. The print start or tool change SHALL run unchanged, and the check SHALL NOT wait, pause, stop, heat, or start drying.
 
 #### Scenario: Moisture-sensitive filament in a humid Box
 - **WHEN** a print's tool change takes slot 1C, whose filament type is PETG, while Box 1 reads 52 % humidity with the default warning level
 - **THEN** the console and the printer warnings name Box 1, 1C, the filament, and 52 %
 - **AND** the tool change and the print run as they would without the check
 
+#### Scenario: All filament types selected
+- **WHEN** a print takes an ABS slot at the warning level with `vo_box_humidity_all_types` set to `1`
+- **THEN** the console and printer warning report the slot and Box humidity without recommending drying
+- **AND** a printer warning that also covers a PETG slot recommends drying the PETG only
+
 #### Scenario: No warning
-- **WHEN** the slot's filament type is PLA, ABS, or ASA, the Box reads below the warning level, the tool prints from the external spool, the tool change comes outside a print, or `vo_box_humidity_warning` is `0`
+- **WHEN** the slot's type is unknown, the type is PLA, ABS, or ASA with the default settings, the Box reads below the warning level, the tool prints from the external spool, the tool change comes outside a print, or `vo_box_humidity_warning` is `0`
 - **THEN** nothing is said and no printer warning is raised
 
 ### Requirement: QIDI Box humidity warning slots and filament types
-The humidity warning SHALL map a tool to its slot by `value_t<tool>`. A tool without a mapping SHALL map to `slot<tool>` where the vendor `multi_color_controller` is loaded, and to the external spool otherwise, which SHALL NOT be checked. A filament type takes up moisture when its family, the part of the vendor filament type before its first dash or space, is PA, PA6, PA11, PA12, PAHT, PPA, UltraPA, PET, PETG, TPU, TPE, TPEE, PEBA, PVA, BVOH, PC, or PPS.
+The humidity warning SHALL map a tool to its slot by `value_t<tool>`. A tool without a mapping SHALL map to `slot<tool>` where the vendor `multi_color_controller` is loaded, and to the external spool otherwise, which SHALL NOT be checked. By default, only moisture-sensitive types SHALL warn. Setting `vo_box_humidity_all_types` to `1` SHALL include every known type.
+
+#### Scenario: Default filament families
+- **WHEN** the printer checks a slot with `vo_box_humidity_all_types` at its default of `0`
+- **THEN** a filament type counts as moisture-sensitive when its family, the part of the vendor filament type before its first dash or space, is PA, PA6, PA11, PA12, PAHT, PPA, UltraPA, PET, PETG, TPU, TPE, TPEE, PEBA, PVA, BVOH, PC, or PPS.
 
 #### Scenario: Unmapped tool without the multi-color controller
 - **WHEN** a print's tool change takes a tool with no `value_t<tool>` on firmware without the vendor `multi_color_controller`
@@ -418,7 +426,7 @@ The humidity warning SHALL map a tool to its slot by `value_t<tool>`. A tool wit
 - **THEN** it warns as PETG, PA12, or TPU would
 
 ### Requirement: QIDI Box humidity warning level, lifetime, and report
-The warning level SHALL be the saved variable `vo_box_humidity_threshold` from 10 to 90 % RH, and 40 otherwise. A humidity warning SHALL last until the next print start, until that Box's humidity falls below the warning level, or until the check is turned off. `VO_BOX_HUMIDITY` SHALL report each Box's humidity, temperature, time at or above the warning level, and drying state, and both settings.
+The warning level SHALL be the saved variable `vo_box_humidity_threshold` from 10 to 90 % RH, and 40 otherwise. A humidity warning SHALL last until the next print start, until that Box's humidity falls below the warning level, or until the check is turned off. `VO_BOX_HUMIDITY` SHALL report each Box's humidity, temperature, time at or above the warning level, and drying state, and all three warning settings.
 
 #### Scenario: Box dries after the print
 - **WHEN** a print raised a humidity warning for Box 1 and Box 1 then reads below the warning level
@@ -493,18 +501,6 @@ On a USB Box running the Valve Oil Box firmware, Valve Oil configuration SHALL a
 - **WHEN** a Box runs QIDI's firmware or the earlier shutdown-fix build
 - **THEN** RFID reads behave exactly as stock
 
-### Requirement: Startup tag read waits for the vendor Box controller
-Valve Oil's configuration SHALL keep `INIT_RFID_READ` from raising an internal error when it runs before the vendor Box controller's ready callback, by running the vendor command once the controller has its saved variables and Box adapter. If the controller has neither within 60 seconds, or Klipper shuts down first, the startup read SHALL be left out and logged.
-
-#### Scenario: Startup read runs before the controller is ready
-- **WHEN** the vendor startup macro runs `INIT_RFID_READ` before the vendor Box controller's ready callback has run
-- **THEN** Klipper does not shut down
-- **AND** the vendor `INIT_RFID_READ` runs once after the controller is ready
-
-#### Scenario: Controller is ready
-- **WHEN** `INIT_RFID_READ` runs after the vendor Box controller's ready callback
-- **THEN** the vendor command runs at once, unchanged
-
 ### Requirement: Startup tag read during an install
 While an install runs on the current boot, Valve Oil's configuration SHALL leave out `INIT_RFID_READ` with a console line saying so, and the read SHALL run again from the next Klipper start after the install ends or the printer reboots. With a Box configured, the console SHALL say when the startup read starts and how long it took, and an install waiting for Klipper to be ready and idle SHALL say when it is waiting for that read.
 
@@ -554,6 +550,27 @@ On a USB Box with the Valve Oil Box firmware, a slot read that QIDI accepts no t
 #### Scenario: Question ends
 - **WHEN** the operator chooses not to be asked for that spool, the slot's filament leaves its inlet, or a read of the slot finds a tag QIDI accepts
 - **THEN** the slot is no longer listed
+
+### Requirement: A slot read takes only its own spool's tag
+On a USB Box with the Valve Oil Box firmware, a read that runs a slot's filament to the hub and back, on insert, at start-up, or from the slot, SHALL take only a tag that turned with that slot's spool. A tag that stayed at the reader, which the slot beside it shares, MUST NOT set the slot's filament, colors, or Spoolman spool, or take the spool off the other slot.
+
+#### Scenario: A parked slot's tag is at the reader
+- **WHEN** a slot is to be read while the tag of the parked slot beside it is at their reader
+- **THEN** the parked slot goes 120 mm further back, stays parked, and loads as before, and the read then runs
+- **AND** a parked slot whose move doesn't take the tag off the reader is put back, and a slot that isn't parked never moves for another slot's read
+
+#### Scenario: The other slot's tag is at the reader
+- **WHEN** a slot is read while the tag of the spool in the reader's other slot stays at the reader, and the slot's own tag comes past
+- **THEN** the slot gets its own tag's filament and spool, and the other slot keeps its own
+
+#### Scenario: Only a tag that stayed
+- **WHEN** the read ends having found only a tag that stayed at the reader
+- **THEN** both slots keep their filament and spools, and the console says the slot's tag wasn't read and which slot the tag is probably from
+
+#### Scenario: The slot's tag starts at the reader
+- **WHEN** the slot's own tag is at the reader as the read starts and turns away with the spool
+- **THEN** the slot gets that tag's filament and spool
+
 ### Requirement: Slots read from a tag
 On a USB Box with the Valve Oil Box firmware, a slot read that QIDI accepts a tag from SHALL list the slot in `vo_box_rfid` `slot_tags` with the tag's format, kept across restarts, until a read of the slot accepts no tag or the slot's inlet sensor shows its filament gone. Valve Oil UI and the VO screen SHALL each show a chip on the slot's tile and beside its filament, and name the format in the slot's details.
 
@@ -570,11 +587,11 @@ On a USB Box with the Valve Oil Box firmware, a slot read that QIDI accepts a ta
 - **THEN** the chip stays until filament fed into the slot leaves it
 
 ### Requirement: Start-up tag read leaves out untagged slots
-On a USB Box with the Valve Oil Box firmware, QIDI's start-up tag read SHALL leave out each slot whose last two reads found no tag while filament was at its inlet and whose inlet sensor hasn't changed since, with a console line naming the slots. A read of the slot that QIDI takes a tag from, or a change of its inlet sensor while Klipper runs, SHALL return it to the start-up read, and the slot's own read SHALL stay unchanged.
+The start-up tag read SHALL leave out each slot whose last two reads found no tag while filament was at its inlet and whose inlet sensor hasn't changed since, with a console line naming the slots. A read of the slot that names a tag, or a change of its inlet sensor while Klipper runs, SHALL return it to the start-up read, and the slot's own read SHALL stay unchanged.
 
 #### Scenario: Slot read no tag
 - **WHEN** Klipper starts and a slot whose last two reads found no tag still has its filament at the inlet
-- **THEN** QIDI's start-up read neither feeds nor reads that slot
+- **THEN** the start-up read neither feeds nor reads that slot
 - **AND** the console names the slot and says to read its tag from the slot after a spool change with the printer off
 
 #### Scenario: Spool changed while Klipper runs
@@ -587,11 +604,11 @@ On a USB Box with the Valve Oil Box firmware, QIDI's start-up tag read SHALL lea
 
 #### Scenario: Box on QIDI's firmware
 - **WHEN** a slot's Box no longer runs the Valve Oil Box firmware
-- **THEN** the start-up read reads the slot, as QIDI's does
+- **THEN** the Box is left out until it's flashed, and the start-up read doesn't read its slots
 
 #### Scenario: Tagged slot
 - **WHEN** a slot's last read named a tag
-- **THEN** the start-up read reads it at every start, as QIDI's does
+- **THEN** the start-up read reads it at every start
 
 #### Scenario: Read from the slot
 - **WHEN** the operator reads a left-out slot's tag

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Download, FolderOpen, Trash2, TriangleAlert } from 'lucide-react'
 import { confirmDelete } from '../ui'
+import { TableScroll } from '../files/cells'
 import { attempt } from '../toast'
 import { client } from '../../state/printer'
 import { BED_SOAK_FOLDER, BED_SOAK_ROOT, BedSoakColors, BedSoakRunColors, bedSoakMilestones, bedSoakProblemPoints, type BedSoakRun } from '../../qidi/vo-bed-soak'
 import { BedSoakChart, type BedSoakChartSeries } from './BedSoakChart'
-import { bedSoakClock, bedSoakDuration, bedSoakStateLabel, bedSoakTargetsShort, fmtDateTime } from './bed-soak-format'
+import { useWidth } from './common'
+import { fmtClock } from '../../lib/format'
+import { bedSoakDuration, bedSoakStateLabel, bedSoakTargetsShort, fmtDateTime } from './bed-soak-format'
 import { t } from '../../i18n'
 
 export type BedSoakRunEntry = {
@@ -29,6 +32,9 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
   const [compare, setCompare] = useState<string[]>([])
   const chosen = useRef(false)
   const [hoverX, setHoverX] = useState<number | null>(null)
+  const [body, width] = useWidth<HTMLDivElement>(entries.length > 0)
+  // Under this the table would hide its last results, so the runs are a list.
+  const table = width >= 1070
 
   // Until runs are picked, compare the newest three
   useEffect(() => {
@@ -66,9 +72,9 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     else if (state === 'finished') settled = { text: t('tune.soak.still_moving_at', { limit: run?.settings.time_limit ?? '—' }), icon: 'warning' }
     else if (run) settled = { text: '—' }
     let note = ''
-    if (entry.path === liveFile) note = bedSoakStateLabel('running') ?? ''
-    else if (run && !run.result) note = bedSoakStateLabel('incomplete') ?? ''
-    else if (state === 'stopped' || state === 'failed') note = bedSoakStateLabel(state) ?? ''
+    if (entry.path === liveFile) note = bedSoakStateLabel('running')
+    else if (run && !run.result) note = bedSoakStateLabel('incomplete')
+    else if (state === 'stopped' || state === 'failed') note = bedSoakStateLabel(state)
     const probeCount = run?.meshes[0]?.matrix.length ?? run?.settings.probe_count
     return {
       ...entry,
@@ -92,7 +98,7 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     .map((e) => ({ entry: e, run: e.run, color: colorFor(e.path) ?? BedSoakRunColors[0], name: bedSoakTargetsShort(e.run.settings.bed, e.run.settings.chamber) }))
   const times = compareRuns.flatMap(({ run }) => [...run.meshes.map((m) => m.time), run.temps.length ? run.temps[run.temps.length - 1][0] : 0])
   const xMax = Math.max(10, Math.ceil(Math.max(0, ...times) / 60 / 5) * 5)
-  const timeLabel = (minutes: number) => t('tune.soak.time_after', { time: bedSoakClock(minutes * 60) })
+  const timeLabel = (minutes: number) => t('tune.soak.time_after', { time: fmtClock(minutes * 60) })
   const heightSeries: BedSoakChartSeries[] = compareRuns.map(({ run, color, name }) => ({
     name,
     color,
@@ -123,85 +129,129 @@ export function BedSoakPastRuns({ entries, liveFile, onOpen, onDeleted }: { entr
     }
   }
 
+  // The parts of a run that its row in the table and its entry in the list share.
+  type Row = (typeof rows)[number]
+  const pick = (r: Row) => (
+    <input
+      type="checkbox"
+      className="h-4 w-4 flex-none accent-[var(--accent)]"
+      checked={!!r.color}
+      disabled={!r.run || (!r.color && compare.length >= 3)}
+      onChange={() => toggle(r.path)}
+      aria-label={t('tune.soak.compare_named', { name: r.filename })}
+    />
+  )
+  const when = (r: Row) => (
+    <>
+      {(table || r.color) && <i className="mr-1.5 inline-block h-0.5 w-3 rounded-sm align-middle" style={{ background: r.color ?? 'transparent' }} />}
+      {r.date} {r.note && <span className="text-ink-3">{r.note}</span>}
+    </>
+  )
+  const settled = (r: Row) =>
+    r.settled && (
+      <span className="inline-flex items-center gap-1">
+        {r.settled.icon === 'good' && <CircleCheck size={13} style={{ color: BedSoakColors.good }} />}
+        {r.settled.icon === 'warning' && <TriangleAlert size={13} style={{ color: BedSoakColors.warning }} />}
+        {r.settled.text}
+      </span>
+    )
+  const problems = (r: Row) => (
+    <span className="inline-flex items-center gap-1" title={r.problems}>
+      <TriangleAlert size={13} style={{ color: BedSoakColors.warning }} />
+      {r.problemCount}
+    </span>
+  )
+  const fileButtons = (r: Row) => (
+    <>
+      <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: r.filename })}>
+        <Download size={15} />
+      </a>
+      <button className="iconbtn inline-grid" disabled={r.path === liveFile} title={t('common.delete')} aria-label={t('common.delete_named', { name: r.filename })} onClick={() => remove(r.filename)}>
+        <Trash2 size={15} />
+      </button>
+    </>
+  )
+
   return (
-    <div className="min-w-0">
-      <div className="-mx-4 overflow-x-auto">
-        <table className="table text-[12.5px]">
-          <thead>
-            <tr>
-              <th className="w-8 pl-4!" />
-              <th>{t('tune.soak.col_date')}</th>
-              <th className="text-right">{t('common.bed')}</th>
-              <th className="text-right">{t('common.chamber')}</th>
-              <th>{t('tune.soak.mesh')}</th>
-              <th className="text-right">{t('tune.soak.col_bed_at_temp')}</th>
-              <th>{t('tune.soak.stopped_moving')}</th>
-              <th className="text-right">{t('tune.soak.col_ready')}</th>
-              <th>{t('tune.soak.col_problems')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.path} style={r.color ? { background: 'color-mix(in srgb, var(--blue) 7%, transparent)' } : undefined}>
-                <td className="pl-4!">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[var(--accent)]"
-                    checked={!!r.color}
-                    disabled={!r.run || (!r.color && compare.length >= 3)}
-                    onChange={() => toggle(r.path)}
-                    aria-label={t('tune.soak.compare_named', { name: r.filename })}
-                  />
-                </td>
-                <td className="whitespace-nowrap">
-                  <i className="mr-1.5 inline-block h-0.5 w-3 rounded-sm align-middle" style={{ background: r.color ?? 'transparent' }} />
-                  {r.date}
-                  {r.note && <span className="ml-1.5 text-ink-3">{r.note}</span>}
-                </td>
-                <td className="num text-right whitespace-nowrap">{r.bed} °C</td>
-                <td className="num text-right whitespace-nowrap">{r.chamber ? `${r.chamber} °C` : <span className="text-ink-3">{t('tune.soak.off')}</span>}</td>
-                <td className="whitespace-nowrap">{r.mesh}</td>
-                <td className="num text-right whitespace-nowrap">{r.bedAt}</td>
-                <td className="whitespace-nowrap">
-                  {r.settled && (
-                    <span className="inline-flex items-center gap-1">
-                      {r.settled.icon === 'good' && <CircleCheck size={13} style={{ color: BedSoakColors.good }} />}
-                      {r.settled.icon === 'warning' && <TriangleAlert size={13} style={{ color: BedSoakColors.warning }} />}
-                      {r.settled.text}
-                    </span>
-                  )}
-                </td>
-                <td className="num text-right whitespace-nowrap">{r.ready}</td>
-                <td className="whitespace-nowrap">
-                  {r.problems ? (
-                    <span className="inline-flex items-center gap-1" title={r.problems}>
-                      <TriangleAlert size={13} style={{ color: BedSoakColors.warning }} />
-                      {r.problemCount}
-                    </span>
-                  ) : r.run ? (
-                    <span className="text-ink-3">{t('tune.soak.none')}</span>
-                  ) : null}
-                </td>
-                <td className="text-right whitespace-nowrap">
-                  <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.soak.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
-                    <FolderOpen size={15} />
-                  </button>
-                  <a className="iconbtn inline-grid" href={client.fileUrl(BED_SOAK_ROOT, r.path)} download={r.filename} title={t('common.download')} aria-label={t('tune.soak.download_named', { name: r.filename })}>
-                    <Download size={15} />
-                  </a>
-                  <button className="iconbtn inline-grid" disabled={r.path === liveFile} title={t('common.delete')} aria-label={t('common.delete_named', { name: r.filename })} onClick={() => remove(r.filename)}>
-                    <Trash2 size={15} />
-                  </button>
-                </td>
+    <div ref={body} className="min-w-0">
+      {!table ? (
+        <ul className="m-0 grid list-none grid-cols-1 p-0">
+          {rows.map((r) => (
+            <li key={r.path} className={`-mx-2 flex items-center gap-1.5 border-b border-line px-2 py-1.5 last:border-0 ${r.color ? 'rounded-lg bg-[color-mix(in_srgb,var(--blue)_7%,transparent)]' : ''}`}>
+              {pick(r)}
+              <button type="button" className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-[12.5px] text-ink enabled:hover:bg-hover" disabled={!r.run} aria-label={t('tune.phase.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
+                <span className="font-semibold">{when(r)}</span>
+                <span className="num text-ink-2">
+                  {bedSoakTargetsShort(r.bed, r.chamber)} · <span className="whitespace-nowrap">{r.mesh}</span>
+                </span>
+                {r.run && (
+                  <span className="flex flex-wrap gap-x-3 text-ink-3">
+                    {r.settled?.icon && (
+                      <span>
+                        {t('tune.soak.stopped_moving')} <span className="text-ink">{settled(r)}</span>
+                      </span>
+                    )}
+                    {r.ready !== '—' && (
+                      <span>
+                        {t('tune.soak.col_ready')} <span className="num text-ink">{r.ready}</span>
+                      </span>
+                    )}
+                    {r.problems && <span className="text-ink">{problems(r)}</span>}
+                  </span>
+                )}
+              </button>
+              <span className="flex flex-none">{fileButtons(r)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <TableScroll className="-mx-4">
+          <table className="table text-[12.5px]">
+            <thead>
+              <tr>
+                <th className="w-8 pl-4!" />
+                <th>{t('app.print.date')}</th>
+                <th className="text-right!">{t('common.bed')}</th>
+                <th className="text-right!">{t('common.chamber')}</th>
+                <th>{t('tune.soak.mesh')}</th>
+                <th className="text-right!">{t('tune.soak.col_bed_at_temp')}</th>
+                <th>{t('tune.soak.stopped_moving')}</th>
+                <th className="text-right!">{t('tune.soak.col_ready')}</th>
+                <th>{t('tune.soak.col_problems')}</th>
+                <th className="stick-end" />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr
+                  key={r.path}
+                  className={`${r.color ? '[&:not(:hover)>td]:bg-[color-mix(in_srgb,var(--blue)_7%,var(--surface))]' : ''} ${r.run ? 'cursor-pointer' : ''}`}
+                  onClick={(e) => r.run && !(e.target as Element).closest('input, button, a') && onOpen(r.path)}
+                >
+                  <td className="pl-4!">{pick(r)}</td>
+                  <td className="whitespace-nowrap">{when(r)}</td>
+                  <td className="num text-right whitespace-nowrap">{r.bed} °C</td>
+                  <td className="num text-right whitespace-nowrap">{r.chamber ? `${r.chamber} °C` : <span className="text-ink-3">{t('tune.soak.off')}</span>}</td>
+                  <td className="whitespace-nowrap">{r.mesh}</td>
+                  <td className="num text-right whitespace-nowrap">{r.bedAt}</td>
+                  <td className="whitespace-nowrap">{settled(r)}</td>
+                  <td className="num text-right whitespace-nowrap">{r.ready}</td>
+                  <td className="whitespace-nowrap">{r.problems ? problems(r) : r.run ? <span className="text-ink-3">{t('tune.soak.none')}</span> : null}</td>
+                  <td className="stick-end text-right whitespace-nowrap">
+                    <button className="iconbtn inline-grid text-accent-ink!" disabled={!r.run} title={t('tune.soak.open')} aria-label={t('tune.phase.open_named', { name: r.filename })} onClick={() => onOpen(r.path)}>
+                      <FolderOpen size={15} />
+                    </button>
+                    {fileButtons(r)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
       <div className="sep my-3" />
       {compareRuns.length ? (
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="grid gap-6 @3xl:grid-cols-2">
           <BedSoakChart title={t('tune.soak.chart_height_since')} unit="µm" series={heightSeries} xMin={0} xMax={xMax} timeLabel={timeLabel} height={180} hoverX={hoverX} onHover={setHoverX} />
           <BedSoakChart title={t('tune.soak.chart_chamber_since')} unit="°C" series={chamberSeries} xMin={0} xMax={xMax} timeLabel={timeLabel} height={180} hoverX={hoverX} onHover={setHoverX} />
         </div>

@@ -13,6 +13,7 @@ import { type HoldBlock, type MotionTool } from './motion-tools'
 import type { RunPlan, RunProgress } from './run-progress'
 import { useResults } from './results'
 import { ResultRow, runAxes } from './ResultScreen'
+import { MotionSide, PastRuns } from './MotionSide'
 import { toolName } from './ToolRail'
 import { HelpTip, type HelpTopic } from '../HelpTip'
 import { confirmedMove, Stat } from '../common'
@@ -60,59 +61,56 @@ export function MovesBody({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- live
 
-export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { live: LiveAccel; loop: FrameLoop; hold: HoldControl; tapBlock: string | null; opened: string | null; onOpen: (path: string) => void }) {
+export function LiveInspector({ live, loop, hold, canTap, opened, onOpen }: { live: LiveAccel; loop: FrameLoop; hold: HoldControl; canTap: boolean; opened: string | null; onOpen: (path: string) => void }) {
   const tap = live.tap
   const tapping = tap?.state === 'armed' || tap?.state === 'recording'
+  const canHold = hold.holding || !hold.block
   return (
-    <>
-      <Head tool="live" />
+    <MotionSide head={<Head tool="live" />} after={<ExcitationResults opened={opened} onOpen={onOpen} />}>
       <Label>{t('motion.live.level')}</Label>
       <Meters data={live.data} loop={loop} />
       <Sep />
       <Label topic="shake">{t('motion.live.shake')}</Label>
-      <div className="flex items-center gap-1.5">
-        <Choices
-          value={hold.axis}
-          onChange={hold.setAxis}
-          disabled={!hold.holding && !!hold.block}
-          options={[
-            { value: 'x', label: 'X' },
-            { value: 'y', label: 'Y' },
-          ]}
-        />
-        <b className="num ml-auto text-[16px]">{t('motion.live.hz', { value: hold.freq.toFixed(1) })}</b>
-      </div>
-      <input
-        type="range"
-        min={hold.min}
-        max={hold.max}
-        step={0.5}
-        value={hold.freq}
-        aria-label={t('common.frequency')}
-        disabled={!hold.holding && !!hold.block}
-        onChange={(e) => hold.setFreq(Number(e.target.value))}
-      />
-      <div className="motion-pair flex gap-2">
-        {hold.holding ? (
+      {canHold ? (
+        <>
+          <div className="flex items-center gap-1.5">
+            <Choices
+              value={hold.axis}
+              onChange={hold.setAxis}
+              options={[
+                { value: 'x', label: 'X' },
+                { value: 'y', label: 'Y' },
+              ]}
+            />
+            <b className="num ml-auto text-[16px]">{t('motion.live.hz', { value: hold.freq.toFixed(1) })}</b>
+          </div>
+          <input type="range" min={hold.min} max={hold.max} step={0.5} value={hold.freq} aria-label={t('common.frequency')} onChange={(e) => hold.setFreq(Number(e.target.value))} />
+        </>
+      ) : (
+        <div className="text-[12.5px] text-ink-3">{t(`motion.block.${hold.block}` as MessageKey)}</div>
+      )}
+      <div className="motion-pair flex flex-wrap gap-2 empty:hidden">
+        {!canHold ? null : hold.holding ? (
           <button type="button" className="btn btn-danger" onClick={hold.stop}>
             <Square size={14} /> {t('motion.live.stop')}
           </button>
         ) : (
-          <button type="button" className="btn btn-primary" disabled={!!hold.block} onClick={hold.start}>
+          <button type="button" className="btn btn-primary" onClick={hold.start}>
             <Play size={15} /> {t('motion.live.hold')}
           </button>
         )}
-        <button type="button" className="btn" disabled={!!tapBlock || tapping} onClick={() => live.sendTap()}>
-          <Hand size={15} /> {t('motion.live.tap')}
-        </button>
+        {canTap && !tapping && (
+          <button type="button" className="btn" onClick={() => live.sendTap()}>
+            <Hand size={15} /> {t('motion.mode.tap')}
+          </button>
+        )}
       </div>
       {hold.holding && hold.remaining != null && <div className="text-[12.5px] text-ink-3 num">{t('motion.run.seconds_left', { seconds: Math.ceil(hold.remaining) })}</div>}
-      {!hold.holding && hold.block && <div className="text-[12.5px] text-ink-3">{t(`motion.block.${hold.block}` as MessageKey)}</div>}
       {tap && (
         <>
           <Sep />
           <div className="flex items-center gap-2">
-            <Label>{t('motion.live.tap')}</Label>
+            <Label>{t('motion.mode.tap')}</Label>
             <span className="flex-1" />
             {!tapping && (
               <button type="button" className="iconbtn -my-1.5" title={t('common.close')} aria-label={t('common.close')} onClick={live.clearTap}>
@@ -129,8 +127,7 @@ export function LiveInspector({ live, loop, hold, tapBlock, opened, onOpen }: { 
           {tap.state === 'done' && <PeakList peaks={tap.peaks} />}
         </>
       )}
-      <ExcitationResults opened={opened} onOpen={onOpen} />
-    </>
+    </MotionSide>
   )
 }
 
@@ -293,7 +290,7 @@ export function ToolInspector({
         title: t('motion.tool_options.confirm_title', { tool: toolName(tool) }),
         body: (
           <MovesBody>
-            <p className="m-0">{homed ? moves(tool, o) : t('tune.shaketune.homes_first', { moves: moves(tool, o) })}</p>
+            <p className="m-0">{homed ? moves(tool, o) : t('tune.phase.homes_first', { moves: moves(tool, o) })}</p>
           </MovesBody>
         ),
         confirm: tool === 'input_shaper' ? t('motion.tool_options.calibrate') : t('motion.tool_options.run'),
@@ -315,7 +312,7 @@ export function ToolInspector({
     <>
       {tool === 'input_shaper' && (
         <>
-          <Label>{t('tune.shaketune.axis')}</Label>
+          <Label>{t('control.macro_steps.axis')}</Label>
           <Choices
             value={o.axis}
             onChange={set('axis')}
@@ -335,22 +332,21 @@ export function ToolInspector({
           <NumField label={t('tune.shaketune.max_speed')} value={o.maxSpeed} onChange={set('maxSpeed')} unit="mm/s" min={o.minSpeed + 1} max={600} />
           <NumField label={t('tune.shaketune.speed_increment')} value={o.speedIncrement} onChange={set('speedIncrement')} unit="mm/s" min={1} max={20} />
           <NumField label={t('tune.shaketune.size')} value={o.size} onChange={set('size')} unit="mm" min={50} max={300} />
-          <NumField label={t('tune.shaketune.accel')} value={o.accel} onChange={set('accel')} unit="mm/s²" min={100} max={20000} />
+          <NumField label={t('control.limits.acceleration')} value={o.accel} onChange={set('accel')} unit="mm/s²" min={100} max={20000} />
           <NumField label={t('tune.shaketune.z_height')} value={o.zHeight} onChange={set('zHeight')} unit="mm" min={1} max={200} />
         </div>
       )}
       {tool === 'axes_map' && (
         <div className="grid grid-cols-2 gap-2">
           <NumField label={t('common.speed')} value={o.mapSpeed} onChange={set('mapSpeed')} unit="mm/s" min={20} max={300} />
-          <NumField label={t('tune.shaketune.accel')} value={o.mapAccel} onChange={set('mapAccel')} unit="mm/s²" min={100} max={10000} />
+          <NumField label={t('control.limits.acceleration')} value={o.mapAccel} onChange={set('mapAccel')} unit="mm/s²" min={100} max={10000} />
           <NumField label={t('tune.shaketune.z_height')} value={o.zHeight} onChange={set('zHeight')} unit="mm" min={1} max={200} />
         </div>
       )}
     </>
   )
   return (
-    <>
-      <Head tool={tool} />
+    <MotionSide head={<Head tool={tool} />}>
       {running && progress ? (
         <div className="grid gap-2" aria-live="polite">
           <div className={`motion-bar ${progress.fraction == null ? 'busy' : ''}`}>
@@ -371,7 +367,7 @@ export function ToolInspector({
       {!running && <Advanced>{advanced}</Advanced>}
       <Saved tool={tool} />
       <RunList tool={tool} runs={runs} shown={shown} onOpen={onOpen} />
-    </>
+    </MotionSide>
   )
 }
 
@@ -409,21 +405,16 @@ function Saved({ tool }: { tool: ToolId }) {
 function RunList({ tool, runs, shown, onOpen }: { tool: ToolId; runs: ResultRun[]; shown: string | null; onOpen: (path: string) => void }) {
   const { loading } = useResults(tool)
   return (
-    <>
-      <Sep />
-      <Label>{t('motion.results')}</Label>
-      {loading && !runs.length ? (
-        <Spinner />
-      ) : runs.length ? (
-        <div className="grid gap-1">
-          {runs.map((r) => (
-            <ResultRow key={r.key} on={shown === r.key} time={r.time} note={runAxes(r)} onClick={() => onOpen(r.entries[0].path)} />
-          ))}
-        </div>
-      ) : (
-        <div className="text-[12.5px] text-ink-3">{t('tune.shaketune.no_results')}</div>
-      )}
-    </>
+    <PastRuns
+      title={t('motion.results')}
+      empty={loading ? <Spinner /> : <div className="text-[12.5px] text-ink-3">{t('tune.shaketune.no_results')}</div>}
+      runs={runs.map((r) => ({ key: r.key, time: r.time, note: runAxes(r) }))}
+      shown={shown}
+      onOpen={(key) => {
+        const run = runs.find((r) => r.key === key)
+        if (run) onOpen(run.entries[0].path)
+      }}
+    />
   )
 }
 

@@ -9,7 +9,7 @@ import { HeaterDialog } from '../box/HeaterDialog'
 import { SlotPanel } from '../box/SlotPanel'
 import { ToolMapDialog } from '../box/ToolMapDialog'
 import { FilamentRail } from '../box/FilamentRail'
-import { Operation } from '../box/Operation'
+import { Operation, PauseError } from '../box/Operation'
 import { Card, Notice, Toggle } from '../ui'
 import { boxCommands, slotByIndex, useBox, boxSwitch, QIDI_BOX_EXTERNAL_SLOT, type BoxState } from '../../state/box'
 import { useKlippyReady } from '../../state/printer'
@@ -41,7 +41,7 @@ export function BoxDeck() {
         fold={fold}
         icon={<BoxIcon size={14} />}
         title="QIDI Box"
-        asideClassName="flex items-center gap-0.5"
+        asideClassName="flex min-w-0 flex-1 items-center justify-end gap-0.5"
         aside={
           <>
             <UseBoxSwitch box={box} />
@@ -56,8 +56,9 @@ export function BoxDeck() {
         }
       >
         {/* Where the filament is first, then the chosen slot's spool, then every slot to choose from. */}
-        <div className="grid gap-3">
-          {box.task && <Operation box={box} />}
+        <div className="grid grid-cols-1 gap-3">
+          {(box.task || box.sent) && <Operation box={box} />}
+          {box.pauseError && <PauseError error={box.pauseError} />}
           <FilamentRail box={box} onSelect={setSelected} />
           {!box.flowPaused &&
             box.warnings.map((w) => (
@@ -85,7 +86,7 @@ export function BoxDeck() {
 
 export function FilamentLibraryLink() {
   return (
-    <a href={href('filaments')} className="iconbtn h-7 w-7" title={t('home.box.filament_library')} aria-label={t('home.box.filament_library')}>
+    <a href={href('filaments')} className="iconbtn h-7 w-7" title={t('box.filaments.library_title')} aria-label={t('box.filaments.library_title')}>
       <Disc3 size={15} />
     </a>
   )
@@ -101,8 +102,12 @@ function UseBoxSwitch({ box }: { box: BoxState }) {
   if (!shown) return null
   const label = t('box.settings.enable_box')
   return (
-    <label className="mr-1.5 flex items-center gap-2 text-[12.5px] font-semibold text-ink-2" title={locked && ready ? t('home.box.use_box_locked') : undefined}>
-      {label}
+    <label className="mr-1.5 flex min-w-0 flex-1 items-center gap-2 text-[12.5px] font-semibold text-ink-2" title={locked && ready ? t('home.box.use_box_locked') : label}>
+      {/* A label that doesn't fit wraps under this one line, out of sight, and leaves the switch beside the title. */}
+      <span className="flex h-5 min-w-0 flex-1 flex-wrap justify-end overflow-hidden leading-5 whitespace-nowrap">
+        <span className="h-5 w-px" />
+        <span>{label}</span>
+      </span>
       <Toggle checked={box.enabled} label={label} disabled={locked} onChange={(v) => send(boxCommands.setting('enable_box', v, box))} />
     </label>
   )

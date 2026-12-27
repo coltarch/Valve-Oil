@@ -1,13 +1,14 @@
 // Names and paths in Fluidd's collector expressions, e.g. printer.motion_report.live_velocity or
 // printer['tmc2209 extruder'].run_current.
 
+/** Each read of `printer` by a plain name in a collector, as the object's name. */
+const plainNames = (collector: string): string[] => [
+  ...[...collector.matchAll(/\bprinter\s*\.\s*([A-Za-z_$][\w$]*)/g)].map((m) => m[1]),
+  ...[...collector.matchAll(/\bprinter\s*\[\s*(['"`])(.+?)\1\s*\]/g)].map((m) => m[2]),
+]
+
 /** The Klipper objects a collector reads, so ones this page doesn't subscribe to can be queried. */
-export function referencedObjects(collector: string): string[] {
-  const out = new Set<string>()
-  for (const m of collector.matchAll(/\bprinter\s*\.\s*([A-Za-z_$][\w$]*)/g)) out.add(m[1])
-  for (const m of collector.matchAll(/\bprinter\s*\[\s*(['"`])(.+?)\1\s*\]/g)) out.add(m[2])
-  return [...out]
-}
+export const referencedObjects = (collector: string): string[] => [...new Set(plainNames(collector))]
 
 /**
  * Every object the collectors read, or null when one reads `printer` other than by a plain name (`printer[name]`,
@@ -16,10 +17,8 @@ export function referencedObjects(collector: string): string[] {
 export function collectorObjects(collectors: string[]): string[] | null {
   const out = new Set<string>()
   for (const c of collectors) {
-    const named = referencedObjects(c)
-    const uses = c.match(/\bprinter\b/g)?.length ?? 0
-    const plain = (c.match(/\bprinter\s*\.\s*[A-Za-z_$][\w$]*/g)?.length ?? 0) + (c.match(/\bprinter\s*\[\s*(['"`])(.+?)\1\s*\]/g)?.length ?? 0)
-    if (uses !== plain) return null
+    const named = plainNames(c)
+    if ((c.match(/\bprinter\b/g)?.length ?? 0) !== named.length) return null
     for (const o of named) out.add(o)
   }
   return [...out]

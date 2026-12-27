@@ -4,18 +4,17 @@
 // spools on the bed. The VO screen's Dry does the same, with the same wording.
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Square, Wind } from 'lucide-react'
-import { CancelButton, Dialog, SectionLabel, Stepper } from '../ui'
+import { Dialog, DialogActions, SectionLabel, Stepper } from '../ui'
 import { FilamentPicker } from '../box/FilamentPicker'
 import { libraryFilament } from '../box/filament-choices'
 import { toast } from '../toast'
-import { errorText } from '../../lib/browser'
 import { fmtDuration } from '../../lib/format'
 import { ensureFilamentLists, useBox } from '../../state/box'
 import { useNozzleFilaments } from '../../state/filament-library'
 import { BED_DRY_HOURS, BED_DRY_TEMP } from '../../state/filament-library-model'
 import { BED_DRY_FALLBACK, BED_DRY_STOP, bedDryCommand, bedDryValues, clampDryHours, clampDryTemp, defaultDryFilament, nextDryStep, toolheadFilamentId, type DryEvent, type DryStep } from '../../state/bed-dry'
 import { useBedDry, useBedDryHome, useBedDryLeft } from '../../state/job'
-import { runGcode, useKlippyReady } from '../../state/printer'
+import { useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
 import { send } from '../control/common'
 
@@ -72,13 +71,8 @@ function DryDialog({ onClose }: { onClose: () => void }) {
   }
   const start = async () => {
     go('confirm')
-    try {
-      await runGcode(bedDryCommand(values.temp, values.hours))
-    } catch (e) {
-      go('failed')
-      toast(errorText(e), 'error')
-      return
-    }
+    // Undefined is a command the printer refused, which `send` has shown as a toast.
+    if ((await send(bedDryCommand(values.temp, values.hours))) === undefined) return go('failed')
     go('started')
     // A dialog closed while the printer got ready still says to put the spools on the bed.
     if (!open.current) toast(t('home.dry.spools'))
@@ -86,14 +80,7 @@ function DryDialog({ onClose }: { onClose: () => void }) {
 
   const name = libraryFilament(database, filament)?.name ?? '—'
   const footer = {
-    form: (
-      <>
-        <CancelButton onClick={onClose} />
-        <button className="btn btn-primary" onClick={() => go('start')}>
-          {t('home.dry.start')}
-        </button>
-      </>
-    ),
+    form: <DialogActions onCancel={onClose} onConfirm={() => go('start')} label={t('home.dry.start')} />,
     check: (
       <>
         <button className="btn" onClick={() => go('back')}>
@@ -156,6 +143,16 @@ function DryDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** A small label with its value under it, on Home's print card. */
+export function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="lbl">{label}</div>
+      <div className="num text-[15px] font-semibold">{value}</div>
+    </div>
+  )
+}
+
 /** The running dry, on Home's print card: its temperature, the time left, and Stop. */
 export function DryRunning() {
   const dry = useBedDry()
@@ -165,14 +162,8 @@ export function DryRunning() {
   return (
     <div className="mt-1 grid gap-2.5">
       <div className="grid grid-cols-2 gap-2">
-        <div>
-          <div className="lbl">{t('common.temperature')}</div>
-          <div className="num text-[15px] font-semibold">{dry.temperature != null ? `${Math.round(dry.temperature)} °C` : '—'}</div>
-        </div>
-        <div>
-          <div className="lbl">{t('home.dry.time_left')}</div>
-          <div className="num text-[15px] font-semibold">{fmtDuration(left)}</div>
-        </div>
+        <Stat label={t('common.temperature')} value={dry.temperature != null ? `${Math.round(dry.temperature)} °C` : '—'} />
+        <Stat label={t('home.dry.time_left')} value={fmtDuration(left)} />
       </div>
       <button className="btn" disabled={!ready} onClick={() => void send(BED_DRY_STOP)}>
         <Square size={13} /> {t('common.stop')}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cellText,
+  csvHeader,
   HISTORY_COLUMNS,
   historyColumns,
   jobColors,
@@ -22,6 +23,7 @@ import {
   type Job,
   type TimelapseSettings,
 } from './logic'
+import { setLanguage } from '../../i18n'
 
 const job = (over: Partial<Job>): Job => ({
   job_id: '000001',
@@ -80,6 +82,29 @@ describe('history columns', () => {
       ['a', undefined],
       ['b', true],
     ])
+  })
+
+  it('drops no column when a stored list of the right length names one this table lacks', () => {
+    const cols = [
+      { key: 'a', label: 'A', kind: 'text' as const },
+      { key: 'b', label: 'B', kind: 'text' as const },
+    ]
+    expect(mergeColumns(cols, [{ value: 'b', visible: false }, { value: 'gone', visible: true }]).map((c) => [c.key, c.visible])).toEqual([
+      ['a', undefined],
+      ['b', false],
+    ])
+  })
+
+  it('labels a column in the language shown, and heads its CSV column in English', async () => {
+    const heading = (key: string) => {
+      const c = historyColumns([]).find((x) => x.key === key)!
+      return [c.label, csvHeader(c)]
+    }
+    const keys = ['status', 'metadata.slicer', 'metadata.printer_model', 'metadata.size']
+    expect(keys.map(heading)).toEqual([['Status', 'Status'], ['Slicer', 'Slicer'], ['Printer model', 'Printer model'], ['Size', 'Size']])
+    await setLanguage('es')
+    expect(keys.map(heading)).toEqual([['Estado', 'Status'], ['Laminador', 'Slicer'], ['Modelo de la impresora', 'Printer model'], ['Tamaño', 'Size']])
+    await setLanguage('en')
   })
 
   it('stores a toggle by replacing or adding the column entry', () => {

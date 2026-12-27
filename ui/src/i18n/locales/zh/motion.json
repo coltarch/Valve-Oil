@@ -1,9 +1,6 @@
 {
   "title": "运动",
   "tools": "运动工具",
-  "tool": {
-    "live": "实时"
-  },
   "results": "结果",
   "mode": {
     "live": "实时",
@@ -19,7 +16,6 @@
     "tap": "敲击测试"
   },
   "scope": {
-    "now": "现在",
     "seconds_ago": "−{{seconds}} s",
     "sum": "总和",
     "overflows_other": "<b>{{count}}</b> 次溢出",
@@ -41,7 +37,6 @@
     "hz": "{{value}} Hz",
     "stop": "停止",
     "hold": "保持",
-    "tap": "敲击测试",
     "tap_armed": "敲击工具头",
     "tap_recording": "正在录制",
     "tap_none": "未听到敲击",
@@ -59,14 +54,16 @@
     "offline": "实时视图未运行"
   },
   "run": {
-    "measuring": "正在测量",
     "shaking": "正在振动 {{axis}}",
     "belt": "皮带 {{belt}}",
     "speed": "{{angle}}° · {{speed}} mm/s",
     "moving": "正在移动 {{axis}}",
-    "analyzing": "正在分析",
     "seconds_left": "剩余 {{seconds}} 秒",
     "step_of": "第 {{step}} 步，共 {{steps}} 步"
+  },
+  "belt": {
+    "a": "A（上）",
+    "b": "B（下）"
   },
   "tool_options": {
     "axes_both": "X 和 Y",
@@ -90,7 +87,6 @@
     "strongest": "{{freq}} Hz · {{axis}}"
   },
   "veil": {
-    "connecting": "正在连接",
     "reconnecting": "正在重新连接",
     "paused": "实时视图已暂停",
     "resume": "继续",
@@ -122,7 +118,6 @@
     "damping": "阻尼 {{zeta}}",
     "recommended": "推荐",
     "max_accel": "最高 {{accel}} mm/s²",
-    "in_use_badge": "使用中",
     "use": "使用",
     "now_using": "正在使用 {{value}}"
   },

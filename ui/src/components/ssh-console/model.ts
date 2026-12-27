@@ -142,11 +142,11 @@ export function flaggedLines(lines: string[]): number[] {
   return lines.flatMap((l, i) => (stopsPrint(l) ? [i] : []))
 }
 
-/** Copied text: each line without the blanks the terminal pads it with. */
+/** Copied text: each line without the blanks at its end. The terminal ends lines with \r\n on Windows, which stays. */
 export function trimCopy(text: string): string {
   return text
     .split('\n')
-    .map((l) => l.replace(/[ \t]+$/, ''))
+    .map((l) => l.replace(/[ \t]+(?=\r?$)/, ''))
     .join('\n')
 }
 

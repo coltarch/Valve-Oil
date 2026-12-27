@@ -1,9 +1,8 @@
 import { Tablet } from 'lucide-react'
 import { useEffect } from 'react'
-import { Card, Choices, confirm, Spinner, Notice } from '../ui'
+import { Card, Choices, confirm, ErrorNotice, Spinner, Notice } from '../ui'
 import { Slider } from '../control/common'
-import { toast } from '../toast'
-import { errorText } from '../../lib/browser'
+import { attempt } from '../toast'
 import { BRIGHTNESS_MIN, SCREENSAVERS, SLEEP_CHOICES, useVoScreenBrightness, useVoScreenCaselightSleep, useVoScreenRgbSleep, useVoScreenSaver, useVoScreenSleep, useVoScreenSleepDuringPrint } from '../../state/vo-screen-settings'
 import { useBoxPresent } from '../../state/box'
 import { usePrinter } from '../../state/printer'
@@ -45,13 +44,8 @@ async function tryAgain() {
 }
 
 /** Saves one of the VO screen's settings, and says so when the printer refuses it. */
-async function saveDisplay<T>(save: (v: T) => Promise<void>, value: T) {
-  try {
-    await save(value)
-  } catch (e) {
-    toast(t('settings.touchscreen.display_failed', { error: errorText(e) }), 'error')
-  }
-}
+const saveDisplay = <T,>(save: (v: T) => Promise<void>, value: T) =>
+  attempt(() => save(value), (error) => t('settings.touchscreen.display_failed', { error }))
 
 function DisplaySettings() {
   const [level, setLevel, levelLoaded] = useVoScreenBrightness()
@@ -71,14 +65,14 @@ function DisplaySettings() {
   })
   return (
     <div className="grid divide-y divide-line border-t border-line pt-3">
-      <Row title={t('settings.touchscreen.brightness')} wide>
+      <Row title={t('control.outputs.brightness')} wide>
         <Slider
           value={level}
           min={BRIGHTNESS_MIN}
           max={100}
           step={5}
           disabled={!levelLoaded}
-          label={t('settings.touchscreen.brightness')}
+          label={t('control.outputs.brightness')}
           format={(v) => `${v}%`}
           onCommit={(v) => void saveDisplay(setLevel, v)}
         />
@@ -145,7 +139,7 @@ export function TouchscreenSettings() {
   const screen = s.status?.screen
   if (!screen)
     return (
-      <WaitingCard title={t('settings.touchscreen.title')} icon={<Tablet size={14} />} waiting={!s.status && !s.unavailable}>
+      <WaitingCard title={t('settings.sections.touchscreen.label')} icon={<Tablet size={14} />} waiting={!s.status && !s.unavailable}>
         {s.status ? t('settings.touchscreen.not_reported') : s.unavailable ? t('settings.touchscreen.unavailable') : t('settings.touchscreen.loading')}
       </WaitingCard>
     )
@@ -156,14 +150,14 @@ export function TouchscreenSettings() {
   const state = retrying ? 'retrying' : screen.running ?? 'none'
 
   return (
-    <Card title={t('settings.touchscreen.title')} icon={<Tablet size={14} />}>
-      <div className="grid gap-3">
+    <Card title={t('settings.sections.touchscreen.label')} icon={<Tablet size={14} />}>
+      <div className="grid grid-cols-1 gap-3">
         <ProgramState busy={retrying}>{t(`settings.touchscreen.state.${state}` as MessageKey)}</ProgramState>
 
         {screen.fallback && (
           <Notice tone="warn">
             <div>{t(`settings.touchscreen.fallback.${screen.fallback.reason}` as MessageKey)}</div>
-            {screen.fallback.error && <div className="mt-1 font-mono text-[12px] break-words">{screen.fallback.error}</div>}
+            {screen.fallback.error && <div className="mt-1 font-mono text-[12px] [overflow-wrap:anywhere]">{screen.fallback.error}</div>}
             <button className="btn btn-sm mt-2" disabled={screenRetryDisabled(s) || !screen.retry.allowed} onClick={tryAgain}>
               {s.screenRequest && <Spinner size={12} />}
               {t('common.try_again')}
@@ -173,11 +167,10 @@ export function TouchscreenSettings() {
         )}
 
         {failed && !retrying && <Notice tone="bad">{t('settings.touchscreen.retry_failed', { error: voSentence(failed) })}</Notice>}
-        {s.screenError && (
-          <Notice tone="bad" onClose={clearScreenError}>
-            {s.screenBlockedBy.length ? blockedText(s.screenBlockedBy) : t('settings.touchscreen.retry_failed', { error: voSentence(s.screenError) })}
-          </Notice>
-        )}
+        <ErrorNotice
+          error={s.screenError && (s.screenBlockedBy.length ? blockedText(s.screenBlockedBy) : t('settings.touchscreen.retry_failed', { error: voSentence(s.screenError) }))}
+          onClose={clearScreenError}
+        />
 
         <DisplaySettings />
       </div>

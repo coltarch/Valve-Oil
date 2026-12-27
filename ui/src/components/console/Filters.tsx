@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Check, Filter, Pencil, Plus, Trash2 } from 'lucide-react'
-import { CancelButton, Choices, Dialog, Field, Toggle, confirm } from '../ui'
+import { Choices, Dialog, DialogActions, Field, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
-import { usePopup, uuid } from '../../lib/browser'
+import { useAnchoredPopup } from '../../lib/anchored'
+import { uuid } from '../../lib/browser'
 import { validExpression, type ConsoleFilter, type ConsoleFilterType } from './model'
 import { useConsoleSettings } from './store'
 import { t, type MessageKey } from '../../i18n'
@@ -13,18 +14,18 @@ import { t, type MessageKey } from '../../i18n'
 /** The toolbar's filter button: Hide temp waits and each saved filter, on or off. */
 export function FilterMenu({ onManage, iconOnly = false }: { onManage: () => void; iconOnly?: boolean }) {
   const s = useConsoleSettings()
-  const { open, setOpen, ref } = usePopup()
+  const { open, setOpen, ref, button, popup } = useAnchoredPopup()
   const active = (s.hideTempWaits ? 1 : 0) + s.filters.filter((f) => f.enabled).length
   const toggle = (f: ConsoleFilter) => attempt(() => s.setFilters(s.filters.map((x) => (x.id === f.id ? { ...x, enabled: !x.enabled } : x))))
   return (
     <div className="relative inline-flex" ref={ref}>
-      <button type="button" className={`btn btn-sm ${active ? 'text-accent-ink' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={t('console.filters.filter')}>
+      <button ref={button} type="button" className={`btn btn-sm min-h-7 max-sm:px-2! ${active ? 'text-accent-ink' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={t('console.filters.filter')}>
         <Filter size={14} />
-        <span className={iconOnly ? 'sr-only' : 'max-sm:hidden'}>{t('console.filters.filter')}</span>
+        <span className={iconOnly ? 'sr-only' : 'max-xl:hidden'}>{t('console.filters.filter')}</span>
         {active > 0 && <span className="num text-[11px]">{active}</span>}
       </button>
       {open && (
-        <div className="menu top-[calc(100%+4px)] right-0 max-w-[min(320px,calc(100vw-24px))]" role="menu">
+        <div ref={popup} popover="manual" className="menu anchored max-w-[min(320px,calc(100vw-16px))] grid-cols-[minmax(0,1fr)]" role="menu">
           <Row on={s.hideTempWaits} label={t('console.filters.hide_temp_waits')} onClick={() => attempt(() => s.setHideTempWaits(!s.hideTempWaits))} />
           {s.filters.length > 0 && <div className="sep my-1" />}
           {s.filters.map((f) => (
@@ -44,7 +45,7 @@ function Row({ on, label, onClick }: { on: boolean; label: string; onClick: () =
   return (
     <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick}>
       <span className={`grid h-4 w-4 flex-none place-items-center rounded ${on ? 'bg-accent text-on-accent' : 'shadow-[inset_0_0_0_1.5px_var(--line-strong)]'}`}>{on && <Check size={12} strokeWidth={3} />}</span>
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
     </button>
   )
 }
@@ -90,17 +91,17 @@ export function FiltersDialog({ open, onClose }: { open: boolean; onClose: () =>
       {s.filters.length === 0 ? (
         <div className="rounded-lg border border-dashed border-line-strong p-4 text-center text-ink-3">{t('console.filters.empty')}</div>
       ) : (
-        <div className="grid gap-1.5">
+        <div className="grid grid-cols-1 gap-1.5">
           {s.filters.map((f) => (
             <div key={f.id} className="flex items-center gap-3 rounded-xl well px-3 py-2">
               <Toggle checked={f.enabled} onChange={(v) => attempt(() => s.setFilters(s.filters.map((x) => (x.id === f.id ? { ...x, enabled: v } : x))))} label={t('console.filters.use', { name: f.name })} />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{f.name}</div>
+                <div className="font-semibold wrap-anywhere">{f.name}</div>
                 <div className="truncate text-[12px] text-ink-3">
                   {typeLabel(f.type)}: <span className="font-mono">{f.value}</span>
                 </div>
               </div>
-              <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('console.filters.edit_named', { name: f.name })} title={t('common.edit')}>
+              <button className="iconbtn" onClick={() => setEdit({ ...f })} aria-label={t('common.edit_named', { name: f.name })} title={t('common.edit')}>
                 <Pencil size={15} />
               </button>
               <button className="iconbtn" onClick={() => remove(f)} aria-label={t('console.filters.remove_named', { name: f.name })} title={t('common.remove')}>
@@ -124,19 +125,12 @@ function FilterEditor({ filter, others, onCancel, onSave }: { filter: ConsoleFil
       open
       onClose={onCancel}
       title={f.id ? t('console.filters.edit') : t('console.filters.add')}
-      footer={
-        <>
-          <CancelButton onClick={onCancel} />
-          <button className="btn btn-primary" disabled={!ok} onClick={() => onSave({ ...f, name: f.name.trim() })}>
-            {t('common.save')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onCancel} onConfirm={() => onSave({ ...f, name: f.name.trim() })} disabled={!ok} label={t('common.save')} />}
     >
       <div className="grid gap-4">
         <label className="flex items-center justify-between gap-3">
-          <span className="font-semibold">{t('console.filters.enable')}</span>
-          <Toggle checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} label={t('console.filters.enable')} />
+          <span className="font-semibold">{t('common.enable')}</span>
+          <Toggle checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} label={t('common.enable')} />
         </label>
         <Field label={t('console.filters.name')}>
           <input className="field" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />

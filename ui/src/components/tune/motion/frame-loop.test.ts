@@ -122,8 +122,7 @@ describe('live data on demand', () => {
     d.resetHold()
     d.clearResponse()
     d.quiet()
-    d.reset()
-    expect(woken).toBe(6)
+    expect(woken).toBe(5)
   })
 
   it('snaps to the frame once the easing is too small to see, and reports it settled', () => {

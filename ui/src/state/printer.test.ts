@@ -1,50 +1,15 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-
 // Each RPC waits for an explicit answer so tests can interleave reconnects, notifications and slow history.
-type Call = { method: string; params?: Record<string, unknown>; resolve: (v: unknown) => void; reject: (e: Error) => void }
-const fake = vi.hoisted(() => ({
-  calls: [] as Call[],
-  handlers: new Map<string, (params: unknown[]) => void>(),
-  onState: null as ((s: string) => void) | null,
-}))
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { answer, fake, loadPrinter, take, tick } from './test-client'
 
-vi.mock('../moonraker/client', () => ({
-  resolveMoonrakerOrigin: () => 'http://printer.test',
-  MoonrakerClient: class {
-    call(method: string, params?: Record<string, unknown>) {
-      return new Promise((resolve, reject) => fake.calls.push({ method, params, resolve, reject }))
-    }
-    on(method: string, fn: (params: unknown[]) => void) {
-      fake.handlers.set(method, fn)
-    }
-    onState(fn: (s: string) => void) {
-      fake.onState = fn
-    }
-    connect() {}
-  },
-}))
+vi.mock('../moonraker/client', async () => (await import('./test-client')).clientMock)
 
-const tick = () => vi.advanceTimersByTimeAsync(0)
 const frame = () => vi.advanceTimersByTimeAsync(20)
-function take(method: string) {
-  const i = fake.calls.findIndex((c) => c.method === method)
-  if (i < 0) throw new Error(`no pending ${method}; pending: ${fake.calls.map((c) => c.method).join(', ')}`)
-  return fake.calls.splice(i, 1)[0]
-}
-async function answer(method: string, value: unknown) {
-  take(method).resolve(value)
-  await tick()
-}
 const READY_INFO = { klippy_state: 'ready', components: [], registered_directories: [], warnings: [] }
 const SETTINGS = { status: { gcode: { commands: { M104: {} } }, configfile: { settings: { extruder: { max_temp: 280 } } } } }
 
 async function load() {
-  vi.resetModules()
-  fake.calls.length = 0
-  fake.handlers.clear()
-  vi.stubGlobal('__APP_VERSION__', 'test')
-  vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn, 0))
-  const mod = await import('./printer')
+  const mod = await loadPrinter()
   mod.startPrinterConnection()
   fake.onState?.('open')
   return mod
@@ -79,6 +44,13 @@ it('opens with safety settings without waiting for identification or temperature
   expect(ready).toHaveBeenCalledOnce()
   expect(fake.calls.map((c) => c.method)).toEqual(expect.arrayContaining(['server.connection.identify', 'server.temperature_store']))
   expect(fake.calls.some((c) => c.method === 'server.gcode_store')).toBe(false)
+})
+
+it('subscribes to the state of Pause at layer and the bed screws from the first page on', async () => {
+  await load()
+  await answer('server.info', READY_INFO)
+  await answer('printer.objects.list', { objects: ['bed_screws', 'gcode_macro SET_PRINT_STATS_INFO', 'gcode_macro OTHER'] })
+  expect(Object.keys(take('printer.objects.subscribe').params?.objects as object)).toEqual(['bed_screws', 'gcode_macro SET_PRINT_STATS_INFO'])
 })
 
 it('waits for the status snapshot even when configuration arrives first', async () => {
@@ -310,12 +282,29 @@ it("samples the motor drivers' temperatures, with a gap while a motor is off", a
   expect(printer.get().temps.extruder.temperatures).toEqual([219, 220, 220, 220])
 })
 
+it("samples the Max 4's closed-loop drivers from the two fields the page uses, with a gap while one is silent", async () => {
+  const { printer } = await load()
+  await answer('server.info', READY_INFO)
+  await answer('printer.objects.list', { objects: ['closed_loop x', 'closed_loop y'] })
+  const fields = ['temperature', 'stored_faults']
+  const sub = take('printer.objects.subscribe')
+  expect(sub.params).toEqual({ objects: { 'closed_loop x': fields, 'closed_loop y': fields } })
+  sub.resolve({ status: { 'closed_loop x': { temperature: 41, stored_faults: [] }, 'closed_loop y': { temperature: null, stored_faults: null } } })
+  await tick()
+  await answer('printer.objects.query', SETTINGS)
+  await answer('server.temperature_store', { 'closed_loop x': { temperatures: [39, 40] }, 'closed_loop y': { temperatures: [38, null] } })
+  await vi.advanceTimersByTimeAsync(1000)
+  await frame()
+  expect(printer.get().temps['closed_loop x'].temperatures).toEqual([39, 40, 41])
+  expect(printer.get().temps['closed_loop y'].temperatures).toEqual([38, 0, 0])
+})
+
 it("subscribes box_extras without its boxes list when the Box controller carries them, and in full without it", async () => {
   const { partlySubscribed } = await load()
   await answer('server.info', READY_INFO)
   await answer('printer.objects.list', { objects: ['multi_color_controller', 'box_extras', 'extruder'] })
   expect(fake.calls.find((c) => c.method === 'printer.objects.subscribe')?.params).toEqual({
-    objects: { multi_color_controller: null, box_extras: ['box_button_state', 'b_endstop_state'], extruder: null },
+    objects: { multi_color_controller: null, box_extras: ['b_endstop_state'], extruder: null },
   })
   expect(partlySubscribed('box_extras') && !partlySubscribed('multi_color_controller')).toBe(true)
 
@@ -365,7 +354,7 @@ function stubPage() {
   return { hide: () => set('hidden'), show: () => set('visible') }
 }
 
-const PRINTING_OBJECTS = ['webhooks', 'tmc2209 stepper_x', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'box_extras', 'vo_printer_warnings', 'mcu']
+const PRINTING_OBJECTS = ['webhooks', 'tmc2209 stepper_x', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'box_extras', 'vo_printer_warnings', 'vo_box_motion', 'mcu']
 // Nothing on the page reads these from the subscription.
 const UNREAD = ['webhooks', 'tmc2209 stepper_x']
 const FULL = PRINTING_OBJECTS.filter((o) => !UNREAD.includes(o))
@@ -402,7 +391,7 @@ it('subscribes to the slim set, twice, once the tab has been hidden for the dela
     virtual_sdcard: ['progress'],
     display_status: ['progress'],
     vo_printer_warnings: null,
-    box_extras: ['box_button_state'],
+    vo_box_motion: ['task', 'busy'],
   }
   expect(take('printer.objects.subscribe').params).toEqual({ objects: slim })
   // The state explorer and Diagnostics query whatever the slim subscription doesn't carry whole.
@@ -490,6 +479,11 @@ it('lists only the slim objects the printer has', async () => {
 it("keeps the Box's blank spool tag questions in a hidden tab, and not its tag jobs", async () => {
   const { hiddenSubscription } = await load()
   expect(hiddenSubscription(['vo_box_rfid'])).toEqual({ vo_box_rfid: ['blank_tags'] })
+})
+
+it("keeps the Box flow and slot moves in a hidden tab, and not the motion settings", async () => {
+  const { hiddenSubscription } = await load()
+  expect(hiddenSubscription(['vo_box_motion'])).toEqual({ vo_box_motion: ['task', 'busy'] })
 })
 
 it('narrows again after a Klipper restart while the tab stays hidden', async () => {

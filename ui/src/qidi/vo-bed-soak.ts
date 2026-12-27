@@ -1,7 +1,7 @@
 // Ported from the Valve Oil Fluidd fork (GPL-3.0), src/util/vo-bed-soak.ts at
 // github.com/thelegendtubaguy/fluidd qidi@6405679, with the fork's Klipper status types for vo_bed_soak
 // (src/typings/klipper.d.ts) added at the end. Valve Oil UI is now its source.
-import { isRecord, num } from '../lib/json'
+import { isRecord, num, records } from '../lib/json'
 
 /**
  * Run files of Valve Oil's bed soak test (vo_bed_soak).
@@ -67,7 +67,6 @@ export interface BedSoakSettings {
   stop_when_settled: boolean;
   keep_heating: boolean;
   limits: Partial<VoBedSoakLimits>;
-  check_point: [number, number] | null;
 }
 
 export interface BedSoakRetriedPoint {
@@ -102,11 +101,6 @@ export interface BedSoakMesh {
   used: boolean;
   retried: BedSoakRetriedPoint[];
   out_of_line: BedSoakOutOfLinePoint[];
-  check: {
-    before: number | null;
-    after: number | null;
-    jump: number | null;
-  } | null;
 }
 
 export interface BedSoakJump {
@@ -199,61 +193,38 @@ const parseSettings = (line: Record<string, unknown>): BedSoakSettings | null =>
     time_limit: num(line.time_limit),
     stop_when_settled: line.stop_when_settled === true,
     keep_heating: line.keep_heating === true,
-    limits: isRecord(line.limits) ? line.limits as Partial<VoBedSoakLimits> : {},
-    check_point: pair(line.check_point)
+    limits: isRecord(line.limits) ? line.limits as Partial<VoBedSoakLimits> : {}
   }
 }
 
-const parseRetried = (value: unknown): BedSoakRetriedPoint[] => (
-  Array.isArray(value)
-    ? value
-      .filter(isRecord)
-      .map(point => ({
-        x: num(point.x) ?? 0,
-        y: num(point.y) ?? 0,
-        row: num(point.row) ?? -1,
-        col: num(point.col) ?? -1,
-        tries: num(point.tries) ?? 0,
-        spread: num(point.spread) ?? 0
-      }))
-      .filter(point => point.row >= 0 && point.col >= 0)
-    : []
-)
+const parseRetried = (value: unknown): BedSoakRetriedPoint[] => records(value)
+  .map(point => ({
+    x: num(point.x) ?? 0,
+    y: num(point.y) ?? 0,
+    row: num(point.row) ?? -1,
+    col: num(point.col) ?? -1,
+    tries: num(point.tries) ?? 0,
+    spread: num(point.spread) ?? 0
+  }))
+  .filter(point => point.row >= 0 && point.col >= 0)
 
-const parseOutOfLine = (value: unknown): BedSoakOutOfLinePoint[] => (
-  Array.isArray(value)
-    ? value
-      .filter(isRecord)
-      .map(point => ({
-        row: num(point.row) ?? -1,
-        col: num(point.col) ?? -1,
-        change: num(point.change) ?? 0
-      }))
-      .filter(point => point.row >= 0 && point.col >= 0)
-    : []
-)
+const parseOutOfLine = (value: unknown): BedSoakOutOfLinePoint[] => records(value)
+  .map(point => ({
+    row: num(point.row) ?? -1,
+    col: num(point.col) ?? -1,
+    change: num(point.change) ?? 0
+  }))
+  .filter(point => point.row >= 0 && point.col >= 0)
 
-const parseTemps = (value: unknown): BedSoakTemp[] => (
-  Array.isArray(value)
-    ? value
-      .filter((sample): sample is unknown[] => Array.isArray(sample) && num(sample[0]) != null)
-      .map(sample => [num(sample[0]) ?? 0, num(sample[1]), num(sample[2])])
-    : []
-)
+const parseTemps = (value: unknown): BedSoakTemp[] => (Array.isArray(value) ? value : [])
+  .filter((sample): sample is unknown[] => Array.isArray(sample) && num(sample[0]) != null)
+  .map(sample => [num(sample[0]) ?? 0, num(sample[1]), num(sample[2])])
 
 const parseMesh = (line: Record<string, unknown>): BedSoakMesh | null => {
   const index = num(line.index)
   const time = num(line.time)
 
   if (index == null || time == null || !isMatrix(line.matrix)) return null
-
-  const check = isRecord(line.check)
-    ? {
-        before: num(line.check.before),
-        after: num(line.check.after),
-        jump: num(line.check.jump)
-      }
-    : null
 
   return {
     index,
@@ -267,8 +238,7 @@ const parseMesh = (line: Record<string, unknown>): BedSoakMesh | null => {
     speed: num(line.speed),
     used: line.used !== false,
     retried: parseRetried(line.retried),
-    out_of_line: parseOutOfLine(line.out_of_line),
-    check
+    out_of_line: parseOutOfLine(line.out_of_line)
   }
 }
 

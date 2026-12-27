@@ -22,6 +22,7 @@
     "stop": "停止",
     "working": "Box が動作中です",
     "retry_hint_no_box": "「再試行」でこの手順をもう一度実行し、「停止」で操作を終了します。",
+    "waiting_printer": "プリンターを待っています",
     "waiting_filament": "ツールヘッドでフィラメントを待っています",
     "waiting_filament_hint": "外部スプールのフィラメントを、エクストルーダーがつかむまでツールヘッドに押し込んでください。ツールヘッドのセンサーが検出すると、ロードが自動的に続行されます。",
     "nozzle_reading": "{{temp}} / {{target}} °C",
@@ -102,41 +103,35 @@
   "motion": {
     "title": "ロード/アンロードの動作",
     "labels": {
-      "approach_speed": "アプローチ速度",
       "hub_speed": "ハブ送り速度",
+      "hub_accel": "ハブ送り加速度",
       "fast_length": "高速送りの長さ",
       "fast_speed": "高速送りの速度",
-      "fast_speed_1": "高速送りの速度 1",
-      "fast_speed_2": "高速送りの速度 2",
+      "approach_speed": "アプローチ速度",
       "load_accel": "ロード加速度",
-      "park_speed": "退避速度",
-      "unload_accel": "アンロード加速度",
       "unload_extruder_length": "エクストルーダーの引き戻し",
       "unload_speed": "アンロード速度",
-      "unload_speed_1": "アンロード速度 1",
-      "unload_speed_2": "アンロード速度 2"
+      "unload_accel": "アンロード加速度",
+      "park_length": "退避距離",
+      "park_speed": "退避速度",
+      "park_accel": "退避加速度",
+      "feed_speed": "送り出し速度",
+      "feed_length": "送り出し距離"
     },
-    "vendor_keys": "メーカーの動作キーが基準値を変更しています: {{keys}}",
-    "reset_all_confirm": "Box の動作設定とスロットごとの上書きをすべてメーカーの値にリセットしますか？",
+    "reset_all_confirm": "Box の動作設定とスロットごとの上書きをすべて既定値にリセットしますか？",
     "reset_slot": "スロットをリセット",
     "reset_slot_confirm": "スロット {{slot}} の上書きをすべてクリアしますか？",
+    "slot_same": "全スロットと同じ",
     "saved_invalid": "保存されている値 {{value}} は無効です。「適用」でクリアされます",
     "whole_number": "整数 {{range}}",
-    "slot_override": "スロットごとの上書き",
-    "summary": "ロード {{fast_length}} mm @ {{fast_speed_1}}/{{fast_speed_2}} → {{approach_speed}} mm/s、加速度 {{load_accel}}。アンロード {{unload_speed_1}}/{{unload_speed_2}} mm/s、加速度 {{unload_accel}}",
-    "load_error": "ロード: {{error}}",
-    "unload_error": "アンロード: {{error}}",
-    "unavailable": "Box の動作設定は利用できません",
     "locked": "印刷中は編集できません。",
-    "global_hint": "すべてのスロットに適用。空欄の項目はメーカーの値を使います。",
+    "global_hint": "すべてのスロットに適用。空欄の項目は既定値を使います。",
     "slot_hint": "空欄の項目は全体設定に従います。"
   },
   "tools": {
-    "title": "ツール",
-    "unavailable_printing": "印刷中は利用できません"
+    "title": "ツール"
   },
   "picker": {
-    "material": "材料",
     "brand": "ブランド",
     "custom_color": "カスタムカラー",
     "same_as": "同じ",
@@ -205,7 +200,6 @@
     "no_toolhead_sensor": "ロードとアンロードにはツールヘッドのフィラメントセンサーが必要ですが、Klipper から値が報告されていません。",
     "at_toolhead": "ツールヘッドまでロード済み",
     "not_at_toolhead": "未ロード",
-    "tangled": "絡まり",
     "tangled_hint": "フィラメントの絡まりを解いてから、「絡まりを解除」を押してください。",
     "clear_tangled": "絡まりを解除",
     "tag_reader": {
@@ -218,7 +212,6 @@
   },
   "tool_map": {
     "default": "既定",
-    "intro": "ツール交換時や、独自の割り当てを持たない印刷で、各ツールがロードするスロットを選びます。印刷ダイアログでは、開始する印刷ごとに割り当てを設定し直します。",
     "locked": "ツールの割り当てはプリンターが待機中のときに変更できます。",
     "slot_for": "{{tool}} のスロット",
     "not_mapped": "未割り当て"
@@ -241,12 +234,10 @@
   },
   "filaments": {
     "title": "フィラメント",
-    "unavailable": "フィラメントライブラリを読み取れませんでした。プリンターを再起動し、このメッセージが消えない場合は Valve Oil を再インストールしてください。",
     "import_button": "インポート",
     "export": "エクスポート",
     "search_label": "フィラメントを検索",
     "yours": "ユーザー定義",
-    "none": "表示できるフィラメントライブラリがありません。",
     "no_match": "一致するフィラメントはありません。",
     "no_heating": "加熱なし",
     "box_temp": "Box {{temp}} °C",
@@ -278,7 +269,6 @@
       "at_least": "{{n}} 以上",
       "range": "{{min}}〜{{max}}",
       "whole": "整数のみ",
-      "vendor": "ブランド",
       "type": "種類",
       "nozzle_min": "ノズル最低",
       "nozzle_max": "ノズル最高",

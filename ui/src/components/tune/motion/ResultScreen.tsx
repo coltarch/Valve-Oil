@@ -27,7 +27,7 @@ export const ResultScreen = memo(function ResultScreen({ tool, run, busy, shaper
           {TOOL_ICONS[tool]}
           {toolName(tool)}
         </span>
-        {run && <span className="motion-stat num">{t('motion.result.run', { time: fmtDateTime(run.time / 1000), axes: runAxes(run) })}</span>}
+        {run && <span className="motion-stat num">{runAxes(run) ? t('motion.result.run', { time: fmtDateTime(run.time / 1000), axes: runAxes(run) }) : fmtDateTime(run.time / 1000)}</span>}
         <span className="flex-1" />
         {run && <RunActions run={run} onDeleted={onDeleted} />}
       </div>
@@ -67,7 +67,7 @@ function RunActions({ run, onDeleted }: { run: ResultRun; onDeleted: () => void 
   return (
     <span className="flex items-center gap-1">
       {run.entries.map((e) => (
-        <a key={e.path} className={`iconbtn ${run.entries.length > 1 ? "w-auto! grid-flow-col gap-0.5 px-1.5" : ""}`} href={resultUrl(e.path)} download={e.filename} title={t('common.download')} aria-label={t('tune.shaketune.download_named', { name: e.filename })}>
+        <a key={e.path} className={`iconbtn ${run.entries.length > 1 ? "w-auto! grid-flow-col gap-0.5 px-1.5" : ""}`} href={resultUrl(e.path)} download={e.filename} title={t('common.download')} aria-label={t('system.logs.download_named', { name: e.filename })}>
           <Download size={16} />
           {run.entries.length > 1 && <span className="text-[11px] font-bold">{e.label?.toUpperCase()}</span>}
         </a>
@@ -79,7 +79,7 @@ function RunActions({ run, onDeleted }: { run: ResultRun; onDeleted: () => void 
   )
 }
 
-function Empty({ tool }: { tool: ToolId }) {
+export function Empty({ tool }: { tool: ToolId | 'chopper' | 'phase' }) {
   return (
     <div className="grid place-items-center px-4 py-16 text-center">
       <p className="m-0 max-w-[46ch] text-[14px] text-ink-2">{t(`motion.empty.${tool}` as MessageKey)}</p>
@@ -145,7 +145,7 @@ function ShaperRun({ run, busy, shapers }: { run: ResultRun; busy: boolean; shap
   const allUsed = used.every(Boolean)
   const unsaved = axes.some((a) => pending.has(a.axis))
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {allUsed && !unsaved ? (
         <Notice tone="good" icon={<CircleCheck size={16} />}>
           {t('motion.shaper.done')}
@@ -167,7 +167,7 @@ function ShaperRun({ run, busy, shapers }: { run: ResultRun; busy: boolean; shap
           {t('motion.shaper.not_used')}
         </Notice>
       )}
-      <div className={`grid gap-3 ${axes.length > 1 ? 'md:grid-cols-2' : ''}`}>
+      <div className={`grid grid-cols-1 gap-3 ${axes.length > 1 ? '@xl:grid-cols-2' : ''}`}>
         {axes.map((a) => (
           <AxisChoice key={a.axis} axis={a.axis} data={a.data} inUse={shapers[a.axis]} busy={busy} />
         ))}
@@ -219,8 +219,8 @@ function AxisChoice({ axis, data, inUse, busy }: { axis: 'x' | 'y'; data: InputS
         const on = usesShaper(inUse, o.shaper)
         return (
           <div key={o.key} className={`motion-shaper-option ${on ? 'on' : ''}`}>
-            <div className="grid min-w-0 gap-0.5">
-              <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-3">
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <span className="flex flex-wrap items-center gap-x-1.5 text-[12.5px] font-semibold text-ink-3">
                 {o.label}
                 {o.recommended && options.length > 1 && <span className="pill tone-accent">{t('motion.shaper.recommended')}</span>}
               </span>
@@ -231,7 +231,7 @@ function AxisChoice({ axis, data, inUse, busy }: { axis: 'x' | 'y'; data: InputS
             </div>
             {on ? (
               <span className="pill tone-good flex-none">
-                <Check size={13} /> {t('motion.shaper.in_use_badge')}
+                <Check size={13} /> {t('motion.shaper.in_use')}
               </span>
             ) : (
               <button type="button" className="btn btn-sm flex-none" disabled={busy || !!sending} onClick={() => use(o)}>

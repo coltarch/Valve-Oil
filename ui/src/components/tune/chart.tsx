@@ -1,6 +1,7 @@
-// What the Tune charts share besides ../chart.tsx: the series colours, round axis steps, value formatting, legends, and
-// the readout's rows.
+// What the Tune charts share besides ../chart.tsx: the series colours, round axis steps, value formatting, axis labels,
+// legends, and the readout's rows.
 import type { ReactNode } from 'react'
+import { AxisText } from '../chart'
 
 export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-7)', 'var(--series-8)', 'var(--series-9)']
 
@@ -23,6 +24,27 @@ export function fmtValue(v: number) {
 
 /** A number with its sign: +3.2, −0.4, 0.0. */
 export const signed = (v: number, digits: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`
+
+/** The labels under a plot whose bottom is `y`. */
+export function XTicks({ ticks, at, y, label }: { ticks: number[]; at: (v: number) => number; y: number; label: (v: number) => ReactNode }) {
+  return ticks.map((v) => (
+    <AxisText key={v} x={at(v)} y={y + 15} textAnchor="middle">
+      {label(v)}
+    </AxisText>
+  ))
+}
+
+/** The labels left of a plot that starts at `x`, with gridlines across to `to` when it's given. */
+export function YTicks({ ticks, at, x, to, label }: { ticks: number[]; at: (v: number) => number; x: number; to?: number; label: (v: number) => ReactNode }) {
+  return ticks.map((v) => (
+    <g key={v}>
+      {to != null && <line x1={x} x2={to} y1={at(v)} y2={at(v)} stroke="var(--line)" />}
+      <AxisText x={x - 6} y={at(v) + 4} textAnchor="end">
+        {label(v)}
+      </AxisText>
+    </g>
+  ))
+}
 
 /** One line of a readout: the series' colour, its value, and its name. */
 export function TipRow({ color, value, children }: { color: string; value: string; children: ReactNode }) {

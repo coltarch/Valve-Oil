@@ -31,19 +31,22 @@
 
 .th-fold { border-top: 1px solid var(--line); margin-top: 12px; }
 .th-fold + .th-fold { margin-top: 0; }
-.th-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 11px 0; border: 0; background: none; color: var(--ink-3); text-align: left; min-width: 0; }
+.th-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 11px 0; border: 0; background: none; color: var(--ink-3); text-align: left; min-width: 0; }
 .th-head:hover:not(:disabled) .section-label { color: var(--ink); }
 .th-head .chev { flex: none; transition: transform 0.15s; }
 .th-head[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .th-head:disabled { cursor: default; }
 .th-head:disabled .chev { opacity: 0.35; }
-.th-head .sum { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 12px; font-weight: 500; color: var(--ink-3); }
-.th-body { padding: 0 0 14px; }
+/* The summary takes a line of its own when the title leaves it too little room for its longest word. */
+.th-head .sum { flex: 1 1 110px; min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.th-head .sum:empty { display: none; }
+.th-body { padding: 0 0 14px; container-type: inline-size; }
 
 .th-move { display: grid; grid-template-columns: minmax(74px, min-content) minmax(0, 1fr) 64px; align-items: center; gap: 10px; }
 .th-move .jw { max-width: 280px; justify-self: center; }
 .zrock { display: flex; flex-direction: column; gap: 2px; align-self: stretch; justify-content: center; }
 .zrock .cap, .steprock .cap { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); text-align: center; padding: 2px 0; }
+.zrock .cap { letter-spacing: 0; }
 .steprock .cap .unit { text-transform: none; letter-spacing: 0; font-weight: 600; }
 .zrock button { display: flex; align-items: center; justify-content: center; gap: 3px; height: 34px; border: 0; background: var(--inset); color: var(--ink-2); font-size: 12px; font-weight: 700; }
 .zrock button:first-of-type { border-radius: 10px 10px 3px 3px; }
@@ -70,7 +73,7 @@
   .th-extrude .seg { grid-column: 1; }
 }
 
-.th-tune { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px 10px; container-type: inline-size; }
+.th-tune { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px 10px; }
 .th-tune > .k { display: grid; justify-items: start; gap: 1px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); align-self: center; }
 .th-tune > .k:first-child { align-self: start; padding-top: 8px; }
 .th-reset { border: 0; background: none; padding: 0; font-size: 11px; font-weight: 600; color: var(--accent-ink); }
@@ -78,8 +81,15 @@
 .th-zoff { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; }
 .th-zoff .v { min-width: 84px; text-align: center; font-size: 18px; font-weight: 700; }
 .th-zoff .v small { margin-left: 3px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
-@container (max-width: 320px) {
+@container (max-width: 340px) {
   .th-tune-z-label, .th-tune-z-controls { grid-column: 1 / -1; }
+}
+/* A narrow card gives each control the whole row, under its name. */
+@container (max-width: 300px) {
+  .th-tune { grid-template-columns: minmax(0, 1fr); row-gap: 5px; }
+  .th-tune > .k { display: flex; justify-content: space-between; align-items: baseline; }
+  .th-tune > .k:first-child { padding-top: 0; }
+  .th-tune > .k:not(:first-child) { margin-top: 7px; }
 }
 @container (max-width: 370px) {
   .th-zoff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -124,8 +134,33 @@
 .steprock > button.motoroff:hover:not(:disabled) { background: var(--hover-2); color: var(--ink); }
 .steprock > button:is(.nohome, .homeall, .motoroff):disabled { opacity: 0.45; }
 
+/* In a narrow card the step sizes and the homing buttons take two rows above the wheel, so the wheel stays large enough
+   to press. Each homing button has its own place, kept while it's hidden. */
+@container (max-width: 300px) {
+  .th-move { grid-template-columns: minmax(0, 1fr) 64px; }
+  .steprock { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steprock .cap { grid-column: 1 / -1; text-align: start; }
+  .steprock > button:nth-of-type(1) { border-radius: 10px 3px 3px 10px; }
+  .steprock > button:nth-of-type(3) { border-radius: 3px 10px 10px 3px; }
+  .steprock > button:is(.homeall, .nohome, .motoroff), .steprock > .action-width > span { grid-row: 3; margin: 4px 0 0; padding: 7px 2px; }
+  .steprock > button.homeall { grid-column: 1; }
+  .steprock > button.nohome { grid-column: 2; }
+  .steprock > button.motoroff { grid-column: 3; }
+  .steprock > .action-width { display: contents; }
+  .steprock > .action-width > span { grid-column: 2; height: auto; padding-top: 24px; }
+  .steprock > .action-width > span:last-child { grid-column: 3; }
+}
+
 /* The temperatures card: a table of heaters, then sensor groups. Narrow cards drop the trend, then the little charts. */
 .tc { display: flex; flex-direction: column; container-type: inline-size; }
+.tc-acts { display: contents; }
+/* A narrow card keeps Chart beside the title, as its icon, and the other actions under them. */
+@container (max-width: 328px) {
+  .tc h3.card-title > .aside { display: contents; }
+  .tc h3 .tc-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 6px; order: 1; }
+  .tc h3 .tc-chart { min-height: 24px; margin-left: auto; }
+  .tc h3 .tc-chart > span { display: none; }
+}
 /* Fixed columns, so a changing trend or temperature never moves Target out from under a click. The heater's name takes
  * what's left; the trend has room for its longest text and cuts off anything longer. */
 .tc-tab { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -154,7 +189,7 @@
 .spark { display: block; margin-left: auto; padding: 3px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .spark:hover, .spark:focus-visible { background: var(--hover-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
 @container (max-width: 520px) { .tc-tab .pbar { display: none; } .tc-tab th.tc-pw { width: 56px; } }
-@container (max-width: 400px) { .tc-tab .tc-trend { display: none; } }
+@container (max-width: 459px) { .tc-tab .tc-trend { display: none; } }
 @container (max-width: 350px) { .tc-tab .tc-pw { display: none; } }
 @container (max-width: 300px) { .tc-tab .tc-hist { display: none; } }
 
@@ -170,7 +205,13 @@
 .tc-tgt:not(.set):not(:focus-within) .arrow { visibility: hidden; }
 
 .tc-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 14px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-@container (min-width: 400px) { .tc-groups.row { grid-template-columns: var(--tc-cols); } }
+@container (min-width: 460px) { .tc-groups.row { grid-template-columns: var(--tc-cols); } }
+/* Two groups a row, with the printer's, when it's left on a row of its own, in two columns across it. */
+@container (min-width: 294px) and (max-width: 459px) {
+  .tc-groups.own { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-groups.own > :last-child { grid-column: 1 / -1; }
+  .tc-groups.own > :last-child .rows { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); column-gap: 14px; }
+}
 .tc-groups.solo .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 14px; }
 .tc-group { min-width: 0; }
 .tc-group h4 { margin: 0 0 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-3); }
@@ -277,6 +318,7 @@
 .oc-light + .oc-light { border-top: 1px solid var(--line); padding-top: 12px; }
 .oc-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; }
 .oc-row > .section-label { font-size: 10.5px; }
+@container (max-width: 300px) { .oc-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 .oc-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 @container (max-width: 300px) { .oc-fxs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .oc-fx { display: grid; gap: 5px; min-width: 0; padding: 6px 6px 5px; border: 0; border-radius: 9px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line);
@@ -289,3 +331,18 @@
 .led-strip > i { display: block; height: 12px; border-radius: 2px; background: var(--inset); }
 .led-strip.mini { gap: 1.5px; padding: 2px; border-radius: 4px; }
 .led-strip.mini > i { height: 6px; border-radius: 1.5px; }
+
+/* ---- the print card ---- */
+/* Equal buttons on one row, or on more when their words don't fit. A narrow card puts each icon above its word. */
+.job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.job-actions > button { flex: 1 1 0; min-width: min-content; }
+@container (max-width: 300px) {
+  .job-actions > button { padding-block: 8px; }
+  .job-actions > button:not(.hold), .job-actions > .hold > span:not(.hold-fill) { flex-direction: column; gap: 3px; }
+}
+
+/* A fingertip reaches a little past these small buttons, without them looking larger. */
+@media (pointer: coarse) {
+  .card-fold, .th-reset, .th-chips button { position: relative; }
+  .card-fold::after, .th-reset::after, .th-chips button::after { content: ''; position: absolute; inset: -10px 0; }
+}

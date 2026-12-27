@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, Camera, ChevronLeft, ChevronRight, Film, Folder, FolderSync, Info, KeyRound, Layers, Move, Printer, Puzzle, RefreshCw, SlidersHorizontal, Tablet, Thermometer, Wifi } from 'lucide-react'
 import { Spinner } from '../components/ui'
 import { DashboardPage, regionPage, type Placement } from '../dashboard'
@@ -74,20 +74,20 @@ export function SettingsScreen() {
           <ChevronLeft size={20} />
         </a>
         <span className="lg:hidden">{sectionLabel(current)}</span>
-        <span className="hidden lg:inline">{t('settings.screen.title')}</span>
+        <span className="hidden lg:inline">{t('app.nav.settings')}</span>
       </span>
-    ) : t('settings.screen.title'),
+    ) : t('app.nav.settings'),
     regions: {
       navigation: () => (
-        <nav className="grid gap-1.5" aria-label={t('settings.screen.sections')}>
+        <SectionList beside={wide} open={current?.id}>
           {sections.map((s) => (
-            <NavRow key={s.id} href={href('settings', s.id)} icon={s.icon} title={sectionLabel(s)} sub={sectionSub(s)} on={(current ?? (sub ? undefined : sections[0]))?.id === s.id} />
+            <NavRow key={s.id} href={href('settings', s.id)} icon={s.icon} title={sectionLabel(s)} sub={wide ? undefined : sectionSub(s)} on={(current ?? (sub ? undefined : sections[0]))?.id === s.id} />
           ))}
-          <UpdatesLink />
-        </nav>
+          <UpdatesLink beside={wide} />
+        </SectionList>
       ),
       section: () => (
-        <div className="grid min-w-0 content-start gap-3.5">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-3.5">
           {/* The database is read on mount, so the sections wait for Moonraker to answer. */}
           {open ? (current ?? sections[0]).body() : (
             <div className="card flex items-center gap-2.5 text-ink-2">
@@ -99,17 +99,62 @@ export function SettingsScreen() {
     },
     grid: { mode: 'flow', columns: wide ? 4 : 1, gap: 14, placements },
   })
-  return <DashboardPage definition={definition} />
+  // On a wide screen the list and section stop growing, so a setting's name and its control stay near each other.
+  return (
+    <div className="flex max-w-[1240px] flex-1 flex-col">
+      <DashboardPage definition={definition} />
+    </div>
+  )
+}
+
+/** The space under the list, as under the page. */
+const LIST_MARGIN = 18
+
+/**
+ * The list of sections. Beside a section it's no taller than the window shows of the page, scrolling by itself when
+ * it's longer, with the open section's row in view.
+ */
+function SectionList({ beside, open, children }: { beside: boolean; open?: string; children: ReactNode }) {
+  const [room, setRoom] = useState<number>()
+  const list = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!beside || !el) return
+    let scroller = el.parentElement
+    while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
+    if (!scroller) return
+    const page = scroller
+    // The list sticks to the top as the page scrolls, so its own place is the grid's.
+    const grid = el.closest('.dashboard-grid') ?? el
+    const measure = () => setRoom(page.clientHeight - (grid.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop) - LIST_MARGIN)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(page)
+    return () => observer.disconnect()
+  }, [beside])
+  useLayoutEffect(() => {
+    const el = list.current
+    const row = el?.querySelector<HTMLElement>('[aria-current]')
+    if (!beside || !el || !row) return
+    const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top
+    if (top < 0 || top + row.offsetHeight > el.clientHeight) el.scrollTop += top - (el.clientHeight - row.offsetHeight) / 2
+  }, [beside, open, room])
+  return (
+    // The padding leaves room for the rows' outlines, which a scroller would cut off.
+    <nav ref={list} className={`grid ${beside ? '-m-1 content-start gap-1 overflow-y-auto p-1' : 'gap-1.5'}`} style={beside ? { maxHeight: room } : undefined} aria-label={t('settings.screen.sections')}>
+      {children}
+    </nav>
+  )
 }
 
 /** A link in the list of sections; `on` is given for a section, which is outlined when open and has an arrow only on phones. */
-function NavRow({ href, icon, title, sub, subClass = 'text-ink-3', on }: { href: string; icon: ReactNode; title: string; sub: string; subClass?: string; on?: boolean }) {
+function NavRow({ href, icon, title, sub, subClass = 'text-ink-3', on }: { href: string; icon: ReactNode; title: string; sub?: string; subClass?: string; on?: boolean }) {
   return (
-    <a href={href} className={`link-row py-2.5! ${on ? 'lg:shadow-[0_0_0_1px_var(--accent)]!' : ''}`} aria-current={on ? 'page' : undefined}>
-      <span className={`ic h-[34px]! w-[34px]! ${on ? 'lg:bg-accent-tint!' : ''}`}>{icon}</span>
+    <a href={href} className={`link-row py-2.5! lg:py-1.5! ${on ? 'lg:shadow-[0_0_0_1px_var(--accent)]!' : ''}`} aria-current={on ? 'page' : undefined}>
+      <span className={`ic h-[34px]! w-[34px]! lg:h-7! lg:w-7! ${on ? 'lg:bg-accent-tint!' : ''}`}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className={`block font-semibold ${on ? 'lg:text-accent-ink' : ''}`}>{title}</span>
-        <span className={`block truncate text-[12px] ${subClass}`}>{sub}</span>
+        {sub && <span className={`block truncate text-[12px] ${subClass}`}>{sub}</span>}
       </span>
       <ChevronRight size={16} className={`flex-none text-ink-3 ${on == null ? '' : 'lg:hidden'}`} />
     </a>
@@ -119,9 +164,9 @@ function NavRow({ href, icon, title, sub, subClass = 'text-ink-3', on }: { href:
 /**
  * Valve Oil's own settings live on the Updates screen, as the fork's Valve Oil section does in Fluidd. The row reads the
  * status once when Settings opens; the page reads it again when Valve Oil's printer warnings change, which is how a
- * waiting update shows up.
+ * waiting update shows up. Beside a section it says only that an update waits.
  */
-function UpdatesLink() {
+function UpdatesLink({ beside }: { beside: boolean }) {
   const auto = useStore(valveOil, (s) => s.status?.auto_update.enabled)
   const view = useValveOilView()
   const release = view?.release
@@ -135,5 +180,5 @@ function UpdatesLink() {
       : auto == null
         ? ''
         : t(auto ? 'settings.screen.summary_auto_on' : 'settings.screen.summary_auto_off')
-  return <NavRow href={href('updates')} icon={<RefreshCw size={I} />} title="Valve Oil" sub={waiting ? t('settings.screen.update_waiting') : summary} subClass={waiting ? 'font-semibold text-accent-ink' : undefined} />
+  return <NavRow href={href('updates')} icon={<RefreshCw size={I} />} title="Valve Oil" sub={waiting ? t('settings.screen.update_waiting') : beside ? undefined : summary} subClass={waiting ? 'font-semibold text-accent-ink' : undefined} />
 }

@@ -1,14 +1,9 @@
 // The fork's bed-soak-format.ts, with its wording (src/locales/en.yaml, app.bed_soak) in the tune area's messages.
-import { locale, t, type MessageKey } from '../../i18n'
+import type { BedSoakEndState } from '../../qidi/vo-bed-soak'
+import { locale, t } from '../../i18n'
 
-/** m:ss, or h:mm:ss from an hour */
-export const bedSoakClock = (seconds: number): string => {
-  const total = Math.max(0, Math.round(seconds))
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const secs = String(total % 60).padStart(2, '0')
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`
-}
+/** The bed soak card's place on Tune → Bed, which the page scrolls to when a soak starts. */
+export const SOAK_CARD_ID = 'tune-soak'
 
 /** 9 min 30 s */
 export const bedSoakDuration = (seconds: number): string => {
@@ -26,15 +21,7 @@ export const bedSoakTargets = (bed: number, chamber: number | null | undefined) 
 
 export const bedSoakTargetsShort = (bed: number, chamber: number | null | undefined) => (chamber ? `${bed} °C · ${chamber} °C` : t('tune.soak.targets_short_no_chamber', { bed }))
 
-const STATE_LABELS: Record<string, MessageKey> = {
-  failed: 'tune.soak.state.failed',
-  finished: 'tune.soak.state.finished',
-  incomplete: 'tune.soak.state.incomplete',
-  running: 'tune.soak.state.running',
-  stopped: 'tune.soak.state.stopped',
-}
-
-export const bedSoakStateLabel = (state: string): string | undefined => (STATE_LABELS[state] ? t(STATE_LABELS[state]) : undefined)
+export const bedSoakStateLabel = (state: BedSoakEndState | 'running' | 'incomplete') => t(`tune.soak.state.${state}`)
 
 export const fmtDateTime = (epoch: number) => new Date(epoch * 1000).toLocaleString(locale(), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 export const fmtDate = (epoch: number) => new Date(epoch * 1000).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' })

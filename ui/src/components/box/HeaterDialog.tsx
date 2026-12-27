@@ -4,7 +4,7 @@
 //
 // While the heater runs, the dialog is that run: how close to its target, the time left when it has one, and the ways
 // to change it. While it's off, it's the temperature and when to turn off.
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Droplet, Flame, Thermometer, TriangleAlert } from 'lucide-react'
 import { Choices, Dialog, Stepper } from '../ui'
 import { send } from '../control/common'
@@ -41,7 +41,8 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
   const timed = left != null
   const hours = typeof turnOff === 'number' ? turnOff : null
   const fits = heatTo > 0 && heatTo <= max
-  const startLabel = hours != null ? t('box.heater.heat_for', { temp: heatTo, hours }) : t('box.heater.heat_to', { temp: heatTo })
+  // The no-break space keeps the target together where the button wraps.
+  const startLabel = (hours != null ? t('box.heater.heat_for', { temp: heatTo, hours }) : t('box.heater.heat_to', { temp: heatTo })).replace(' °C', '\u00a0°C')
   // With hours, the heat starts again for them; clearing the time puts the target back at once; otherwise only the
   // target changes, which keeps any time running.
   const apply = () => {
@@ -69,7 +70,7 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
               {t('box.heater.turn_off')}
             </button>
             {changed && max > 0 && (
-              <button className="btn btn-primary" disabled={!heater || !fits} onClick={apply}>
+              <button className="btn btn-primary max-sm:min-w-0 max-sm:flex-1 max-sm:text-balance max-sm:whitespace-normal" disabled={!heater || !fits} onClick={apply}>
                 {startLabel}
               </button>
             )}
@@ -115,7 +116,10 @@ export function HeaterDialog({ box, boxNumber, onClose }: { box: BoxState; boxNu
       <div className="grid gap-4">
         <Readings temp={c.temperature} humidity={c.humidity} />
         {heatLocked ? (
-          <Warn>{t('box.heater.zero_limit', { types, where })}</Warn>
+          <div className="hd-warn">
+            <TriangleAlert size={15} className="mt-px shrink-0" />
+            <span>{t('box.heater.zero_limit', { types, where })}</span>
+          </div>
         ) : (
           <>
             <Temps label={t('common.temperature')} value={heatTo} onChange={setHeatTo} max={max} />
@@ -202,15 +206,6 @@ function Temps({ label, value, onChange, max }: { label: string; value: number; 
     <div className="hd-field">
       <span className="k">{label}</span>
       <Choices value={value} options={TEMPS.filter((x) => x <= max).map((x) => ({ value: x, label: `${x} °C` }))} onChange={onChange} />
-    </div>
-  )
-}
-
-function Warn({ children }: { children: ReactNode }) {
-  return (
-    <div className="hd-warn">
-      <TriangleAlert size={15} className="mt-px shrink-0" />
-      <span>{children}</span>
     </div>
   )
 }

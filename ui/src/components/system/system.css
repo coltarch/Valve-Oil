@@ -1,9 +1,11 @@
 /* System screen extras that the shared component classes don't cover. */
 
 /* Printer screen: the touchscreen image on black, letterboxed in full screen. */
-.vo-remote-screen { position: relative; background: #000; line-height: 0; overflow: hidden; }
-.vo-remote-screen--full { display: flex; align-items: center; justify-content: center; }
+.vo-remote-screen { position: relative; display: flex; flex-direction: column; min-height: 0; background: #000; line-height: 0; overflow: hidden; }
+.vo-remote-screen--full { flex-direction: row; align-items: center; justify-content: center; }
 .vo-remote-screen__canvas { display: block; width: 100%; height: auto; touch-action: auto; cursor: default; }
+/* A phone on its side has less height than the screen's shape needs, so the picture shrinks to fit. */
+.sheet .vo-remote-screen__canvas { min-height: 0; object-fit: contain; }
 .vo-remote-screen--full .vo-remote-screen__canvas { height: 100%; object-fit: contain; }
 .vo-remote-screen__canvas--control { touch-action: none; cursor: pointer; }
 .vo-remote-screen__canvas--dim { opacity: 0.4; }
@@ -13,8 +15,9 @@
 /* The Printer screen's window: a title bar to drag it by, the screen, and a corner to resize it from. */
 .vo-screen-window { position: fixed; z-index: 44; display: flex; flex-direction: column; background: var(--surface); border-radius: 14px; overflow: clip; box-shadow: 0 0 0 1px var(--line-strong), 0 18px 48px rgb(0 0 0 / 0.4); }
 .vo-screen-window.sheet { left: 0; right: 0; bottom: 0; border-radius: 14px 14px 0 0; z-index: 55; padding-bottom: env(safe-area-inset-bottom); }
+.vo-screen-window.front { z-index: 46; }
+.vo-screen-window.sheet.front { z-index: 56; }
 .vo-screen-window__resize { position: absolute; z-index: 9; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; }
-.iconbtn.screen-on { background: var(--accent-tint); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* State explorer tree. */
 .vo-tree { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; }

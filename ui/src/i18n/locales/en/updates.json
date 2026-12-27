@@ -30,7 +30,6 @@
     "update_now_error": "The update couldn't be started: {{error}}",
     "check_failed": "The last check for updates failed.",
     "check_failed_message": "The last check for updates failed: {{message}}",
-    "report": "Report a problem",
     "open_issue": "Open an issue",
     "support_error": "The support bundle couldn't be downloaded: {{error}}",
     "last_checked": "Last checked for updates {{time}}",
@@ -232,8 +231,7 @@
   "status": {
     "run_in_progress": "another update is still running",
     "printing": "a print is running or paused",
-    "invalid_response": "Invalid response",
-    "not_connected": "Not connected to this printer"
+    "invalid_response": "Invalid response"
   },
   "uninstall": {
     "title": "Uninstall Valve Oil",
@@ -246,7 +244,6 @@
     "running_body": "Don't turn the printer off. Klipper and Moonraker restart during the uninstall, so this page may lose contact for a moment.",
     "done_title": "Valve Oil is uninstalled",
     "done_body": "Valve Oil UI has been removed from the printer, so this page stops here. The uninstall finishes by itself, and if undoing the OS optimizations needs a restart, the printer then restarts. Fluidd is at the printer's address, and its logs have the uninstall's log.",
-    "open_fluidd": "Open Fluidd",
     "failed_title": "The uninstall didn't finish",
     "failed_body": "Its log, under Installer logs on the Updates screen, says what went wrong and what state the printer was left in.",
     "error": "The uninstall couldn't be started: {{error}}",

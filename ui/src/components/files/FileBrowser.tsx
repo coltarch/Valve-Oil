@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import {
-  ArrowDown,
-  ArrowUp,
   Box,
-  ChevronRight,
   Columns3,
   Copy,
   Download,
@@ -19,7 +16,6 @@ import {
   FolderInput,
   FolderPlus,
   FolderUp,
-  House,
   Image,
   Info,
   LayoutGrid,
@@ -30,6 +26,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   SquarePen,
   Trash2,
   Upload,
@@ -37,12 +34,12 @@ import {
 } from 'lucide-react'
 import { Card, Empty, Segmented, SortHeader, Spinner, confirm, confirmDelete, SearchField } from '../ui'
 import { attempt, toast } from '../toast'
-import { FileCard } from '../FileCard'
+import { CardCheck, FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
-import { Cell, fmtDate } from './cells'
-import { fmtSize } from '../../lib/format'
+import { Cell, TableScroll, fmtDate } from './cells'
+import { Crumbs, SortPicker } from './toolbar'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
   alwaysHidden,
@@ -64,6 +61,7 @@ import {
   rootProps,
   searchEntries,
   sortEntries,
+  tableColumns,
   type Column,
   type ConfiguredHeader,
   type FilterType,
@@ -95,9 +93,9 @@ import {
 import { client, usePrinter, useKlippyReady } from '../../state/printer'
 import { FLUIDD, VALVE_OIL_UI, useDbItem } from '../../state/database'
 import { useBedDryHome, useJobActive } from '../../state/job'
-import { displayName, fmtDuration } from '../../lib/format'
+import { displayName, fmtDuration, fmtSize } from '../../lib/format'
 import { useSeen } from './seen'
-import { useWide } from '../../lib/browser'
+import { useMedia, useWide } from '../../lib/browser'
 import { gcode } from '../control/gcode'
 import { t, type MessageKey } from '../../i18n'
 import { send } from '../control/common'
@@ -147,7 +145,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const sortBy = sortByRaw ?? 'modified'
   const sortDesc = sortDescRaw ?? true
   const columns = useMemo(() => mergeColumns(columnsFor(root), savedHeaders), [root, savedHeaders])
-  const shownColumns = columns.filter((c) => c.visible)
+  const shownColumns = tableColumns(columns, columnsFor(root))
 
   const jobs = useHistory(500, gcodes)
   const historyOf = useMemo(() => fileHistory(jobs), [jobs])
@@ -167,6 +165,8 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const [shownCount, setShownCount] = useState(PAGE_ROWS)
   const shown = entries.length > shownCount ? entries.slice(0, shownCount) : entries
   const wide = useWide()
+  // A phone's toolbar is one row, with sorting, the view, and filters behind one button and Upload in the Add menu.
+  const oneRow = !useMedia('(min-width: 640px)')
 
   // ---- selection ----
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -266,7 +266,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const printables = (list: FsEntry[]) => list.filter((e) => e.kind === 'file' && isPrintable(e.name))
   const enqueue = (list: FsEntry[]) => {
     const files = printables(list).map((e) => e.path)
-    if (files.length) attempt(async () => (await enqueueJobs(files), toast(files.length === 1 ? t('files.browser.queued_named', { name: displayName(files[0]) }) : t('files.browser.queued_files', { count: files.length }))))
+    if (files.length) attempt(async () => (await enqueueJobs(files), toast(files.length === 1 ? t('files.browser.queued_named', { name: displayName(files[0]) }) : t('history.queue.added_files', { count: files.length }))))
   }
   const rescan = (list: FsEntry[]) => {
     const files = printables(list)
@@ -305,7 +305,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     return [
       one?.kind === 'dir' && { label: t('files.browser.open'), icon: <Folder size={I} />, onSelect: () => go(one.path) },
       gcodes && file && isPrintable(file.name) && { label: t('files.menu.print'), icon: <Play size={I} />, onSelect: () => onPrint(file.path), disabled: cantStart },
-      gcodes && printable && hasQueue && { label: t('files.browser.add_to_queue'), icon: <ListPlus size={I} />, onSelect: () => enqueue(list) },
+      gcodes && printable && hasQueue && { label: t('history.job.add_to_queue'), icon: <ListPlus size={I} />, onSelect: () => enqueue(list) },
       gcodes && file && file.meta?.first_layer_extr_temp != null && file.meta?.first_layer_bed_temp != null && { label: t('files.menu.preheat'), icon: <Flame size={I} />, onSelect: () => preheat(file), disabled: cantStart },
       gcodes && file && canPreview(file.name) && { label: t('files.menu.preview'), icon: <Box size={I} />, onSelect: () => void (location.hash = previewHref(file.path)) },
       file && (isImage(file.name) || isVideo(file.name)) && { label: t('files.menu.view'), icon: <Image size={I} />, onSelect: () => setViewing(file) },
@@ -317,7 +317,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
       !props.readonly && !(file && file.name.endsWith('.zip')) && { label: t('files.menu.create_zip'), icon: <FileArchive size={I} />, onSelect: () => zip(list) },
       root === 'config_examples' && file && { label: t('files.menu.copy_to_config'), icon: <Copy size={I} />, onSelect: () => copyToConfig(file) },
       !ro && one && { label: t('common.rename'), icon: <Pencil size={I} />, onSelect: () => rename(one) },
-      !props.readonly && one && { label: t('files.menu.duplicate'), icon: <Copy size={I} />, onSelect: () => duplicate(one) },
+      !props.readonly && one && { label: t('box.filaments.duplicate'), icon: <Copy size={I} />, onSelect: () => duplicate(one) },
       !ro && { label: t('files.browser.move'), icon: <FolderInput size={I} />, onSelect: () => setMoving(list) },
       !ro && 'sep',
       !ro && { label: t('common.delete'), icon: <Trash2 size={I} />, danger: true, onSelect: () => remove(list) },
@@ -372,96 +372,76 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const folderInput = useRef<HTMLInputElement>(null)
   const printInput = useRef<HTMLInputElement>(null)
   const uploadPicked = (e: ChangeEvent<HTMLInputElement>) => (e.target.files && uploadFiles(root, path, filesWithPath(e.target.files)), (e.target.value = ''))
-  const parts = path ? path.split('/') : []
-  const crumbs = (
-    <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5" aria-label={t('files.browser.folder')}>
-      <a href={dirHref('')} {...dropOn('')} className={`btn btn-ghost btn-sm ${parts.length ? '' : 'text-ink!'} ${dropDir === '' ? 'bg-accent-tint!' : ''}`}>
-        <House size={14} /> {label}
-      </a>
-      {parts.map((p, i) => {
-        const to = parts.slice(0, i + 1).join('/')
-        return (
-          <span key={to} className="flex min-w-0 items-center gap-0.5">
-            <ChevronRight size={14} className="flex-none text-ink-3" />
-            <a href={dirHref(to)} {...dropOn(to)} className={`btn btn-ghost btn-sm max-w-[220px] ${i === parts.length - 1 ? 'text-ink!' : ''} ${dropDir === to ? 'bg-accent-tint!' : ''}`}>
-              <span className="truncate">{p}</span>
-            </a>
-          </span>
-        )
-      })}
-    </nav>
-  )
-
   const sortOptions: Column[] = [{ value: 'name', label: t('common.name'), visible: true }, ...columns.filter((c) => c.value === 'modified' || c.value === 'size' || c.visible)]
-  const sortPicker = (
-    <div className={`flex items-center gap-1 ${view === 'list' ? 'md:hidden' : ''}`}>
-      <select className="field h-[30px] w-auto py-0 text-[12.5px]" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label={t('files.browser.sort_by')}>
-        {sortOptions.map((c) => (
-          <option key={c.value} value={c.value}>
-            {c.label}
-          </option>
-        ))}
-      </select>
-      <button className="iconbtn" onClick={() => setSortDesc(!sortDesc)} aria-label={sortDesc ? t('files.browser.descending') : t('files.browser.ascending')} title={sortDesc ? t('files.browser.descending') : t('files.browser.ascending')}>
-        {sortDesc ? <ArrowDown size={16} /> : <ArrowUp size={16} />}
-      </button>
-    </div>
+  const sortPicker = (className: string) => <SortPicker className={className} options={sortOptions} by={sortBy} desc={sortDesc} onBy={setSortBy} onDesc={setSortDesc} />
+  const viewSwitch = (
+    <Segmented
+      value={view}
+      onChange={(v) => setView(v)}
+      label={t('common.view')}
+      options={[
+        { value: 'list', label: <List size={16} aria-label={t('files.browser.list')} /> },
+        { value: 'grid', label: <LayoutGrid size={16} aria-label={t('files.browser.grid')} /> },
+      ]}
+    />
   )
+  const filterChecks = (
+    <>
+      <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.filters')}</div>
+      {props.filterTypes.map((f) => (
+        <Check key={f} checked={filters.includes(f)} onChange={(on) => setFilters(on ? [...filters, f] : filters.filter((x) => x !== f))}>
+          {filterLabel(f)}
+        </Check>
+      ))}
+    </>
+  )
+  const filterTone = filters.length ? 'text-accent-ink' : ''
 
   const toolbar = picked.length ? (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-accent-tint px-2.5 py-2">
+    // Stays at the top of the page while the list scrolls under it.
+    <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl px-2.5 py-2 max-sm:gap-1 max-sm:px-0.5" style={{ background: 'linear-gradient(var(--accent-tint), var(--accent-tint)), var(--surface)' }}>
       <button className="iconbtn" onClick={() => setSelected(new Set())} aria-label={t('files.browser.clear_selection')}>
         <X size={16} />
       </button>
-      <b className="mr-auto">{t('files.browser.selected', { count: picked.length })}</b>
+      <b className="mr-auto min-w-0 max-sm:flex-1 max-sm:text-[13px] max-sm:leading-tight">{t('files.browser.selected', { count: picked.length })}</b>
       {gcodes && hasQueue && picked.some((e) => isPrintable(e.name)) && (
-        <button className="btn btn-sm" onClick={() => enqueue(picked)}>
-          <ListPlus size={14} /> {t('files.browser.add_to_queue')}
-        </button>
+        <PickedAction className="max-sm:hidden" icon={<ListPlus size={14} />} label={t('history.job.add_to_queue')} onClick={() => enqueue(picked)} />
       )}
-      <button className="btn btn-sm" onClick={() => download(picked)}>
-        <Download size={14} /> {t('common.download')}
-      </button>
+      <PickedAction className="max-[359px]:hidden" icon={<Download size={14} />} label={t('common.download')} onClick={() => download(picked)} />
       {!props.readonly && (
         <>
-          <button className="btn btn-sm" onClick={() => setMoving(picked)}>
-            <FolderInput size={14} /> {t('files.browser.move')}
-          </button>
-          <button className="btn btn-sm btn-danger" onClick={() => remove(picked)}>
-            <Trash2 size={14} /> {t('common.delete')}
-          </button>
+          <PickedAction icon={<FolderInput size={14} />} label={t('files.browser.move')} onClick={() => setMoving(picked)} />
+          <PickedAction icon={<Trash2 size={14} />} label={t('common.delete')} danger onClick={() => remove(picked)} />
         </>
       )}
-      <button className="iconbtn" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, items: picked })} aria-label={t('files.browser.more')}>
+      <button className="iconbtn" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, items: picked })} aria-label={t('history.jobs.more')}>
         <Ellipsis size={16} />
       </button>
     </div>
   ) : (
-    <div className="flex flex-wrap items-center gap-2">
-      <SearchField className="min-w-[180px] flex-1" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={setQuery} clearLabel={t('files.browser.clear_search')} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        {sortPicker}
-        <Segmented
-          value={view}
-          onChange={(v) => setView(v)}
-          label={t('common.view')}
-          options={[
-            { value: 'list', label: <List size={16} aria-label={t('files.browser.list')} /> },
-            { value: 'grid', label: <LayoutGrid size={16} aria-label={t('files.browser.grid')} /> },
-          ]}
-        />
-        <Popover label={t('files.browser.filters')} button={<Filter size={16} className={filters.length ? 'text-accent-ink' : ''} />}>
-          <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.filters')}</div>
-          {props.filterTypes.map((f) => (
-            <Check key={f} checked={filters.includes(f)} onChange={(on) => setFilters(on ? [...filters, f] : filters.filter((x) => x !== f))}>
-              {filterLabel(f)}
-            </Check>
-          ))}
-        </Popover>
+    <div className="flex items-center gap-2 sm:flex-wrap">
+      <SearchField className="min-w-0 flex-1 sm:min-w-[160px] wide:max-w-[560px]" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={setQuery} clearLabel={t('console.clear_search')} />
+      <div className="ml-auto flex items-center gap-1.5 sm:flex-wrap">
+        {oneRow ? (
+          <Popover label={t('files.browser.list_options')} button={<SlidersHorizontal size={16} className={filterTone} />}>
+            <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.sort_by')}</div>
+            {sortPicker('px-2.5')}
+            <div className="px-2.5 pt-2 pb-1.5">{viewSwitch}</div>
+            {filterChecks}
+          </Popover>
+        ) : (
+          <>
+            {sortPicker(view === 'list' ? 'max-w-[190px] md:hidden' : 'max-w-[190px]')}
+            {viewSwitch}
+            <Popover label={t('files.browser.filters')} button={<Filter size={16} className={filterTone} />}>
+              {filterChecks}
+            </Popover>
+          </>
+        )}
         {view === 'list' && (
           <span className="hidden md:inline-flex">
-            <Popover label={t('files.browser.columns')} button={<Columns3 size={16} />}>
-              <div className="section-label px-2.5 pt-1 pb-1">{t('files.browser.columns')}</div>
+            <Popover label={t('history.jobs.columns')} button={<Columns3 size={16} />}>
+              <div className="section-label px-2.5 pt-1 pb-1">{t('history.jobs.columns')}</div>
               {columns.map((c) => (
                 <Check key={c.value} checked={c.visible} onChange={(on) => setSavedHeaders(columns.map((x) => ({ value: x.value, visible: x.value === c.value ? on : x.visible })))}>
                   {c.label}
@@ -493,9 +473,11 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                   ),
               )}
             </Popover>
-            <button className="btn btn-primary btn-sm h-[30px]" onClick={() => filesInput.current?.click()} aria-label={t('files.browser.upload_files')}>
-              <Upload size={14} /> <span className="hidden sm:inline">{t('files.browser.upload')}</span>
-            </button>
+            {!oneRow && (
+              <button className="btn btn-primary btn-sm h-[30px]" onClick={() => filesInput.current?.click()} aria-label={t('files.browser.upload_files')} title={t('files.browser.upload_files')}>
+                <Upload size={14} /> <span className="hidden lg:inline">{t('files.browser.upload')}</span>
+              </button>
+            )}
           </>
         )}
       </div>
@@ -518,7 +500,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   })
   // One layout at a time, the table on wider screens and the list on phones.
   const listBody = wide ? (
-    <div className="overflow-x-auto">
+    <TableScroll>
       <table className="table">
         <thead>
           <tr>
@@ -526,9 +508,9 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
               <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('files.browser.select_all')} checked={entries.length > 0 && picked.length === entries.length} onChange={(e) => setSelected(new Set(e.target.checked ? entries.map((x) => x.path) : []))} />
             </th>
             {[{ value: 'name', label: t('common.name') }, ...shownColumns].map((c: Pick<Column, 'value' | 'label' | 'numeric'>) => (
-              <SortHeader key={c.value} label={c.label} on={sortBy === c.value} desc={sortDesc} onSort={() => (setSortBy(c.value), setSortDesc(sortBy === c.value ? !sortDesc : !!c.numeric))} />
+              <SortHeader key={c.value} className={c.value === 'name' ? 'stick-start' : ''} label={c.label} on={sortBy === c.value} desc={sortDesc} onSort={() => (setSortBy(c.value), setSortDesc(sortBy === c.value ? !sortDesc : !!c.numeric))} />
             ))}
-            <th className="sticky right-0 w-10 bg-surface" />
+            <th className="stick-end w-10" />
           </tr>
         </thead>
         <tbody>
@@ -537,9 +519,9 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   ) : (
-    <div className="grid gap-0.5">
+    <div className="grid grid-cols-1 gap-0.5">
       {shown.map((e) => (
         <PhoneRow key={e.path} root={root} entry={e} searching={!!q} {...rowHandlers(e)} />
       ))}
@@ -553,9 +535,9 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={selected.has(e.path)} onChange={(ev) => select(e, ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} onClick={(ev) => ev.stopPropagation()} aria-label={t('common.select_named', { name: e.name })} />
   )
   const gridBody = (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       {gridDirs.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 min-[900px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 wide:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
           {gridDirs.map((e) => (
             <div
               key={e.path}
@@ -567,7 +549,9 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
               {check(e)}
               <button className="flex min-w-0 flex-1 items-center gap-2.5 border-0 bg-transparent py-2 text-left text-inherit" onClick={() => go(e.path)}>
                 <Folder size={18} className="flex-none text-accent-ink" />
-                <b className="truncate text-[13px]">{e.name}</b>
+                <b className="line-clamp-2 text-[13px] [overflow-wrap:anywhere]" title={e.name}>
+                  {e.name}
+                </b>
               </button>
               {more(e, 'iconbtn h-8 w-8', 15)}
             </div>
@@ -575,7 +559,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
         </div>
       )}
       {gridFiles.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 wide:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
           {gridFiles.map((e) =>
             gcodes && isPrintable(e.name) ? (
               <div key={e.path} {...dragRow(e)}>
@@ -586,6 +570,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                   count={historyOf(e.path, e.modified)?.count ?? 0}
                   onOpen={() => open(e)}
                   selected={selected.has(e.path)}
+                  selecting={picked.length > 0}
                   onSelect={(on, shift) => select(e, on, shift)}
                   onMenu={(x, y) => openMenu(e, x, y)}
                 />
@@ -595,7 +580,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                 <button className="flex h-full w-full flex-col items-stretch overflow-hidden rounded-xl border-0 bg-surface p-0 text-left text-inherit shadow-[var(--shadow-card)] hover:shadow-[0_0_0_1px_var(--line-strong)]" onClick={(ev) => open(e, ev.clientX, ev.clientY)}>
                   <div className="grid aspect-[4/3] place-items-center overflow-hidden border-b border-line bg-inset">{isImage(e.name) ? <img src={client.fileUrl(root, e.path)} alt="" loading="lazy" className="max-h-[85%] max-w-[85%] object-contain" /> : <EntryIcon entry={e} size={34} />}</div>
                   <div className="grid gap-0.5 px-3 py-2.5">
-                    <b className="truncate text-[12.5px]" title={e.path}>
+                    <b className="line-clamp-2 text-[12.5px] [overflow-wrap:anywhere]" title={e.path}>
                       {e.name}
                     </b>
                     <span className="truncate text-[12px] text-ink-3">
@@ -603,7 +588,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                     </span>
                   </div>
                 </button>
-                <label className={`absolute top-1.5 left-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-[0_0_0_1px_var(--line)] ${selected.has(e.path) ? '' : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'}`}>{check(e)}</label>
+                <CardCheck checked={selected.has(e.path)} shown={picked.length > 0} onChange={(on, shift) => select(e, on, shift)} label={t('common.select_named', { name: e.name })} />
                 {more(e, 'iconbtn absolute top-1.5 right-1.5 h-7 w-7 bg-surface/90 shadow-[0_0_0_1px_var(--line)]', 15)}
               </div>
             ),
@@ -618,9 +603,9 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
 
   return (
     <Card className="relative">
-      <div className="relative grid grid-cols-[minmax(0,1fr)] gap-3" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(e) => hasFiles(e.dataTransfer) && !props.readonly && e.preventDefault()} onDrop={onDrop}>
+      <div className="relative flex flex-col gap-3" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(e) => hasFiles(e.dataTransfer) && !props.readonly && e.preventDefault()} onDrop={onDrop}>
         <div className="flex flex-wrap items-center gap-2">
-          {crumbs}
+          <Crumbs label={label} path={path} dirHref={dirHref} drop={dropOn} dropping={dropDir} />
           <span className="text-[12px] font-semibold text-ink-3">
             {loading && <Spinner size={12} className="mr-1.5 align-[-2px]" />}
             {q ? t('files.browser.found', { count: entries.length }) : dir ? t('files.browser.items', { count: entries.length }) : ''}
@@ -691,6 +676,15 @@ export function MoreRows({ onSeen }: { onSeen: () => void }) {
   return <div ref={ref} className="h-8" aria-hidden />
 }
 
+/** A button of the selection's toolbar, only its icon where the longest language wouldn't fit on one row. */
+function PickedAction({ icon, label, danger, className = '', onClick }: { icon: ReactNode; label: string; danger?: boolean; className?: string; onClick: () => void }) {
+  return (
+    <button className={`btn btn-sm max-[899px]:h-8 max-[899px]:w-8 max-[899px]:p-0 ${danger ? 'btn-danger' : ''} ${className}`} onClick={onClick} aria-label={label} title={label}>
+      {icon} <span className="max-[899px]:hidden">{label}</span>
+    </button>
+  )
+}
+
 type RowProps = {
   root: string
   entry: FsEntry
@@ -712,13 +706,13 @@ function TableRow({ root, entry: e, searching, selected, dropTarget, job, rowPro
     <tr
       ref={ref}
       {...rowProps}
-      className={`cursor-pointer ${selected ? '[&>td]:bg-accent-tint!' : ''} ${dropTarget ? '[&>td]:bg-accent-tint!' : ''}`}
+      className={`cursor-pointer ${selected || dropTarget ? 'picked' : ''}`}
       onClick={(ev) => (ev.shiftKey || ev.metaKey || ev.ctrlKey ? onSelect(!selected, ev.shiftKey) : onOpen(ev.clientX, ev.clientY))}
     >
       <td className="pr-0!" onClick={(ev) => ev.stopPropagation()}>
         <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('common.select_named', { name: e.name })} checked={selected} onChange={(ev) => onSelect(ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} />
       </td>
-      <td className="max-w-[420px] min-w-[200px]">
+      <td className="stick-start max-w-[250px] min-w-[200px] 2xl:max-w-[420px]">
         <NameCell root={root} entry={e} meta={meta} searching={searching} />
       </td>
       {columns.map((c) => (
@@ -726,7 +720,7 @@ function TableRow({ root, entry: e, searching, selected, dropTarget, job, rowPro
           <Cell entry={withMeta} column={c.value} job={job} />
         </td>
       ))}
-      <td className="sticky right-0 bg-surface" onClick={(ev) => ev.stopPropagation()}>
+      <td className="stick-end" onClick={(ev) => ev.stopPropagation()}>
         {more('iconbtn h-7 w-7')}
       </td>
     </tr>
@@ -748,7 +742,7 @@ function PhoneRow({ root, entry: e, searching, selected, job, rowProps, onOpen, 
   )
 }
 
-export function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number }) {
+function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number }) {
   if (entry.kind === 'dir') return <Folder size={size} className="text-accent-ink" />
   if (isImage(entry.name)) return <Image size={size} className="text-ink-3" />
   if (/\.(zip|gz|tar|tgz)$/i.test(entry.name)) return <FileArchive size={size} className="text-ink-3" />
@@ -756,7 +750,8 @@ export function EntryIcon({ entry, size = 18 }: { entry: FsEntry; size?: number 
   return <File size={size} className="text-ink-3" />
 }
 
-function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: FsEntry; meta: FileMeta | undefined; searching: boolean; sub?: ReactNode }) {
+/** A file or folder's icon or thumbnail and its name, with its folder while searching and `sub` under them. */
+export function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: FsEntry; meta?: FileMeta; searching?: boolean; sub?: ReactNode }) {
   const thumb = root === 'gcodes' && entry.kind === 'file' ? thumbnailUrl(entry.path, meta, 32) : null
   const locked = isLocked(root, entry.path) || entry.permissions === 'r'
   return (
@@ -764,7 +759,7 @@ function NameCell({ root, entry, meta, searching, sub }: { root: string; entry: 
       <span className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-md well">{thumb ? <img src={thumb} alt="" loading="lazy" className="max-h-[90%] max-w-[90%] object-contain" /> : <EntryIcon entry={entry} />}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate font-medium" title={entry.path}>
+          <span className={`font-medium ${sub ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate'}`} title={entry.path}>
             {entry.name}
           </span>
           {locked && !rootProps(root).readonly && <Lock size={12} className="flex-none text-ink-3" aria-label={t('files.read_only')} />}
@@ -784,9 +779,9 @@ function SubLine({ entry, meta, job }: { entry: FsEntry; meta: FileMeta | undefi
   parts.push(fmtSize(entry.size))
   if (!meta) parts.push(fmtDate(entry.modified))
   return (
-    <span className="block truncate text-[12px] text-ink-3">
+    <span className="block text-[12px] text-ink-3">
       {parts.join(' · ')}
-      {job && <span className={job.status === 'completed' ? 'text-good' : job.status === 'cancelled' ? '' : 'text-bad'}> · {job.status === 'completed' ? t('files.browser.printed') : job.status === 'cancelled' ? t('files.outcome.cancelled') : job.status === 'in_progress' ? t('common.printing') : t('files.outcome.failed')}</span>}
+      {job && <span className={job.status === 'completed' ? 'text-good' : job.status === 'in_progress' ? 'text-info' : job.status === 'cancelled' ? '' : 'text-bad'}> · {job.status === 'completed' ? t('app.file.printed') : job.status === 'cancelled' ? t('history.status.cancelled') : job.status === 'in_progress' ? t('common.printing') : t('history.status.failed')}</span>}
     </span>
   )
 }

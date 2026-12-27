@@ -3,6 +3,7 @@ import { ArrowLeft, Flame, Square } from 'lucide-react'
 import { Card, Segmented, Spinner, confirm } from '../ui'
 import { attempt } from '../toast'
 import { client, printer, useObject } from '../../state/printer'
+import { useBusy } from '../../lib/browser'
 import { BED_SOAK_FOLDER, BED_SOAK_ROOT, parseBedSoakFilename, parseBedSoakRun, wantedBedSoakRunPaths, type BedSoakRun, type BedSoakTemp, type VoBedSoakState } from '../../qidi/vo-bed-soak'
 import { BedSoakSetup } from './BedSoakSetup'
 import { BedSoakRunView, chamberTemp } from './BedSoakRun'
@@ -12,7 +13,7 @@ import { HelpTip } from './HelpTip'
 import { folders, useFolder } from './tune-dirs'
 
 export type CachedRun = { modified: number; run: BedSoakRun | null }
-export type ListedRun = { filename: string; modified: number }
+export type ListedRun = { filename: string; path: string; modified: number }
 const RUN_BATCH = 4
 
 /**
@@ -26,15 +27,12 @@ export const soakRuns = new Map<string, CachedRun>()
  * effect, which reads it as each mesh is reported.
  */
 export function runsToRead(files: ListedRun[], kept: ReadonlyMap<string, CachedRun>, liveFile: string | null): ListedRun[] {
-  return files.filter((f) => {
-    const path = `${BED_SOAK_FOLDER}/${f.filename}`
-    return path !== liveFile && kept.get(path)?.modified !== f.modified
-  })
+  return files.filter((f) => f.path !== liveFile && kept.get(f.path)?.modified !== f.modified)
 }
 
 /** Forgets kept runs that are no longer listed, except the run being written, which may not be listed yet. */
 export function pruneRuns(kept: Map<string, CachedRun>, files: ListedRun[], liveFile: string | null) {
-  const listed = new Set(files.map((f) => `${BED_SOAK_FOLDER}/${f.filename}`))
+  const listed = new Set(files.map((f) => f.path))
   for (const path of [...kept.keys()]) if (path !== liveFile && !listed.has(path)) kept.delete(path)
 }
 
@@ -109,12 +107,12 @@ export function BedSoakCard() {
   const [dismissed, setDismissed] = useState<string | null>(null)
   // The past run open in the Past runs tab
   const [opened, setOpened] = useState<string | null>(null)
-  const files = useMemo<ListedRun[]>(() => (listed ?? []).filter((f) => f.name.endsWith('.jsonl')).map((f) => ({ filename: f.name, modified: f.modified })), [listed])
+  const files = useMemo<ListedRun[]>(() => (listed ?? []).filter((f) => f.name.endsWith('.jsonl')).map((f) => ({ filename: f.name, path: f.path, modified: f.modified })), [listed])
   const filesRef = useRef(files)
   filesRef.current = files
   const [runs, setRuns] = useState<Record<string, CachedRun | undefined>>(() => Object.fromEntries(soakRuns))
   const [liveTemps, setLiveTemps] = useState<BedSoakTemp[]>([])
-  const [stopping, setStopping] = useState(false)
+  const [stopping, whileStopping] = useBusy()
   const runsRef = useRef(runs)
   runsRef.current = runs
 
@@ -145,17 +143,16 @@ export function BedSoakCard() {
   useEffect(() => {
     if (listed == null) return
     pruneRuns(soakRuns, files, liveFile)
-    const wanted = files.filter((f) => wantedPaths.has(`${BED_SOAK_FOLDER}/${f.filename}`))
-    void loadRunBatches(runsToRead(wanted, soakRuns, liveFile), (f) => loadRun(`${BED_SOAK_FOLDER}/${f.filename}`, f.modified, false))
+    const wanted = files.filter((f) => wantedPaths.has(f.path))
+    void loadRunBatches(runsToRead(wanted, soakRuns, liveFile), (f) => loadRun(f.path, f.modified, false))
   }, [listed, files, liveFile, wantedPaths, loadRun])
 
   const entries: BedSoakRunEntry[] = useMemo(
     () =>
       files
-        .map((f) => {
-          const path = `${BED_SOAK_FOLDER}/${f.filename}`
-          const parsed = parseBedSoakFilename(f.filename)
-          return { path, filename: f.filename, started: parsed?.started ?? f.modified, bed: parsed?.bed ?? 0, chamber: parsed?.chamber ?? null, run: runs[path]?.run ?? null }
+        .map(({ filename, path, modified }) => {
+          const parsed = parseBedSoakFilename(filename)
+          return { path, filename, started: parsed?.started ?? modified, bed: parsed?.bed ?? 0, chamber: parsed?.chamber ?? null, run: runs[path]?.run ?? null }
         })
         .sort((a, b) => b.filename.localeCompare(a.filename)),
     [files, runs],
@@ -171,7 +168,7 @@ export function BedSoakCard() {
     if (!file) return
     return retryLiveRun(
       // Kept as of the listing before the read, so a later listing showing a newer write reads it again.
-      () => loadRun(file, filesRef.current.find((f) => `${BED_SOAK_FOLDER}/${f.filename}` === file)?.modified ?? NaN, true),
+      () => loadRun(file, filesRef.current.find((f) => f.path === file)?.modified ?? NaN, true),
       () => {
         const run = runsRef.current[file]?.run
         return run == null || run.meshes.length < status.meshes
@@ -216,9 +213,7 @@ export function BedSoakCard() {
 
   const stop = async () => {
     if (!(await confirm({ title: t('tune.soak.stop_title'), body: t('tune.soak.stop_body'), confirm: t('common.stop'), danger: true }))) return
-    setStopping(true)
-    await attempt(() => client.call('printer.vo_bed_soak.stop'))
-    setStopping(false)
+    await whileStopping(() => attempt(() => client.call('printer.vo_bed_soak.stop')))
   }
 
   if (!status.state) return null
@@ -238,21 +233,22 @@ export function BedSoakCard() {
   ) : null
 
   return (
-    <Card>
+    <Card className="@container">
       <div className="mb-3.5 flex flex-wrap items-center gap-2">
-        <Flame size={15} className="text-accent-ink" />
-        <Segmented
-          label={t('tune.soak.title')}
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'run', label: t('tune.soak.title') },
-            { value: 'past', label: t('tune.soak.past_runs', { n: entries.length }) },
-          ]}
-        />
-        <HelpTip topic="soak" />
-        <span className="flex-1" />
-        {action}
+        <span className="flex max-w-full items-center gap-2">
+          <Flame size={15} className="flex-none text-accent-ink" />
+          <Segmented
+            label={t('tune.soak.title')}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'run', label: t('tune.soak.title') },
+              { value: 'past', label: t('tune.soak.past_runs', { n: entries.length }) },
+            ]}
+          />
+          <HelpTip topic="soak" />
+        </span>
+        <span className="ml-auto">{action}</span>
       </div>
       {tab === 'run' && (
         <>

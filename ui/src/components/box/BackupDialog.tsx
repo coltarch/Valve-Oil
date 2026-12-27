@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react'
 import { GripVertical, Plus, X } from 'lucide-react'
-import { CancelButton, Dialog } from '../ui'
-import { attempt } from '../toast'
+import { Dialog, DialogActions } from '../ui'
 import { t } from '../../i18n'
 import { qidiBoxSlotLabel, type BoxState, type QidiBoxSlot } from '../../state/box'
-import { runGcode } from '../../state/printer'
 import { backupCommand, moveBackup } from '../../state/runout'
 import { slotText } from './BoxTools'
+import { send } from '../control/common'
 
 type Props = { box: BoxState; slot: QidiBoxSlot; order: number[]; candidates: number[] | null }
 
@@ -33,11 +32,7 @@ function BackupDialog({ box, slot, order: live, candidates: liveCandidates, onCl
   const save = async () => {
     if (!valid || saving) return
     setSaving(true)
-    const saved = await attempt(async () => {
-      await runGcode(backupCommand(slot.index, draft))
-      return true
-    })
-    if (saved) onClose()
+    if ((await send(backupCommand(slot.index, draft))) !== undefined) onClose()
     else setSaving(false)
   }
   const label = (n: number) => {
@@ -50,10 +45,7 @@ function BackupDialog({ box, slot, order: live, candidates: liveCandidates, onCl
   }
   return (
     <Dialog open onClose={onClose} title={`${t('box.backups.title')} · ${slotText(slot)}`}
-      footer={<>
-        <CancelButton onClick={onClose} />
-        <button className="btn btn-primary" disabled={!valid || saving} onClick={save}>{t('common.save')}</button>
-      </>}>
+      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={!valid || saving} label={t('common.save')} />}>
       <fieldset disabled={saving} className="min-w-0 border-0 p-0 m-0">
         {!current && <p className="mb-2 text-sm text-ink-2">{t('box.backups.stale')}</p>}
         <ol ref={list} className="grid list-none gap-1 p-0 m-0"

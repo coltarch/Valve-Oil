@@ -6,7 +6,7 @@
 // solid by solid, each filled with the paper color so it hides what's behind it, outlined in graphite, and hatched
 // where it faces away from the light. A turbulence filter makes the lines wobble like a hand-drawn sketch. Units are
 // millimetre-ish, x to the right, y up, and z toward the front of the Box.
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { QidiBoxSlot } from '../../state/box'
 import { t } from '../../i18n'
@@ -223,38 +223,34 @@ function pose(t: number) {
   }
 }
 
-const WHITE = ['#FFFFFF']
-
 /** The Box holding `slot`, its lid opening and the view swinging round to the reader that slot's tag passes. */
 export function BoxScene({ slots, slot, colors }: { slots: QidiBoxSlot[]; slot: QidiBoxSlot; colors: string[] }) {
   const id = useId().replace(/:/g, '')
   const boxNo = Math.floor(slot.index / 4)
   const target = slot.index % 4
-  const spoolColors = colors.length ? colors : WHITE
   // The slot being written is in its new colors; the others are plain outlines, or nothing when empty. Keyed on what
   // the sketch shows, as the slots come anew with every printer update.
   const present = [0, 1, 2, 3].map((i) => (slots.find((x) => x.index === boxNo * 4 + i)?.present ? 1 : 0)).join('')
   const inBox = useMemo(
     () =>
       [0, 1, 2, 3].map((i) => {
-        if (i === target) return Array.from({ length: spoolColors.length }, (_, k) => `c${k}`)
+        if (i === target) return Array.from({ length: colors.length }, (_, k) => `c${k}`)
         return present[i] === '1' ? null : undefined
       }) as (string[] | null)[],
-    [present, target, spoolColors.length],
+    [present, target, colors.length],
   )
   const [ms, setMs] = useState(0)
   const [run, setRun] = useState(0)
-  const raf = useRef(0)
   useEffect(() => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return void setMs(END)
     const start = performance.now()
     const step = (now: number) => {
       const e = now - start
       setMs(Math.min(e, END))
-      if (e < END) raf.current = requestAnimationFrame(step)
+      if (e < END) raf = requestAnimationFrame(step)
     }
-    raf.current = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf.current)
+    let raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
   }, [run])
 
   // Drawn once per frame of the opening, then kept.
@@ -283,7 +279,7 @@ export function BoxScene({ slots, slot, colors }: { slots: QidiBoxSlot[]; slot: 
           {hatch('shade1', 'var(--bs-faint)', 5, 35)}
           {hatch('shade2', 'var(--bs-faint)', 3, 35)}
           {hatch('accent', 'var(--accent)', 2.2, -30, 1.4)}
-          {spoolColors.map((c, k) => hatch(`c${k}`, c, 3.2, -30 + k * 25, 1.3))}
+          {colors.map((c, k) => hatch(`c${k}`, c, 3.2, -30 + k * 25, 1.3))}
         </defs>
         {/* The pulsing reader and tag have a pencil group of their own, so each step of their pulse redraws the pencil
             over them alone and not over the whole sketch. They draw last either way. */}

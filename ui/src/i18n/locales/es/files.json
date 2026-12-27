@@ -56,12 +56,6 @@
     "modified": "Modificado",
     "size": "Tamaño"
   },
-  "outcome": {
-    "completed": "Completada",
-    "cancelled": "Cancelada",
-    "interrupted": "Interrumpida",
-    "failed": "Fallida"
-  },
   "read_only": "Solo lectura",
   "move": {
     "title_named": "Mover {{name}}",
@@ -76,7 +70,6 @@
     "permissions": "Permisos",
     "read_write": "Lectura y escritura",
     "last_print": "Última impresión",
-    "colors": "Colores",
     "all_metadata": "Todos los metadatos"
   },
   "browser": {
@@ -104,8 +97,6 @@
     "preparing_zip": "Preparando el zip…",
     "created": "Se creó {{name}}",
     "queued_named": "Se añadió {{name}} a la cola de trabajos",
-    "queued_files_one": "Se añadió {{count}} archivo a la cola de trabajos",
-    "queued_files_other": "Se añadieron {{count}} archivos a la cola de trabajos",
     "refreshed_named": "Se actualizaron los metadatos de {{name}}",
     "refreshed_files_one": "Se actualizaron los metadatos de {{count}} archivo",
     "refreshed_files_other": "Se actualizaron los metadatos de {{count}} archivos",
@@ -113,22 +104,19 @@
     "copied": "Se copió {{name}} a la configuración",
     "add_file": "Añadir archivo",
     "add_dir": "Añadir carpeta",
-    "add_to_queue": "Añadir a la cola",
     "move": "Mover",
     "folder": "Carpeta",
     "sort_by": "Ordenar por",
+    "list_options": "Orden, vista y filtros",
     "descending": "Descendente",
     "ascending": "Ascendente",
     "clear_selection": "Quitar selección",
     "selected_one": "{{count}} seleccionado",
     "selected_other": "{{count}} seleccionados",
-    "more": "Más",
     "search": "Buscar en todas las carpetas",
-    "clear_search": "Borrar búsqueda",
     "list": "Lista",
     "grid": "Cuadrícula",
     "filters": "Filtros",
-    "columns": "Columnas",
     "upload_files": "Subir archivos",
     "upload_folder": "Subir carpeta",
     "upload_and_print": "Subir e imprimir",
@@ -146,8 +134,7 @@
     "disk_low": "Poco espacio en disco: {{free}} libres de {{total}}",
     "disk": "Disco: {{free}} libres de {{total}}",
     "drop_title": "Suelta archivos y carpetas para subirlos",
-    "drop_to": "a {{path}}",
-    "printed": "Impreso"
+    "drop_to": "a {{path}}"
   },
   "menu": {
     "print": "Imprimir",
@@ -159,8 +146,7 @@
     "refresh_metadata": "Actualizar metadatos",
     "download_zip": "Descargar como zip",
     "create_zip": "Crear archivo zip",
-    "copy_to_config": "Copiar a la configuración",
-    "duplicate": "Duplicar"
+    "copy_to_config": "Copiar a la configuración"
   },
   "ops": {
     "locked": "fluidd.cfg es de solo lectura. Valve Oil lo deja tal como lo entrega QIDI.",
@@ -174,7 +160,6 @@
     "upload_locked": "fluidd.cfg es de solo lectura, así que no se subió."
   },
   "screen": {
-    "title": "Archivos",
     "roots": "Raíces de archivos"
   },
   "share": {

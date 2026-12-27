@@ -1,19 +1,24 @@
 import { memo, useMemo, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { Toggle } from '../ui'
+import { ToggleLabel } from '../ui'
+import { PlacedTip, useChartPointer } from '../chart'
+import { useWidth } from './common'
 import { navigate } from '../../lib/router'
 import { useTheme } from '../../lib/theme'
 import { BedSoakColors, bedSoakChangeGrid, bedSoakHeatmapColor, bedSoakPointPosition, bedSoakProblemPoints, type BedSoakMesh, type BedSoakProblemPoint, type BedSoakRun } from '../../qidi/vo-bed-soak'
-import { bedSoakClock, bedSoakMeshList, bedSoakMeshName, bedSoakPointName, formatChange } from './bed-soak-format'
+import { fmtClock } from '../../lib/format'
+import { bedSoakMeshList, bedSoakMeshName, bedSoakPointName, formatChange } from './bed-soak-format'
 import { MESH_CARD_ID, meshPreview, type MeshMarker } from './mesh'
 import { t } from '../../i18n'
 
-const SIZE = 260
+const MAX_SIZE = 420
 const PAD = 2
 
 /** The fork's change-from-cold heat map: one mesh at a time, its flagged points, and the run's problems. */
 export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSoakRun }) {
   const [theme] = useTheme()
+  const [wrap, width] = useWidth<HTMLDivElement>()
+  const size = Math.min(MAX_SIZE, width)
   const [withHeight, setWithHeight] = useState(false)
   const [showAll, setShowAll] = useState(false)
   // null follows the latest mesh
@@ -28,7 +33,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
   const rows = mesh?.matrix.length ?? 0
   const cols = mesh?.matrix[0]?.length ?? 0
   const count = Math.max(rows, cols, 1)
-  const cell = (SIZE - PAD * (count - 1)) / count
+  const cell = (size - PAD * (count - 1)) / count
   const badge = Math.min(11, cell / 4)
 
   // µm
@@ -70,9 +75,13 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
       }
     }),
   )
+  const pointer = useChartPointer((at) => {
+    const c = at && cells.find((c) => at.x >= c.x && at.x < c.x + step && at.y >= c.y && at.y < c.y + step)
+    setHover(c ? c.key : null)
+  })
   const hoverCell = cells.find((c) => c.key === hover)
 
-  const meshLabel = !mesh ? '' : mesh.index === 0 ? bedSoakMeshName(0) : [bedSoakMeshName(mesh.index), bedSoakClock(mesh.time), ...(mesh.used ? [] : [t('tune.soak.not_used')])].join(' · ')
+  const meshLabel = !mesh ? '' : mesh.index === 0 ? bedSoakMeshName(0) : [bedSoakMeshName(mesh.index), fmtClock(mesh.time), ...(mesh.used ? [] : [t('tune.soak.not_used')])].join(' · ')
 
   const meshes = (indices: number[]) => (indices.length <= 6 ? t('tune.soak.in_meshes', { count: indices.length, list: bedSoakMeshList(indices) }) : t('tune.soak.in_n_of', { n: indices.length, total: run.meshes.length }))
   const problemText = (p: BedSoakProblemPoint) =>
@@ -103,14 +112,12 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
   }
 
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5">
-        <span className="text-[13px] font-semibold">{t('tune.soak.change_from_cold')}</span>
-      </div>
+    <div ref={wrap} className="min-w-0">
+      <div className="text-[13px] font-semibold">{t('tune.soak.change_from_cold')}</div>
       <div className="text-[12px] text-ink-3">{t('tune.soak.top_view')}</div>
       {grid ? (
-        <div className="relative mt-2" style={{ width: SIZE }}>
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE} role="img" aria-label={t('tune.soak.change_from_cold')} className="block">
+        <div className="relative mt-2" style={{ width: size }}>
+          <svg width={size} height={size} role="img" aria-label={t('tune.soak.change_from_cold')} className="block touch-pan-y" {...pointer}>
             {cells.map((c) => (
               <g key={c.key}>
                 <rect
@@ -124,8 +131,6 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
                   strokeWidth={1.5}
                   tabIndex={0}
                   className="outline-none"
-                  onPointerEnter={() => setHover(c.key)}
-                  onPointerLeave={() => setHover(null)}
                   onFocus={() => setHover(c.key)}
                   onBlur={() => setHover(null)}
                 />
@@ -142,7 +147,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
             ))}
           </svg>
           {hoverCell && (
-            <div className="pointer-events-none absolute z-10 max-w-[230px] rounded-lg bg-surface px-2.5 py-1.5 text-[12px] leading-snug" style={{ left: Math.min(hoverCell.x + 8, SIZE - 200), top: hoverCell.y + cell - 4, boxShadow: 'var(--shadow-overlay)' }}>
+            <PlacedTip from={hoverCell.x} to={hoverCell.x + cell} width={size} top={hoverCell.y + cell + 4}>
               <div>
                 <b className="num">{formatChange(hoverCell.value)}</b>
                 <span className="ml-2 text-ink-2">{hoverCell.name}</span>
@@ -152,7 +157,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
                   {f}
                 </div>
               ))}
-            </div>
+            </PlacedTip>
           )}
           <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-ink-3">
             <span className="num">−{Math.round(maxAbs)}</span>
@@ -174,10 +179,7 @@ export const BedSoakHeatmap = memo(function BedSoakHeatmap({ run }: { run: BedSo
           )}
           <div className="text-[12.5px] text-ink-2">{meshLabel}</div>
           <div className="mt-2 flex items-center gap-2">
-            <label className="flex items-center gap-2">
-              <Toggle checked={withHeight} onChange={setWithHeight} label={t('tune.soak.height')} />
-              {t('tune.soak.height')}
-            </label>
+            <ToggleLabel className="gap-2" checked={withHeight} onChange={setWithHeight} label={t('tune.soak.height')} />
             <span className="flex-1" />
             <button className="btn btn-sm" onClick={viewIn3d}>
               {t('tune.soak.view_3d')}

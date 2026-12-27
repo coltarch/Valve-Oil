@@ -40,10 +40,10 @@ export function sleepMinutes(value: unknown): SleepMinutes {
   return SLEEP_CHOICES.includes(value as SleepMinutes) ? (value as SleepMinutes) : SLEEP_DEFAULT
 }
 
+const flag = (fallback: boolean) => (value: unknown) => (typeof value === 'boolean' ? value : fallback)
+
 /** Whether the VO screen may sleep while a print is active. */
-export function sleepDuringPrint(value: unknown): boolean {
-  return typeof value === 'boolean' ? value : SLEEP_DURING_PRINT_DEFAULT
-}
+export const sleepDuringPrint = flag(SLEEP_DURING_PRINT_DEFAULT)
 
 /** A stored screensaver as the VO screen uses it: one of SCREENSAVERS. */
 export function screensaver(value: unknown): Screensaver {
@@ -51,14 +51,10 @@ export function screensaver(value: unknown): Screensaver {
 }
 
 /** Whether sleeping turns `output_pin caselight` off (and restores it on wake). */
-export function caselightSleep(value: unknown): boolean {
-  return typeof value === 'boolean' ? value : CASELIGHT_SLEEP_DEFAULT
-}
+export const caselightSleep = flag(CASELIGHT_SLEEP_DEFAULT)
 
 /** Whether sleeping turns the RGB light off (and back on in its last effect on wake). */
-export function rgbSleep(value: unknown): boolean {
-  return typeof value === 'boolean' ? value : RGB_SLEEP_DEFAULT
-}
+export const rgbSleep = flag(RGB_SLEEP_DEFAULT)
 
 /** The VO screen's brightness and its setter. */
 export const useVoScreenBrightness = () => useCheckedItem(BRIGHTNESS_KEY, brightness)

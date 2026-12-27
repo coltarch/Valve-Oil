@@ -1,6 +1,5 @@
 {
   "general": {
-    "title": "General",
     "printer_name": "Printer name",
     "printer_name_sub": "Shown in the top bar and on this printer's browser tabs, to tell printers apart.",
     "time_zone": "Time zone",
@@ -39,7 +38,6 @@
     "theme_dark": "Dark",
     "theme_light": "Light",
     "confirm_estop": "Require confirm on Emergency Stop",
-    "warnings": "Warnings",
     "warn_cpu": "Warn if CPU throttling is detected",
     "warn_cpu_sub": "CPU throttling can cause prints to fail.",
     "warn_drivers": "Warn if stepper driver is over-heating",
@@ -109,7 +107,6 @@
     }
   },
   "screen": {
-    "title": "Settings",
     "back": "Back to Settings",
     "sections": "Settings sections",
     "waiting": "Waiting for Moonraker…",
@@ -139,10 +136,8 @@
     "invert_x": "Invert X control",
     "invert_y": "Invert Y control",
     "invert_z": "Invert Z control",
-    "extruder": "Extruder",
     "extrude_length": "Default extrude length",
     "extrude_speed": "Default extrude speed",
-    "z_offset": "Z offset",
     "z_adjust": "Z adjust values",
     "z_adjust_sub": "The steps for adjusting the Z offset, in mm. Up to six.",
     "confirmations": "Confirmations and helpers",
@@ -184,7 +179,6 @@
     "hide_bounding_box": "Hide part bounding box when printing a single part"
   },
   "cameras": {
-    "title": "Cameras",
     "add": "Add camera",
     "edit": "Edit camera",
     "remove": "Remove camera",
@@ -223,7 +217,6 @@
     }
   },
   "presets": {
-    "title": "Temperature presets",
     "aux_fan": "Auxiliary fan",
     "box_heater": "Box {{n}} heater",
     "add": "Add preset",
@@ -245,10 +238,8 @@
     "at_most": "Enter at most {{max}} °C."
   },
   "timelapse": {
-    "title": "Timelapse",
     "read_failed": "The timelapse settings couldn't be read.",
     "enabled": "Enabled",
-    "camera": "Camera",
     "default_camera": "Default camera",
     "mode": "Mode",
     "mode_sub": "Layer Macro takes a frame each layer; Hyperlapse takes one every few seconds.",
@@ -301,15 +292,12 @@
     "title": "Version information",
     "dev_build": "Dev build",
     "dev_build_n": "Dev build {{n}}",
-    "qidi_firmware": "QIDI firmware",
     "qidi_klipper": "QIDI's Klipper",
     "host_name": "Host name",
     "updates": "Valve Oil updates",
-    "github": "Valve Oil on GitHub",
-    "open_fluidd": "Open Fluidd"
+    "github": "Valve Oil on GitHub"
   },
   "notifications": {
-    "title": "Notifications",
     "add": "Add service",
     "empty": "Add a service, such as ntfy, Discord, or Telegram, to get messages about your prints.",
     "choose": "Choose a service",
@@ -342,12 +330,9 @@
     }
   },
   "addons": {
-    "title": "Add-ons",
     "unavailable": "Add-ons aren't available on this printer.",
     "loading": "Loading add-ons…",
     "none": "No add-ons are offered for this printer.",
-    "not_connected": "Not connected to this printer",
-    "invalid_response": "Invalid response",
     "state": {
       "installed": "Installed",
       "update_available": "Update available",
@@ -387,10 +372,8 @@
     "remove_confirm": "Remove {{name}} from the printer?",
     "website": "{{name}} website",
     "blocked": "Remove {{names}} first. Only one remote access add-on can be installed.",
-    "printer_busy": "Available when the printer isn't printing or calibrating",
+    "printer_busy": "Add-ons can be changed when the printer isn't printing or calibrating.",
     "foreign_notice": "{{name}} was installed outside Valve Oil, so it can't be updated or removed here.",
-    "show_log": "Show log",
-    "hide_log": "Hide log",
     "panel": {
       "service": "Service",
       "service_state": {
@@ -486,7 +469,6 @@
     }
   },
   "touchscreen": {
-    "title": "Touchscreen",
     "loading": "Asking the printer what's on the touchscreen…",
     "unavailable": "Valve Oil's status service isn't answering, so what's on the touchscreen isn't known.",
     "not_reported": "This printer's Valve Oil doesn't have the VO screen. Updating Valve Oil installs it.",
@@ -520,7 +502,6 @@
       "title": "Try the VO screen again?",
       "body": "The VO screen starts again. If it stops again, the touchscreen goes back to saying it stopped."
     },
-    "brightness": "Brightness",
     "sleep": "Sleep when idle",
     "sleep_during_print": "Sleep during prints",
     "sleep_minutes": "{{minutes}} min",
@@ -553,12 +534,10 @@
     "display_failed": "The VO screen's setting wasn't saved: {{error}}"
   },
   "network": {
-    "title": "Network",
     "needs_newer": "This printer's Valve Oil doesn't list networks. Update Valve Oil to see them here.",
     "connection": "Connection",
     "wifi": "Wi-Fi",
     "ethernet": "Ethernet",
-    "no_adapter": "This printer has no Wi-Fi adapter.",
     "not_present": "Not on this printer",
     "not_connected": "Not connected",
     "connected": "Connected",
@@ -566,7 +545,6 @@
     "connected_to": "Connected to {{ssid}}",
     "connected_to_at": "Connected to {{ssid}}, at {{address}}",
     "off": "Off",
-    "connecting": "Connecting…",
     "networks": "Wi-Fi networks",
     "scan": "Scan",
     "scanning": "Looking for networks…",
@@ -585,7 +563,6 @@
     },
     "join": {
       "action": "Join",
-      "join_named": "Join {{ssid}}",
       "password_for": "Password for {{ssid}}",
       "open": "{{ssid}} is an open network, with no password.",
       "stays": "The printer stays on its network until {{ssid}} connects, and goes back to it if {{ssid}} doesn't work.",
@@ -657,9 +634,6 @@
     "mesh_load": "Load {{name}}",
     "mesh_missing": "Load {{name}} (not saved)",
     "play": "Play",
-    "window_start": "Start hour",
-    "window_to": "to",
-    "window_end": "End hour",
     "window_invalid": "Pick a different start and end hour.",
     "vo_start_bed_mesh_profile": "Bed mesh at print start",
     "vo_start_bed_mesh_profile_sub": "Measure a mesh of the print's area at each print start, or load a saved mesh instead.",
@@ -708,6 +682,7 @@
     "vo_box_runout_pause": "Pause",
     "vo_box_runout_type": "Same type",
     "vo_box_runout_type_color": "Same type and color",
+    "vo_box_humidity_all_types": "Warn for all filament types",
     "vo_box_humidity_threshold": "Warn at",
     "vo_box_humidity_threshold_sub": "The Box humidity the warning starts at.",
     "vo_box_fan_threshold": "Circulation fans start above",
@@ -742,14 +717,11 @@
     "vo_box_link_monitor": "Box link monitor",
     "vo_box_link_monitor_sub": "Records why a Box disconnects to vo_box_link.log, for a bug report.",
     "more_named": "What {{name}} does",
-    "unit_s": "s",
-    "unit_h": "h"
+    "unit_s": "s"
   },
   "share": {
-    "title": "Network share",
     "kind": "Type",
     "server": "Server",
-    "folder": "Folder",
     "user": "User name",
     "password": "Password",
     "saved": "The network share is set up",

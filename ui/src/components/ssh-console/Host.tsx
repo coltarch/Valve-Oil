@@ -3,10 +3,10 @@
 // command that stops the print).
 import { useEffect, useRef, useState } from 'react'
 import { Minimize2, PanelBottom, PanelRight, ShieldCheck, SquareTerminal, TriangleAlert, X } from 'lucide-react'
-import { Dialog } from '../ui'
+import { Dialog, DialogActions } from '../ui'
 import { useWide } from '../../lib/browser'
 import { useStore } from '../../lib/store'
-import { useWindowDrag, WindowButton } from '../system/floating-window'
+import { useFront, usePageEdges, useWindowDrag, WindowButton } from '../system/floating-window'
 import { t } from '../../i18n'
 import { ConsoleSurface } from './Surface'
 import { ConsoleToolbar } from './SshConsole'
@@ -26,8 +26,6 @@ export default function ConsoleHost() {
   )
 }
 
-const RAIL = 88
-const TOP = 60
 const MIN_W = 360
 const MIN_H = 220
 
@@ -37,6 +35,8 @@ function PopOutWindow() {
   const signedIn = phase === 'attached' || phase === 'locked'
   const box = useRef<HTMLDivElement>(null)
   const phone = !useWide()
+  const { bar, rail } = usePageEdges()
+  const { isFront, raise } = useFront('ssh')
   const handlers = useWindowDrag<'move' | 'se' | 'n' | 'w', WindowGeometry>('.ssh-window', phone, {
     start: (kind, rect, e) => {
       // Dragging a docked window by its title floats it under the pointer.
@@ -55,52 +55,52 @@ function PopOutWindow() {
 
   if (g.minimized)
     return (
-      <button className="ssh-window-min" onClick={() => setGeometry({ minimized: false })}>
-        <SquareTerminal size={16} /> {t('system.ssh.title')}
+      <button className="ssh-window-min" onClick={() => (raise(), setGeometry({ minimized: false }))}>
+        <SquareTerminal size={16} /> {t('app.topbar.ssh_console')}
       </button>
     )
 
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const left = vw >= 768 ? RAIL : 0
+  const top = bar + 6
+  // Kept on the page: no larger than it, with every edge in reach.
+  const w = Math.min(Math.max(g.w, MIN_W), vw)
+  const h = Math.min(Math.max(g.h, MIN_H), vh - top)
   const style: React.CSSProperties =
     g.dock === 'bottom'
-      ? { left, right: 0, bottom: 0, height: Math.min(Math.max(g.h, MIN_H), vh - TOP) }
+      ? { left: rail, right: 0, bottom: 0, height: h }
       : g.dock === 'right'
-        ? { top: TOP, right: 0, bottom: 0, width: Math.min(Math.max(g.w, MIN_W), vw - left) }
-        : {
-            left: Math.min(Math.max(0, g.x), vw - 120),
-            top: Math.min(Math.max(TOP, g.y), vh - 60),
-            width: Math.min(Math.max(g.w, MIN_W), vw),
-            height: Math.min(Math.max(g.h, MIN_H), vh - TOP),
-          }
+        ? { top, right: 0, bottom: 0, width: Math.min(w, vw - rail) }
+        : { left: Math.min(Math.max(0, g.x), vw - w), top: Math.min(Math.max(top, g.y), vh - h), width: w, height: h }
 
   const cls = phone ? 'sheet' : g.dock === 'bottom' ? 'docked-bottom' : g.dock === 'right' ? 'docked-right' : ''
   return (
-    <div className={`ssh-window ${cls}`} style={phone ? { top: document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? TOP } : style} role="dialog" aria-label={t('system.ssh.title')}>
+    <div className={`ssh-window ${cls} ${isFront ? 'front' : ''}`} style={phone ? { top: bar } : style} onPointerDownCapture={raise} role="dialog" aria-label={t('app.topbar.ssh_console')}>
       {!phone && g.dock === 'float' && <div className="ssh-window-resize se" {...handlers('se')} />}
       {!phone && g.dock === 'bottom' && <div className="ssh-window-resize n" {...handlers('n')} />}
       {!phone && g.dock === 'right' && <div className="ssh-window-resize w" {...handlers('w')} />}
-      <div className="window-head" {...handlers('move')}>
-        <SquareTerminal size={15} className="flex-none text-accent-ink" />
-        <b className="text-[13px]">{t('system.ssh.title')}</b>
-        {signedIn && (
-          <span className="pill tone-good pill-xs">
-            {/* i18n-ignore: the user the shell runs as */}
-            <ShieldCheck size={13} /> qidi
-          </span>
-        )}
-        <div className="flex-1" />
-        {!phone && (
-          <>
-            <WindowButton label={t('system.ssh.window.dock_bottom')} icon={<PanelBottom size={14} />} onClick={() => setGeometry({ dock: g.dock === 'bottom' ? 'float' : 'bottom' })} on={g.dock === 'bottom'} />
-            <WindowButton label={t('system.ssh.window.dock_right')} icon={<PanelRight size={14} />} onClick={() => setGeometry({ dock: g.dock === 'right' ? 'float' : 'right' })} on={g.dock === 'right'} />
-          </>
-        )}
-        {!phone && <WindowButton label={t('system.ssh.window.minimize')} icon={<Minimize2 size={14} />} onClick={() => setGeometry({ minimized: true })} />}
-        <WindowButton label={t('common.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
+      <div className="ssh-window-top">
+        <div className="window-head" {...handlers('move')}>
+          <SquareTerminal size={15} className="flex-none text-accent-ink" />
+          <b className="text-[13px]">{t('app.topbar.ssh_console')}</b>
+          {signedIn && (
+            <span className="pill tone-good pill-xs">
+              {/* i18n-ignore: the user the shell runs as */}
+              <ShieldCheck size={13} /> qidi
+            </span>
+          )}
+          <div className="flex-1" />
+          {!phone && (
+            <>
+              <WindowButton label={t('system.ssh.window.dock_bottom')} icon={<PanelBottom size={14} />} onClick={() => setGeometry({ dock: g.dock === 'bottom' ? 'float' : 'bottom' })} on={g.dock === 'bottom'} />
+              <WindowButton label={t('system.ssh.window.dock_right')} icon={<PanelRight size={14} />} onClick={() => setGeometry({ dock: g.dock === 'right' ? 'float' : 'right' })} on={g.dock === 'right'} />
+            </>
+          )}
+          {!phone && <WindowButton label={t('system.ssh.window.minimize')} icon={<Minimize2 size={14} />} onClick={() => setGeometry({ minimized: true })} />}
+          <WindowButton label={t('common.close')} icon={<X size={14} />} onClick={() => setPopped(false)} />
+        </div>
+        <ConsoleToolbar onFullScreen={() => box.current?.querySelector<HTMLElement>('.ssh-frame')?.requestFullscreen?.()} />
       </div>
-      <ConsoleToolbar onFullScreen={() => box.current?.querySelector<HTMLElement>('.ssh-frame')?.requestFullscreen?.()} />
       <div ref={box} className="flex min-h-0 flex-1 flex-col">
         <ConsoleSurface />
       </div>
@@ -120,14 +120,14 @@ function PasteAskDialog() {
       title={t('system.ssh.paste_ask.title', { count: ask.lines.length })}
       footer={
         <>
-          <button className="btn btn-ghost" onClick={() => answerPaste('cancel')}>
+          <button className="btn btn-ghost max-[479px]:w-full" onClick={() => answerPaste('cancel')}>
             {t('common.cancel')}
           </button>
-          <button className="btn" disabled={!ask.bracketed} title={ask.bracketed ? undefined : t('system.ssh.paste_ask.no_bracketed')} onClick={() => answerPaste('insert')}>
+          <button className="btn max-[479px]:w-full" disabled={!ask.bracketed} title={ask.bracketed ? undefined : t('system.ssh.paste_ask.no_bracketed')} onClick={() => answerPaste('insert')}>
             {t('system.ssh.paste_ask.insert')}
           </button>
-          <button className="btn btn-primary" onClick={() => answerPaste('run')}>
-            {t('system.ssh.paste_ask.run')}
+          <button className="btn btn-primary max-[479px]:w-full" onClick={() => answerPaste('run')}>
+            {t('system.ssh.menu.paste_run')}
           </button>
         </>
       }
@@ -170,17 +170,8 @@ function PasteInputDialog() {
     <Dialog
       open
       onClose={close}
-      title={t('system.ssh.paste_input.title')}
-      footer={
-        <>
-          <button className="btn btn-ghost" onClick={close}>
-            {t('common.cancel')}
-          </button>
-          <button className="btn btn-primary" disabled={!text} onClick={submit}>
-            {request.run ? t('system.ssh.paste_input.paste_run') : t('system.ssh.paste_input.paste')}
-          </button>
-        </>
-      }
+      title={t('system.ssh.paste')}
+      footer={<DialogActions onCancel={close} onConfirm={submit} disabled={!text} label={request.run ? t('system.ssh.menu.paste_run') : t('system.ssh.paste')} />}
     >
       <textarea className="field code min-h-[140px]" autoFocus placeholder={t('system.ssh.paste_input.placeholder')} aria-label={t('system.ssh.paste_input.label')} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
     </Dialog>

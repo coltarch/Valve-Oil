@@ -5,7 +5,6 @@
   "saved": "{{name}}を保存しました",
   "saved_restarting_firmware": "{{name}}を保存しました。ファームウェアを再起動しています…",
   "saved_restarting": "{{name}}を保存しました。{{service}}を再起動しています…",
-  "read_only": "読み取り専用",
   "search": "検索と置換",
   "search_shortcut": "検索と置換 (Ctrl+F)",
   "reference": "設定リファレンス",
@@ -13,7 +12,6 @@
   "not_while_printing": "印刷中は使用できません",
   "save_then_firmware_restart": "保存して FIRMWARE_RESTART",
   "save_then_restart": "保存して{{service}}を再起動",
-  "restart": "再起動",
   "locked": "fluidd.cfg はプリンター上で読み取り専用です。Valve Oil は QIDI の出荷時のまま残します。",
   "phrases": {
     "find": "検索",

@@ -163,6 +163,13 @@ In Home's expanded Fans and lights card, the Fans tab SHALL show the shutdown ac
 - **AND** switching tabs does not change the title row's height
 - **AND** the existing tab selection and folding behavior is preserved
 
+### Requirement: Case light in the top bar
+When the printer has `output_pin caselight`, VO UI's top bar SHALL show a button on every page that shows whether the case light is on and switches it with `SET_PIN`, as Home's Fans and lights card does. It SHALL be disabled while Klipper isn't ready. On a phone the top bar SHALL leave out the theme button, which Settings also offers, so the case light doesn't add a row.
+
+#### Scenario: Switching the light from any page
+- **WHEN** the operator presses the button on Files with the case light off
+- **THEN** VO UI turns the light on at its configured scale, and the button and Home's Case light switch both show it on
+
 ### Requirement: Home's print card shows the print start's stages
 While a print start runs, Home's print card SHALL list the start's stages as the printer reports them, in order, with those done ticked, the current one marked, and the ones to come plain, in place of the print's progress, and SHALL say the print is starting. Heating stages SHALL show their targets, loading filament the Box slot, and the bed mesh the saved mesh or that it is adaptive. The card SHALL keep its print actions during the start and SHALL show the progress again once the start ends.
 
@@ -189,6 +196,25 @@ VO UI's Box card SHALL show a Box slot's Unload and Eject while its filament is 
 - **WHEN** an operator selects a Tangled slot whose filament is at the slot
 - **THEN** the card shows Tangled, Eject, and Clear Tangled, and no Load
 - **AND** Clear Tangled clears the mark, and Load shows again
+
+### Requirement: A pressed Box button waits for the printer
+From the press of Load, Unload, Eject, Cut, Retry, or Stop, VO UI's Box and External spool cards and the VO screen SHALL mark the button and say they're waiting for the printer, and SHALL send no other Box command except Stop. The wait SHALL last until the printer runs the command, finishes it, or refuses it, however long that takes, and SHALL end when Moonraker or Klipper is lost.
+
+#### Scenario: Load pressed twice while Klipper is busy
+- **WHEN** an operator presses Load while Klipper is reading another spool's tag, and presses it again
+- **THEN** one load is sent, the card or tab says it's waiting for the printer, also after the operator leaves it and comes back, and the load's progress takes over once it runs
+
+#### Scenario: Klipper refuses the command
+- **WHEN** Klipper answers the command with an error
+- **THEN** the error shows and the slot's buttons work again
+
+#### Scenario: Connection or Klipper lost while waiting
+- **WHEN** the connection to Moonraker drops, or Klipper stops or restarts, before the command runs
+- **THEN** the wait ends, and the buttons work again once Klipper is ready
+
+#### Scenario: A failed step
+- **WHEN** an operator presses Retry on a failed step and the printer hasn't run it yet
+- **THEN** Stop still works
 
 ### Requirement: The external spool shows as not loaded away from the toolhead
 VO UI's Box card and External spool card, and the VO screen's Box tab, SHALL show the external spool as not loaded, with an empty spool and its saved filament dimmed, while the printer reports that the external spool's filament isn't at the toolhead. They SHALL show it as before while it is loaded, and while the toolhead's filament sensor reads nothing.
@@ -453,15 +479,31 @@ While a tab is hidden, its title's print state and percentage SHALL keep followi
 - **THEN** the tab's title shows 41%
 
 ### Requirement: Motor driver temperatures
-Valve Oil UI's Home SHALL show, with the printer's other sensors and on the temperature chart, the temperature of each motor driver that measures one. Printers whose drivers don't measure it SHALL list none. A driver reports nothing while its motor is off, and SHALL then show no reading and leave a gap in its line.
+Valve Oil UI's Home SHALL show, with the printer's other sensors and on the temperature chart, the temperature of each motor driver that measures one. Printers whose drivers don't measure it SHALL list none. A driver that has no reading, as a TMC driver has none while its motor is off, SHALL show no reading and leave a gap in its line.
 
 #### Scenario: Printing on a Plus 5
 - **WHEN** a print is running on a printer whose X and Y drivers measure their temperature
 - **THEN** Home's Temperatures card shows the X and Y motor drivers' live temperatures
 
 #### Scenario: Motors turned off
-- **WHEN** the motors turn off after a print
+- **WHEN** the motors turn off after a print on a printer with TMC drivers
 - **THEN** each driver shows `—`, and its chart line ends where the motors turned off
+
+#### Scenario: Max 4
+- **WHEN** an operator opens Home on a Max 4, with the motors on or off
+- **THEN** the Temperatures card shows the X and Y motor drivers' temperatures, and the chart has a line for each
+
+### Requirement: Faults stored in the closed-loop drivers
+On a printer with closed-loop X/Y drivers, Valve Oil UI's Diagnostics tab SHALL list the faults stored in each driver by name, and SHALL say that the driver doesn't record when they happened. Other printers SHALL show nothing about them.
+
+#### Scenario: A driver with stored faults
+- **WHEN** an operator opens the Diagnostics tab on a Max 4 whose X driver has an overcurrent and an undervoltage stored
+- **THEN** the tab names both for X once each, and says for Y that no faults are stored
+- **AND** it says an undervoltage is normal after the printer is switched off
+
+#### Scenario: A driver that didn't answer
+- **WHEN** a driver hasn't answered with its stored faults
+- **THEN** the tab says they couldn't be read, not that there are none
 
 ### Requirement: Temperature history covers hidden time
 Valve Oil UI's temperature charts SHALL NOT draw readings it didn't take. When a tab is shown after it missed samples, it SHALL replace its temperature history with Moonraker's.
@@ -489,7 +531,7 @@ After a connection that was open drops, the screens SHALL keep the printer's las
 - **THEN** Home, the camera and the dialog stay, the notice shows until the connection is back, and then the values update
 
 ### Requirement: Box slot actions for slots a print doesn't use
-While a print is printing, VO UI's Box card SHALL offer editing the filament and Eject for a Box slot with filament that isn't among the slots Valve Oil reports the print uses or may switch to, isn't loaded, and isn't at the hub. Eject SHALL send `VO_BOX_SLOT_EJECT`, and SHALL be unavailable while that slot moves, a vendor Box task runs, or a tool change is under way.
+While a print is printing, VO UI's Box card SHALL offer editing the filament and Eject for a Box slot with filament that isn't among the slots Valve Oil reports the print uses or may switch to, isn't loaded, and isn't at the hub. Eject SHALL send `VO_BOX_SLOT_EJECT`, and SHALL be unavailable while that slot moves or waits to, a vendor Box task runs, or a tool change is under way.
 
 #### Scenario: A slot the print doesn't use, while printing
 - **WHEN** an operator selects, while a print is printing, a slot with filament the print doesn't use or switch to
@@ -536,18 +578,29 @@ Valve Oil UI SHALL offer layout editing only on Home. Normal SHALL start with th
 Home SHALL let operators move and resize panels, and fit a panel to its contents without overlapping or losing controls. Operators SHALL be able to do this with a pointer, by touch without dragging and with the keyboard. Home SHALL choose the grid automatically in both views and SHALL NOT offer controls for column count or spacing.
 
 #### Scenario: The available width changes
-- **WHEN** the Home container reaches 600px or 1100px, or shrinks below either threshold
-- **THEN** Home uses one track below 600px, six from 600px and twelve from 1100px, with equal track widths, 16px gaps and 64px edit rows
+- **WHEN** the Home container reaches 600px, 1100px or 1476px, or shrinks below one of them
+- **THEN** Normal and Compact have one column below 600px, two from 600px, three from 1100px and four from 1476px
+- **AND** Home uses one track in one column, six in two and twelve in three and four, with equal track widths, 16px gaps and 64px edit rows
 - **AND** resizing alone does not save a layout
 
-#### Scenario: Normal on a wide screen
-- **WHEN** Home shows Normal at twelve tracks
-- **THEN** the last open card in each lane reaches the bottom of the tallest lane
-- **AND** Macros and Console sit at the bottom of the fourth lane and Recent files takes the rows between Print and Macros, scrolling its list when the files don't fit
+#### Scenario: Normal at each width
+- **WHEN** Home shows Normal, before, during or after a print
+- **THEN** Print comes right after the camera in one column, sits at the top of a column under it in two, and is level with it in three and four
+- **AND** no card changes place when a print starts or ends
+
+#### Scenario: Cards are as tall as their contents
+- **WHEN** Home shows Normal or Compact outside Edit
+- **THEN** each card ends where its contents end, and a folded card is as tall as its title
+- **AND** with more than one column, Recent files and an open Console may take the room left in their column down to the longest one, scrolling what doesn't fit
+- **AND** a card the operator sized keeps that height
+
+#### Scenario: A wide arrangement on a narrower window
+- **WHEN** an operator who arranged Home on a wide screen opens it where three columns fit
+- **THEN** Home shows that arrangement, and arranging the three columns leaves the wide one as it was
 
 #### Scenario: Resize only Console
 - **WHEN** an operator enters Edit with Console folded or expanded
-- **THEN** the panel frames retain their current sizes and positions relative to the grid
+- **THEN** the panels keep their columns and order, each on the whole rows its contents need, and a folded one on a single row
 - **WHEN** the operator resizes only Console into free space
 - **THEN** only Console changes size and every other visible panel keeps its rectangle through Preview, Save, reload and the next Edit
 - **AND** undo restores the starting arrangement and redo restores the resize without changing the fold choice

@@ -10,7 +10,7 @@ const seen = vi.hoisted(() => ({ options: null as HomeEditorOptions | null }))
 vi.mock('../dashboard/home/editor/useHomeEditor', () => ({
   useHomeEditor: (options: HomeEditorOptions) => {
     seen.options = options
-    return { controller: { setMeasurements: () => {} }, editing: false, requestLeave: null, menu: null, controls: null, editor: undefined, activeTabs: {}, activeView: 'normal', view: null, resolved: null, revision: 0 }
+    return { controller: { setMeasurements: () => {} }, editing: false, requestLeave: null, menu: null, controls: null, editor: undefined, activeTabs: {}, activeView: 'normal', view: null, resolved: null }
   },
 }))
 vi.mock('../state/files', async (original) => ({ ...(await original<typeof import('../state/files')>()), useHistory: () => null }))
@@ -90,7 +90,7 @@ describe("Home's Resume while the external spool's load waits for filament", () 
         print_stats: { state: 'paused', filename: 'part.gcode' },
         gcode_move: { speed_factor: 1, extrude_factor: 1, homing_origin: [0, 0, 0, 0] },
         'filament_switch_sensor filament_switch_sensor': { filament_detected: filament, enabled: true },
-        multi_color_controller: { task: { flow_id: 6, current_queue: step ? [step, 'EXT_WIPE'] : [], current_step: step, is_paused: !!step } },
+        vo_box_motion: { task: { flow_id: 6, current_queue: step ? [step, 'EXT_WIPE'] : [], current_step: step, is_paused: !!step } },
         vo_load_alert: { waiting: !!step, pause: reason ? { reason, step: '' } : null },
       },
     }))

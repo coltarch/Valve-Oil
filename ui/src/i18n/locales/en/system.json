@@ -1,5 +1,4 @@
 {
-  "title": "System",
   "tabs": {
     "overview": "Overview",
     "services": "Services",
@@ -30,12 +29,10 @@
       "distribution_like": "Distribution like",
       "codename": "Codename",
       "kernel": "Kernel",
-      "network": "Network",
       "virtualization": "Virtualization"
     },
     "disk": {
       "title": "Disk usage",
-      "folder": "Folder",
       "used": "{{size}} <m>used</m>",
       "free": "{{size}} <m>free</m>",
       "of_total": "{{pct}}% of {{total}}"
@@ -97,12 +94,10 @@
     "klipper_load_hint_thread": "Klipper’s CPU use, and its main thread, the one that has to keep up with endstops and heaters, as a share of one core",
     "main_thread": "Main thread",
     "timers_title": "Klipper timers",
-    "timers": "Timers",
     "timers_hint": "Klipper walks every timer on each pass of its main loop, so a count that keeps climbing slows it down",
     "moonraker_load": "Moonraker load"
   },
   "services": {
-    "title": "Services",
     "none": "Moonraker didn’t list any services.",
     "locked": "Klipper, Moonraker, and the touchscreen can’t be restarted while Valve Oil updates the printer.",
     "unchecked_title": "Valve Oil’s update state is unknown",
@@ -163,13 +158,10 @@
     }
   },
   "logs": {
-    "title": "Logs",
     "no_folder": "Moonraker has no logs folder.",
     "rollover_logs": "Rollover logs",
     "rollover_hint": "Start new klippy.log and moonraker.log files",
     "none": "No logs.",
-    "size": "Size",
-    "modified": "Modified",
     "view": "View",
     "view_named": "View {{name}}",
     "download_named": "Download {{name}}",
@@ -245,9 +237,7 @@
       "run": "Check the logs",
       "run_again": "Check again",
       "download_report": "Download report",
-      "download_bundle": "Download support bundle",
       "bundle_hint": "The support bundle is a zip of the printer's logs, Valve Oil's update output, and the last report here. Attach it to an issue.",
-      "bundle_error": "The support bundle couldn't be downloaded: {{error}}",
       "running": "Checking the printer's logs. This can take a minute.",
       "failed": "The check couldn't finish.",
       "unreadable": "The printer's answer isn't one this page can read.",
@@ -273,6 +263,23 @@
         "repaired": "Valve Oil repaired it",
         "info": "For reference"
       }
+    },
+    "stored": {
+      "title": "Stored driver faults",
+      "about": "Faults stored in the X and Y motor drivers. A driver doesn't record when they happened.",
+      "none": "No faults stored",
+      "unread": "Couldn't be read",
+      "undervoltage_normal": "An undervoltage is normal after the printer is switched off.",
+      "fault": {
+        "overcurrent": "Overcurrent",
+        "phase_loss": "Phase loss",
+        "overvoltage": "Overvoltage",
+        "undervoltage": "Undervoltage",
+        "out_of_tolerance": "Position error",
+        "encoder_alarm": "Encoder fault",
+        "high_temp_alarm": "Overheating",
+        "unknown": "Unknown fault {{n}}"
+      }
     }
   },
   "explorer": {
@@ -284,13 +291,11 @@
     "not_ready": "Klipper isn’t ready."
   },
   "screen": {
-    "title": "Printer screen",
     "control_title": "Control the printer screen",
     "control_body": "Clicks, taps, and drags on the image will press the printer’s touchscreen, including during a print. Turn control on?",
     "control_confirm": "Turn control on",
     "control_on": "Control on",
     "view_only": "View only",
-    "full_screen": "Full screen",
     "touch_unavailable": "touch input unavailable",
     "unavailable": "Printer screen unavailable: {{message}}",
     "disconnected": "Printer screen disconnected. Reconnecting…",
@@ -299,14 +304,10 @@
     "view_only_notice": "View only: {{message}}"
   },
   "ssh": {
-    "title": "SSH console",
-    "copy": "Copy",
     "paste": "Paste",
-    "clear": "Clear",
     "smaller": "Smaller text",
     "larger": "Larger text",
     "text_size": "Text size",
-    "full_screen": "Full screen",
     "disconnect": "Disconnect",
     "copied": "Copied",
     "copy_failed": "Couldn’t copy.",
@@ -317,16 +318,13 @@
     },
     "sign_in": {
       "title": "Sign in to the printer",
-      "locked_title": "Locked",
       "password": "Password",
       "connect": "Connect",
       "wrong": "Wrong password.",
       "wait": "Wait {{seconds}} s.",
-      "full": "Four consoles are already open.",
-      "session_ended": "The session ended."
+      "full": "Four consoles are already open."
     },
     "state": {
-      "connecting": "Connecting…",
       "elsewhere": "Open in another tab.",
       "use_here": "Use here",
       "exited": "The shell exited.",
@@ -340,15 +338,11 @@
       "minimize": "Minimize"
     },
     "menu": {
-      "copy": "Copy",
-      "paste": "Paste",
       "paste_run": "Paste and run",
       "select_all": "Select all",
-      "find": "Find",
-      "clear": "Clear"
+      "find": "Find"
     },
     "find": {
-      "placeholder": "Find",
       "label": "Find in the console",
       "next": "Next",
       "previous": "Previous"
@@ -411,10 +405,8 @@
       "top": "Top processes",
       "network": "Network",
       "config": "Config folder",
-      "add": "Add",
       "add_title": "Add a quick command",
       "edit_title": "Quick command",
-      "edit": "Edit {{name}}",
       "name": "Name",
       "command": "Command",
       "at_prompt": "Runs when the shell is at its prompt."
@@ -426,15 +418,11 @@
       "flagged_one": "Line {{lines}} stops a print.",
       "flagged_other": "Lines {{lines}} stop a print.",
       "insert": "Paste without running",
-      "run": "Paste and run",
       "no_bracketed": "The running program takes each line as it lands."
     },
     "paste_input": {
-      "title": "Paste",
       "placeholder": "Paste here",
-      "label": "Text to paste",
-      "paste": "Paste",
-      "paste_run": "Paste and run"
+      "label": "Text to paste"
     },
     "stop": {
       "title": "This stops the print",

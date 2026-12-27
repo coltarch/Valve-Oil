@@ -150,12 +150,108 @@ The X/Y step-loss monitor SHALL be on unless its saved variable turns it off whi
 - **THEN** the monitor sends nothing to the drivers
 
 ### Requirement: Position-error replies stay out of klippy.log
-On printers with QIDI's closed-loop X/Y drivers, `klippy.log` SHALL get no line for each position-error reply, and QIDI's other closed-loop lines SHALL stay.
+On printers with closed-loop X/Y drivers, `klippy.log` SHALL get no line for each position-error or temperature reply, and SHALL get one for every other reply from a driver.
 
 #### Scenario: Position-error replies stay out of klippy.log
 - **WHEN** a closed-loop X/Y driver answers a position-error query, the monitor's or another's
 - **THEN** `klippy.log` gets no `$0x39` line for it, and every reader of the reply still gets it
-- **AND** QIDI's lines for other replies, such as `$0x37`, `$0x40`, `$0x55`, and `$0x56`, and its status, version, upgrade, and error lines, are logged as before
+- **AND** a driver's regular temperature replies get no line either
+- **AND** other replies are logged by their function code, such as `$0x37`, `$0x40`, `$0x55`, and `$0x56`, and so are each driver's version, setup, upgrades, faults, and silences
+
+### Requirement: Closed-loop drivers are set up before X and Y home
+On printers with closed-loop X/Y drivers, Valve Oil SHALL put each driver in working mode and give it the run current, homing current, microsteps and homing thresholds from `printer.cfg` as Klipper starts, and SHALL check what the driver then holds. Each X or Y home SHALL check both drivers again first, and SHALL NOT move X or Y while one doesn't answer. A driver that doesn't answer SHALL NOT keep Klipper from starting.
+
+#### Scenario: Klipper starts
+- **WHEN** Klipper starts or restarts and both drivers answer and report no fault
+- **THEN** both have their settings from `printer.cfg`, whatever they held before, when Klipper reports ready
+- **AND** neither is rebooted
+
+#### Scenario: A driver has another run current stored
+- **WHEN** a driver on firmware `03.01.10.13` or `03.01.10.15` boots on a run current other than `printer.cfg`'s, and is then set up
+- **THEN** the one from `printer.cfg` is stored in the driver, which starts on it the next time it boots
+- **AND** the homing current is never stored as the run current
+
+#### Scenario: A driver doesn't answer as Klipper starts
+- **WHEN** one or both drivers don't answer, or answer only some requests, while Klipper starts
+- **THEN** Klipper reports ready no more than 5 seconds later than it would have
+
+#### Scenario: A home finds a driver with other settings
+- **WHEN** X or Y homes and a driver holds other settings, because it wasn't answering as Klipper started, rebooted, had its firmware updated, or was left in homing mode
+- **THEN** the driver is set up before X or Y moves, and the home goes on
+
+#### Scenario: A home finds a driver that doesn't answer
+- **WHEN** X or Y homes and a driver doesn't answer, or a driver's firmware is being updated
+- **THEN** the home fails before X or Y moves, with an error that names the driver and says to check its motor's cable, or to wait for the update
+- **AND** this is so whether or not the homing guard is on
+
+#### Scenario: A home finds a driver that keeps its motor off
+- **WHEN** X or Y homes for the first time since Klipper started or the motors were turned off, and a driver on firmware `03.01.10.15` still keeps its motor off after an overcurrent
+- **THEN** the driver is rebooted and set up before X or Y moves, and the home goes on
+- **AND** if it still keeps its motor off, the home fails before X or Y moves, with an error that names the motor and says to turn the printer off and on
+
+#### Scenario: A driver won't take its settings
+- **WHEN** a driver answers but refuses a setting, or still holds other values after three tries
+- **THEN** the console and `klippy.log` name the driver, the values sent and the values it holds, and the printer can still home
+- **AND** later homes don't say so again unless the values it holds change
+
+#### Scenario: Currents set from the console
+- **WHEN** a console command such as `SET_OPERATING_CURRENT` changes a driver's setting
+- **THEN** homes keep that value until Klipper restarts, when the driver gets `printer.cfg`'s again
+
+#### Scenario: A driver stops answering during a print
+- **WHEN** a driver stops answering during a running or paused print and then answers again
+- **THEN** the print isn't stopped for it, and nothing is written to the driver until X or Y next homes
+
+#### Scenario: Driver firmware update
+- **WHEN** a driver's firmware is being updated
+- **THEN** neither driver is sent anything but the update, and the update's progress and result, and the driver's new version, are reported as QIDI's Klipper reports them
+
+### Requirement: Closed-loop drivers report their temperature and stored faults
+On printers with closed-loop X/Y drivers, Klipper's status SHALL give each driver's temperature in °C, with the motor on or off, and the faults stored in the driver. A driver that doesn't answer SHALL have neither, and SHALL NOT be shown with its last temperature or as having no faults. Reading them SHALL NOT delay a home or stop a print.
+
+#### Scenario: Temperature during a print
+- **WHEN** a print runs on a Max 4
+- **THEN** each driver's temperature is updated about every 10 seconds, apart from while X or Y homes
+
+#### Scenario: Driver stops answering
+- **WHEN** a driver stops answering
+- **THEN** its temperature is empty until it answers again
+
+#### Scenario: Stored faults
+- **WHEN** Klipper has started and a driver has an overcurrent stored in it
+- **THEN** the status and one `klippy.log` line name overcurrent among that driver's stored faults, and Klipper keeps running
+
+### Requirement: Closed-loop driver faults stop Klipper
+On printers with closed-loop X/Y drivers, Klipper SHALL shut down when a driver reports overcurrent, phase loss, overvoltage, undervoltage, a position error out of tolerance, an encoder fault or overheating. The console, the VO screen and Valve Oil UI SHALL name the motor and the fault and say what to do. Missed, garbled or unknown replies SHALL NOT shut Klipper down.
+
+#### Scenario: Fault while Klipper runs
+- **WHEN** a driver reports one of those faults, during a print or not
+- **THEN** Klipper shuts down, and a print in progress ends
+- **AND** the console shows an error naming the motor, the fault and what to do, and the VO screen and Valve Oil UI show the same text for as long as Klipper is stopped
+
+#### Scenario: Overcurrent on driver firmware 03.01.10.15
+- **WHEN** a driver reports status 9, as firmware `03.01.10.15` does for an overcurrent
+- **THEN** Klipper shuts down as above, naming overcurrent
+
+#### Scenario: Fault while X or Y homes
+- **WHEN** a driver reports a fault during an X or Y home, and the home fails
+- **THEN** Klipper shuts down as above, naming the motor and the fault, rather than only failing the home
+
+#### Scenario: Fault as Klipper starts
+- **WHEN** a driver reports a fault as Klipper starts
+- **THEN** the driver is rebooted once, the console says so, and Klipper shuts down as above if the driver reports a fault again
+
+#### Scenario: Driver stops answering
+- **WHEN** a driver misses four status requests in a row
+- **THEN** Klipper keeps running and goes on asking, the driver's status shows it isn't connected, and the printer warnings report it until it answers
+
+#### Scenario: Unknown status
+- **WHEN** a driver reports a status with no known meaning
+- **THEN** Klipper keeps running, the driver shows as not ready, and the printer warnings report it if it lasts
+
+#### Scenario: Garbled reply
+- **WHEN** a reply from a driver has a wrong checksum or length
+- **THEN** it's ignored, and the request counts as unanswered
 
 ### Requirement: X/Y homes keep the bed mesh
 Valve Oil's homing SHALL clear the active bed mesh only for a home that includes Z, on every printer, so a paused print whose X and Y are homed resumes on the mesh it started with.
@@ -259,7 +355,7 @@ On the Plus 5, Valve Oil's macros SHALL use the Plus 5's homing sequence, positi
 
 #### Scenario: Plus 5 homing uses QIDI's sensorless currents without staging moves
 - **WHEN** X or Y homes on a Plus 5
-- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X, as on every printer
+- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X
 - **AND** both X/Y drivers use QIDI's homing current during the home, `run_current` is restored afterwards, and each axis backs off as QIDI's Plus 5 macros do
 - **AND** no closed-loop homing mode or enforce-mode command is sent
 
@@ -319,7 +415,7 @@ On the Smart 5, Valve Oil's macros SHALL use the Smart 5's homing sequence, posi
 
 #### Scenario: Smart 5 homing uses QIDI's touches without staging moves
 - **WHEN** X or Y homes on a Smart 5
-- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X, as on every printer
+- **THEN** X and Y don't move before they home, and a full or X/Y home touches Y, X, Y, and X
 - **AND** each axis's first touch is QIDI's single touch at QIDI's homing current and its second QIDI's checked second homing, and each backs off 20 mm
 - **AND** no `SET_TMC_CURRENT`, closed-loop homing mode, or enforce-mode command is sent
 
@@ -499,12 +595,12 @@ After Z homes, QIDI's check touches the bed twice and repeats while the two touc
 - **THEN** homing fails with an error saying how far the last pair disagreed, and Z isn't moved again
 
 ### Requirement: Every printer homes X and Y in the same order, clear of the rear
-Valve Oil's homing SHALL touch Y, then X, then Y again, then X again in every full or X/Y home, on every supported printer, from anywhere the toolhead can be. Each touch SHALL keep the printer's own homing currents, back-offs, homing modes, and speeds, and on the Max 4 QIDI's closed-loop handling and the X/Y homing guard. X SHALL never move behind the bed's rear edge while it homes, where only the chute fits. The command order is the homing contracts' in `openspec/contracts/gcode-paths/`.
+Valve Oil's homing SHALL home Y, then X in every full or X/Y home, on every supported printer, from anywhere the toolhead can be, then both again except on the Max 4, whose every X or Y home already touches twice. Each touch SHALL keep the printer's own homing currents, back-offs, homing modes, and speeds, and the Max 4's closed-loop handling and X/Y homing guard. X SHALL never move behind the bed's rear edge while it homes. The command order is in `openspec/contracts/gcode-paths/`.
 
 #### Scenario: A full or X/Y home from the chute
 - **WHEN** the toolhead is in or at the waste chute, or anywhere on the bed, and a full or X/Y home runs
 - **THEN** Y homes first, toward the front, so the toolhead comes straight forward out of the chute before X moves
-- **AND** X then homes, and Y and X touch again, each backing off as the printer's homing does, and a full home goes on to Z
+- **AND** X then homes, and on every printer but the Max 4 Y and X home again, each backing off as the printer's homing does, and a full home goes on to Z
 
 #### Scenario: X homed alone
 - **WHEN** X homes alone, by `G28 X`, by a lazy home with Y homed and X not, as before the cut and the move to the chute, or by a QIDI Box flow

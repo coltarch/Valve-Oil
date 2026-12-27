@@ -5,15 +5,11 @@
 // (rust/vo-services/src/chopper_tuning/README.md has every field): progress.json, registers.json (Klipper's),
 // tune-<session>.json and verify-<session>.json. Missing or misshapen fields read as absent, so a field named
 // differently costs a chart, not the tool.
-import { sessionTime, type Json, type Obj } from './json'
-import { isRecord, num, nums, record, strings } from '../../lib/json'
+import { dirOf, parseSkipped, sessionReports, sessionStatus, type Json, type Obj, type ReportEntry, type SessionStatus } from './json'
+import { isRecord, num, nums, optionalText, record, records, strings } from '../../lib/json'
 
-export const CHOPPER_ROOT = 'config'
 export const CHOPPER_FOLDER = 'vo_chopper_tuning'
 export const CHOPPER_PROGRESS_PATH = `${CHOPPER_FOLDER}/progress.json`
-
-const str = (v: Json): string | null => (typeof v === 'string' && v ? v : null)
-const dirOf = (v: Json): 1 | -1 | null => (v === 1 ? 1 : v === -1 ? -1 : null)
 
 // ---------------------------------------------------------------- registers
 
@@ -37,8 +33,6 @@ export function registersText(r: Registers | null): string {
     .join(' · ')
 }
 
-export const sameRegisters = (a: Registers | null, b: Registers | null) => !!a && !!b && REGISTER_FIELDS.every((k) => a[k] === b[k])
-
 // ---------------------------------------------------------------- status
 
 export type MotorState = 'stock' | 'tuned' | 'kept' | 'changed'
@@ -47,38 +41,25 @@ export type ChopperMotor = { name: string; state: MotorState | null; registers: 
 export type ChopperStage = 'rest' | 'scan' | 'search' | 'validate' | 'final' | 'verify'
 export const STAGES: readonly ChopperStage[] = ['rest', 'scan', 'search', 'validate', 'final', 'verify']
 
-export type ChopperStatus = {
-  /** False when the object is missing, as on a Klipper without the module. */
-  present: boolean
-  /** False where X or Y has no TMC driver with chopper registers, or no accelerometer. */
-  supported: boolean
-  available: boolean
-  reason: string | null
-  phase: 'moving' | 'analyzing' | null
-  active: boolean
+export type ChopperStatus = SessionStatus & {
   stage: ChopperStage | null
   /** The motor being measured. Not in the design's status list, so it's read when the module sends it. */
   motor: string | null
   progress: { done: number; total: number; etaS: number | null } | null
-  message: string
   motors: ChopperMotor[]
   /** Relative to the config root, such as vo_chopper_tuning/tune-20261218-141500.json */
   lastReport: string | null
-  lastError: string | null
 }
 
-/** A report path from the status, which may be the printer's absolute path, as one relative to the config root. */
-export function chopperReportPath(v: string | null): string | null {
-  if (!v) return null
-  const name = v.split('/').pop() ?? ''
-  return /^(tune|verify)-.+\.json$/.test(name) ? `${CHOPPER_FOLDER}/${name}` : null
-}
+const chopperReports = sessionReports(CHOPPER_FOLDER, 'tune', 'verify')
+export const chopperReportPath = chopperReports.path
+/** The folder's reports, newest first; progress.json and registers.json are left out. */
+export const chopperReportEntries = chopperReports.entries
+export type ChopperReportEntry = ReportEntry<'tune' | 'verify'>
 
 const stageOf = (v: Json): ChopperStage | null => (STAGES as readonly unknown[]).includes(v) ? (v as ChopperStage) : null
 
 export function chopperStatus(raw: Obj | undefined): ChopperStatus {
-  const present = !!raw && Object.keys(raw).length > 0
-  const phase = raw?.phase === 'moving' || raw?.phase === 'analyzing' ? raw.phase : null
   const p = record(raw?.progress)
   const done = num(p.done)
   const total = num(p.total)
@@ -88,19 +69,12 @@ export function chopperStatus(raw: Obj | undefined): ChopperStatus {
   })
   motors.sort((a, b) => a.name.localeCompare(b.name))
   return {
-    present,
-    supported: raw?.supported !== false,
-    available: !!raw?.available,
-    reason: str(raw?.reason),
-    phase,
-    active: phase != null || !!raw?.active,
+    ...sessionStatus(raw),
     stage: stageOf(raw?.stage),
-    motor: str(raw?.motor),
+    motor: optionalText(raw?.motor),
     progress: done != null && total != null && total > 0 ? { done, total, etaS: num(p.eta_s) } : null,
-    message: typeof raw?.message === 'string' ? raw.message : '',
     motors,
-    lastReport: chopperReportPath(str(raw?.last_report)),
-    lastError: str(raw?.last_error),
+    lastReport: chopperReports.path(optionalText(raw?.last_report)),
   }
 }
 
@@ -143,7 +117,6 @@ export const CHOPPER_STOP_METHOD = 'printer.vo_chopper_tuning.stop'
 export type ScanCurve = { speeds: number[]; magnitude: number[]; smoothed: number[]; peak: number | null; checkpoints: number[] }
 export type Candidate = { registers: Registers | null; mean: number; score: number; audible: boolean; clicks: number; chopKhz: number | null; start: number | null }
 export type ChopperProgress = {
-  session: string
   mode: 'tune' | 'verify'
   done: number
   total: number
@@ -160,9 +133,7 @@ function parseScan(v: Json): ScanCurve | null {
 }
 
 function parseCandidates(v: Json): Candidate[] {
-  if (!Array.isArray(v)) return []
-  return v.flatMap((item: unknown) => {
-    const c = record(item)
+  return records(v).flatMap((c) => {
     const score = num(c.score)
     if (score == null) return []
     return [{ registers: parseRegisters(c.registers), mean: num(c.mean) ?? score, score, audible: c.audible === true, clicks: num(c.clicks) ?? 0, chopKhz: num(c.chop_khz), start: num(c.start) }]
@@ -172,13 +143,12 @@ function parseCandidates(v: Json): Candidate[] {
 export function parseChopperProgress(raw: Json): ChopperProgress | null {
   if (!isRecord(raw) || raw.format !== 'vo-chopper-tuning-progress') return null
   const c = record(raw.current)
-  const motor = str(c.motor)
+  const motor = optionalText(c.motor)
   const scan = record(raw.scan)
   const cands = record(raw.candidates)
   const best = record(raw.best)
   const names = [...new Set([...Object.keys(scan), ...Object.keys(cands), ...(motor ? [motor] : [])])].sort()
   return {
-    session: str(raw.session) ?? '',
     mode: raw.mode === 'verify' ? 'verify' : 'tune',
     done: num(raw.done) ?? 0,
     total: num(raw.total) ?? 0,
@@ -211,7 +181,7 @@ export type TuneMotor = {
   final: Final | null
   verify: VerifyPart | null
 }
-type ReportBase = { session: string; finished: string | null; summary: string[]; warnings: string[]; rest: { median: number; p95: number } | null }
+type ReportBase = { summary: string[]; warnings: string[]; rest: { median: number; p95: number } | null }
 export type TuneReport = ReportBase & { kind: 'tune'; motors: TuneMotor[] }
 export type VerifyMotor = VerifyPart & { name: string }
 export type VerifyReport = ReportBase & { kind: 'verify'; motors: VerifyMotor[] }
@@ -221,17 +191,14 @@ const TRENDS: readonly Trend[] = ['lower', 'higher', 'inconclusive', 'near_noise
 
 function parseVerifyPart(v: Json): VerifyPart | null {
   if (!isRecord(v)) return null
-  const points: VerifyPoint[] = Array.isArray(v.points)
-    ? v.points.flatMap((item: unknown) => {
-        const p = record(item)
-        const speed = num(p.speed)
-        const dir = dirOf(p.dir)
-        const change = num(p.change_pct)
-        if (speed == null || !dir || change == null) return []
-        const trend = (TRENDS as readonly unknown[]).includes(p.trend) ? (p.trend as Trend) : 'inconclusive'
-        return [{ speed, dir, previous: num(p.previous) ?? NaN, registers: num(p.registers) ?? NaN, changePct: change, rounds: nums(p.rounds).filter(Number.isFinite), trend }]
-      })
-    : []
+  const points: VerifyPoint[] = records(v.points).flatMap((p) => {
+    const speed = num(p.speed)
+    const dir = dirOf(p.dir)
+    const change = num(p.change_pct)
+    if (speed == null || !dir || change == null) return []
+    const trend = (TRENDS as readonly unknown[]).includes(p.trend) ? (p.trend as Trend) : 'inconclusive'
+    return [{ speed, dir, previous: num(p.previous) ?? NaN, registers: num(p.registers) ?? NaN, changePct: change, rounds: nums(p.rounds).filter(Number.isFinite), trend }]
+  })
   const verdict = v.verdict === 'lower' || v.verdict === 'higher' || v.verdict === 'inconclusive' ? v.verdict : null
   return { registers: parseRegisters(v.registers), previous: parseRegisters(v.previous), verdict, points }
 }
@@ -257,21 +224,14 @@ function parseFinal(v: Json): Final | null {
 function parseTuneMotor(name: string, m: Obj): TuneMotor {
   const scan = parseScan(m.scan)
   const s = record(m.scan)
-  const skipped = Array.isArray(s.skipped)
-    ? s.skipped.flatMap((x: unknown) => {
-        const r = record(x)
-        const speed = num(r.speed)
-        return speed != null ? [{ speed, reason: str(r.reason) ?? '' }] : []
-      })
-    : []
   const outcome = m.outcome === 'saved' || m.outcome === 'kept' || m.outcome === 'no_peak' ? m.outcome : null
   return {
     name,
     before: parseRegisters(m.before),
     after: parseRegisters(m.after),
     outcome,
-    why: str(m.why),
-    scan: scan ? { ...scan, loudest: num(s.loudest), skipped } : null,
+    why: optionalText(m.why),
+    scan: scan ? { ...scan, loudest: num(s.loudest), skipped: parseSkipped(s.skipped) } : null,
     candidates: parseCandidates(m.candidates),
     final: parseFinal(m.final),
     verify: parseVerifyPart(m.verify),
@@ -284,8 +244,6 @@ export function parseChopperReport(raw: Json): ChopperReport | null {
   const median = num(rest.median)
   const p95 = num(rest.p95)
   const base: ReportBase = {
-    session: str(raw.session) ?? '',
-    finished: str(raw.finished),
     summary: strings(raw.summary),
     warnings: strings(raw.warnings),
     rest: median != null && p95 != null ? { median, p95 } : null,
@@ -307,20 +265,4 @@ export function winnerIndex(candidates: Candidate[]): number {
   let best = -1
   for (let i = 0; i < candidates.length; i++) if (best < 0 || candidates[i].score < candidates[best].score) best = i
   return best
-}
-
-// ---------------------------------------------------------------- report files
-
-export type ChopperReportEntry = { kind: 'tune' | 'verify'; filename: string; path: string; time: number; session: string }
-
-/** The folder's reports, newest first; progress.json and registers.json are left out. */
-export function chopperReportEntries(files: { filename: string; modified: number }[]): ChopperReportEntry[] {
-  return files
-    .flatMap((f) => {
-      const m = /^(tune|verify)-(.+)\.json$/.exec(f.filename)
-      if (!m) return []
-      const session = m[2]
-      return [{ kind: m[1] as 'tune' | 'verify', filename: f.filename, path: `${CHOPPER_FOLDER}/${f.filename}`, time: sessionTime(session) ?? f.modified * 1000, session }]
-    })
-    .sort((a, b) => b.time - a.time || b.filename.localeCompare(a.filename))
 }

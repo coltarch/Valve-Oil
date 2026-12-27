@@ -35,9 +35,6 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
   const active = connected && activeId != null ? spools.get(activeId) : undefined
   // The selection opens while Spoolman can't be read, to say why and try again, as the VO screen's spool page does.
   const [open, setOpen] = useState(false)
-  // The selection dialog is built once first opened, so a card that never opens it doesn't read its settings.
-  const [opened, setOpened] = useState(false)
-  if (open && !opened) setOpened(true)
   // Set when a slot's row opened the selection, for that slot's spool rather than the active one.
   const [choice, setChoice] = useState<SlotChoice | null>(null)
   const fold = usePhoneFold('spoolman')
@@ -96,7 +93,7 @@ export function SpoolmanCard({ grouped = false }: { grouped?: boolean }) {
           </div>
         </div>
       )}
-      {opened && <SpoolSelectionDialog open={open} onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
+      {open && <SpoolSelectionDialog onClose={() => setOpen(false)} target={choice ? slotTarget(choice.slot) : target} slot={choice} />}
     </Card>
   )
 }
@@ -119,7 +116,7 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
               <span className="normal-case">#{spool.id}</span>
             )}
           </div>
-          <div className="truncate text-[17px] font-bold">{f.name || spool.filament_name}</div>
+          <div className="text-[17px] font-bold [overflow-wrap:anywhere]">{f.name || spool.filament_name}</div>
           <div className="truncate text-ink-3">{[f.vendor?.name, f.material].filter(Boolean).join(' · ') || '—'}</div>
         </div>
       </div>
@@ -130,7 +127,7 @@ function ActiveSpool({ spool, url }: { spool: Spool; url: string | null }) {
       )}
       {/* Two columns only when the card itself is wide, since Home's side columns are narrow on any screen. */}
       <div className="@container mt-2">
-        <div className="grid gap-x-[18px] @sm:grid-cols-2">
+        <div className="grid gap-x-[18px] @md:grid-cols-2">
         <Row k={t('spoolman.row.vendor')}>{f.vendor?.name || '—'}</Row>
         <Row k={t('spoolman.row.material')}>{f.material || '—'}</Row>
         <Row k={t('common.filament')}>{f.name || '—'}</Row>
@@ -186,11 +183,11 @@ function SlotRow({ slot, spoolId, spool, loaded, newTag, onPick }: { slot: numbe
       <span className={`w-7 flex-none text-[13px] font-bold ${loaded ? 'text-accent-ink' : 'text-ink-2'}`}>{qidiBoxSlotLabel(slot)}</span>
       <SpoolIcon spool={spool} size={32} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">
-          {newTag ? <span className="text-warn">{t('spoolman.new_spool')}</span> : spoolId == null ? <span className="text-ink-3">{t('spoolman.no_spool')}</span> : (spool?.filament_name ?? t('spoolman.spool_n', { id: spoolId }))}
+        <span className="block font-semibold [overflow-wrap:anywhere]">
+          {newTag ? <span className="text-warn">{t('spoolman.new_spool')}</span> : spoolId == null ? <span className="text-ink-3">{t('spoolman.no_spool')}</span> : (spool?.filament.name || spool?.filament_name || t('spoolman.spool_n', { id: spoolId }))}
         </span>
-        <span className="block truncate text-[12px] text-ink-3">
-          {newTag ? t('spoolman.new_spool_hint') : sentence([slot === QIDI_BOX_EXTERNAL_SLOT ? t('box.external_spool') : null, loaded ? t('spoolman.loaded') : null, spoolId != null ? `#${spoolId}` : null])}
+        <span className="block text-[12px] text-ink-3 [overflow-wrap:anywhere]">
+          {newTag ? t('spoolman.new_spool_hint') : sentence([slot === QIDI_BOX_EXTERNAL_SLOT ? t('box.external_spool') : null, loaded ? t('spoolman.loaded') : null, spool?.filament.name ? (spool.filament.vendor?.name ?? null) : null, spoolId != null ? `#${spoolId}` : null])}
         </span>
       </span>
       {spool && <span className="num flex-none text-[12.5px] font-semibold">{fmtWeight(Math.round(spool.remaining_weight ?? NaN))}</span>}

@@ -31,6 +31,8 @@ vi.mock('../i18n', () => ({
   t: (key: string) => (key === 'app.save_config.waits' ? 'wait for the print' : key === 'system.diagnostics.check.unreadable' ? 'unreadable printer response' : key),
 }))
 
+import { confirmAndSaveConfig } from './save-config'
+
 const prompt = { title: 'Save?', body: 'Restart Klipper', confirm: 'Save' }
 const status = (state: string) => ({ status: { print_stats: { state } } })
 
@@ -44,7 +46,6 @@ beforeEach(() => {
 
 it('blocks when the printer starts running after confirmation', async () => {
   fakes.read.mockResolvedValue(status('printing'))
-  const { confirmAndSaveConfig } = await import('./save-config')
 
   await expect(confirmAndSaveConfig(prompt)).resolves.toBe('blocked')
   expect(fakes.read).toHaveBeenCalledWith('printer.objects.query', { objects: { print_stats: ['state'] } })
@@ -54,7 +55,6 @@ it('blocks when the printer starts running after confirmation', async () => {
 
 it('sends SAVE_CONFIG exactly once after confirmation and a final idle read', async () => {
   fakes.read.mockResolvedValue(status('standby'))
-  const { confirmAndSaveConfig } = await import('./save-config')
 
   await expect(confirmAndSaveConfig(prompt)).resolves.toBe('sent')
   expect(fakes.read).toHaveBeenCalledWith('printer.objects.query', { objects: { print_stats: ['state'] } })
@@ -64,7 +64,6 @@ it('sends SAVE_CONFIG exactly once after confirmation and a final idle read', as
 
 it('does not read or send when confirmation is cancelled', async () => {
   fakes.confirm.mockResolvedValue(false)
-  const { confirmAndSaveConfig } = await import('./save-config')
 
   await expect(confirmAndSaveConfig(prompt)).resolves.toBe('cancelled')
   expect(fakes.read).not.toHaveBeenCalled()
@@ -77,7 +76,6 @@ it('keeps the confirmation open with waiting feedback when cached state becomes 
     expect(asked.validate?.()).toBe('wait for the print')
     return false
   })
-  const { confirmAndSaveConfig } = await import('./save-config')
 
   await expect(confirmAndSaveConfig(prompt)).resolves.toBe('cancelled')
   expect(fakes.read).not.toHaveBeenCalled()
@@ -86,7 +84,6 @@ it('keeps the confirmation open with waiting feedback when cached state becomes 
 
 it('fails closed when the final state read fails', async () => {
   fakes.read.mockRejectedValue(new Error('Moonraker disconnected'))
-  const { confirmAndSaveConfig } = await import('./save-config')
 
   await expect(confirmAndSaveConfig(prompt)).resolves.toBe('failed')
   expect(fakes.send).not.toHaveBeenCalled()
@@ -100,7 +97,6 @@ it.each([
   status('unexpected'),
 ])('fails closed on malformed final state %#', async (answer: unknown) => {
   fakes.read.mockResolvedValue(answer)
-  const { confirmAndSaveConfig } = await import('./save-config')
 
   await expect(confirmAndSaveConfig(prompt)).resolves.toBe('failed')
   expect(fakes.send).not.toHaveBeenCalled()

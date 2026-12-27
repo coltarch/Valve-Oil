@@ -351,12 +351,7 @@ export function install(fake) {
     return true
   })
 
-  // The Max 4's X and Y travel, which the preview draws as the bed.
-  fake.settings({
-    exclude_object: {},
-    stepper_x: { position_min: -2, position_max: 392, position_endstop: 392 },
-    stepper_y: { position_min: -5, position_max: 410, position_endstop: -1 },
-  })
+  fake.settings({ exclude_object: {} })
   fake.commands({
     EXCLUDE_OBJECT: 'Cancel moves for an object',
     EXCLUDE_OBJECT_DEFINE: 'Provides a summary of an object',
@@ -383,18 +378,6 @@ export function install(fake) {
       }
     }
     st.exclude_object = scenario === 'printing' ? { objects: objectsOf(st.print_stats.filename), excluded_objects: [], current_object: null } : { objects: [], excluded_objects: [], current_object: null }
-  })
-
-  fake.gcode((C, p) => {
-    if (C === 'EXCLUDE_OBJECT') {
-      const ex = fake.state.status.exclude_object
-      const name = (p.NAME ?? '').replace(/^"|"$/g, '').toUpperCase()
-      if (!ex.objects.some((o) => o.name === name)) throw fake.rpcError(`Unknown object: ${name}`)
-      if (!ex.excluded_objects.includes(name)) fake.set('exclude_object', { excluded_objects: [...ex.excluded_objects, name], current_object: ex.current_object === name ? null : ex.current_object })
-      fake.pushConsole(`// Excluding object ${name}`)
-      return true
-    }
-    return false
   })
 
   // Follow the print through its G-code, once a second after the core's own tick.

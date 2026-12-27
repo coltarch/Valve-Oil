@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { columnsFor, configService, copyName, isFiltered, isLocked, isReadonly, mergeColumns, searchEntries, sortEntries, splitName, validName, type FsEntry } from './fs'
+import { columnsFor, configService, copyName, isFiltered, isLocked, isReadonly, mergeColumns, searchEntries, sortEntries, splitName, tableColumns, validName, type FsEntry } from './fs'
 
 const f = (name: string, more: Partial<FsEntry> = {}): FsEntry => ({ kind: 'file', name, path: name, modified: 0, size: 0, permissions: 'rw', ...more })
 const d = (name: string, more: Partial<FsEntry> = {}): FsEntry => ({ kind: 'dir', name, path: name, modified: 0, size: 4096, permissions: 'rw', ...more })
@@ -138,5 +138,18 @@ describe('search', () => {
     expect(asked).toBe(0)
     sortEntries(list, 'history.status', true, jobOf)
     expect(asked).toBe(3)
+  })
+})
+
+describe('the table’s columns', () => {
+  const names = (columns: { value: string }[]) => columns.map((c) => c.value)
+  const standard = columnsFor('gcodes')
+
+  it('puts Modified after the status in the standard order', () => {
+    expect(names(tableColumns(standard, standard))).toEqual(['history.status', 'modified', 'layer_height', 'filament_type', 'filament_total', 'slicer', 'estimated_time', 'size'])
+  })
+  it('keeps an order picked in Fluidd', () => {
+    const picked = mergeColumns(standard, [...standard].reverse().map((c) => ({ value: c.value })))
+    expect(names(tableColumns(picked, standard))).toEqual(['size', 'modified', 'estimated_time', 'slicer', 'filament_total', 'filament_type', 'layer_height', 'history.status'])
   })
 })

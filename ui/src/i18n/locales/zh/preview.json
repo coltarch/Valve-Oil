@@ -11,7 +11,6 @@
   "viewer": {
     "exclude_title": "排除对象",
     "exclude_body": "确定要从打印中排除 <b>{{name}}</b> 吗？",
-    "exclude": "排除",
     "view_label": "层视图。上下箭头切换层，左右箭头逐步浏览该层的运动。",
     "fit_bed": "适应热床",
     "fit_print": "适应打印",
@@ -22,8 +21,6 @@
     "flip_vertical": "垂直翻转",
     "draw_origin": "绘制原点",
     "draw_background": "绘制背景",
-    "layer": "层",
-    "layer_height": "层高",
     "progress": "进度",
     "move": "运动",
     "previous_layer": "上一层",
@@ -40,7 +37,6 @@
     "retractions": "回抽",
     "parts": "部件",
     "color_by": "着色依据",
-    "objects": "对象",
     "excluded_count_other": "已排除 {{count}} 个",
     "excluded": "已排除",
     "no_roles": "此文件未标记特征类型。"

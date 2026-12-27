@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Play, Save, Trash2 } from 'lucide-react'
-import { Card, Empty, Field, Loading, Notice, PageHeader, Segmented, Spinner, confirm } from '../ui'
+import { Card, Empty, Field, Loading, Notice, Segmented, Spinner, confirm } from '../ui'
 import { attempt, toast } from '../toast'
+import { useBusy } from '../../lib/browser'
 import { href, navigate, setLeaveGuard } from '../../lib/router'
 import { printer as printerStore, runGcode, usePrinter } from '../../state/printer'
 import { useJobActive } from '../../state/job'
 import { saveUserMacro, useUserMacroFile, useUserMacrosAvailable, useUserMacrosStatus } from '../../state/user-macros'
 import { useGcodeHelp } from '../console/store'
 import { useTheme } from '../../lib/theme'
+import { BreakableName } from './common'
 import { useMacrosDb } from './Macros'
 import { categoriesOf, macroParams, saveMacros, UNCATEGORIZED } from './macro-settings'
 import { lubeExample, macroNameProblem, pastedMacro, stepsGcode, type Limits, type Step, type UserMacro } from './user-macros'
@@ -60,11 +62,11 @@ export function MacroEditor({ name, example }: { name: string | null; example?: 
   const limits = useLimits()
   if (!available)
     return (
-      <EditorPage title={t('control.macro_editor.title_new')} named={false}>
+      <EditorPage title={t('control.macros.new')} named={false}>
         <Empty>{t('control.macro_editor.unavailable')}</Empty>
       </EditorPage>
     )
-  if (file.text == null || !loaded) return <EditorPage title={name ?? t('control.macro_editor.title_new')} named={name != null}><Loading /></EditorPage>
+  if (file.text == null || !loaded) return <EditorPage title={name ?? t('control.macros.new')} named={name != null}><Loading /></EditorPage>
   const found = name == null ? null : file.macros.find((m) => m.name.toLowerCase() === name.toLowerCase())
   if (name != null && !found)
     return (
@@ -80,12 +82,18 @@ export function MacroEditor({ name, example }: { name: string | null; example?: 
 function EditorPage({ title, named = true, actions, children }: { title: string; named?: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="dashboard-page" data-route="control">
-      <PageHeader title={<span className="flex min-w-0 items-center gap-2">
-        <a className="iconbtn" href={href('control', 'macros')} aria-label={t('control.macro_editor.back')} title={t('control.macro_editor.back')}>
-          <ArrowLeft size={18} />
-        </a>
-        <span className={`truncate ${named ? 'code' : ''}`}>{title}</span>
-      </span>}>{actions}</PageHeader>
+      {/* The buttons have a row of their own on a phone, which leaves the name the page's width. */}
+      <div className="page-head">
+        <h1 className="flex flex-1 items-center gap-2 max-sm:basis-full">
+          <a className="iconbtn" href={href('control', 'macros')} aria-label={t('control.screen.tab_macros')} title={t('control.screen.tab_macros')}>
+            <ArrowLeft size={18} />
+          </a>
+          <span className={`min-w-0 wrap-anywhere ${named ? 'code' : ''}`}>
+            <BreakableName>{title}</BreakableName>
+          </span>
+        </h1>
+        {actions}
+      </div>
       <div className="mt-3.5">{children}</div>
     </div>
   )
@@ -95,7 +103,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const [draft, setDraft] = useState<Draft>(start)
   const [saved, setSaved] = useState(() => snapshot(start))
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, whileBusy] = useBusy()
   const [gcodeRev, setGcodeRev] = useState(0)
   const [showProblem, setShowProblem] = useState(false)
   // A new macro can be saved from the start, and asks before leaving only once it's been changed.
@@ -109,27 +117,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const { db, save: saveDb } = useMacrosDb()
   const limits = useLimits()
 
-  // Leaving with unsaved changes asks first. Leaving after a save or a delete doesn't.
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const changedRef = useRef(changed)
-  changedRef.current = changed
-  const dirtyRef = useRef(dirty)
-  dirtyRef.current = dirty
   const done = useRef(false)
-  useEffect(() => {
-    setLeaveGuard((proceed, stay) => {
-      if (done.current || !dirtyRef.current) return true
-      confirm({ title: t('editor.unsaved'), body: t('control.macro_editor.unsaved_body'), confirm: t('editor.discard'), danger: true }).then((leave) => (leave ? proceed() : stay()))
-      return false
-    })
-    const unload = (e: BeforeUnloadEvent) => dirtyRef.current && !done.current && e.preventDefault()
-    window.addEventListener('beforeunload', unload)
-    return () => {
-      setLeaveGuard(null)
-      window.removeEventListener('beforeunload', unload)
-    }
-  }, [])
 
   // Klipper's word on this macro: an error from the last load, until the next save. The editor is made anew for
   // another macro, so only a new load changes it.
@@ -163,9 +151,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const save = async (run: boolean) => {
     if (busy || active || !ready) return
     if (nameProblem) return setShowProblem(true)
-    setBusy(true)
-    const result = await attempt(() => saveUserMacro(original, macro))
-    setBusy(false)
+    const result = await whileBusy(() => attempt(() => saveUserMacro(original, macro)))
     if (result === undefined) return
     const next = { ...draft, name }
     if (draft.categoryId !== (db.stored?.find((s) => s.name.toLowerCase() === name.toLowerCase())?.categoryId ?? UNCATEGORIZED)) saveDb(saveMacros(db, [{ name, categoryId: draft.categoryId }]))
@@ -185,23 +171,37 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const remove = async () => {
     if (!original) return
     if (!(await confirm({ title: t('control.macro_editor.delete_title', { name: original }), body: t('control.macro_editor.delete_body'), confirm: t('common.delete'), danger: true }))) return
-    setBusy(true)
-    const removed = await attempt(async () => (await saveUserMacro(original, null), true))
-    setBusy(false)
+    const removed = await whileBusy(() => attempt(async () => (await saveUserMacro(original, null), true)))
     if (!removed) return
     done.current = true
     toast(t('control.macro_editor.deleted', { name: original }))
     navigate('control', 'macros')
   }
 
+  const latest = useRef({ changed, dirty, save })
+  latest.current = { changed, dirty, save }
+
+  // Leaving with unsaved changes asks first. Leaving after a save or a delete doesn't.
+  useEffect(() => {
+    setLeaveGuard((proceed, stay) => {
+      if (done.current || !latest.current.dirty) return true
+      confirm({ title: t('editor.unsaved'), body: t('control.macro_editor.unsaved_body'), confirm: t('editor.discard'), danger: true }).then((leave) => (leave ? proceed() : stay()))
+      return false
+    })
+    const unload = (e: BeforeUnloadEvent) => latest.current.dirty && !done.current && e.preventDefault()
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      setLeaveGuard(null)
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [])
+
   // Cmd or Ctrl+S saves from anywhere on the page; the G-code editor handles its own.
-  const saveRef = useRef(save)
-  saveRef.current = save
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.key !== 's' || !(e.metaKey || e.ctrlKey)) return
       e.preventDefault()
-      if (changedRef.current) saveRef.current(false)
+      if (latest.current.changed) latest.current.save(false)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -225,7 +225,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
       toast(pasted.others ? t('control.macro_editor.pasted_others', { name: m.name, count: pasted.others }) : t('control.macro_editor.pasted', { name: m.name }))
       if (pasted.ignored.length) toast(t('control.macro_editor.pasted_ignored', { options: pasted.ignored.join(', ') }))
     }
-    if (!draftRef.current.gcode.trim()) apply()
+    if (!draft.gcode.trim()) apply()
     else confirm({ title: t('control.macro_editor.paste_title', { name: pasted.macro.name }), body: t('control.macro_editor.paste_body'), confirm: t('control.macro_editor.paste_replace') }).then((ok) => ok && apply())
     return true
   }
@@ -235,9 +235,9 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   // Steps apply to a new macro and one built from them; one written as G-code stays G-code.
   const stepsApply = draft.mode === 'steps' || draft.steps.length > 0 || !draft.gcode.trim()
   const actions = active ? null : (
-    <span className="flex flex-nowrap items-center gap-2">
+    <span className="ml-auto flex flex-none items-center gap-2">
       {original && (
-        <button className="iconbtn" disabled={busy} onClick={remove} aria-label={t('control.macro_editor.delete_named', { name: original })} title={t('common.delete')}>
+        <button className="iconbtn" disabled={busy} onClick={remove} aria-label={t('common.delete_named', { name: original })} title={t('common.delete')}>
           <Trash2 size={16} />
         </button>
       )}
@@ -254,24 +254,28 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
   const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && changed && save(false)
 
   return (
-    <EditorPage title={name || t('control.macro_editor.title_new')} named={!!name} actions={actions}>
-      <div className="grid gap-3.5">
+    <EditorPage title={name || t('control.macros.new')} named={!!name} actions={actions}>
+      <div className="grid grid-cols-1 gap-3.5">
         {active && <Notice tone="info">{t('control.macro_editor.printing')}</Notice>}
         {error && <Notice tone="bad">{t('control.macro_editor.not_loaded', { message: error })}</Notice>}
         {/* On a phone the name comes first, then the steps or G-code, then the rest. */}
-        <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:grid-rows-[auto_1fr]">
-          <div className="grid min-w-0 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            {stepsApply && <Segmented label={t('control.macro_editor.mode')} value={draft.mode} onChange={setMode} options={[{ value: 'steps', label: t('control.macro_editor.steps') }, { value: 'gcode', label: t('control.macro_editor.gcode') }]} />}
+        <div className={`grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:grid-rows-[auto_1fr] ${draft.mode === 'steps' ? 'wide:grid-cols-[minmax(0,900px)_minmax(300px,480px)]' : ''}`}>
+          <div className="grid min-w-0 grid-cols-1 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            {stepsApply && (
+              <div className="flex">
+                <Segmented label={t('control.macro_editor.mode')} value={draft.mode} onChange={setMode} options={[{ value: 'steps', label: t('control.macro_editor.steps') }, { value: 'gcode', label: t('control.macro_editor.gcode') }]} />
+              </div>
+            )}
             {draft.mode === 'steps' ? (
               <StepsEditor steps={draft.steps} limits={limits} onChange={(steps) => update({ steps })} onExample={!original && !draft.steps.length ? () => setDraft((d) => ({ ...d, ...asDraft(lubeExample(limits, exampleText()), d.categoryId), name: d.name || 'LUBE_RAILS' })) : undefined} onPaste={() => setMode('gcode')} />
             ) : (
-              <GcodeField key={gcodeRev} value={draft.gcode} params={params.map((p) => p.name)} onChange={(gcode) => update({ gcode })} onSave={() => changedRef.current && save(false)} onPasteMacro={takePaste} />
+              <GcodeField key={gcodeRev} value={draft.gcode} params={params.map((p) => p.name)} onChange={(gcode) => update({ gcode })} onSave={() => changed && save(false)} onPasteMacro={takePaste} />
             )}
           </div>
           <div className="order-first min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
             <Card title={t('control.macro_editor.about')}>
               <div className="grid gap-3">
-                <Field label={t('control.macro_editor.name')}>
+                <Field label={t('control.macros.name')}>
                   <input className="field code" value={draft.name} spellCheck={false} autoCapitalize="characters" onKeyDown={onEnter} onChange={(e) => (setShowProblem(true), update({ name: e.target.value.toUpperCase().replace(/\s/g, '_') }))} />
                   {nameProblem && showProblem && <span className="text-[12.5px] text-warn">{nameProblem}</span>}
                 </Field>
@@ -296,7 +300,7 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
           {/* The rest stays in view beside long steps. */}
           <div className="grid min-w-0 gap-3.5 lg:sticky lg:top-3.5 lg:col-start-2 lg:row-start-2">
             {params.length > 0 && (
-              <Card title={t('control.macro_editor.parameters')}>
+              <Card title={t('control.macros.parameters')}>
                 <div className="flex flex-wrap gap-1.5">
                   {params.map((p) => (
                     <span key={p.name} className="chip code">
@@ -309,8 +313,8 @@ function Editor({ original, start }: { original: string | null; start: Draft }) 
             {draft.mode === 'gcode' ? (
               <Variables variables={draft.variables} onChange={(variables) => update({ variables })} />
             ) : (
-              <Card title={t('control.macro_editor.preview')} aside={draft.steps.length > 0 && <button className="btn btn-sm" onClick={() => setMode('gcode')}>{t('control.macro_editor.edit_gcode')}</button>}>
-                {macro.gcode ? <pre className="code m-0 overflow-x-auto rounded-lg bg-inset px-3 py-2 text-[12px] leading-relaxed text-ink-2">{macro.gcode}</pre> : <div className="text-ink-3">{t('control.macro_editor.preview_empty')}</div>}
+              <Card title={t('control.macro_editor.gcode')} aside={draft.steps.length > 0 && <button className="btn btn-sm" onClick={() => setMode('gcode')}>{t('control.macro_editor.edit_gcode')}</button>}>
+                {macro.gcode ? <pre className="code m-0 rounded-lg bg-inset px-3 py-2 text-[12px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-ink-2">{macro.gcode}</pre> : <div className="text-ink-3">{t('control.macro_editor.preview_empty')}</div>}
               </Card>
             )}
           </div>
@@ -331,7 +335,7 @@ function Variables({ variables, onChange }: { variables: [string, string][]; onC
         <div className="grid gap-2">
           {variables.map(([k, v], i) => (
             <div key={i} className="flex items-center gap-2">
-              <input className="field code min-w-0 flex-1" aria-label={t('control.macro_editor.variable_name_n', { n: i + 1 })} placeholder={t('control.macro_editor.variable_name')} value={k} spellCheck={false} onChange={(e) => set(i, 0, e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} />
+              <input className="field code min-w-0 flex-1" aria-label={t('control.macro_editor.variable_name_n', { n: i + 1 })} placeholder={t('common.name')} value={k} spellCheck={false} onChange={(e) => set(i, 0, e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} />
               <input className="field code min-w-0 flex-1" aria-label={t('control.macro_editor.variable_value_n', { n: i + 1 })} value={v} spellCheck={false} onChange={(e) => set(i, 1, e.target.value)} />
               <button className="iconbtn" aria-label={t('control.macro_editor.remove_variable_n', { n: i + 1 })} onClick={() => onChange(variables.filter((_, j) => j !== i))}>
                 <Trash2 size={14} />

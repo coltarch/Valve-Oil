@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Cpu,
   Ellipsis,
@@ -25,6 +25,7 @@ import { client, usePrinter } from './state/printer'
 import { useJobActive, useResuming, jobProgress } from './state/job'
 import { blankTagKey, useBlankTagQuestion, useBoxBusy } from './state/box'
 import { useWarnings } from './state/warnings'
+import type { VoPrinterWarning } from './qidi/vo-printer-warnings'
 import { shaperWarning, supportsCalibration } from './components/tune/full-calibration'
 import { Toasts, attempt } from './components/toast'
 import { UploadsPanel } from './components/Upload'
@@ -34,12 +35,15 @@ import { LogoMark } from './components/Logo'
 import { PrinterLogo } from './components/PrinterLogo'
 import { NotificationsButton } from './components/Notifications'
 import { ProbeOffsetNoticeDialog } from './components/ProbeOffsetNotice'
+import { CaseLightButton } from './components/CaseLightButton'
 import { HealthButton } from './components/Panels'
 import { useUiSetting } from './components/settings/fluidd'
 
 import { useUpdateRunning, valveOil } from './state/valve-oil'
 import { useUninstallShown } from './state/uninstall'
 import { UninstallScreen } from './components/updates/Uninstall'
+import { useMedia } from './lib/browser'
+import { useResize } from './lib/resize'
 import { useStore } from './lib/store'
 import { installStepText, installTitle } from './components/updates/Install'
 import { fluiddUrl } from './lib/links'
@@ -106,6 +110,8 @@ export function App() {
   // Uninstalling removes Valve Oil UI itself, so nothing else on the page is used until it ends.
   const uninstalling = useUninstallShown()
   useApplyIdentity()
+  const railRef = useMoreBelow<HTMLElement>()
+  const stripsRef = useMoreBelow<HTMLDivElement>()
 
   const Screen = SCREENS[route]
   let body: ReactNode
@@ -118,9 +124,9 @@ export function App() {
   else body = <Suspense fallback={<Loading className="py-16" size={24} />}><Screen /></Suspense>
   if (uninstalling) return <UninstallScreen />
   return (
-    <div className="flex h-full">
-      <aside className="rail hidden md:flex">
-        <a href={href('home')} className="mb-2 grid place-items-center pt-1 pb-1" title="Valve Oil" aria-label={t('app.nav.home')}>
+    <div className="relative flex h-full">
+      <aside ref={railRef} className="rail hidden md:flex">
+        <a href={href('home')} className="rail-logo" title="Valve Oil" aria-label={t('app.nav.home')}>
           <PrinterLogo height={40} />
         </a>
         {NAV.map((n) => (
@@ -137,21 +143,28 @@ export function App() {
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <UpdateBanner />
-        <Warnings />
-        {klippy !== 'ready' && klippy !== 'unknown' && conn === 'open' && route !== 'updates' && <KlippyStrip />}
-        {conn !== 'open' && connLost && keepScreens && route !== 'updates' && <ConnStrip />}
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className="h-full p-3.5 pb-24 md:p-[18px] md:pb-[18px]">
-            {/* A screen that can't load, as after an update under this tab, doesn't take the rest of the page with it. */}
-            <LoadBoundary key={route}>{body}</LoadBoundary>
+        {/* On a phone or in a short window these scroll in at most part of the page's height, which leaves the page usable. */}
+        <div ref={stripsRef} className="strips">
+          <div>
+            <UpdateBanner />
+            <Warnings />
+            {klippy !== 'ready' && klippy !== 'unknown' && conn === 'open' && route !== 'updates' && <KlippyStrip />}
+            {conn !== 'open' && connLost && keepScreens && route !== 'updates' && <ConnStrip />}
           </div>
         </div>
+        <PageScroller>
+          {/* A screen that can't load, as after an update under this tab, doesn't take the rest of the page with it. */}
+          <LoadBoundary key={route}>{body}</LoadBoundary>
+        </PageScroller>
         <MobileNav nav={NAV} route={route} />
       </main>
-      <Toasts />
-      {/* Uploads started on any screen keep showing their progress here. */}
-      <UploadsPanel />
+      {/* Toasts, uploads, and the minimized SSH console stack up from the page's bottom, so none covers another. */}
+      <div className="page-foot">
+        <Toasts />
+        {/* Uploads started on any screen keep showing their progress here. */}
+        <UploadsPanel />
+        <SshConsoleHost />
+      </div>
       {/* Klipper's manual probe and bed screws helpers wait for the operator wherever they started from, as in Fluidd. */}
       {conn === 'open' && (
         <>
@@ -164,9 +177,49 @@ export function App() {
       {/* A spool with a blank tag asks which filament it is wherever the operator is. */}
       <BlankTagHost />
       <AskHost />
-      <SshConsoleHost />
       <ScreenHost />
     </div>
+  )
+}
+
+/** Marks a scroller with `data-more-below` while there is more under what it shows, which fades its bottom edge (styles.css). */
+function useMoreBelow<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  // The uninstall screen takes the whole page, so the scroller can come and go.
+  const uninstalling = useUninstallShown()
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const mark = () => el.toggleAttribute('data-more-below', el.scrollTop + el.clientHeight < el.scrollHeight - 1)
+    const observer = new ResizeObserver(mark)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    el.addEventListener('scroll', mark, { passive: true })
+    return () => (observer.disconnect(), el.removeEventListener('scroll', mark))
+  }, [uninstalling])
+  return ref
+}
+
+/** What scrolls under the top bar. Every screen, tab, and section opens at its top. */
+function PageScroller({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const place = [useRoute(), ...useSubPath()].join('/')
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0
+  }, [place])
+  return (
+    <div ref={ref} className="min-h-0 flex-1 overflow-auto">
+      <div className="flex min-h-full flex-col p-3.5 md:p-[18px]">{children}</div>
+    </div>
+  )
+}
+
+/** A part of the page loaded on its own, which shows nothing while it loads or when it can't. */
+function Quiet({ children }: { children: ReactNode }) {
+  return (
+    <LoadBoundary quiet>
+      <Suspense fallback={null}>{children}</Suspense>
+    </LoadBoundary>
   )
 }
 
@@ -186,11 +239,9 @@ function SshConsoleHost() {
   }, [])
   if (!loaded) return null
   return (
-    <LoadBoundary quiet>
-      <Suspense fallback={null}>
-        <ConsoleHost />
-      </Suspense>
-    </LoadBoundary>
+    <Quiet>
+      <ConsoleHost />
+    </Quiet>
   )
 }
 
@@ -199,11 +250,9 @@ function BlankTagHost() {
   const question = useBlankTagQuestion()
   if (!question) return null
   return (
-    <LoadBoundary quiet>
-      <Suspense fallback={null}>
-        <BlankTagDialog key={blankTagKey(question)} question={question} />
-      </Suspense>
-    </LoadBoundary>
+    <Quiet>
+      <BlankTagDialog key={blankTagKey(question)} question={question} />
+    </Quiet>
   )
 }
 
@@ -214,30 +263,17 @@ function ScreenHost() {
   if (popped && !loaded) setLoaded(true)
   if (!loaded) return null
   return (
-    <LoadBoundary quiet>
-      <Suspense fallback={null}>
-        <ScreenWindowHost />
-      </Suspense>
-    </LoadBoundary>
+    <Quiet>
+      <ScreenWindowHost />
+    </Quiet>
   )
 }
 
-/** The top bar's button for the Printer screen's window. */
-function ScreenButton() {
-  const popped = useStore(screenWindow, (s) => s.popped)
+/** The top bar's button for a pop-out window, which a phone has under More. */
+function WindowButton({ popped, label, icon, onClick }: { popped: boolean; label: string; icon: ReactNode; onClick: () => void }) {
   return (
-    <button className={`iconbtn ${popped ? 'screen-on' : ''}`} onClick={toggleScreenWindow} aria-label={t('app.topbar.printer_screen')} title={t('app.topbar.printer_screen')} aria-pressed={popped}>
-      <MonitorSmartphone size={17} />
-    </button>
-  )
-}
-
-/** The top bar's button for the SSH console's pop-out window. */
-function ConsoleButton() {
-  const popped = useStore(launcher, (l) => l.popped)
-  return (
-    <button className={`iconbtn ${popped ? 'ssh-on' : ''}`} onClick={togglePopOut} aria-label={t('app.topbar.ssh_console')} title={t('app.topbar.ssh_console')} aria-pressed={popped}>
-      <SquareTerminal size={17} />
+    <button className={`iconbtn max-md:hidden ${popped ? 'window-on' : ''}`} onClick={onClick} aria-label={label} title={label} aria-pressed={popped}>
+      {icon}
     </button>
   )
 }
@@ -256,6 +292,8 @@ function MobileNav({ nav, route }: { nav: NavItem[]; route: Route }) {
   const [more, setMore] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const screenOpen = useStore(screenWindow, (s) => s.popped)
+  const consoleOpen = useStore(launcher, (l) => l.popped)
   const main = nav.filter((n) => n.mobile)
   const rest = [...nav.filter((n) => !n.mobile), ...NAV_END]
   const inRest = rest.some((n) => n.route === route)
@@ -271,7 +309,7 @@ function MobileNav({ nav, route }: { nav: NavItem[]; route: Route }) {
             role="dialog"
             aria-modal="true"
             aria-label={t('app.nav.more')}
-            className="absolute inset-x-2 bottom-[72px] grid grid-cols-3 gap-1 rounded-2xl bg-surface p-2 sm:grid-cols-4"
+            className="absolute inset-x-2 bottom-[72px] grid grid-cols-3 gap-1 rounded-2xl bg-surface p-2 sm:grid-cols-5 [&>*]:min-w-0"
             style={{ boxShadow: 'var(--shadow-overlay)' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -281,6 +319,14 @@ function MobileNav({ nav, route }: { nav: NavItem[]; route: Route }) {
                 {t(n.labelKey)}
               </a>
             ))}
+            <button className={`rail-item ${screenOpen ? 'on' : ''}`} aria-pressed={screenOpen} onClick={() => (setMore(false), toggleScreenWindow())}>
+              <MonitorSmartphone size={I} />
+              {t('app.topbar.printer_screen')}
+            </button>
+            <button className={`rail-item ${consoleOpen ? 'on' : ''}`} aria-pressed={consoleOpen} onClick={() => (setMore(false), togglePopOut())}>
+              <SquareTerminal size={I} />
+              {t('app.topbar.ssh_console')}
+            </button>
             <a href={fluiddUrl()} className="rail-item" onClick={() => setMore(false)}>
               <ExternalLink size={20} />
               Fluidd
@@ -381,7 +427,10 @@ function klippyPill(klippy: string) {
   return known[klippy] ?? t('app.status.klipper_state', { state: klippy })
 }
 
-/** Nozzle, bed, and chamber at a glance, amber while heating, as across the top of the touchscreen. */
+/**
+ * Nozzle, bed, and chamber at a glance, amber while heating, as across the top of the touchscreen. They show where the
+ * bar has room for all of them. Where it doesn't, they wrap onto a line that the box's height hides.
+ */
 function MiniTemps() {
   const temps = usePrinter((s) =>
     (
@@ -396,17 +445,20 @@ function MiniTemps() {
   )
   if (!temps) return null
   return (
-    <div className="hidden items-center gap-3.5 lg:flex">
-      {temps.split('|').map((entry) => {
-        const [id, v, hot] = entry.split(':')
-        const label = t(`app.heaters.${id}` as MessageKey)
-        return (
-          <span key={id} className={`num flex items-baseline gap-1 text-[13px] font-semibold ${hot === '1' ? 'text-accent-ink' : 'text-ink-2'}`} title={label}>
-            <span className="text-[11px] font-semibold text-ink-3">{label}</span>
-            {v}°
-          </span>
-        )
-      })}
+    <div className="hidden h-8 min-w-0 flex-1 flex-wrap justify-end overflow-hidden lg:flex">
+      <span className="h-8" />
+      <div className="flex h-8 flex-none items-center gap-3.5">
+        {temps.split('|').map((entry) => {
+          const [id, v, hot] = entry.split(':')
+          const label = t(`app.heaters.${id}` as MessageKey)
+          return (
+            <span key={id} className={`num flex items-baseline gap-1 text-[13px] font-semibold ${hot === '1' ? 'text-accent-ink' : 'text-ink-2'}`} title={label}>
+              <span className="text-[11px] font-semibold text-ink-3">{label}</span>
+              {v}°
+            </span>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -419,7 +471,9 @@ function SaveConfigButton() {
   const pending = usePrinter((s) => !!s.status.configfile?.save_config_pending && s.klippy === 'ready')
   const items = usePrinter((s) => s.status.configfile?.save_config_pending_items as Record<string, unknown> | undefined)
   const printing = useJobActive()
-  if (!pending) return null
+  // Tune has it in its own notice, which says what changed.
+  const onTune = useRoute() === 'tune'
+  if (!pending || onTune) return null
   const sections = Object.keys(items ?? {})
   return (
     <button
@@ -452,85 +506,139 @@ function TopBar() {
   // Plus 5, or Smart 5) from Valve Oil's status service.
   const [own] = useUiSetting('general.instanceName')
   const model = useStore(valveOil, (s) => s.status?.printer.name ?? null)
+  const screenPopped = useStore(screenWindow, (s) => s.popped)
+  const consolePopped = useStore(launcher, (l) => l.popped)
   const name = own.trim()
+  // The buttons end the first row with the emergency stop, whatever the printer is doing. What doesn't fit beside them
+  // goes on lines under the printer's name, and a phone has the name and state in a row of their own.
   return (
-    <div className="topbar relative flex flex-wrap items-center gap-x-2 border-b border-line px-3.5 py-2.5 pt-[max(10px,env(safe-area-inset-top))] lg:gap-x-3 md:px-[18px]" style={{ background: 'var(--page)' }}>
-      <a href={href('home')} className="flex flex-none items-center gap-2.5 md:hidden" aria-label={t('app.nav.home')}>
-        <PrinterLogo height={30} />
-      </a>
-      {/* i18n-ignore: the product's wordmark */}
-      <span className="wordmark hidden md:inline">VALVE OIL</span>
-      {name ? (
-        <>
-          <span className="hidden text-ink-3 md:inline">|</span>
-          {/* Takes what room the row has, up to its full width, and never wraps the controls onto another row. */}
-          <span className="max-w-max min-w-0 flex-[1000_1_0%] truncate font-semibold text-ink-2" title={name}>
-            {name}
-          </span>
-        </>
-      ) : (
-        model && (
+    <div className="topbar flex items-start gap-x-2 gap-y-1.5 border-b border-line px-3.5 py-2.5 pt-[max(10px,env(safe-area-inset-top))] max-sm:flex-wrap md:px-[18px] lg:gap-x-3" style={{ background: 'var(--page)' }}>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-sm:contents lg:gap-x-3">
+        <a href={href('home')} className="-mx-2 flex h-8 flex-none items-center px-2 md:hidden" aria-label={t('app.nav.home')}>
+          <PrinterLogo height={30} />
+        </a>
+        {/* i18n-ignore: the product's wordmark */}
+        <span className={`wordmark hidden h-8 items-center ${name ? 'xl:flex' : 'md:flex'}`}>VALVE OIL</span>
+        {name && <span className="hidden text-ink-3 xl:inline">|</span>}
+        {!name && model && (
           <>
             <span className="hidden text-ink-3 xl:inline">|</span>
             <span className="hidden min-w-0 truncate font-semibold text-ink-2 xl:inline">{model}</span>
           </>
-        )
-      )}
-      {/* Status text must not displace the controls: on a phone it wraps onto its own row below them. */}
-      <div className="topbar-state order-last flex w-full min-w-0 flex-wrap items-center gap-2 empty:hidden max-md:[&:not(:empty)]:mt-2 md:order-none md:w-auto md:flex-initial [&_.pill]:max-w-full [&_.pill]:whitespace-normal [&_.pill]:[overflow-wrap:anywhere]">
-        <StatusPill />
-        <SaveConfigButton />
+        )}
+        <div className="topbar-state max-sm:order-1 max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:empty:hidden sm:contents [&_.pill]:max-w-full [&_.pill]:[overflow-wrap:anywhere] [&_.pill]:whitespace-normal">
+          {name && (
+            // Shrinks no further than its first letters, which tell printers apart.
+            <span className="max-w-max flex-[1000_1_0%] truncate leading-8 font-semibold text-ink-2 max-sm:leading-6" style={{ minWidth: `${Math.min(name.length, 10)}ch` }} title={name}>
+              {name}
+            </span>
+          )}
+          <StatusPill />
+          <SaveConfigButton />
+        </div>
       </div>
-      <div className="flex-1" />
       <MiniTemps />
-      <ScreenButton />
-      <ConsoleButton />
-      <HealthButton />
-      <NotificationsButton />
-      {/* Home puts its view menu here while it is open (HomeLayoutMenu). */}
-      <span id="vo-topbar-home" className="contents" />
-      <button className="iconbtn" onClick={toggleTheme} aria-label={t('app.topbar.switch_theme')} title={t('app.topbar.switch_theme')}>
-        {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-      </button>
-      <button
-        className="estop flex-none"
-        disabled={conn !== 'open'}
-        onClick={async () => {
-          // Fluidd's "Confirm emergency stop" setting, shared with it.
-          if (confirmEstop && !(await confirm({ title: t('app.topbar.estop_confirm_title'), body: t('app.topbar.estop_confirm_body'), confirm: t('app.topbar.estop'), danger: true }))) return
-          attempt(() => client.call('printer.emergency_stop'))
-        }}
-        title={t('app.topbar.estop_title')}
-      >
-        <X size={14} /> <span className="hidden lg:inline">{t('app.topbar.estop')}</span>
-        <span className="lg:hidden">{t('app.topbar.estop_short')}</span>
-      </button>
+      <div className="ml-auto flex flex-none items-center gap-2 lg:gap-3">
+        <CaseLightButton />
+        <WindowButton popped={screenPopped} label={t('app.topbar.printer_screen')} icon={<MonitorSmartphone size={17} />} onClick={toggleScreenWindow} />
+        <WindowButton popped={consolePopped} label={t('app.topbar.ssh_console')} icon={<SquareTerminal size={17} />} onClick={togglePopOut} />
+        <HealthButton />
+        <NotificationsButton />
+        {/* Home puts its view menu here while it is open (HomeLayoutMenu). */}
+        <span id="vo-topbar-home" className="contents" />
+        {/* A phone's row has no room for it beside the case light; Settings has the theme too. */}
+        <button className="iconbtn max-md:hidden" onClick={toggleTheme} aria-label={t('app.topbar.switch_theme')} title={t('app.topbar.switch_theme')}>
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <button
+          className="estop flex-none"
+          disabled={conn !== 'open'}
+          onClick={async () => {
+            // Fluidd's "Confirm emergency stop" setting, shared with it.
+            if (confirmEstop && !(await confirm({ title: t('app.topbar.estop_confirm_title'), body: t('app.topbar.estop_confirm_body'), confirm: t('app.topbar.estop'), danger: true }))) return
+            attempt(() => client.call('printer.emergency_stop'))
+          }}
+          title={t('app.topbar.estop_title')}
+        >
+          <X size={14} /> <span className="hidden xl:inline">{t('app.topbar.estop')}</span>
+          <span className="xl:hidden">{t('app.topbar.estop_short')}</span>
+        </button>
+      </div>
     </div>
   )
 }
 
-function Warnings() {
-  const route = useRoute()
-  const sub = useSubPath()[0]
+/**
+ * The printer's warnings. A phone or a short window shows the start of the most serious one, with a button for the rest,
+ * so they leave room for the page.
+ */
+export function Warnings() {
+  const small = useMedia('(max-width: 767px), (max-height: 640px)')
+  const [all, setAll] = useState(false)
   // Klipper's word that an update is running repeats the update banner, or on Updates its card.
   const running = useUpdateRunning()
-  const canCalibrate = usePrinter(supportsCalibration)
-  const warnings = useWarnings().filter((w) => !(running && w.id === 'valve_oil_update_running'))
-  if (!warnings.length) return null
+  const reported = useWarnings().filter((w) => !(running && w.id === 'valve_oil_update_running'))
+  const warnings = small ? [...reported].sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error')) : reported
+  const folded = small && !all
+  const [clipped, setClipped] = useState(false)
+  const first = warnings[0]
+  const text = useResize<HTMLDivElement>((el) => setClipped(el.scrollHeight > el.clientHeight + 1), [folded, first?.id, first?.message], true)
+  if (!first) return null
+  const toggle = (label: string) => (
+    <button className="border-0 bg-transparent p-0 font-semibold whitespace-nowrap text-ink underline" onClick={() => setAll(!all)} aria-expanded={all}>
+      {label}
+    </button>
+  )
+  const shown = (w: VoPrinterWarning) => (
+    <>
+      <b>{w.title}</b>
+      {w.message && <span className="text-ink-2"> {warningText(w)}</span>}
+    </>
+  )
+  if (folded)
+    return (
+      <Strip>
+        <Notice tone={first.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />}>
+          <div className="sm:flex sm:items-end sm:gap-4">
+            <div ref={text} className="line-clamp-2 min-w-0 sm:flex-1">
+              {shown(first)}
+            </div>
+            <div className="flex flex-wrap gap-x-4 sm:flex-nowrap">
+              <WarningLinks warning={first} />
+              {warnings.length > 1 ? toggle(t('app.warnings.more', { n: warnings.length - 1 })) : clipped && toggle(t('app.klippy.message_all'))}
+            </div>
+          </div>
+        </Notice>
+      </Strip>
+    )
   return (
     <Strip className="grid gap-1.5">
-      {warnings.map((w, i) => (
-        <Notice key={i} tone={w.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />}>
-          <b>{w.title}</b>
-          {w.message && <span className="text-ink-2"> {w.message}</span>}
-          {/* A board's issue link (checked by voPrinterWarnings). */}
-          {w.url && more(w.url, t('app.warnings.support_issue'), true)}
-          {canCalibrate && shaperWarning(w.id) && (route !== 'tune' || (sub && sub !== 'full')) && more(href('tune', 'full'), t('app.warnings.calibrate'))}
-          {/* Valve Oil's update warnings, and a board it can't support yet, whose Boards entry says what to report. */}
-          {(w.id.startsWith('valve_oil_') || w.id.includes('_firmware_unsupported')) && route !== 'updates' && more(href('updates'), t('app.details'))}
+      {warnings.map((w) => (
+        <Notice key={w.id} tone={w.level === 'error' ? 'bad' : 'warn'} icon={<TriangleAlert size={16} />}>
+          {shown(w)} <WarningLinks warning={w} />
         </Notice>
       ))}
+      {small && <div className="text-right">{toggle(t('app.klippy.message_less'))}</div>}
     </Strip>
+  )
+}
+
+/** A warning's message. A board's says where to report it, which its link does too, so the address reads as GitHub. */
+const warningText = (w: VoPrinterWarning) => (w.url ? w.message.replace(/https:\/\/github\.com\/\S+/, 'GitHub') : w.message)
+
+/** Where a warning sends the operator. */
+function WarningLinks({ warning: w }: { warning: VoPrinterWarning }) {
+  const route = useRoute()
+  const sub = useSubPath()[0]
+  const canCalibrate = usePrinter(supportsCalibration)
+  return (
+    <>
+      {/* A board's issue link (checked by voPrinterWarnings). */}
+      {w.url && more(w.url, t('app.warnings.support_issue'), true)}
+      {canCalibrate && shaperWarning(w.id) && (route !== 'tune' || (sub && sub !== 'full')) && more(href('tune', 'full'), t('app.warnings.calibrate'))}
+      {/* Valve Oil's update warnings, and a board it can't support yet, whose Boards entry says what to report. */}
+      {(w.id.startsWith('valve_oil_') || w.id.includes('_firmware_unsupported')) && route !== 'updates' && more(href('updates'), t('app.details'))}
+    </>
   )
 }
 
@@ -570,25 +678,28 @@ function ConnStrip() {
 }
 
 /** Above every screen but Updates while Klipper isn't ready: what it's doing and why, with the restarts. */
-function KlippyStrip() {
+export function KlippyStrip() {
   const klippy = usePrinter((s) => s.klippy)
   const message = usePrinter((s) => s.klippyMessage)
   const updating = useUpdateRunning()
   const [all, setAll] = useState(false)
-  // One line of Klipper's reason, so the strip keeps its height through a restart: Klipper's own start message is
-  // three lines after a blank one. A longer reason, such as a configuration error, opens with Show all.
+  // A reason of one or two lines, as a motor driver's fault has, shows whole. A longer one, such as a configuration
+  // error, shows its first line and opens with Show all, so the strip keeps its height through a restart: Klipper's own
+  // start message is three lines after a blank one.
   const lines = message.split('\n').map((l) => l.trim()).filter(Boolean)
+  const long = lines.length > 2
   return (
     <Strip>
       <div className="tone-bad flex flex-wrap items-center gap-2.5 rounded-lg px-3 py-2">
-        <TriangleAlert size={16} className="flex-none" />
+        <TriangleAlert size={16} className="mt-0.5 flex-none self-start" />
         {/* Two lines even without a reason, so the strip doesn't change height as a restart moves on. */}
-        <div className="min-h-[calc(2lh+2px)] min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">
+        <div className="min-h-[calc(2lh+2px)] min-w-0 flex-[1_1_15rem] text-ink [overflow-wrap:anywhere]">
           <b>{klippyTitle(klippy)}</b>
           {lines.length > 0 && (
-            <div className={`mt-0.5 flex gap-2 text-ink-2 ${all ? 'items-end' : 'items-baseline'}`}>
-              <div className={`min-w-0 ${all ? 'max-h-40 overflow-auto whitespace-pre-line' : 'truncate'}`}>{all ? lines.join('\n') : lines[0]}</div>
-              {lines.length > 1 && (
+            <div className={`mt-0.5 text-ink-2 sm:flex sm:gap-2 ${all ? 'sm:items-end' : 'sm:items-baseline'}`}>
+              {/* A phone gives a longer reason's start two lines, with the button under them. */}
+              <div className={`min-w-0 ${!long ? 'whitespace-pre-line' : all ? 'whitespace-pre-line sm:max-h-40 sm:overflow-auto' : 'max-sm:line-clamp-2 sm:truncate'}`}>{!long || all ? lines.join('\n') : lines[0]}</div>
+              {long && (
                 <button className="flex-none border-0 bg-transparent p-0 text-[12.5px] font-semibold whitespace-nowrap text-ink underline" onClick={() => setAll(!all)}>
                   {all ? t('app.klippy.message_less') : t('app.klippy.message_all')}
                 </button>

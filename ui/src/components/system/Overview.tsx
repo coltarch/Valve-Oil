@@ -16,19 +16,21 @@ export function Overview() {
   const { system } = useSystemInfo()
   return (
     // Four columns on a wide screen: the usage charts across two, the host, disk, and database in the third, and the
-    // MCUs in the fourth; two columns on a laptop, with the charts across both; one on a phone.
+    // MCUs in the fourth; two columns on a laptop, with the charts in the first; one on a phone.
     <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2 2xl:grid-cols-4">
-      <div className="min-w-0 lg:col-span-2">
+      <div className="min-w-0 2xl:col-span-2">
         <UsageCard cores={system?.cpu_info?.cpu_count || 1} />
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-3.5">
-        <WarningsCard />
-        <HostCard />
-        <DiskCard />
-        <DatabaseCard />
-      </div>
-      <div className="grid min-w-0 grid-cols-1 gap-3.5">
-        <McuCards />
+      <div className="grid min-w-0 grid-cols-1 gap-3.5 2xl:contents">
+        <div className="grid min-w-0 grid-cols-1 gap-3.5">
+          <WarningsCard />
+          <HostCard />
+          <DiskCard />
+          <DatabaseCard />
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-3.5">
+          <McuCards />
+        </div>
       </div>
     </div>
   )
@@ -44,7 +46,7 @@ function WarningsCard() {
   if (!failed.length && !warnings.length && !missing.length && !klipper.length) return null
   return (
     <Card title={t('system.overview.warnings.title')} icon={<TriangleAlert size={15} />}>
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         {failed.length > 0 && (
           <Notice tone="bad" icon={false}>
             {tr('system.overview.warnings.failed_plugins', { list: failed.join(', ') }, { b: (c) => <b>{c}</b> })}
@@ -116,7 +118,7 @@ function HostCard() {
           <Row k={t('system.overview.host.codename')}>{dist?.codename}</Row>
           <Row k={t('system.overview.host.kernel')}>{dist?.kernel_version}</Row>
           <Row k="Python">{system?.python?.version_string?.split(' ')[0]}</Row>
-          <Row k={t('system.overview.host.network')}>{network}</Row>
+          <Row k={t('settings.sections.network.label')}>{network}</Row>
           <Row k={t('system.overview.host.virtualization')}>{virt?.virt_type && virt.virt_type !== 'none' ? `${virt.virt_type} (${virt.virt_identifier})` : undefined}</Row>
         </div>
       )}
@@ -166,7 +168,7 @@ function DiskCard() {
       aside={
         <span className="flex items-center gap-1">
           {roots.length > 1 && (
-            <select className="field h-7 w-auto py-0 pl-2.5 text-[12.5px]" value={current} onChange={(e) => setRoot(e.target.value)} aria-label={t('system.overview.disk.folder')}>
+            <select className="field h-7 w-auto py-0 pl-2.5 text-[12.5px]" value={current} onChange={(e) => setRoot(e.target.value)} aria-label={t('files.browser.folder')}>
               {roots.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -231,30 +233,22 @@ function DatabaseCard() {
         </div>
       )}
       {list && list.backups.length > 0 ? (
-        <div className="-mx-1 overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t('system.overview.database.backup')}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {list.backups.map((b) => (
-                <tr key={b}>
-                  <td className="code break-all">{b}</td>
-                  <td className="text-right whitespace-nowrap">
-                    <button className="btn btn-ghost btn-sm" disabled={printing || busy != null} onClick={() => restore(b)} title={printing ? t('system.not_while_printing') : t('system.overview.database.restore')}>
-                      {busy === `r:${b}` ? <Spinner size={13} /> : <RotateCcw size={14} />} {t('system.overview.database.restore')}
-                    </button>
-                    <button className="iconbtn inline-grid h-7 w-7 align-middle" disabled={busy != null} onClick={() => remove(b)} aria-label={t('common.delete_named', { name: b })} title={t('common.delete')}>
-                      {busy === `d:${b}` ? <Spinner size={13} /> : <Trash2 size={14} />}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div>
+          <SectionLabel className="mb-1.5">{t('system.overview.database.backup')}</SectionLabel>
+          {list.backups.map((b) => (
+            // The buttons go under the name where they don't fit beside it.
+            <div key={b} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2 last:pb-0">
+              <span className="code min-w-[140px] flex-1 [overflow-wrap:anywhere]">{b}</span>
+              <span className="ml-auto flex items-center">
+                <button className="btn btn-ghost btn-sm" disabled={printing || busy != null} onClick={() => restore(b)} title={printing ? t('system.not_while_printing') : t('system.overview.database.restore')}>
+                  {busy === `r:${b}` ? <Spinner size={13} /> : <RotateCcw size={14} />} {t('system.overview.database.restore')}
+                </button>
+                <button className="iconbtn h-7 w-7" disabled={busy != null} onClick={() => remove(b)} aria-label={t('common.delete_named', { name: b })} title={t('common.delete')}>
+                  {busy === `d:${b}` ? <Spinner size={13} /> : <Trash2 size={14} />}
+                </button>
+              </span>
+            </div>
+          ))}
         </div>
       ) : (
         <p className="mt-0 text-ink-3">{list ? t('system.overview.database.none') : t('system.overview.database.not_listed')}</p>
@@ -324,21 +318,15 @@ type McuStatus = {
   non_critical_disconnected?: boolean
 }
 
+const rawRows = (entries: [string, unknown][]) =>
+  entries.map(([k, v]) => (
+    <Row key={k} k={<span className="code">{k}</span>} mono>
+      {String(v)}
+    </Row>
+  ))
+
 function McuDialog({ name, mcu, open, onClose }: { name: string; mcu: McuStatus; open: boolean; onClose: () => void }) {
-  const table = (rows: Record<string, unknown>) => (
-    <table className="table">
-      <tbody>
-        {Object.entries(rows)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([k, v]) => (
-            <tr key={k}>
-              <td className="code text-ink-2">{k}</td>
-              <td className="code text-right break-all">{String(v)}</td>
-            </tr>
-          ))}
-      </tbody>
-    </table>
-  )
+  const table = (rows: Record<string, unknown>) => rawRows(Object.entries(rows).sort(([a], [b]) => a.localeCompare(b)))
   const section = (title: string, body: ReactNode) => (
     <div>
       <SectionLabel className="mb-1">{title}</SectionLabel>
@@ -348,13 +336,13 @@ function McuDialog({ name, mcu, open, onClose }: { name: string; mcu: McuStatus;
   const kconfig = mcu.mcu_kconfig?.trim()
   return (
     <Dialog open={open} onClose={onClose} title={t('system.mcu.info_title', { name: mcuLabel(name) })} size="wide">
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {mcu.mcu_version &&
           section(
             t('system.mcu.version'),
             <>
-              <div className="code break-all">{mcu.mcu_version}</div>
-              {mcu.mcu_build_versions && <div className="code mt-1 break-all text-ink-3">{mcu.mcu_build_versions}</div>}
+              <div className="code [overflow-wrap:anywhere]">{mcu.mcu_version}</div>
+              {mcu.mcu_build_versions && <div className="code mt-1 text-ink-3 [overflow-wrap:anywhere]">{mcu.mcu_build_versions}</div>}
             </>,
           )}
         {section(t('system.mcu.constants'), table(mcu.mcu_constants ?? {}))}
@@ -406,20 +394,14 @@ function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }
       ) : list.length === 0 ? (
         <Empty>{t('system.overview.devices.none')}</Empty>
       ) : (
-        <div className="grid gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5">
           {list.map((d, i) => (
             <div key={i} className="rounded-xl well p-3">
               <div className="mb-1 flex items-center gap-2 font-semibold">
                 <Cable size={14} className="text-accent-ink" />
                 {String(d.product ?? d.camera_name ?? d.device_name ?? d.device_path ?? t('system.overview.devices.device'))}
               </div>
-              {Object.entries(d)
-                .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
-                .map(([k, v]) => (
-                  <Row key={k} k={<span className="code">{k}</span>} mono>
-                    {String(v)}
-                  </Row>
-                ))}
+              {rawRows(Object.entries(d).filter(([, v]) => v != null && v !== '' && typeof v !== 'object'))}
             </div>
           ))}
         </div>

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
-import { CancelButton, Card, Dialog, Empty, Notice, Toggle, confirm, prompt } from '../ui'
+import { Card, Dialog, DialogActions, Empty, Notice, Toggle, confirm, prompt } from '../ui'
 import { attempt } from '../toast'
-import { ResetButton, ColorInput, send } from './common'
+import { BreakableName, ResetButton, ColorInput, send } from './common'
 import { useJobActive, usePrinting } from '../../state/job'
 import { useUserMacroFile, useUserMacrosAvailable, useUserMacrosStatus } from '../../state/user-macros'
 import { href } from '../../lib/router'
@@ -42,7 +42,7 @@ function UserMacroErrors() {
         <Notice key={e.name} tone="bad">
           <span className="code font-semibold">{e.name}</span> {t('control.macros.not_loaded', { message: e.message })}{' '}
           <a className="font-semibold text-accent-ink" href={href('control', 'macros', 'edit', e.name)}>
-            {t('control.macros.edit')}
+            {t('common.edit')}
           </a>
         </Notice>
       ))}
@@ -95,12 +95,12 @@ export function MacrosActions() {
   return (
     <span className="inline-flex flex-wrap items-center gap-2.5">
       {canAdd && (
-        <a className="btn btn-sm" href={href('control', 'macros', 'new')}>
-          <Plus size={13} /> {t('control.macros.new')}
+        <a className="btn btn-sm max-sm:px-2!" href={href('control', 'macros', 'new')}>
+          <Plus size={13} className="max-[380px]:hidden" /> {t('control.macros.new')}
         </a>
       )}
-      <button className="btn btn-sm" onClick={() => setOpen(true)}>
-        <Settings2 size={13} /> {t('control.macros.organize')}
+      <button className="btn btn-sm max-sm:px-2!" onClick={() => setOpen(true)}>
+        <Settings2 size={13} className="max-[380px]:hidden" /> {t('control.macros.organize')}
       </button>
       {open && <OrganizeDialog onClose={() => setOpen(false)} />}
     </span>
@@ -118,8 +118,10 @@ export function MacroButton({ macro, editable }: { macro: Macro; editable?: bool
   const edit = editable && macro.user
   return (
     <div className="inline-flex max-w-full min-w-0" title={macro.description}>
-      <button className={`btn min-w-0 break-all whitespace-normal ${fields.length || edit ? 'rounded-r-none' : ''}`} style={style} disabled={disabled} onClick={() => send(macro.name.toUpperCase())}>
-        {macro.alias || macro.name}
+      <button className={`btn min-w-0 wrap-anywhere whitespace-normal ${fields.length || edit ? 'rounded-r-none' : ''}`} style={style} disabled={disabled} onClick={() => send(macro.name.toUpperCase())}>
+        <span>
+          <BreakableName>{macro.alias || macro.name}</BreakableName>
+        </span>
       </button>
       {fields.length > 0 && (
         <button className={`btn rounded-l-none border-l border-line px-2! ${edit ? 'rounded-r-none' : ''}`} disabled={disabled} onClick={() => setParams(true)} aria-label={t('control.macros.with_parameters', { name: macro.name })} title={t('control.macros.parameters')}>
@@ -127,7 +129,7 @@ export function MacroButton({ macro, editable }: { macro: Macro; editable?: bool
         </button>
       )}
       {edit && (
-        <a className="btn rounded-l-none border-l border-line px-2!" href={href('control', 'macros', 'edit', macro.name)} aria-label={t('control.macros.edit_named', { name: macro.name })} title={t('control.macros.edit')}>
+        <a className="btn rounded-l-none border-l border-line px-2!" href={href('control', 'macros', 'edit', macro.name)} aria-label={t('common.edit_named', { name: macro.name })} title={t('common.edit')}>
           <Pencil size={13} />
         </a>
       )}
@@ -151,14 +153,7 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
       open
       onClose={onClose}
       title={macro.alias || macro.name}
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <button className="btn btn-primary" disabled={!ready} onClick={run}>
-            {t('control.macros.send')}
-          </button>
-        </>
-      }
+      footer={<DialogActions onCancel={onClose} onConfirm={run} disabled={!ready} label={t('console.input.send')} />}
     >
       {macro.description && <div className="mb-3 text-ink-2">{macro.description}</div>}
       <form
@@ -183,7 +178,7 @@ function ParamsDialog({ macro, onClose }: { macro: Macro; onClose: () => void })
         ))}
         <button type="submit" hidden />
       </form>
-      <div className="code mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] break-all text-ink-2">{command}</div>
+      <div className="code mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] wrap-anywhere text-ink-2">{command}</div>
     </Dialog>
   )
 }
@@ -201,8 +196,8 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
   const count = (id: string) => macros.filter((m) => m.categoryId === id).length
   return (
     <Dialog open onClose={onClose} title={t('control.macros.organize_title')} size="full">
-      <div className="grid gap-4">
-        <section className="grid gap-2">
+      <div className="grid grid-cols-1 gap-4">
+        <section className="grid grid-cols-1 gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="section-label mr-auto">{t('control.macros.categories')}</span>
             <button
@@ -220,8 +215,8 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
               {t('control.macros.all')} <span className="text-ink-3">{macros.length}</span>
             </button>
             {categories.map((c) => (
-              <span key={c.id} className={`choice gap-1! pr-1.5! ${category === c.id ? 'on' : ''}`}>
-                <button type="button" className="border-0 bg-transparent p-0 font-[inherit] text-inherit" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
+              <span key={c.id} className={`choice max-w-full gap-1! pr-1.5! ${category === c.id ? 'on' : ''}`}>
+                <button type="button" className="min-w-0 truncate border-0 bg-transparent p-0 font-[inherit] text-inherit" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
                   {c.name} <span className="text-ink-3">{count(c.id)}</span>
                 </button>
                 <button
@@ -238,7 +233,7 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   className="iconbtn h-6 w-6"
-                  aria-label={t('control.macros.remove_named', { name: c.name })}
+                  aria-label={t('console.filters.remove_named', { name: c.name })}
                   onClick={async () => {
                     if (await confirm({ title: t('control.macros.remove_title', { name: c.name }), body: t('control.macros.remove_body'), confirm: t('common.remove'), danger: true })) {
                       if (category === c.id) setCategory('all')
@@ -255,9 +250,9 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </section>
-        <section className="grid gap-2">
+        <section className="grid grid-cols-1 gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <input className="field max-w-[280px] flex-1" placeholder={t('control.macros.find')} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t('control.macros.find')} />
+            <input className="field max-w-[280px] min-w-full flex-1 sm:min-w-[200px]" placeholder={t('control.macros.find')} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t('control.macros.find')} />
             <div className="flex-1" />
             <button className="btn btn-sm" disabled={!shown.length} onClick={() => setAll(true)}>
               <Eye size={13} /> {t('control.macros.show_all')}
@@ -267,7 +262,8 @@ function OrganizeDialog({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           {shown.length === 0 && <Empty>{t('control.macros.no_match')}</Empty>}
-          <div className="grid">
+          {/* On wide screens the rows share their columns, so the fields line up. */}
+          <div className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_170px_170px_auto_auto] lg:gap-x-3">
             {shown.map((m) => (
               <MacroSettingsRow key={m.name} macro={m} categories={categories} onChange={(c) => update(m, c)} />
             ))}
@@ -285,16 +281,16 @@ function MacroSettingsRow({ macro, categories, onChange }: { macro: Macro; categ
     setAlias(null)
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5 last:border-b-0">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5 last:border-b-0 lg:col-span-full lg:grid lg:grid-cols-subgrid">
       <Toggle label={t('control.macros.show_named', { name: macro.name })} checked={macro.visible} onChange={(visible) => onChange({ visible })} />
       <div className="min-w-[180px] flex-1">
-        <div className={`code font-semibold break-all ${macro.visible ? '' : 'text-ink-3'}`}>
-          {macro.name}
+        <div className={`code font-semibold wrap-anywhere ${macro.visible ? '' : 'text-ink-3'}`}>
+          <BreakableName>{macro.name}</BreakableName>
         </div>
         {macro.description && <div className="text-[12px] text-ink-3">{macro.description}</div>}
       </div>
       <input
-        className="field w-[150px]! py-1!"
+        className="field w-[150px]! py-1! lg:w-full!"
         placeholder={t('control.macros.alias')}
         aria-label={t('control.macros.alias_for', { name: macro.name })}
         value={alias ?? macro.alias}
@@ -302,7 +298,7 @@ function MacroSettingsRow({ macro, categories, onChange }: { macro: Macro; categ
         onBlur={commitAlias}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       />
-      <select className="field w-[150px]! py-1!" aria-label={t('control.macros.category_for', { name: macro.name })} value={macro.categoryId} onChange={(e) => onChange({ categoryId: e.target.value })}>
+      <select className="field w-[150px]! py-1! lg:w-full!" aria-label={t('control.macros.category_for', { name: macro.name })} value={macro.categoryId} onChange={(e) => onChange({ categoryId: e.target.value })}>
         <option value={UNCATEGORIZED}>{t('control.macros.uncategorized')}</option>
         {categories.map((c) => (
           <option key={c.id} value={c.id}>

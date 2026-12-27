@@ -1,8 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Info, Search, TriangleAlert, X } from 'lucide-react'
 import { t } from '../i18n'
 import { PhoneFoldTitle, type PhoneFold } from './home-deck/fold'
+import { useAnchored } from '../lib/anchored'
+import { useScrollEdges } from '../lib/browser'
 import { useStepBurst } from './control/step-burst'
 
 const dialogStack: HTMLElement[] = []
@@ -16,10 +18,10 @@ const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary
 export function Card({ title, icon, aside, asideClassName = '', help, children, className = '', fold, grouped }: { title?: ReactNode; icon?: ReactNode; aside?: ReactNode; asideClassName?: string; help?: ReactNode; children: ReactNode; className?: string; fold?: PhoneFold; grouped?: boolean }) {
   const open = grouped || (fold?.open ?? true)
   const heading = (
-    <>
+    <span className="card-name">
       {icon}
       {title}
-    </>
+    </span>
   )
   const Heading = grouped ? 'div' : 'h3'
   return (
@@ -196,14 +198,14 @@ export function Dialog({ open, onClose, title, children, footer, size }: { open:
   if (!open) return null
   return (
     <Modal onClose={onClose} backdropClose className={`dialog ${size ?? ''}`} labelledBy={titleId}>
-      <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+      <div className="dialog-head">
         <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
         <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>
           <X size={17} />
         </button>
       </div>
-      <div className={size === 'full' ? 'min-h-0 flex-1 overflow-auto px-5 py-4' : 'px-5 py-4'}>{children}</div>
-      {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      <div className="dialog-body">{children}</div>
+      {footer && <div className="dialog-foot">{footer}</div>}
     </Modal>
   )
 }
@@ -222,6 +224,16 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
     >
       <i className="absolute top-1 h-4 w-4 rounded-full bg-white transition-all" style={{ left: checked ? 16 : 2 }} />
     </button>
+  )
+}
+
+/** A switch with its label after it. */
+export function ToggleLabel({ className = 'gap-2.5', title, ...toggle }: { className?: string; title?: string; label: string } & ComponentProps<typeof Toggle>) {
+  return (
+    <label className={`flex items-center ${className}`} title={title}>
+      <Toggle {...toggle} />
+      {toggle.label}
+    </label>
   )
 }
 
@@ -246,6 +258,11 @@ export function Notice({ tone, icon, action, onClose, role, children, className 
   )
 }
 
+/** An error with a button that closes it, or nothing while there's none. */
+export function ErrorNotice({ error, onClose }: { error: string; onClose: () => void }) {
+  return error ? <Notice tone="bad" onClose={onClose}>{error}</Notice> : null
+}
+
 /** A key and its value on one line, as Fluidd's status labels, with any notes under them in `after`. */
 export function KV({ k, children, kClassName = '', vClassName = '', title, after }: { k: ReactNode; children: ReactNode; kClassName?: string; vClassName?: string; title?: string; after?: ReactNode }) {
   return (
@@ -258,9 +275,9 @@ export function KV({ k, children, kClassName = '', vClassName = '', title, after
 }
 
 /** A table column's heading that sorts the table by it, with an arrow on the column it's sorted by. */
-export function SortHeader({ label, on, desc, onSort }: { label: ReactNode; on: boolean; desc: boolean; onSort: () => void }) {
+export function SortHeader({ label, on, desc, onSort, className }: { label: ReactNode; on: boolean; desc: boolean; onSort: () => void; className?: string }) {
   return (
-    <th aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
+    <th className={className} aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}>
       <button className={`inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-bold tracking-[0.06em] uppercase ${on ? 'text-accent-ink' : 'text-ink-3 hover:text-ink'}`} onClick={onSort}>
         {label}
         {on && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
@@ -285,6 +302,18 @@ export function CancelButton({ onClick }: { onClick: () => void }) {
     <button className="btn btn-ghost" onClick={onClick}>
       {t('common.cancel')}
     </button>
+  )
+}
+
+/** A dialog's usual footer: Cancel, then the button that does what the dialog is for. */
+export function DialogActions({ onCancel, onConfirm, disabled, label }: { onCancel: () => void; onConfirm: () => void; disabled?: boolean; label: ReactNode }) {
+  return (
+    <>
+      <CancelButton onClick={onCancel} />
+      <button className="btn btn-primary" disabled={disabled} onClick={onConfirm}>
+        {label}
+      </button>
+    </>
   )
 }
 
@@ -320,7 +349,7 @@ export function PageHeader({ title, children }: { title: ReactNode; children?: R
   return (
     <div className="page-head">
       <h1>{title}</h1>
-      {children && <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">{children}</div>}
+      {children && <div className="page-head-tools">{children}</div>}
     </div>
   )
 }
@@ -333,6 +362,14 @@ export function SectionLabel({ children, className = '' }: { children: ReactNode
 /** Segmented control. Options with an href render as links (screen navigation); the rest as buttons. */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode; href?: string; disabled?: boolean }[]; onChange?: (v: T) => void; label?: string }) {
   const isNavigation = options.length > 0 && options.every((o) => o.href)
+  const root = useRef<HTMLElement>(null)
+  useScrollEdges(root)
+  // Options that don't fit a phone scroll sideways, so the open one is brought into view.
+  useEffect(() => {
+    const el = root.current
+    const open = el?.querySelector<HTMLElement>('.on')
+    if (el && open) el.scrollLeft += open.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - open.offsetWidth) / 2
+  }, [value])
   const controls = options.map((o) =>
     o.href ? (
       <a key={o.value} href={o.href} aria-current={o.value === value ? 'page' : undefined} className={o.value === value ? 'on' : ''}>
@@ -344,7 +381,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
       </button>
     ),
   )
-  return isNavigation ? <nav className="seg" aria-label={label}>{controls}</nav> : <div className="seg" role="group" aria-label={label}>{controls}</div>
+  return isNavigation ? <nav ref={root} className="seg" aria-label={label}>{controls}</nav> : <div ref={root as RefObject<HTMLDivElement | null>} className="seg" role="group" aria-label={label}>{controls}</div>
 }
 
 /** A row of pills where one (or, with multi, several) is picked. */
@@ -372,6 +409,26 @@ export function draftField(target: string, setDraft: (draft: null) => void, comm
       if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
     },
   }
+}
+
+/**
+ * What an input needs to be a number field: it shows `resting` until it's focused, and then `editing` to type over. Leaving
+ * it or Enter gives `apply` the number typed, NaN for what isn't one, unless the field is empty. `draft` is what's typed.
+ */
+export function useDraftField(resting: string, editing: string, apply: (typed: number) => void) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft == null) return
+    setDraft(null)
+    if (draft.trim() !== '') apply(Number(draft))
+  }
+  const field = {
+    value: draft ?? resting,
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => (setDraft(editing), e.target.select()),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
+    ...draftField(resting, setDraft, commit),
+  }
+  return { draft, field }
 }
 
 /**
@@ -403,19 +460,14 @@ export function Stepper({
   /** For a value the printer changes by a difference, such as the Z offset (see stepBurst). */
   relative?: boolean
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Number(v.toFixed(Math.max(digits, 4)))))
   // Quick clicks each count, and go to the printer as one change once they stop.
   const { burst, shown, waiting } = useStepBurst(value, onChange, (a, b) => a.toFixed(digits) === b.toFixed(digits), relative)
-  const commit = () => {
-    if (draft == null) return
-    const v = Number(draft)
-    setDraft(null)
-    if (draft.trim() !== '' && Number.isFinite(v)) {
-      burst.cancel()
-      onChange(clamp(v))
-    }
-  }
+  const { field } = useDraftField(shown.toFixed(digits), shown.toFixed(digits), (v) => {
+    if (!Number.isFinite(v)) return
+    burst.cancel()
+    onChange(clamp(v))
+  })
   const stepBy = (d: number) => burst.click(clamp(burst.base(value) + d))
   return (
     <div className="flex items-center gap-1.5" data-home-control-pending={waiting || undefined}>
@@ -428,10 +480,9 @@ export function Stepper({
           inputMode="decimal"
           aria-label={label}
           disabled={disabled}
-          value={draft ?? shown.toFixed(digits)}
-          onFocus={(e) => (setDraft(shown.toFixed(digits)), e.target.select())}
-          onChange={(e) => setDraft(e.target.value)}
-          {...draftField(shown.toFixed(digits), setDraft, commit)}
+          // The unit sits at the right end, so the number is centered in what's left of the field.
+          style={unit ? { paddingLeft: 6, paddingRight: `calc(${unit.length}ch * 0.75 + 14px)` } : undefined}
+          {...field}
         />
         {unit && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] font-semibold text-ink-3">{unit}</span>}
       </div>
@@ -477,21 +528,6 @@ export function Spinner({ size = 16, className = '' }: { size?: number; classNam
 }
 
 /** A button that opens a small menu below it. Items close the menu when picked. */
-/**
- * The part of the window the page scrolls in: the nearest scrolling ancestor that fills most of the window (the screen
- * under the top bar, or a dialog's body), not a short box that scrolls sideways. Else the window itself.
- */
-function scrollBounds(el: HTMLElement): { top: number; bottom: number } {
-  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-    const overflow = getComputedStyle(p).overflowY
-    if ((overflow === 'auto' || overflow === 'scroll') && p.clientHeight > innerHeight / 2) {
-      const r = p.getBoundingClientRect()
-      return { top: Math.max(0, r.top), bottom: Math.min(innerHeight, r.bottom) }
-    }
-  }
-  return { top: 0, bottom: innerHeight }
-}
-
 export function MenuButton({ button, items, align = 'right', className = 'iconbtn', menuClassName = '', label, title }: { button: ReactNode; items: ({ label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean } | null | false)[]; align?: 'left' | 'right'; className?: string; menuClassName?: string; label?: string; title?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -499,22 +535,7 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const focusEdge = useRef<'first' | 'last'>('first')
-  // Opens downward when it fits there, else upward when it fits there, else downward and scrolling. The room is the
-  // part of the window the page scrolls in, so an upward menu can't slide under the top bar.
-  const [up, setUp] = useState(false)
-  const [maxHeight, setMaxHeight] = useState<number | undefined>()
-  useLayoutEffect(() => {
-    if (!open || !menuRef.current || !buttonRef.current) return setUp(false), setMaxHeight(undefined)
-    const anchor = buttonRef.current.getBoundingClientRect()
-    const bounds = scrollBounds(buttonRef.current)
-    const height = menuRef.current.scrollHeight
-    const below = bounds.bottom - anchor.bottom - 12
-    const above = anchor.top - bounds.top - 12
-    const flip = height > below && (height <= above || below < 160 && above > below)
-    setUp(flip)
-    const room = flip ? above : below
-    setMaxHeight(height > room ? Math.max(120, room) : undefined)
-  }, [open])
+  useAnchored(open, buttonRef, menuRef, align)
   const buttons = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])
   const openMenu = (edge: 'first' | 'last' = 'first') => {
     focusEdge.current = edge
@@ -583,8 +604,8 @@ export function MenuButton({ button, items, align = 'right', className = 'iconbt
       {open && (
         <div
           ref={menuRef}
-          className={`menu ${up ? 'bottom-[calc(100%+4px)]' : 'top-[calc(100%+4px)]'} ${menuClassName}`}
-          style={{ ...(align === 'right' ? { right: 0 } : { left: 0 }), ...(maxHeight ? { maxHeight, overflowY: 'auto' } : {}) }}
+          popover="manual"
+          className={`menu anchored ${menuClassName}`}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}

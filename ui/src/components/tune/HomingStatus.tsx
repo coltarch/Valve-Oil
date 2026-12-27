@@ -17,7 +17,7 @@ export function HomingStatus() {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <span className={`pill ${homing ? 'tone-info' : homed ? 'tone-good' : 'tone-muted'}`}>
-        {homing ? t('tune.calibrate.homing') : homed ? t('tune.calibrate.homed') : axes ? t('tune.calibrate.homed_axes', { axes }) : t('tune.calibrate.not_homed')}
+        {homing ? t('tune.full.homing') : homed ? t('tune.calibrate.homed') : axes ? t('tune.calibrate.homed_axes', { axes }) : t('tune.calibrate.not_homed')}
       </span>
       {hint && <span className="text-[12.5px] text-ink-3 max-sm:order-last max-sm:basis-full">{t('tune.calibrate.need_home')}</span>}
       {manual && (

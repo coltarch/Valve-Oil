@@ -28,7 +28,6 @@
     "resuming_button": "再開中…",
     "resuming_heating": "ノズルを {{target}}° に加熱中",
     "resuming_purging": "パージしてノズルを拭き取り中",
-    "tune": "チューニング",
     "cancel_hold": "キャンセル <hint>長押し</hint>",
     "cancel_confirm_title": "この印刷をキャンセルしますか？",
     "cancel_confirm_body": "プリンターが停止し、キャンセル時の処理を実行します。キャンセルした印刷は再開できません。キャンセルを長押しするとこの確認を省略できます。",
@@ -42,7 +41,6 @@
   },
   "runout": {
     "title": "{{slot}}のフィラメントが切れました",
-    "title_external": "外部スプールのフィラメントが切れました",
     "title_tangled": "Box が{{slot}}を送り出せませんでした",
     "title_no_slot": "T{{tool}} に対応する Box スロットがありません",
     "hint": "任意の色の {{family}} スロット、外部スプール、または{{slot}}の新しいスプールから続行できます。",
@@ -59,11 +57,9 @@
     "tangled_note": "続行すると、先に{{slot}}をアンロードします。",
     "continuing": "{{slot}}をロードして印刷を再開しています…",
     "continuing_external": "ノズルを加熱しています。外部スプールのフィラメントをツールヘッドに押し込むと、ロード後に印刷が再開されます。",
-    "external": "外部スプール",
     "external_sub": "ノズルが熱くなったらフィラメントを押し込んでください",
     "suggested": "おすすめ",
     "refilled": "新しいスプール",
-    "unknown_filament": "不明なフィラメント",
     "none_family": "{{family}} がロードされたスロットはありません。続行するにはスプールをロードしてください。",
     "none_loaded": "フィラメントが入った Box スロットはありません。続行するにはスプールをロードしてください。",
     "none_external": "{{family}} が入った Box スロットはありません。外部スプールをロードして再開してください。",
@@ -99,8 +95,7 @@
   "spool_choice": {
     "title": "外部スプールからフィラメントがロードされています",
     "body": "ツールヘッドにフィラメントがあり、Box のハブは空です。すべてのフィラメントを外部スプールから印刷するか、印刷をキャンセルしてください。",
-    "external": "外部スプールから印刷",
-    "cancel": "印刷をキャンセル"
+    "external": "外部スプールから印刷"
   },
   "ready": {
     "title": "印刷準備完了",
@@ -131,7 +126,6 @@
     "missed": "その時刻にプリンターの電源が切れていたか、Klipper が停止していました。"
   },
   "recent": {
-    "title": "最近のファイル",
     "all": "すべてのファイル",
     "none": "まだファイルはありません。"
   },
@@ -146,13 +140,11 @@
   },
   "box": {
     "tools_locked": "ツールの割り当てはプリンターが待機中のときに変更できます",
-    "use_box_locked": "「QIDI Box を使用」はプリンターが待機中のときに変更できます",
-    "filament_library": "フィラメントライブラリ"
+    "use_box_locked": "「QIDI Box を使用」はプリンターが待機中のときに変更できます"
   },
   "exclude": {
     "confirm_title": "{{name}}を除外しますか？",
     "confirm_body": "このオブジェクトを印刷から除外してもよろしいですか？この印刷の残りの間、プリンターはこのオブジェクトをスキップし、元に戻すことはできません。",
-    "confirm": "除外",
     "title": "オブジェクトを除外",
     "objects": "オブジェクト",
     "count": "{{left}} / {{total}}",
@@ -163,7 +155,6 @@
     "map": "ベッド上のオブジェクト"
   },
   "pause_layer": {
-    "button": "指定レイヤーで一時停止",
     "armed_next": "次のレイヤーで一時停止",
     "armed_layer": "レイヤー {{layer}} で一時停止",
     "layer_error": "{{current}} より後、{{total}} 以下のレイヤーを入力してください。",
@@ -180,7 +171,6 @@
     "z_step": "Z オフセットのステップ",
     "flow": "フロー",
     "z_offset": "Z オフセット",
-    "part_fan": "パーツファン",
     "aux_fan": "補助ファン",
     "exhaust_fan": "排気ファン",
     "quiet_hours": "静音時間帯のため、この印刷は {{speed}}% に減速されます。"
@@ -240,7 +230,6 @@
     "col_trend": "傾向",
     "power": "出力",
     "window": "表示期間",
-    "heaters": "ヒーター",
     "printer": "プリンター",
     "humidity": "湿度",
     "humidity_note": "湿度 {{pct}}%",
@@ -256,7 +245,6 @@
     "legend_hint": "線をタップすると表示、もう一度タップすると強調、ダブルタップで非表示になります。"
   },
   "outputs": {
-    "tab_fans": "ファン",
     "tab_lights": "ライト制御",
     "fans_off": "ファンをオフ",
     "klipper_runs": "Klipper が制御",
@@ -370,11 +358,13 @@
     },
     "sizes": {
       "desktop": "ワイドレイアウト",
+      "laptop": "ラージレイアウト",
       "tablet": "ミディアムレイアウト",
       "phone": "ナローレイアウト"
     },
     "sizes_hint": {
-      "desktop": "ホームの幅が 1100px 以上のときに使用",
+      "desktop": "ホームの幅が 1476px 以上のときに使用",
+      "laptop": "ホームの幅が 1100〜1475px のときに使用",
       "tablet": "ホームの幅が 600〜1099px のときに使用",
       "phone": "ホームの幅が 600px 未満のときに使用"
     }
