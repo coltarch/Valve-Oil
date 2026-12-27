@@ -4,7 +4,7 @@
 // first printer's, the one whose address is in the browser, whichever is shown, as only it can lead to the others. At a
 // printer's own address the two are one connection.
 import { createStore, useStore, type Store } from '../lib/store'
-import { local, pageOrigin, printerBase, readLocal, saveLocal, session, throughId } from '../lib/page'
+import { leaveFor, local, pageOrigin, printerBase, readLocal, saveLocal, session, throughId } from '../lib/page'
 import { record, strings } from '../lib/json'
 import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/service-request'
 import { socketUrl } from '../lib/socket-url'
@@ -193,11 +193,28 @@ const ownBase = () => (through ? printerBase() : serviceOrigin())
 const own = new Follower(ownBase, through ? null : savedMenu(), ownToken, takeAlert)
 const first = through ? new Follower(pageOrigin, savedMenu(), async () => '') : own
 
-/** Follows the first printer alone, for the page of a printer that isn't answering. */
+/**
+ * Whether the first printer has said that the shown one isn't paired with it any more. The menu saved in this browser,
+ * a first printer that is away, and an answer without a list of printers say nothing about that.
+ */
+const unpairedFrom = (s: Link) => through != null && s.away === false && s.peers?.listed === true && !shownPeer(s)
+
+/**
+ * Goes to the first printer's own page. The connections of this one go through the first printer, which only checks
+ * them as they open, so they'd control the unpaired printer for as long as the page is there. No editor with unsaved
+ * changes may keep it, as there's no way left to save them.
+ */
+const leaveUnpaired = () => leaveFor(`${pageOrigin()}/`)
+
+/** Follows the first printer, on every page. The one shown for a printer that isn't answering follows it alone. */
 export function followFirst() {
+  let leaving = false
   const stop = first.store.subscribe(() => {
-    const { peers, away } = first.store.get()
-    if (away === false) saveMenu(peers)
+    const state = first.store.get()
+    if (state.away === false) saveMenu(state.peers)
+    if (leaving || !unpairedFrom(state)) return
+    leaving = true
+    leaveUnpaired()
   })
   void first.check()
   return () => void stop()
@@ -267,8 +284,7 @@ export function awayPrinter(s: Link): { name: string; first: boolean } | null {
   return s.away === false && peer && !peer.online ? { name: peer.name, first: false } : null
 }
 /** Its name on the page shown in its place, where the first printer already said that it's the shown one. */
-const missingPrinter = (s: Link) => ({ name: (s.away ? s.peers : shownPeer(s))?.name ?? null, unpaired: s.away === false && !shownPeer(s) })
-export const useMissingPrinter = () => useStore(first.store, missingPrinter)
+export const useMissingName = () => useStore(first.store, (s) => (s.away ? s.peers : shownPeer(s))?.name ?? null)
 export const useAwayPrinter = () => useStore(first.store, awayPrinter)
 
 /**
@@ -310,7 +326,10 @@ async function change(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: 
 }
 
 export const pair = (with_: { id: string } | { address: string }) => change('/pair', 'POST', with_)
-export const answerPairing = (answer: 'accept' | 'decline' | 'cancel') => change(`/pair/${answer}`, 'POST')
+/** Accepting takes the `digits` the operator compared, since another printer can be asking by the time it arrives. */
+export const acceptPairing = (digits: string) => change('/pair/accept', 'POST', { digits })
+export const answerPairing = (answer: 'decline' | 'cancel') => change(`/pair/${answer}`, 'POST')
+export const isPairing = () => own.store.get().peers?.pairing != null
 export const dismissFound = (id: string) => change(`/found/${encodeURIComponent(id)}/dismiss`, 'POST')
 export const unpair = (id: string) => change(`/printers/${encodeURIComponent(id)}`, 'DELETE')
 export const setShare = (kind: ShareKind, on: boolean) => change('/share', 'PATCH', { [kind]: on })

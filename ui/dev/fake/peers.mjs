@@ -183,8 +183,12 @@ export function install(fake) {
     if (route === 'pair') {
       if (body.address && body.address !== PRINTERS.plus5.address) return send(502, { message: `No Valve Oil printer answered at ${body.address}.` })
       ask()
-    } else if (route === 'pair/accept') pairUp()
-    else if (route === 'pair/decline' || route === 'pair/cancel') {
+    } else if (route === 'pair/accept') {
+      if (typeof body.digits !== 'string') return send(400, { message: 'Send the digits that were shown.' })
+      if (sc.pairing?.side !== 'asked') return send(409, { message: 'No printer is asking to pair any more.' })
+      if (sc.pairing.digits !== body.digits) return send(409, { message: `${sc.pairing.printer.name} is asking to pair now. Compare the digits again.` })
+      pairUp()
+    } else if (route === 'pair/decline' || route === 'pair/cancel') {
       clearTimeout(timer)
       Object.assign(sc, { pairing: null, ended: null })
     } else if (head === 'found' && last === 'dismiss') sc.found = sc.found.map((p) => (p.id === id ? { ...p, offer: false } : p))

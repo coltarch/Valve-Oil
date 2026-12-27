@@ -71,6 +71,10 @@ An operator SHALL be able to unpair any printer of the group from any other, or 
 - **WHEN** an operator unpairs the Plus 5 on the Max 4
 - **THEN** it leaves every printer's menu, its filaments, spools, presets, and notification services stay on it, and later changes don't cross
 
+#### Scenario: Its page is open through another printer
+- **WHEN** a printer is unpaired while its page is open at another printer's address
+- **THEN** the page closes its connections to it and shows the printer whose address is open
+
 #### Scenario: Unpaired while off
 - **WHEN** a printer is unpaired while it is off, and is later turned on
 - **THEN** the others refuse it, and it says it was unpaired

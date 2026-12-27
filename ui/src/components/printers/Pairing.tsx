@@ -1,10 +1,10 @@
 // The pairing question with the six digits both printers show. Only the asked printer can accept.
 import { useState } from 'react'
-import { Dialog, Spinner } from '../ui'
-import { attempt } from '../toast'
+import { Dialog, ErrorNotice, Spinner } from '../ui'
+import { attempt, toast } from '../toast'
 import { PendingToggleRow } from '../settings/common'
-import { useBusy } from '../../lib/browser'
-import { answerPairing, setShare, usePeers } from '../../state/peers'
+import { errorText, useBusy } from '../../lib/browser'
+import { acceptPairing, answerPairing, isPairing, setShare, usePeers } from '../../state/peers'
 import { digitsText, SHARE_KINDS, wholeGroup, type Peers, type ShareKind } from '../../state/peers-model'
 import { listAnd } from '../../state/box-model'
 import { t } from '../../i18n'
@@ -14,15 +14,35 @@ type Pairing = NonNullable<Peers['pairing']>
 
 export const pairingTitle = ({ side, printer }: Pairing) => t(side === 'asked' ? 'printers.pairing.title' : 'printers.pairing.asking', { name: printer.name })
 
+/** Sends the operator's answer, and holds why the last one was refused, for the question to say. */
+export function usePairingAnswer() {
+  const [error, setError] = useState('')
+  const [busy, whileBusy] = useBusy()
+  const send = (answer: () => Promise<void>) =>
+    void whileBusy(async () => {
+      setError('')
+      try {
+        await answer()
+      } catch (e) {
+        // The question goes away once no printer asks any more.
+        if (isPairing()) setError(errorText(e))
+        else toast(errorText(e), 'error')
+      }
+    })
+  return { error, setError, busy, send }
+}
+type Answering = { pairing: Pairing; answering: ReturnType<typeof usePairingAnswer> }
+
 export function PairingDialog({ pairing, onClose }: { pairing: Pairing; onClose: () => void }) {
+  const answering = usePairingAnswer()
   return (
-    <Dialog open unprompted onClose={onClose} title={pairingTitle(pairing)} footer={<PairingButtons pairing={pairing} />}>
-      <PairingQuestion pairing={pairing} />
+    <Dialog open unprompted onClose={onClose} title={pairingTitle(pairing)} footer={<PairingButtons pairing={pairing} answering={answering} />}>
+      <PairingQuestion pairing={pairing} answering={answering} />
     </Dialog>
   )
 }
 
-export function PairingQuestion({ pairing }: { pairing: Pairing }) {
+export function PairingQuestion({ pairing, answering: { error, setError } }: Answering) {
   const peers = usePeers()
   if (!peers) return null
   const { side, printer, digits } = pairing
@@ -31,6 +51,7 @@ export function PairingQuestion({ pairing }: { pairing: Pairing }) {
   const shared = SHARE_KINDS.filter((kind) => peers.share[kind])
   return (
     <div className="grid grid-cols-1 gap-3">
+      <ErrorNotice error={error} onClose={() => setError('')} />
       <div className="num text-center text-ink-3">{printerDetails(printer)}</div>
       {digits ? (
         <>
@@ -51,22 +72,20 @@ export function PairingQuestion({ pairing }: { pairing: Pairing }) {
   )
 }
 
-export function PairingButtons({ pairing }: { pairing: Pairing }) {
-  const [busy, whileBusy] = useBusy()
-  const answer = (a: 'accept' | 'decline' | 'cancel') => void whileBusy(() => attempt(() => answerPairing(a)))
+export function PairingButtons({ pairing, answering: { busy, send } }: Answering) {
   if (pairing.side === 'asking')
     return (
-      <button className="btn" disabled={busy} onClick={() => answer('cancel')}>
+      <button className="btn" disabled={busy} onClick={() => send(() => answerPairing('cancel'))}>
         {t('common.cancel')}
       </button>
     )
   return (
     <>
-      <button className="btn" disabled={busy} onClick={() => answer('decline')}>
+      <button className="btn" disabled={busy} onClick={() => send(() => answerPairing('decline'))}>
         {t('printers.decline')}
       </button>
       {pairing.digits && (
-        <button className="btn btn-primary" disabled={busy} onClick={() => answer('accept')}>
+        <button className="btn btn-primary" disabled={busy} onClick={() => send(() => acceptPairing(pairing.digits))}>
           {t('printers.accept')}
         </button>
       )}
