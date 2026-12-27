@@ -152,6 +152,7 @@
     "locked": "fluidd.cfg is read-only. Valve Oil leaves it as QIDI ships it.",
     "open_failed": "Couldn’t open {{path}} ({{status}})",
     "download_failed": "Couldn’t download {{name}} ({{status}})",
+    "zip_no_space": "Not enough space on the printer for a {{size}} zip. Select fewer files.",
     "upload_failed_status": "Upload failed ({{status}})",
     "upload_failed": "Upload failed",
     "not_gcode_named": "{{name}} isn't G-code or a sliced .gcode.3mf.",

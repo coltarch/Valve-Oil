@@ -144,6 +144,7 @@
     "locked": "fluidd.cfg 为只读。Valve Oil 保持 QIDI 出厂时的设置。",
     "open_failed": "未能打开 {{path}}（{{status}}）",
     "download_failed": "未能下载 {{name}}（{{status}}）",
+    "zip_no_space": "打印机空间不足，无法创建 {{size}} 的 zip 压缩包。请减少选择的文件。",
     "upload_failed_status": "上传失败（{{status}}）",
     "upload_failed": "上传失败",
     "not_gcode_named": "{{name}} 不是 G-code 或切片后的 .gcode.3mf。",
