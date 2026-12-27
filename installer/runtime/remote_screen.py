@@ -356,9 +356,9 @@ NGINX_BLOCK = NGINX_START + """\
     location @vo-printer-refused {
         absolute_redirect off;
         access_log off;
-        error_page 504 /vo-printer-away;
+        error_page 502 /vo-printer-away;
         if ($vo_printer_reason = "offline") {
-            return 504;
+            return 502;
         }
         if ($http_accept ~ "text/html") {
             return 302 /;
