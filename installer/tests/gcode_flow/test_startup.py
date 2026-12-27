@@ -50,6 +50,23 @@ class StartupTests(checks.FlowTestCase):
                     self.assertFalse(printer.is_shutdown(), printer.shutdown_message)
                     self.assertEqual(printer.responses.errors, [])
 
+    def test_the_start_up_tag_read_runs_once_after_the_other_start_up_scripts_on_every_printer(self):
+        """The read holds Klipper's G-code queue. QIDI's Q2 start-up macro sent it 0.2 s after Klipper was ready, ahead of
+        the input shaper, and the others' after 5 s."""
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup(
+                    boxes=1, enable_box=1, tools={0: "slot0"}, inlets=frozenset(("slot0", "slot3"))),
+                    variables={"auto_init_detect": 1}, filament_detected=False)
+                self.assertEqual(printer.vendor.rfid_reads, ["slot0", "slot3"])
+                names = [command.name for command in printer.trace]
+                self.assertEqual(names.count("_VO_BOX_START_UP"), 1)
+                for other in ("INIT_RFID_READ", "_VO_RESTORE_INPUT_SHAPER", "_VO_PRINTER_WARNINGS"):
+                    self.assertLess(names.index(other), names.index("_VO_BOX_START_UP"))
+                printer.command("INIT_RFID_READ")
+                self.assertEqual(printer.vendor.rfid_reads, ["slot0", "slot3"])
+                self.assertEqual(printer.responses.errors, [])
+
     def test_startup_gcode_shows_no_errors_on_any_printer(self):
         """A template error in QIDI's or Valve Oil's startup [delayed_gcode] sections shows in the console, so none may
         have one."""

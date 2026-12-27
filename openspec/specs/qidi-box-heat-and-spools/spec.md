@@ -502,11 +502,11 @@ On a USB Box running the Valve Oil Box firmware, Valve Oil configuration SHALL a
 - **THEN** RFID reads behave exactly as stock
 
 ### Requirement: Startup tag read during an install
-While an install runs on the current boot, Valve Oil's configuration SHALL leave out `INIT_RFID_READ` with a console line saying so, and the read SHALL run again from the next Klipper start after the install ends or the printer reboots. With a Box configured, the console SHALL say when the startup read starts and how long it took, and an install waiting for Klipper to be ready and idle SHALL say when it is waiting for that read.
+While an install runs on the current boot, Valve Oil's configuration SHALL leave out the start-up tag read with a console line saying so, and the read SHALL run again from the next Klipper start after the install ends or the printer reboots. With a Box configured, the console SHALL say when the startup read starts and how long it took, and an install waiting for Klipper to be ready and idle SHALL say when it is waiting for that read.
 
 #### Scenario: Klipper restarts during an install
-- **WHEN** an install restarts Klipper and the vendor startup macro runs `INIT_RFID_READ`
-- **THEN** the vendor read does not run, and the console says it is skipped until the next Klipper start
+- **WHEN** an install restarts Klipper with a Box connected
+- **THEN** the start-up tag read does not run, and the console says it is skipped until the next Klipper start
 
 #### Scenario: Install interrupted by a reboot
 - **WHEN** an install ends without finishing and the printer reboots

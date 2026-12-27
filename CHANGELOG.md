@@ -2,6 +2,7 @@
 
 ## 26.12.27.1
 - On the QIDI Q2 and Q2C, a QIDI Box slot that was loaded when the printer or Klipper restarted can be unloaded and ejected again. Before, it stopped with `Box slot 1C not moved because it is geared to the extruder`. The next print from that slot is also fed whenever the buffer asks again, and a tangled spool pauses it.
+- The QIDI Box's spool tag read at startup now begins at the same time on every printer, after the rest of the startup is done. Before, it began first on the Q2 and Q2C, and held back the rest until it finished. `INIT_RFID_READ` in the console now does nothing. To read one slot, use `READ_RFID SLOT=<n>`, where 1A is 0.
 - [FilaMan](https://www.filaman.app/) can be used in place of Spoolman, with a spool for each QIDI Box slot. Install its **Spoolman API** plugin and enter FilaMan's address with `/spoolman` at the end under **Settings → Add-ons → Spoolman**. See [Using FilaMan](docs/spoolman.md#using-filaman) and [issue #965](https://github.com/thelegendtubaguy/valve-oil/issues/965).
 - Spoolman and FilaMan can now show which printer and slot each spool is in, as the spool's location, for example `Garage Q2 · 1A`. A spool gets its earlier location back when it leaves the slot. Turn on **Show slots as locations in Spoolman** in a slot's spool picker, or under **Spool settings** there on the VO screen. It's off by default. See [Seeing each spool's slot in Spoolman](docs/spoolman.md#seeing-each-spools-slot-in-spoolman).
 - **RFID settings** on the VO screen's spool page is now **Spool settings**.

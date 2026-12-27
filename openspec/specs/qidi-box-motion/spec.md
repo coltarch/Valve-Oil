@@ -531,7 +531,7 @@ While a print is printing, `VO_BOX_SLOT_EJECT SLOT=<n>` SHALL eject a slot with 
 - **THEN** the eject is dropped and the slot stays saved with filament at its inlet
 
 ### Requirement: Box tag reads
-A tag read of a Box slot, `READ_RFID` or the start-up `INIT_RFID_READ`, SHALL run the slot's filament to the hub and park it as after insertion, reading its tag on the way, only with the hub clear and between prints. The start-up read SHALL run once Klipper is ready, one slot at a time in slot order, for each slot with filament at its inlet that isn't left out.
+A tag read of a Box slot, `READ_RFID` or the start-up read, SHALL run the slot's filament to the hub and park it as after insertion, reading its tag on the way, only with the hub clear and between prints. The start-up read SHALL be Valve Oil's own, run once at the same time after Klipper is ready on every printer, after the other start-up scripts, one slot at a time in slot order, for each slot with filament at its inlet that isn't left out.
 
 #### Scenario: A read from the slot
 - **WHEN** `READ_RFID` names a slot with filament at its inlet, the hub clear, and no print running or paused
