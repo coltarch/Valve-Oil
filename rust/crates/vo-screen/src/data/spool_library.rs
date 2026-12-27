@@ -4,7 +4,7 @@
 
 use super::i18n::Language;
 use super::qbox;
-use super::spoolman::Spool;
+use super::spoolman::{Spool, StartedOn};
 use super::state::State;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -218,7 +218,15 @@ impl Spool {
         let colors =
             hexes.split(',').take(4).filter_map(|h| crate::gfx::color::Color::parse(&format!("#{h}"))).collect();
         let filament_id = f["external_id"].as_str().map(String::from);
-        let mut spool = Spool { filament_id, colors, ..Spool::parse(v)? };
+        let from = &v["started_on"];
+        let started_on = from["spool"].as_u64().map(|spool| {
+            Box::new(StartedOn {
+                printer: from["id"].as_str().unwrap_or("").to_string(),
+                name: from["name"].as_str().unwrap_or("").trim().to_string(),
+                spool,
+            })
+        });
+        let mut spool = Spool { filament_id, colors, started_on, ..Spool::parse(v)? };
         // The brand and name as one, unless the name starts with the brand ("QIDI PLA Basic").
         if let (Some(vendor), Some(name)) = (&spool.vendor, &spool.filament) {
             let has = name.to_lowercase().starts_with(&vendor.to_lowercase());

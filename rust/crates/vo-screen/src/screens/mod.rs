@@ -14,6 +14,7 @@ pub mod files;
 pub mod frame;
 pub mod home;
 pub mod klipper;
+pub mod peers;
 pub mod preheat;
 pub mod print_flow;
 pub mod print_setup;
@@ -94,6 +95,8 @@ pub struct View {
     pub probe_notice: probe_notice::Ack,
     /// The blank spool tag questions put off or answered here.
     pub blank_tag: blank_tag::Asked,
+    /// The pairing request put aside and the offers answered here.
+    pub peers: peers::Local,
 }
 
 /// What a touch asks for.
@@ -148,6 +151,8 @@ pub enum Action {
     ProbeNotice(probe_notice::Act),
     /// On the blank spool tag question, over the content.
     BlankTag(blank_tag::Act),
+    /// On Settings → Network → Paired printers, a pairing's question, or the offer to pair.
+    Peers(peers::Act),
     /// Home's resume of an interrupted print.
     PowerLoss(home::PowerLossAct),
     /// Home's scheduled print and the notice of one that didn't start.
@@ -555,6 +560,9 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     // Over the content, under a toast, which may say Klipper refused the answer.
     if let Some(question) = blank_tag::shown(s, view) {
         blank_tag::draw(&mut ui, &question);
+    }
+    if let Some(shown) = peers::shown(s, view) {
+        peers::draw_over(&mut ui, s, shown);
     }
     if let Some(toast) = &view.toast {
         // Over everything but the rail and the top bar, as VO UI's toasts are over its dialogs.
