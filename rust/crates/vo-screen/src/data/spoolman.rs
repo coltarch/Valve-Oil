@@ -14,7 +14,7 @@ use std::rc::Rc;
 /// The `vo_spoolman` object Valve Oil's Klipper module reports the slots' spools in.
 pub const OBJECT: &str = "vo_spoolman";
 /// Its fields the screens read.
-pub const FIELDS: &[&str] = &["spools", "needs_spool", "loaded_slot", "auto_create", "starting_weight"];
+pub const FIELDS: &[&str] = &["spools", "needs_spool", "loaded_slot", "auto_create", "starting_weight", "locations"];
 
 /// A spool, with the values VO UI derives from Spoolman's (`toSpool`) and nothing the screens don't show or sort by.
 #[derive(Clone, Debug, PartialEq, Default)]

@@ -37,6 +37,7 @@
   },
   "select": {
     "auto_create": "Tekercs létrehozása címkéről",
+    "locations": "Box-hely mutatása a Spoolmanben",
     "starting_weight": "Kezdőtömeg (g)",
     "catalog": "Katalógus",
     "grams_range": "0 és 100000 közötti egész számot adj meg. A 0 a katalógus szerinti tömeget jelenti.",

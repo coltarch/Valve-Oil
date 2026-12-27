@@ -81,6 +81,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_FILAMENT_SENSOR ENABLE=0\|1`](tools.md#external-spool-runout-sensor) | Stops or restores external spool runout pauses until Klipper restarts. |
 | [`VO_SPOOLMAN_SLOT SLOT= SPOOL=`](spoolman.md#giving-each-slot-its-spool) | Sets the Spoolman spool for a QIDI Box slot or the external spool, which becomes the active spool whenever that slot is loaded. No parameters lists them. |
 | [`VO_SPOOLMAN_SLOT AUTO_CREATE=1 [WEIGHT=]`](spoolman.md#adding-new-spools-from-tags) | Adds new spools from Box tags. `WEIGHT=` sets the starting weight in grams, and `WEIGHT=0` uses the catalog's. Without either weight, choose the spool manually. `AUTO_CREATE=0` turns this off (the default) and keeps the starting weight. |
+| [`VO_SPOOLMAN_SLOT LOCATIONS=1`](spoolman.md#seeing-each-spools-slot-in-spoolman) | Sets the location of each slot's spool in Spoolman to its printer and slot, and puts the earlier location back when the spool leaves the slot. `LOCATIONS=0` turns this off (the default). |
 | [`VO_RS_BOX_REPORT`](qidi-box.md#rs-485-boxes) | Writes the QIDI RS-485 Box report to `logs/vo_box485_report.json` and says whether RS-485 hardware was found. |
 | [`VO_RESET_TOOL_MAPPINGS`](tools.md) | Restores the default Box tool-to-slot mapping. Idle only. |
 | [`VO_STEP_LOSS_CORRECT`](tools.md#correcting-the-position-after-a-slip) | Moves Klipper's X/Y position by the slip the X and Y motors report since X and Y were homed, instead of homing. Needs the step-loss monitor on. Max 4 only. |
