@@ -1,0 +1,651 @@
+//! The spool database, `printer_data/valve_oil/spools.db` (`schema.sql`), which this service alone reads and writes.
+//!
+//! It is made when missing, and one that can't be read is left as it is, with every call refused until it can be. The
+//! connection stays open, since closing it would write the journal into the file each time. Use is saved without
+//! waiting for storage, so a power cut can lose the latest. Every other change waits, so a number Klipper has saved
+//! is never given out again.
+
+use std::collections::BinaryHeap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use rusqlite::{params, Connection, ErrorCode, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior};
+use serde_json::{json, Map, Value};
+use vo_common::jobs::utc;
+
+use super::density;
+use super::events::Hub;
+
+const SCHEMA: &str = include_str!("schema.sql");
+
+/// Whole spools, for `row_of`.
+macro_rules! spool_where {
+    ($rest:literal) => {
+        concat!(
+            "SELECT s.id, s.start, s.used, s.first, s.last, f.id, f.library, f.vendor, f.name, f.material, f.colors ",
+            "FROM spool s CROSS JOIN filament f ON f.id = s.filament WHERE ",
+            $rest
+        )
+    };
+}
+
+const SPOOL: &str = spool_where!("s.id = ?1");
+const TAGGED: &str = "SELECT s.id FROM tag t CROSS JOIN spool s ON s.id = t.spool WHERE t.uid = ?1";
+const CHARGE: &str = "UPDATE spool SET used = used + ?2, first = COALESCE(first, ?3), last = ?3 WHERE id = ?1";
+/// The newest spools before a place in the list, which is a last use and an ID.
+const PAGE: &str = spool_where!(
+    "(s.last, s.id) < (?1, ?2) AND s.id NOT IN (SELECT spool FROM loose) ORDER BY s.last DESC, s.id DESC LIMIT ?3"
+);
+/// One filament's newest spool before a place in the list.
+const NEXT_OF_FILAMENT: &str = "SELECT last, id FROM spool WHERE filament = ?1 AND (last, id) < (?2, ?3) \
+     AND id NOT IN (SELECT spool FROM loose) ORDER BY last DESC, id DESC LIMIT 1";
+const NUMBERED: &str = "SELECT s.last, s.id, s.filament, f.material FROM spool s CROSS JOIN filament f \
+     ON f.id = s.filament WHERE s.id = ?1 AND s.id NOT IN (SELECT spool FROM loose)";
+const MATERIALS: &str = "SELECT DISTINCT f.material FROM filament f WHERE f.material IS NOT NULL AND EXISTS \
+     (SELECT 1 FROM spool s WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose)) ORDER BY f.material";
+const DROP_UNUSED_FILAMENT: &str =
+    "DELETE FROM filament WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM spool WHERE filament = ?1)";
+const SAME_FILAMENT: &str = "SELECT id FROM filament WHERE vendor IS ?1 AND name IS ?2 AND material IS ?3 \
+     AND colors IS ?4 AND library IS ?5 LIMIT 1";
+
+/// Why a call was refused.
+#[derive(Debug)]
+pub enum Failed {
+    /// The request can't be done as sent.
+    Bad(String),
+    /// No spool has this number.
+    Unknown(i64),
+    /// The file couldn't be read or written.
+    Storage(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for Failed {
+    fn from(error: rusqlite::Error) -> Failed {
+        Failed::Storage(error)
+    }
+}
+
+/// A slot's filament as a spool keeps it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Filament {
+    /// Its ID in the filament library.
+    pub library: Option<String>,
+    pub vendor: Option<String>,
+    pub name: Option<String>,
+    pub material: Option<String>,
+    /// 3 bytes a color.
+    pub colors: Vec<u8>,
+}
+
+/// What Klipper asks for a slot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    Find,
+    Start,
+    New,
+    Give,
+    Filament,
+}
+
+#[derive(Clone, Debug)]
+pub struct SlotRequest {
+    pub slot: i64,
+    pub action: Action,
+    pub spool: Option<i64>,
+    pub tag: Option<Vec<u8>>,
+    pub filament: Option<Filament>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Use {
+    /// Millimetres of filament.
+    Length(f64),
+    /// Milligrams.
+    Weight(i64),
+}
+
+/// A page of earlier spools.
+#[derive(Clone, Debug)]
+pub struct Page {
+    pub limit: usize,
+    /// The last use and ID of the spool the page follows.
+    pub before: Option<(i64, i64)>,
+    pub search: String,
+    pub material: Option<String>,
+}
+
+#[derive(Default)]
+struct State {
+    connection: Option<Connection>,
+    /// Whether the last call failed, so one that keeps failing is logged once.
+    failing: bool,
+}
+
+pub struct Store {
+    path: PathBuf,
+    state: Mutex<State>,
+    pub hub: Hub,
+}
+
+/// The changes a call made, sent once they are saved.
+type Events = Vec<(&'static str, Value)>;
+
+impl Store {
+    pub fn new(path: PathBuf) -> Store {
+        Store {
+            path,
+            state: Mutex::default(),
+            hub: Hub::default(),
+        }
+    }
+
+    /// Run `work` on the open database and send the changes it made, one call at a time.
+    fn with<T>(&self, work: impl FnOnce(&mut Connection, &mut Events) -> Result<T, Failed>) -> Result<T, Failed> {
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut events = Events::new();
+        let result = (|| {
+            if state.connection.is_none() {
+                state.connection = Some(open(&self.path)?);
+            }
+            work(state.connection.as_mut().expect("just opened"), &mut events)
+        })();
+        match &result {
+            Err(Failed::Storage(error)) => {
+                if !state.failing {
+                    crate::filaments::log(&format!("Couldn't read or save the spool library: {error}"));
+                }
+                state.failing = true;
+                // The next call opens the file as it is then.
+                state.connection = None;
+            }
+            _ => {
+                state.failing = false;
+                for (kind, spool) in events {
+                    self.hub.send(kind, spool);
+                }
+            }
+        }
+        result
+    }
+
+    /// [`Store::with`] in a transaction that has reached storage when this returns.
+    fn change<T>(&self, work: impl FnOnce(&Transaction, &mut Events) -> Result<T, Failed>) -> Result<T, Failed> {
+        self.with(|connection, events| {
+            connection.pragma_update(None, "synchronous", "FULL")?;
+            let result = (|| {
+                let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                let answer = work(&transaction, events)?;
+                transaction.commit()?;
+                Ok(answer)
+            })();
+            if result.is_err() {
+                events.clear();
+            }
+            connection.pragma_update(None, "synchronous", "NORMAL")?;
+            result
+        })
+    }
+
+    pub fn spool(&self, id: i64) -> Result<Value, Failed> {
+        self.with(|connection, _| spool(connection, id))
+    }
+
+    /// Charge a spool for filament used.
+    pub fn charge(&self, id: i64, amount: Use, now: i64) -> Result<Value, Failed> {
+        self.with(|connection, events| {
+            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let used = match amount {
+                Use::Weight(milligrams) => milligrams,
+                Use::Length(length) => {
+                    let spool = spool(&transaction, id)?;
+                    density::milligrams(length, spool["filament"]["material"].as_str()).round() as i64
+                }
+            };
+            if used > 0 {
+                transaction.prepare_cached(CHARGE)?.execute(params![id, used, now])?;
+            }
+            let spool = spool(&transaction, id)?;
+            transaction.commit()?;
+            if used > 0 {
+                events.push(("updated", spool.clone()));
+            }
+            Ok(spool)
+        })
+    }
+
+    /// Set a spool's starting weight, what's left of it, or both, in milligrams.
+    pub fn weigh(&self, id: i64, start: Option<i64>, left: Option<i64>) -> Result<Value, Failed> {
+        self.change(|transaction, events| {
+            let (saved, used): (Option<i64>, i64) = transaction
+                .query_row("SELECT start, used FROM spool WHERE id = ?1", [id], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .optional()?
+                .ok_or(Failed::Unknown(id))?;
+            let start = start
+                .or(saved)
+                .unwrap_or_else(|| left.unwrap_or(0).saturating_add(used));
+            let used = left.map_or(used, |left| start - left);
+            if used < 0 {
+                return Err(Failed::Bad("What's left is more than the starting weight.".into()));
+            }
+            transaction.execute(
+                "UPDATE spool SET start = ?2, used = ?3 WHERE id = ?1",
+                params![id, start, used],
+            )?;
+            transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])?;
+            let spool = spool(transaction, id)?;
+            events.push(("updated", spool.clone()));
+            Ok(spool)
+        })
+    }
+
+    pub fn delete(&self, id: i64) -> Result<(), Failed> {
+        self.change(|transaction, events| delete(transaction, id, events))
+    }
+
+    /// The spool a slot has after what Klipper asks, or None.
+    pub fn slot(&self, request: &SlotRequest) -> Result<Option<Value>, Failed> {
+        self.change(|transaction, events| {
+            let id = match request.action {
+                Action::Find => find(transaction, request)?,
+                Action::Start => match tagged(transaction, request)? {
+                    Some(id) => Some(id),
+                    None => Some(start(transaction, request, events)?),
+                },
+                Action::New => Some(start(transaction, request, events)?),
+                Action::Give => Some(give(transaction, request, events)?),
+                Action::Filament => change_filament(transaction, request, events)?,
+            };
+            id.map(|id| spool(transaction, id)).transpose()
+        })
+    }
+
+    /// Take a filament library ID off every spool's filament, before the library gives it to another filament. A
+    /// library that doesn't exist or can't be opened has none to take off.
+    pub fn forget_filament(&self, library: &str) -> Result<(), Failed> {
+        if !self.path.exists() {
+            return Ok(());
+        }
+        let cleared = self.change(|transaction, _| {
+            transaction.execute("UPDATE filament SET library = NULL WHERE library = ?1", [library])?;
+            Ok(())
+        });
+        match cleared {
+            Err(Failed::Storage(error))
+                if !matches!(
+                    error.sqlite_error_code(),
+                    Some(
+                        ErrorCode::DiskFull
+                            | ErrorCode::SystemIoFailure
+                            | ErrorCode::DatabaseBusy
+                            | ErrorCode::DatabaseLocked
+                            | ErrorCode::ReadOnly
+                    )
+                ) =>
+            {
+                Ok(())
+            }
+            other => other,
+        }
+    }
+
+    /// A page of earlier spools, newest use first, and where the next page starts.
+    pub fn page(&self, page: &Page) -> Result<(Vec<Value>, Option<(i64, i64)>), Failed> {
+        self.with(|connection, _| {
+            let before = page.before.unwrap_or((i64::MAX, i64::MAX));
+            // One more than the page, to know whether another follows.
+            let wanted = page.limit + 1;
+            let mut rows = if page.search.is_empty() && page.material.is_none() {
+                connection
+                    .prepare_cached(PAGE)?
+                    .query_map(params![before.0, before.1, wanted as i64], row_of)?
+                    .collect::<Result<Vec<_>, _>>()?
+            } else {
+                filtered(connection, page, before, wanted)?
+            };
+            let more = rows.len() > page.limit;
+            rows.truncate(page.limit);
+            let next = rows.last().filter(|_| more).map(|row| (row.last, row.id));
+            Ok((rows.iter().map(SpoolRow::json).collect(), next))
+        })
+    }
+
+    /// The materials earlier spools have, sorted.
+    pub fn materials(&self) -> Result<Vec<String>, Failed> {
+        self.with(|connection, _| {
+            let mut statement = connection.prepare_cached(MATERIALS)?;
+            let materials = statement.query_map([], |row| row.get(0))?;
+            Ok(materials.collect::<Result<_, _>>()?)
+        })
+    }
+}
+
+/// The database, with its tables made when it has none, as a file that was missing or whose making was cut short.
+fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(path, flags)?;
+    connection.busy_timeout(Duration::from_millis(5000))?;
+    // Read first, so a damaged file is refused before anything writes to it.
+    let tables: i64 = connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
+    connection.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
+    if tables == 0 {
+        connection.execute_batch(&format!("BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;"))?;
+    }
+    connection.pragma_update(None, "synchronous", "NORMAL")?;
+    Ok(connection)
+}
+
+/// The spool of the request's tag, None without a tag or when the tag's spool is unknown or deleted.
+fn tagged(transaction: &Transaction, request: &SlotRequest) -> Result<Option<i64>, Failed> {
+    let Some(tag) = &request.tag else {
+        return Ok(None);
+    };
+    Ok(transaction
+        .prepare_cached(TAGGED)?
+        .query_row([tag], |row| row.get(0))
+        .optional()?)
+}
+
+/// Give the request's tag to a spool, whatever spool had it.
+fn take_tag(transaction: &Transaction, tag: &[u8], id: i64) -> Result<(), Failed> {
+    transaction.execute(
+        "INSERT INTO tag (uid, spool) VALUES (?1, ?2) ON CONFLICT (uid) DO UPDATE SET spool = excluded.spool",
+        params![tag, id],
+    )?;
+    transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])?;
+    Ok(())
+}
+
+fn exists(transaction: &Transaction, id: i64) -> Result<bool, Failed> {
+    Ok(
+        transaction.query_row("SELECT EXISTS (SELECT 1 FROM spool WHERE id = ?1)", [id], |row| {
+            row.get(0)
+        })?,
+    )
+}
+
+/// The tag's spool. A tag no spool has goes to the slot's untagged one.
+fn find(transaction: &Transaction, request: &SlotRequest) -> Result<Option<i64>, Failed> {
+    let Some(tag) = &request.tag else {
+        return Err(Failed::Bad("Finding a spool needs its tag.".into()));
+    };
+    if let Some(id) = tagged(transaction, request)? {
+        return Ok(Some(id));
+    }
+    match request.spool {
+        Some(id) if exists(transaction, id)? => {
+            take_tag(transaction, tag, id)?;
+            Ok(Some(id))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Start a new spool in the slot.
+fn start(transaction: &Transaction, request: &SlotRequest, events: &mut Events) -> Result<i64, Failed> {
+    drop_loose(transaction, request.slot, events)?;
+    let filament = filament_row(transaction, &request.filament.clone().unwrap_or_default())?;
+    transaction.execute("INSERT INTO spool (filament, last) VALUES (?1, 0)", [filament])?;
+    let id = transaction.last_insert_rowid();
+    match &request.tag {
+        Some(tag) => take_tag(transaction, tag, id)?,
+        None => keep_loose(transaction, request.slot, id)?,
+    }
+    events.push(("added", spool(transaction, id)?));
+    Ok(id)
+}
+
+/// Give the slot an earlier spool, which takes the slot's tag. One with neither a tag nor a weight moves to the slot.
+fn give(transaction: &Transaction, request: &SlotRequest, events: &mut Events) -> Result<i64, Failed> {
+    let id = request
+        .spool
+        .ok_or_else(|| Failed::Bad("Giving a slot a spool needs its number.".into()))?;
+    if !exists(transaction, id)? {
+        return Err(Failed::Unknown(id));
+    }
+    if let Some(tag) = &request.tag {
+        take_tag(transaction, tag, id)?;
+    } else if transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])? > 0 {
+        drop_loose(transaction, request.slot, events)?;
+        keep_loose(transaction, request.slot, id)?;
+    }
+    Ok(id)
+}
+
+/// Give the slot's spool the slot's filament. A deleted spool leaves the slot without one.
+fn change_filament(
+    transaction: &Transaction,
+    request: &SlotRequest,
+    events: &mut Events,
+) -> Result<Option<i64>, Failed> {
+    let id = request
+        .spool
+        .ok_or_else(|| Failed::Bad("Changing a spool's filament needs its number.".into()))?;
+    let Some(before) = transaction
+        .query_row("SELECT filament FROM spool WHERE id = ?1", [id], |row| {
+            row.get::<_, i64>(0)
+        })
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let Some(filament) = &request.filament else {
+        return Ok(Some(id));
+    };
+    let after = filament_row(transaction, filament)?;
+    if after != before {
+        transaction.execute("UPDATE spool SET filament = ?2 WHERE id = ?1", [id, after])?;
+        transaction.execute(DROP_UNUSED_FILAMENT, [before])?;
+        events.push(("updated", spool(transaction, id)?));
+    }
+    Ok(Some(id))
+}
+
+fn keep_loose(transaction: &Transaction, slot: i64, id: i64) -> Result<(), Failed> {
+    transaction.execute("INSERT INTO loose (slot, spool) VALUES (?1, ?2)", [slot, id])?;
+    Ok(())
+}
+
+/// Delete the untagged spool with no weight that was last in the slot.
+fn drop_loose(transaction: &Transaction, slot: i64, events: &mut Events) -> Result<(), Failed> {
+    let last = transaction
+        .query_row("SELECT spool FROM loose WHERE slot = ?1", [slot], |row| row.get(0))
+        .optional()?;
+    match last {
+        Some(id) => delete(transaction, id, events),
+        None => Ok(()),
+    }
+}
+
+fn delete(transaction: &Transaction, id: i64, events: &mut Events) -> Result<(), Failed> {
+    let spool = spool(transaction, id)?;
+    transaction.execute("DELETE FROM spool WHERE id = ?1", [id])?;
+    transaction.execute("DELETE FROM loose WHERE spool = ?1", [id])?;
+    transaction.execute(DROP_UNUSED_FILAMENT, [spool["filament"]["id"].as_i64()])?;
+    events.push(("deleted", spool));
+    Ok(())
+}
+
+/// The row of a filament, added when there is none.
+fn filament_row(transaction: &Transaction, filament: &Filament) -> Result<i64, Failed> {
+    let Filament {
+        library,
+        vendor,
+        name,
+        material,
+        colors,
+    } = filament;
+    let values = params![vendor, name, material, colors, library];
+    let known = transaction
+        .prepare_cached(SAME_FILAMENT)?
+        .query_row(values, |row| row.get(0))
+        .optional()?;
+    if let Some(id) = known {
+        return Ok(id);
+    }
+    transaction.execute(
+        "INSERT INTO filament (vendor, name, material, colors, library) VALUES (?1, ?2, ?3, ?4, ?5)",
+        values,
+    )?;
+    Ok(transaction.last_insert_rowid())
+}
+
+/// The newest spools whose number, brand, name, or material the search matches, by taking the newest of each matching
+/// filament's in turn.
+fn filtered(connection: &Connection, page: &Page, before: (i64, i64), wanted: usize) -> Result<Vec<SpoolRow>, Failed> {
+    let search = page.search.to_lowercase();
+    let words: Vec<&str> = search.split_whitespace().collect();
+    let mut next = connection.prepare_cached(NEXT_OF_FILAMENT)?;
+    let mut newest_of = |filament: i64, before: (i64, i64)| {
+        next.query_row(params![filament, before.0, before.1], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+        })
+        .optional()
+    };
+    // Each filament's newest spool not yet taken: its last use, its ID, and the filament.
+    let mut newest: BinaryHeap<(i64, i64, Option<i64>)> = BinaryHeap::new();
+    let number = search.trim_start_matches('#').parse::<i64>().ok();
+    let mut numbered = match number {
+        Some(id) => connection
+            .query_row(NUMBERED, [id], |row| {
+                Ok((
+                    (row.get::<_, i64>(0)?, row.get::<_, i64>(1)?),
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })
+            .optional()?
+            .filter(|(place, _, material)| *place < before && (page.material.is_none() || *material == page.material)),
+        None => None,
+    };
+    let mut filaments = connection.prepare_cached("SELECT id, vendor, name, material FROM filament")?;
+    let mut rows = filaments.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let material: Option<String> = row.get(3)?;
+        if page.material.is_some() && material != page.material {
+            continue;
+        }
+        let text = [row.get(1)?, row.get(2)?, material]
+            .map(Option::<String>::unwrap_or_default)
+            .join("\n")
+            .to_lowercase();
+        if !words.iter().all(|word| text.contains(word)) {
+            continue;
+        }
+        numbered = numbered.filter(|(_, filament, _)| *filament != id);
+        if let Some((last, spool)) = newest_of(id, before)? {
+            newest.push((last, spool, Some(id)));
+        }
+    }
+    if let Some(((last, id), ..)) = numbered {
+        newest.push((last, id, None));
+    }
+    let mut spools = Vec::new();
+    while spools.len() < wanted {
+        let Some((last, id, filament)) = newest.pop() else {
+            break;
+        };
+        spools.push(connection.prepare_cached(SPOOL)?.query_row([id], row_of)?);
+        if let Some(filament) = filament {
+            if let Some((last, id)) = newest_of(filament, (last, id))? {
+                newest.push((last, id, Some(filament)));
+            }
+        }
+    }
+    Ok(spools)
+}
+
+struct SpoolRow {
+    id: i64,
+    start: Option<i64>,
+    used: i64,
+    first: Option<i64>,
+    last: i64,
+    filament_id: i64,
+    filament: Filament,
+}
+
+fn row_of(row: &Row) -> Result<SpoolRow, rusqlite::Error> {
+    Ok(SpoolRow {
+        id: row.get(0)?,
+        start: row.get(1)?,
+        used: row.get(2)?,
+        first: row.get(3)?,
+        last: row.get(4)?,
+        filament_id: row.get(5)?,
+        filament: Filament {
+            library: row.get(6)?,
+            vendor: row.get(7)?,
+            name: row.get(8)?,
+            material: row.get(9)?,
+            colors: row.get(10)?,
+        },
+    })
+}
+
+fn spool(connection: &Connection, id: i64) -> Result<Value, Failed> {
+    connection
+        .prepare_cached(SPOOL)?
+        .query_row([id], row_of)
+        .optional()?
+        .map(|row| row.json())
+        .ok_or(Failed::Unknown(id))
+}
+
+impl SpoolRow {
+    /// The spool as Spoolman describes one, without what isn't known.
+    fn json(&self) -> Value {
+        let grams = |milligrams: i64| milligrams as f64 / 1000.0;
+        let registered = utc(self.first.unwrap_or(0));
+        let mut spool = json!({"id": self.id, "archived": false, "registered": registered});
+        if let Some(first) = self.first {
+            spool["first_used"] = json!(utc(first));
+            spool["last_used"] = json!(utc(self.last));
+        }
+        if let Some(start) = self.start {
+            spool["initial_weight"] = json!(grams(start));
+        }
+        spool["used_weight"] = json!(grams(self.used));
+        if let Some(start) = self.start {
+            spool["remaining_weight"] = json!(grams((start - self.used).max(0)));
+        }
+        let mut filament = Map::new();
+        filament.insert("id".into(), json!(self.filament_id));
+        filament.insert("registered".into(), json!(registered));
+        for (key, text) in [("name", &self.filament.name), ("material", &self.filament.material)] {
+            if let Some(text) = text {
+                filament.insert(key.into(), json!(text));
+            }
+        }
+        if let Some(vendor) = &self.filament.vendor {
+            filament.insert(
+                "vendor".into(),
+                json!({"id": self.filament_id, "registered": registered, "name": vendor}),
+            );
+        }
+        filament.insert(
+            "density".into(),
+            json!(density::density(self.filament.material.as_deref())),
+        );
+        filament.insert("diameter".into(), json!(density::DIAMETER));
+        let colors: Vec<String> = self
+            .filament
+            .colors
+            .chunks_exact(3)
+            .map(|color| color.iter().map(|byte| format!("{byte:02X}")).collect())
+            .collect();
+        match &colors[..] {
+            [] => {}
+            [color] => drop(filament.insert("color_hex".into(), json!(color))),
+            _ => drop(filament.insert("multi_color_hexes".into(), json!(colors.join(",")))),
+        }
+        if let Some(library) = &self.filament.library {
+            filament.insert("external_id".into(), json!(library));
+        }
+        spool["filament"] = Value::Object(filament);
+        spool
+    }
+}
