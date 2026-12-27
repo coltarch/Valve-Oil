@@ -8,6 +8,7 @@ import { recentJobs } from './history'
 import { toast } from '../components/toast'
 import { baseName, extOf, isLocked, joinPath, parentOf, rootProps, type FsEntry } from '../components/files/fs'
 import { errorText, saveBlob, saveUrl } from '../lib/browser'
+import { askBeforeUnload } from '../lib/page'
 import { fmtSize } from '../lib/format'
 import { record } from '../lib/json'
 import { t } from '../i18n'
@@ -655,6 +656,11 @@ export function clearUploads() {
   uploads.set((list) => list.filter(isPending))
 }
 
+// Every upload goes through uploadOne, also one that isn't in the list. Closing the tab, reloading it, or going to another
+// printer would end it.
+let sending = 0
+if (typeof window !== 'undefined') askBeforeUnload(() => sending > 0 || uploads.get().some(isPending))
+
 /** Uploads one file into a folder of a root, without the upload list, for a file Valve Oil UI makes itself. */
 export function uploadFile(file: File, root: string, dir: string): Promise<void> {
   return uploadOne(file, root, dir, false)
@@ -667,6 +673,7 @@ function uploadOne(file: File, root: string, dir: string, print: boolean, id?: n
   if (dir) form.append('path', dir)
   if (print) form.append('print', 'true')
   form.append('file', file, file.name)
+  sending++
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${client.httpBase}/server/files/upload`)
@@ -686,7 +693,7 @@ function uploadOne(file: File, root: string, dir: string, print: boolean, id?: n
     xhr.onerror = () => reject(new Error(t('files.ops.upload_failed')))
     xhr.onabort = () => reject(new DOMException('Cancelled', 'AbortError'))
     xhr.send(form)
-  })
+  }).finally(() => sending--)
 }
 
 /**

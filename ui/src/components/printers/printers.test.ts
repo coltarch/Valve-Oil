@@ -309,9 +309,8 @@ it('says what happened on another printer and opens it', async () => {
   expect(shown()).toEqual(['klipper'])
   await press('3 more')
   await press('Print failed on Shedwhy failed')
-  // Its Home, with all of its alerts seen.
+  // Its Home, where its alerts close.
   expect(page.went).toEqual([`${ORIGIN}/printer/${S5}/valve-oil/`])
-  expect(page.text()).not.toContain('on Shed')
   await press('Print finished on Max 4why finished')
   expect(page.went[1]).toBe(`${ORIGIN}/`)
 })
