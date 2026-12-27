@@ -303,9 +303,12 @@ impl<H> shared::Filaments for Library<H> {
         if !self.own(library)? {
             return Some(format!("{SHIPPED}{library}"));
         }
-        let items = self.items()?.local(library).ok()?;
-        let here = |item: &Item| !item.deleted && item.joined().is_none() && share::uuid_bytes(&item.id).is_some();
-        items.into_iter().find(here).map(|item| item.id)
+        let items = self.items()?;
+        let item = items.local(library).ok()?.into_iter().find(|item| !item.deleted)?;
+        // One joined to another filament keeps its ID until no print needs it.
+        share::root(&items, &item.id)
+            .ok()
+            .filter(|id| share::uuid_bytes(id).is_some())
     }
 
     fn library_id(&self, shared: &str) -> Option<String> {
@@ -452,6 +455,71 @@ mod tests {
     use std::net::TcpStream;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn a_filament_is_known_by_its_id_when_valve_oil_ships_it_and_else_by_its_uuid() {
+        use shared::Filaments;
+        let database = crate::filaments::library::tests::temp("spools-library").join("filaments.db");
+        let connection = crate::filaments::library::tests::create(&database);
+        let library = || Library {
+            connection: Connection::open(&database).ok(),
+            _hold: (),
+        };
+        let names = |id: &str| library().shared_id(id);
+        // One of the operator's has no UUID before filaments were shared.
+        connection
+            .execute_batch(
+                "INSERT INTO operator (id, name, entry, origin, position) VALUES ('QFJ00', 'Shop', '{}', 'own', 1), \
+                 ('QFJ01', 'Attic', '{}', 'own', 2), ('QFB01', 'Generic PETG', '{}', 'edited', 3);",
+            )
+            .unwrap();
+        assert_eq!((names("QFJ00"), names("QFJ09")), (None, None));
+        assert_eq!(names("QFA00").as_deref(), Some("shipped:QFA00"));
+        assert_eq!(names("QFB01").as_deref(), Some("shipped:QFB01"));
+        assert_eq!(library().library_id("shipped:QFB01").as_deref(), Some("QFB01"));
+        assert!(library().library_id("shipped:QFJ00").is_none());
+
+        sqlite::create(&connection).unwrap();
+        let (low, high) = (
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+        );
+        let log = share::Log::default();
+        for (id, local) in [(low, "QFJ00"), (high, "QFJ01")] {
+            let item = Item {
+                local: Some(local.into()),
+                ..Item::new(id, Some(json!({})))
+            };
+            log.change(&mut Rows(&connection), item).unwrap();
+        }
+        assert_eq!(names("QFJ01").as_deref(), Some(high));
+        assert_eq!(library().library_id(high).as_deref(), Some("QFJ01"));
+        log.join(&mut Rows(&connection), low, low, high, &mut |_, _| Ok(false))
+            .unwrap();
+        assert_eq!(names("QFJ01").as_deref(), Some(low));
+        assert_eq!(library().library_id(high).as_deref(), Some("QFJ00"));
+        let gone = Library {
+            connection: None,
+            _hold: (),
+        };
+        assert_eq!((gone.shared_id("QFA00"), gone.library_id(low)), (None, None));
+    }
+
+    #[test]
+    fn a_printer_that_isnt_paired_shares_nothing() {
+        let database = crate::filaments::library::tests::temp("spools-unpaired").join("spools.db");
+        let spools = Spools::new(database.clone(), "127.0.0.1:0");
+        let sharing = Sharing {
+            spools: &spools,
+            filaments: || Library {
+                connection: None,
+                _hold: (),
+            },
+        };
+        assert_eq!(sharing.changes(&Ask::default()).unwrap_err().0, 409);
+        assert_eq!(sharing.take("", &[]).unwrap_err().0, 409);
+        assert!(!database.exists());
+    }
 
     /// The library served on a port of its own, beside a filament library that knows only QFJ00.
     struct Served {
