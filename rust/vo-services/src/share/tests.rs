@@ -76,7 +76,7 @@ where
         let ask = Ask {
             log: log.into(),
             after,
-            limit,
+            limit: Some(limit).filter(|limit| *limit > 0),
         };
         let value = &mut |item: &Item| {
             let mut value = item.value.clone().unwrap();
@@ -211,6 +211,66 @@ fn pages_go_on_from_the_last_number_and_have_what_moved_meanwhile() {
         assert_eq!(one.page(log, last + 1, 0)["from"], 0);
     }
     both!(run);
+}
+
+#[test]
+fn asking_only_where_the_log_is_says_whether_it_went_on_or_started_over() {
+    let mut one = Side::new(1, Memory::default());
+    one.change(1, json!({}));
+    one.change(2, json!({}));
+    let log = one.table.state().unwrap().log;
+    let place = |log: &str, after: i64| {
+        let ask = Ask {
+            log: log.into(),
+            after,
+            limit: Some(0),
+        };
+        let page = one
+            .log
+            .page(&one.table, &one.me, &ask, &mut |_| unreachable!())
+            .unwrap();
+        assert!(changes(&page).is_empty());
+        (
+            page["from"].as_i64().unwrap(),
+            page["last"].as_i64().unwrap(),
+            page["more"] == true,
+        )
+    };
+    assert_eq!(place(&log, 1), (1, 2, true));
+    assert_eq!(place(&log, 2), (2, 2, false));
+    assert_eq!(place(&log, 3), (0, 2, true));
+    assert_eq!(place(&id(9), 2), (0, 2, true));
+}
+
+#[test]
+fn an_item_deleted_while_not_shared_comes_back_from_a_printer_that_has_it() {
+    let mut one = Side::new(1, Memory::default());
+    let mut two = Side::new(2, Memory::default());
+    let mut three = Side::new(3, Memory::default());
+    one.change(1, json!({"v": 1}));
+    one.give_all(&mut two);
+    let item = one.table.get(&id(1)).unwrap().unwrap();
+    one.log.delete_unshared(&mut one.table, item).unwrap();
+    assert!(one.all()[0].deleted);
+    assert_eq!(one.give_all(&mut two), 0);
+    one.give_all(&mut three);
+    two.give_all(&mut one);
+    two.give_all(&mut three);
+    assert_eq!(one.all(), two.all());
+    assert_eq!(three.all(), two.all());
+    assert!(!two.all()[0].deleted);
+}
+
+#[test]
+fn the_group_says_what_is_shared() {
+    let group = json!({"id": printer(1), "name": "Max 4", "printers": [{"id": printer(2), "name": "Plus 5"}]});
+    let named = Group::parse(&group);
+    assert_eq!((named.me.as_str(), named.names.len()), (printer(1).as_str(), 2));
+    assert!(named.shares("filaments"));
+    let mut some = group.clone();
+    some["since"] = json!({"spools": id(1)});
+    assert!(!Group::parse(&some).shares("filaments") && Group::parse(&some).shares("spools"));
+    assert!(!Group::parse(&Value::Null).shares("filaments"));
 }
 
 #[test]

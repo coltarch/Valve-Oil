@@ -18,10 +18,12 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use vo_common::{jobs, paths};
 use vo_http::{websocket, Reply, Request};
+use vo_moonraker::http::Client;
 
 const PREFIX: &str = "/share/v1/";
 /// The most changes in one answer, and about how many bytes.
@@ -34,8 +36,10 @@ const MAX_ORDER: i64 = 1 << 53;
 /// How far above the last order a run of the log starts at most. A change made after an earlier copy of a database was
 /// put back then doesn't get the order of one made before, which another printer may still have.
 const GAP: u64 = 1 << 20;
-/// This printer's UUID and the group's printers, which vo-peers writes.
-const PRINTERS: &str = "/home/qidi/printer_data/valve_oil/printers.json";
+/// This printer's UUID, the group's printers, and what is shared, which vo-peers writes.
+const GROUP: &str = "/home/qidi/printer_data/valve_oil/group.json";
+/// Where vo-peers hears of a change made on this printer, to tell the others at once.
+const NEWS: &str = "http://127.0.0.1:7140/share/v1/news";
 
 /// One item's last change, as printers send it.
 #[derive(Clone, Debug, PartialEq)]
@@ -140,8 +144,8 @@ pub trait Table {
 pub struct Ask {
     pub log: String,
     pub after: i64,
-    /// 0 for as many as fit.
-    pub limit: usize,
+    /// None for as many as fit. 0 asks only where the log is, which costs next to nothing.
+    pub limit: Option<usize>,
 }
 
 /// A change that arrived, as the owner sees it.
@@ -199,6 +203,14 @@ impl Log {
         let state = self.begun(table)?;
         item.order = state.order + 1;
         item.by = None;
+        self.put(table, &state, &mut item)
+    }
+
+    /// Store an item as deleted here while its kind isn't shared. When it is shared again, printers that have the item
+    /// keep it, and this one gets it back, as in a first pairing.
+    pub fn delete_unshared<T: Table>(&self, table: &mut T, mut item: Item) -> Result<(), T::Error> {
+        let state = self.begun(table)?;
+        (item.order, item.by, item.deleted) = (0, None, true);
         self.put(table, &state, &mut item)
     }
 
@@ -285,7 +297,7 @@ impl Log {
     }
 
     /// The changes after the last one another printer has, with `value` giving the value of each. `from` is the number
-    /// the answer follows, which is 0 for a printer that has to start over.
+    /// the answer follows, which is 0 for a printer that has to start over, and `last` the one to go on from.
     pub fn page<T: Table>(
         &self,
         table: &T,
@@ -301,10 +313,11 @@ impl Log {
             .map(|at| runs.get(at + 1).map_or(state.last, |(_, began)| *began))
             .filter(|end| (0..=*end).contains(&ask.after))
             .map_or(0, |_| ask.after);
-        let limit = match ask.limit {
-            0 => MOST_CHANGES,
-            limit => limit.min(MOST_CHANGES),
-        };
+        if ask.limit == Some(0) {
+            let more = state.last > from;
+            return Ok(json!({"log": state.log, "changes": [], "last": state.last, "more": more, "from": from}));
+        }
+        let limit = ask.limit.map_or(MOST_CHANGES, |limit| limit.min(MOST_CHANGES));
         let mut items = table.after(from, limit + 1)?;
         let mut more = items.len() > limit;
         items.truncate(limit);
@@ -340,32 +353,63 @@ pub fn root<T: Table>(table: &T, id: &str) -> Result<String, T::Error> {
     Ok(id)
 }
 
-/// This printer's UUID and the names of the group's printers by UUID, as vo-peers last saved them. The UUID is empty
-/// until there is one, when nobody has asked for a change yet.
+/// What vo-peers last saved about this printer's group.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
+    /// This printer's UUID, empty until there is one, when nobody has asked for a change yet.
     pub me: String,
+    /// The names of all printers in it by UUID, this one's too.
     pub names: HashMap<String, String>,
+    /// The kinds this printer shares now, None while vo-peers doesn't say.
+    shares: Option<Vec<String>>,
+}
+
+impl Group {
+    /// Whether a deletion made now is one for the others too.
+    pub fn shares(&self, kind: &str) -> bool {
+        !self.me.is_empty()
+            && self
+                .shares
+                .as_ref()
+                .is_none_or(|kinds| kinds.iter().any(|shared| shared == kind))
+    }
+
+    fn parse(saved: &Value) -> Group {
+        let printer = |printer: &Value| {
+            Some((
+                printer["id"].as_str()?.to_string(),
+                printer["name"].as_str()?.to_string(),
+            ))
+        };
+        let others = saved["printers"].as_array();
+        Group {
+            me: saved["id"].as_str().unwrap_or("").to_string(),
+            names: others
+                .into_iter()
+                .flatten()
+                .chain([saved])
+                .filter_map(printer)
+                .collect(),
+            shares: saved["since"].as_object().map(|since| since.keys().cloned().collect()),
+        }
+    }
 }
 
 pub fn group() -> Group {
-    let saved = jobs::read_json(&paths::host(PRINTERS), 1024 * 1024).unwrap_or_default();
-    let printer = |printer: &Value| {
-        Some((
-            printer["id"].as_str()?.to_string(),
-            printer["name"].as_str()?.to_string(),
-        ))
-    };
-    let others = saved["printers"].as_array();
-    Group {
-        me: saved["id"].as_str().unwrap_or("").to_string(),
-        names: others
-            .into_iter()
-            .flatten()
-            .chain([&saved])
-            .filter_map(printer)
-            .collect(),
+    Group::parse(&jobs::read_json(&paths::host(GROUP), 1024 * 1024).unwrap_or_default())
+}
+
+/// Tell vo-peers that something of this kind changed here, without waiting for it. When it is away, the others hear of
+/// the change within a minute.
+pub fn news(kind: &str) {
+    if group().names.len() < 2 {
+        return;
     }
+    let body = json!({ "kind": kind });
+    let tell = move || {
+        let _ = Client::new(&vo_common::net::local(NEWS)).post_json("", Some(&body), Duration::from_secs(2));
+    };
+    let _ = std::thread::Builder::new().name("news".into()).spawn(tell);
 }
 
 fn random_bytes<const N: usize>() -> [u8; N] {
@@ -437,7 +481,7 @@ pub enum Verdict {
 pub trait Owner {
     /// The changes another printer doesn't have yet, from [`Log::page`].
     fn changes(&self, ask: &Ask) -> Answer;
-    /// Take changes from a printer: `{"taken", "waiting"}`.
+    /// Take changes from a printer: `{"taken", "waiting", "log", "last"}`, the last two as [`Log::page`] has them.
     fn take(&self, from: &str, changes: &[Change]) -> Answer;
     /// The items that look the same: `{"questions": [...]}`.
     fn questions(&self) -> Answer {
@@ -502,7 +546,7 @@ fn ask(query: &str) -> Option<Ask> {
         match name {
             "log" => ask.log = value.to_string(),
             "after" => ask.after = value.parse().ok()?,
-            "limit" => ask.limit = value.parse().ok()?,
+            "limit" => ask.limit = Some(value.parse().ok()?),
             _ => {}
         }
     }
