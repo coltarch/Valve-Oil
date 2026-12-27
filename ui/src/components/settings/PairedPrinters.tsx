@@ -6,14 +6,13 @@ import { attempt } from '../toast'
 import { PairingButtons, PairingQuestion, pairingTitle, ShareSwitches } from '../printers/Pairing'
 import { endedText, usePairingPutAway } from '../printers/PairingHost'
 import { printerState } from '../printers/PrinterMenu'
-import { printerDetails } from '../printers/names'
+import { kindNames, printerDetails } from '../printers/names'
 import { ReviewLink, SameItems } from '../printers/Strips'
 import { errorText, useBusy } from '../../lib/browser'
 import { answerPairing, checkPeers, pair, unpair, usePeers, usePeersAway } from '../../state/peers'
 import { questionCount, SHARE_KINDS, type PairedPrinter, type Peers } from '../../state/peers-model'
-import { listAnd } from '../../state/box-model'
 import { RetryCard, Row, SettingsCard } from './common'
-import { locale, t } from '../../i18n'
+import { t } from '../../i18n'
 
 const ICON = <Link2 size={14} />
 
@@ -77,7 +76,7 @@ function Printers({ peers }: { peers: Peers }) {
           <PrinterRow
             key={p.id}
             name={p.name}
-            details={[printerDetails(p), printerState(p)].filter(Boolean).join(' · ')}
+            details={[printerState(p), printerDetails(p)].filter(Boolean).join(' · ')}
             need={updateText(p.updateNeeded?.printer === p.id ? [p] : [])}
             action={<UnpairButton disabled={busy} onClick={() => void leave(p.id, p.name)} />}
           />
@@ -105,7 +104,8 @@ function Printers({ peers }: { peers: Peers }) {
           </div>
         )}
       </SettingsCard>
-      {printers.length > 0 && (
+      {/* From when there's a printer to share with, so they can be set before pairing. */}
+      {(printers.length > 0 || found.length > 0 || peers.pairing) && (
         <SettingsCard title={t('printers.pairing.share')} icon={<Share2 size={14} />}>
           <div>
             <ShareSwitches peers={peers} />
@@ -128,7 +128,7 @@ function Printers({ peers }: { peers: Peers }) {
 /** What an older printer can't share yet, by what it's called in the switches. */
 function updateText(older: PairedPrinter[]): string | null {
   const kinds = SHARE_KINDS.filter((kind) => older.some((p) => p.updateNeeded?.kinds.includes(kind)))
-  return kinds.length ? t('printers.settings.update_needed', { kinds: listAnd(kinds.map((kind) => t(`printers.share.${kind}`).toLocaleLowerCase(locale()))) }) : null
+  return kinds.length ? t('printers.settings.update_needed', { kinds: kindNames(kinds) }) : null
 }
 
 function PrinterRow({ name, details, need, action }: { name: string; details: string; need?: string | null; action: ReactNode }) {

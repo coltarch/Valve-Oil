@@ -23,6 +23,7 @@
     "all": "Ces imprimantes seront toutes associées : {{names}}.",
     "control": "Toute personne qui peut ouvrir l’une de ces imprimantes peut contrôler l’autre.",
     "control_all": "Toute personne qui peut ouvrir l’une de ces imprimantes peut toutes les contrôler.",
+    "shared": "Elles partageront ces éléments : {{kinds}}. Modifiez cela dans {{place}}.",
     "share": "Partager",
     "paired": "Associée à {{name}}"
   },
@@ -39,7 +40,8 @@
     "finished": "Impression terminée sur {{name}}",
     "failed": "Échec de l’impression sur {{name}}",
     "paused": "Impression en pause sur {{name}}",
-    "klipper": "Klipper s’est arrêté sur {{name}}"
+    "klipper": "Klipper s’est arrêté sur {{name}}",
+    "more": "{{n}} de plus"
   },
   "share": {
     "filaments": "Filaments",

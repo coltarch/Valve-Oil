@@ -23,6 +23,7 @@
     "all": "以下打印机将全部配对：{{names}}。",
     "control": "能打开其中一台打印机的人，也能控制另一台。",
     "control_all": "能打开其中任意一台打印机的人，就能控制所有打印机。",
+    "shared": "它们将共享{{kinds}}。可在{{place}}中更改。",
     "share": "共享",
     "paired": "已与 {{name}} 配对"
   },
@@ -39,7 +40,8 @@
     "finished": "{{name}} 打印已完成",
     "failed": "{{name}} 打印失败",
     "paused": "{{name}} 打印已暂停",
-    "klipper": "{{name}} 的 Klipper 已停止"
+    "klipper": "{{name}} 的 Klipper 已停止",
+    "more": "另外 {{n}} 条"
   },
   "share": {
     "filaments": "耗材",

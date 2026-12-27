@@ -234,6 +234,7 @@
   },
   "filaments": {
     "title": "フィラメント",
+    "sections": "フィラメントのセクション",
     "import_button": "インポート",
     "export": "エクスポート",
     "search_label": "フィラメントを検索",
@@ -306,8 +307,7 @@
       "item": "{{name}}（{{reason}}）",
       "backup": "変更前の QIDI のファイルは {{path}} に保存されています。"
     },
-    "library_title": "フィラメントライブラリ",
-    "back_home": "ホームに戻る"
+    "library_title": "フィラメントライブラリ"
   },
   "tag": {
     "title": "{{slot}}のスプールのタグに書き込む",

@@ -22,7 +22,7 @@ function PrinterLine({ printer, printers }: { printer: MenuPrinter; printers: Me
   const twin = printers.some((p) => p.id !== printer.id && p.name === printer.name)
   return (
     <>
-      <i className="swatch" style={{ background: printer.color ?? 'var(--accent)' }} />
+      <i className="swatch" style={{ background: printer.color ?? 'var(--ink-3)' }} />
       <span className="min-w-0 flex-1 truncate">
         {printer.name}
         {twin && <span className="num ml-2 text-[12px] font-medium text-ink-3">{printer.address || pageHostname()}</span>}
@@ -51,7 +51,7 @@ export function PrinterMenu({ name, printers, shown }: { name: string; printers:
         label: (
           <>
             <PrinterLine printer={p} printers={printers} />
-            <Check size={15} className={`flex-none text-accent-ink ${p.id === shown ? '' : 'invisible'}`} />
+            {p.id === shown && <Check size={15} className="flex-none text-accent-ink" />}
           </>
         ),
         onSelect: () => p.id !== shown && open(p.id),

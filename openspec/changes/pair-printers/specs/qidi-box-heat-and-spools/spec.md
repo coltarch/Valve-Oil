@@ -54,7 +54,7 @@ The library SHALL take at most 100 bytes of storage for each spool, averaged ove
 #### Scenario: What a UI reads
 - **WHEN** Valve Oil UI or the VO screen shows the slots
 - **THEN** it reads only the slots' and the external spool's own spools
-- **AND** the list of spools are read a page at a time, only while they are open, and searched and sorted on the printer
+- **AND** the list of spools is read a page at a time, only while it is open, and searched and sorted on the printer
 
 #### Scenario: Printing
 - **WHEN** a print uses the library's spools
@@ -75,7 +75,8 @@ While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each 
 #### Scenario: Weight entered
 - **WHEN** a slot's spool has a starting weight
 - **THEN** both UIs show the grams left on it, never below 0
-- **AND** the drawn filament covers the share that's left of a full spool's, so half of it on a half-used spool, and an empty spool shows none
+- **AND** the drawn filament covers the share that's left of a full spool's, so half of it on a half-used spool
+- **AND** it never goes below a fifth of a full spool's, even with nothing left, so the filament's color can always be told
 
 #### Scenario: Nothing counted yet
 - **WHEN** a slot has filament whose spool hasn't been loaded or known before
