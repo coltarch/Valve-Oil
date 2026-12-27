@@ -351,7 +351,7 @@ function TuneBody() {
   const printing = usePrinting()
   const ready = useKlippyReady()
   const { probe, endstop, adjust, clear } = useZOffsetControls()
-  const [step, setStep] = useState(Z_STEPS[1])
+  const [step, setStep] = useState(Z_STEPS[2])
   const saves = [endstop && 'Z_OFFSET_APPLY_ENDSTOP', probe && 'Z_OFFSET_APPLY_PROBE'].filter(Boolean) as string[]
   const reset = (changed: boolean, cmd: string) =>
     changed && (

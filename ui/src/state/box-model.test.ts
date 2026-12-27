@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PrinterState } from './printer'
 import { QIDI_BOX_EXTERNAL_SLOT } from '../qidi/qidi-box'
 import { misreadGcodeNumber } from '../components/control/gcode'
-import { blankTagKey, blankTagQuestion, blankTagQuestions, boxCommands, boxHeaterMax, boxMotion, boxMotionCommand, boxMotionResetCommand, motionBlank, motionOwn, boxSwitch, boxWaiting, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus, slotTagFormat, slotTagLabel, slotTagName, slotTags, tagFormat, tagSets, type BoxState, type Lists, type SlotActions } from './box-model'
+import { blankTagKey, blankTagQuestion, blankTagQuestions, boxCommands, boxHeaterMax, boxMotion, boxMotionCommand, boxMotionFieldResetCommand, boxMotionResetCommand, motionBlank, motionOwn, boxSwitch, boxWaiting, deriveBox, externalIdle, heatLeft, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus, slotTagFormat, slotTagLabel, slotTagName, slotTags, tagFormat, tagSets, type BoxState, type Lists, type SlotActions } from './box-model'
 
 type Status = PrinterState['status']
 
@@ -963,6 +963,11 @@ describe('Box motion', () => {
     const m = motion(930, { fast_speed: 'abc' }, { slot3: { fast_length: 5000 } })
     expect(boxMotionCommand(m, 'all', {})).toBe('VO_BOX_MOTION FAST_SPEED=default')
     expect(boxMotionCommand(m, 3, {})).toBe('VO_BOX_MOTION SLOT=3 FAST_LENGTH=global')
+  })
+
+  it('resets one setting to the default, or a slot’s to the value for all slots', () => {
+    expect(boxMotionFieldResetCommand('all', 'fast_length')).toBe('VO_BOX_MOTION FAST_LENGTH=default')
+    expect(boxMotionFieldResetCommand(5, 'fast_speed')).toBe('VO_BOX_MOTION SLOT=5 FAST_SPEED=global')
   })
 
   it('resets every saved value, and offers no reset with nothing saved', () => {

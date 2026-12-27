@@ -2,6 +2,8 @@
 
 [← Back to the README](../README.md)
 
+An upcoming Valve Oil update will remove Fluidd, and [Valve Oil UI](valve-oil-ui.md) will be the only web interface. If there's something you still need Fluidd for, please [file an issue](https://github.com/thelegendtubaguy/valve-oil/issues/new/choose).
+
 QIDI no longer updates the Fluidd that ships with its printers, version 1.30.5 on the Max 4. The installer serves this project's build of current Fluidd instead, with QIDI's additions plus the QIDI Box card, Box heater control, and Printer screen card.
 
 **For what's in it and how to use it, see [thelegendtubaguy/fluidd](https://github.com/thelegendtubaguy/fluidd).**

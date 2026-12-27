@@ -119,6 +119,7 @@
       "feed_length": "Feed length"
     },
     "reset_all_confirm": "Reset all Box motion settings and every slot override to the defaults?",
+    "reset_field": "Reset {{name}} to {{value}}",
     "reset_slot": "Reset slot",
     "reset_slot_confirm": "Clear every override for slot {{slot}}?",
     "slot_same": "Same as all slots",

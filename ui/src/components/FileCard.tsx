@@ -24,7 +24,6 @@ export function FileCard({
   onOpen,
   meta: given,
   selected,
-  selecting,
   onSelect,
   onMenu,
 }: {
@@ -34,8 +33,6 @@ export function FileCard({
   onOpen: () => void
   meta?: FileMeta | null
   selected?: boolean
-  /** Something in the list is ticked, so every card shows its box. */
-  selecting?: boolean
   onSelect?: (on: boolean, shift: boolean) => void
   onMenu?: (x: number, y: number) => void
 }) {
@@ -46,7 +43,7 @@ export function FileCard({
   const outcome = outcomeLabel(last, count)
   const types = [...new Set((Array.isArray(meta?.filament_type) ? meta.filament_type : String(meta?.filament_type ?? '').split(';')).map((t) => String(t).trim()).filter(Boolean))]
   return (
-    <div className={`group relative rounded-xl ${selected ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`} onContextMenu={onMenu && ((e) => (e.preventDefault(), onMenu(e.clientX, e.clientY)))}>
+    <div className={`relative rounded-xl ${selected ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`} onContextMenu={onMenu && ((e) => (e.preventDefault(), onMenu(e.clientX, e.clientY)))}>
       <button ref={ref} onClick={onOpen} className="flex h-full w-full flex-col items-stretch overflow-hidden rounded-xl border-0 bg-surface p-0 text-left text-inherit shadow-[var(--shadow-card)] transition-transform hover:-translate-y-0.5">
         <div className="relative grid aspect-[4/3] place-items-center border-b border-line bg-inset">
           {thumb ? <img src={thumb} alt="" loading="lazy" className="max-h-[85%] max-w-[85%] object-contain" /> : <Layers size={26} className="text-ink-3" />}
@@ -66,7 +63,7 @@ export function FileCard({
           </div>
         </div>
       </button>
-      {onSelect && <CardCheck checked={!!selected} shown={selecting} onChange={onSelect} label={t('common.select_named', { name: displayName(path) })} />}
+      {onSelect && <CardCheck checked={!!selected} onChange={onSelect} label={t('common.select_named', { name: displayName(path) })} />}
       {onMenu && (
         <button className="iconbtn absolute top-1.5 right-1.5 h-7 w-7 bg-surface/90 shadow-[0_0_0_1px_var(--line)]" aria-label={t('app.file.more_for', { name: displayName(path) })} onClick={(e) => onMenu(e.clientX, e.clientY)}>
           <Ellipsis size={15} />
@@ -76,10 +73,10 @@ export function FileCard({
   )
 }
 
-/** A card's selection box, in its corner. With a mouse it waits for the pointer, unless `shown`. */
-export function CardCheck({ checked, shown, onChange, label }: { checked: boolean; shown?: boolean; onChange: (on: boolean, shift: boolean) => void; label: string }) {
+/** A card's selection box, in its corner. */
+export function CardCheck({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean, shift: boolean) => void; label: string }) {
   return (
-    <label className={`absolute top-1.5 left-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-[0_0_0_1px_var(--line)] ${checked || shown ? '' : 'group-hover:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:opacity-0'}`}>
+    <label className="absolute top-1.5 left-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-surface/90 shadow-[0_0_0_1px_var(--line)]">
       <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={checked} onChange={(e) => onChange(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} aria-label={label} />
     </label>
   )
