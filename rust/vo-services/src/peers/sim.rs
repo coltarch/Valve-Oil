@@ -647,7 +647,7 @@ fn printers_that_share_a_kind_in_different_ways_leave_it_until_both_can() {
     let (me, other) = (world.printers[0].id, world.printers[1].id);
     // 1 says it shares filaments in a way 0 doesn't know, as after an update.
     let say = |world: &World, protocols: Value| {
-        let mut kinds = super::own_protocols();
+        let mut kinds = super::protocols_json(&super::own_kinds());
         kinds["filaments"] = protocols;
         let share: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
         let about = json!({"name": "Printer 1", "kinds": kinds, "share": share, "addresses": []});

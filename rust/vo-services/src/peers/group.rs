@@ -1021,7 +1021,8 @@ pub mod tests {
             .collect();
         assert_eq!(list.len(), MAX_PRINTERS + MAX_REMOVED);
         let others = vec!["\u{10FFFF}".repeat(MAX_NAME); MAX_PRINTERS - 1];
-        let text = json!({"cancel": false, "others": others, "printers": list}).to_string();
+        let share = super::super::protocols_json(&super::super::own_kinds());
+        let text = json!({"cancel": false, "others": others, "share": share, "printers": list}).to_string();
         let (sealed, _) = super::super::seal::request(
             &Secret::new(),
             super::super::seal::Use::Pairing,

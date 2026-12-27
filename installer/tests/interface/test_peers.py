@@ -136,6 +136,32 @@ class PairingCase(PeersCase):
         self.assertEqual(other.ui("POST", "pair/accept", {"digits": second})[0], 200)
         self.together(other, smart)
 
+    def test_the_question_names_only_what_both_will_share(self) -> None:
+        one, other = self.printer(MAX4), self.printer(PLUS5, start=False)
+        other.components = ["spoolman"]  # So it has no switch for spools.
+        other.start()
+        one.ui("PATCH", "share", {"presets": False})
+        other.ui("PATCH", "share", {"alerts": False})
+        # The others of a group don't count, as what this one passes on is what the operator agrees to.
+        third = self.printer(SMART5)
+        third.ui("PATCH", "share", {"filaments": False})
+        self.pair(third, one)
+        question = self.ask(one, other)
+        self.assertEqual(question["share"], ["filaments", "notifications", "downloads"])
+        page = one.page()
+        self.addCleanup(page.close)
+        self.assertEqual(page.json()["state"]["pairing"]["share"], question["share"])
+        # A switch that's changed meanwhile shows on both.
+        self.assertEqual(one.ui("PATCH", "share", {"presets": True})[1]["pairing"]["share"],
+                         ["filaments", "presets", "notifications", "downloads"])
+        other.ui("PATCH", "share", {"filaments": False, "downloads": False})
+        for printer in (one, other):
+            until(lambda: printer.state()["pairing"]["share"] == ["presets", "notifications"], "the switches")
+        until(lambda: page.json()["state"]["pairing"]["share"] == ["presets", "notifications"], "the page hearing it")
+        one.ui("PATCH", "share", {"presets": False, "notifications": False})
+        until(lambda: other.state()["pairing"]["share"] == [], "nothing being shared")
+        self.assertEqual(other.state()["pairing"]["digits"], question["digits"])
+
     def test_nothing_unsealed_says_who_is_paired(self) -> None:
         one, other = self.two()
         self.pair(one, other)
@@ -151,6 +177,7 @@ class PairingCase(PeersCase):
             self.assertNotIn(other.service_id.encode(), body, path)
             self.assertNotIn(b"Plus 5", body, path)
             self.assertNotIn(b"public", body, path)
+            self.assertNotIn(b"filaments", body, path)
 
     def test_the_keys_stay_in_a_file_of_the_printers_own_user(self) -> None:
         one, other = self.two()

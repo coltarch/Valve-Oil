@@ -166,7 +166,8 @@ Settings → Paired printers and the VO screen SHALL each have a switch for fila
 
 #### Scenario: Turned off before pairing
 - **WHEN** temperature presets are turned off on a printer before it is paired
-- **THEN** the pairing question leaves them out of what will be shared, and no preset is exchanged
+- **THEN** the pairing question on both printers leaves them out of what will be shared, and no preset is exchanged
+- **AND** a switch changed on either printer while the question is open changes it on both
 
 #### Scenario: Turned on again
 - **WHEN** a switch that was off is turned on
