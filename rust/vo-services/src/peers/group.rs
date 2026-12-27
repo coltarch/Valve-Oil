@@ -8,9 +8,8 @@
 //! A printer keeps the keys of the printers it was paired with only to tell them, sealed, that they aren't any more. A
 //! refusal without the key can come from any device, and so never unpairs.
 //!
-//! Each two printers have a key of their own. A printer that knows another only from the list asks one that has keys
-//! with both, which makes them one and keeps it until each has it ([`Group::introduce`]). Two printers can so make a
-//! key for the same pair at once. Both printers of the pair then have both, and either works.
+//! Each two printers have a key of their own, which they agree on when they first talk ([`super::link`]), signing with
+//! the Ed25519 keys whose public halves are in the list. A public key belongs to its ID for good.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -20,13 +19,13 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 use vo_common::files;
 
-use super::seal::{derive, hex, Id, Secret};
+use super::seal::{derive, hex, unhex, Id, Public, Secret, Signer};
 use super::{log, Kind};
 
-/// The most printers in a group.
+/// The most printers in a group. Nothing sent or kept depends on it.
 pub const MAX_PRINTERS: usize = 16;
-/// The most entries kept, removals included. Past it the oldest removals go.
-const MAX_ENTRIES: usize = 64;
+/// The most removals kept. Past it the oldest go.
+const MAX_REMOVED: usize = 64;
 /// The most keys kept for one printer.
 const MAX_KEYS: usize = 4;
 /// The most offers turned down that are kept.
@@ -55,6 +54,7 @@ pub struct Entry {
     pub id: Id,
     pub count: u64,
     pub removed: bool,
+    pub public: Public,
     pub name: String,
     pub model: String,
     pub address: Option<Ipv4Addr>,
@@ -62,7 +62,8 @@ pub struct Entry {
 
 impl Entry {
     pub fn json(&self) -> Value {
-        json!({"id": self.id.to_string(), "count": self.count, "removed": self.removed, "name": self.name,
+        json!({"id": self.id.to_string(), "count": self.count, "removed": self.removed,
+               "public": hex(&self.public), "name": self.name,
                "model": self.model, "address": self.address.map(|address| address.to_string())})
     }
 
@@ -71,6 +72,7 @@ impl Entry {
             id: Id::parse(value["id"].as_str()?)?,
             count: value["count"].as_u64().filter(|count| *count <= MAX_COUNT)?,
             removed: value["removed"].as_bool()?,
+            public: unhex(value["public"].as_str()?)?,
             name: text(&value["name"]),
             model: text(&value["model"]),
             address: value["address"].as_str().and_then(|address| address.parse().ok()),
@@ -79,8 +81,7 @@ impl Entry {
 
     /// A list of entries, or None when one isn't an entry.
     pub fn list(value: &Value) -> Option<Vec<Entry>> {
-        let list = value.as_array().filter(|list| list.len() <= MAX_ENTRIES + 1)?;
-        list.iter().map(Entry::parse).collect()
+        value.as_array()?.iter().map(Entry::parse).collect()
     }
 }
 
@@ -89,6 +90,7 @@ impl Entry {
 pub struct Member {
     pub count: u64,
     pub removed: bool,
+    pub public: Public,
     /// The one that last worked comes first.
     pub keys: Vec<Secret>,
     pub name: String,
@@ -100,12 +102,11 @@ pub struct Member {
     pub seen: Option<u64>,
 }
 
-/// A key this printer made for two others, until `to` has it.
+/// A printer of a group this one left.
 #[derive(Clone, Debug, PartialEq)]
-struct Handover {
-    to: Id,
-    with: Id,
-    key: Secret,
+struct Former {
+    public: Public,
+    keys: Vec<Secret>,
 }
 
 /// A printer accepted here that hasn't used its key yet.
@@ -122,6 +123,10 @@ pub struct Group {
     pub me: Id,
     /// This printer's own count.
     count: u64,
+    /// What this printer's own key is made from ([`Signer`]).
+    sign: Secret,
+    /// The highest run this printer had in the gossip ([`super::gossip::Name`]).
+    pub run: u64,
     /// What the cookie for `/printer/` is signed with.
     pub cookie: Secret,
     /// The kinds shared, by [`Kind`]'s order.
@@ -130,9 +135,8 @@ pub struct Group {
     /// services that keep what is shared start over with another one, as in a first pairing.
     since: BTreeMap<Kind, Id>,
     members: BTreeMap<Id, Member>,
-    /// The printers of a group this printer left, and their keys.
-    former: BTreeMap<Id, Vec<Secret>>,
-    handovers: Vec<Handover>,
+    /// The printers of a group this printer left, to tell them so.
+    former: BTreeMap<Id, Former>,
     /// The printers not offered any more.
     dismissed: Vec<Id>,
     pub accepted: Option<Accepted>,
@@ -152,12 +156,13 @@ impl Group {
         Group {
             me: Id::new(),
             count: 1,
+            sign: Secret::new(),
+            run: 0,
             cookie: Secret::new(),
             share: [true; Kind::ALL.len()],
             since: BTreeMap::new(),
             members: BTreeMap::new(),
             former: BTreeMap::new(),
-            handovers: Vec::new(),
             dismissed: Vec::new(),
             accepted: None,
         }
@@ -206,6 +211,16 @@ impl Group {
         self.members.get_mut(&id).filter(|member| !member.removed)
     }
 
+    pub fn signer(&self) -> Signer {
+        Signer::new(&self.sign)
+    }
+
+    /// The public key of a printer that is or was in the group.
+    pub fn public(&self, id: Id) -> Option<Public> {
+        let member = self.members.get(&id).map(|member| member.public);
+        member.or_else(|| Some(self.former.get(&id)?.public))
+    }
+
     pub fn is_dismissed(&self, id: Id) -> bool {
         self.dismissed.contains(&id)
     }
@@ -225,6 +240,7 @@ impl Group {
             id: self.me,
             count: self.count,
             removed: false,
+            public: self.signer().public(),
             name: name.to_string(),
             model: model.to_string(),
             address: None,
@@ -233,6 +249,7 @@ impl Group {
             id: *id,
             count: member.count,
             removed: member.removed,
+            public: member.public,
             name: member.name.clone(),
             model: member.model.clone(),
             address: member.address,
@@ -287,11 +304,13 @@ impl Group {
     }
 
     fn put(&mut self, entry: &Entry) {
-        let former = self.former.remove(&entry.id).unwrap_or_default();
+        let former = self.former.remove(&entry.id);
+        let public = former.as_ref().map_or(entry.public, |former| former.public);
         let member = self.members.entry(entry.id).or_insert_with(|| Member {
             count: 0,
             removed: false,
-            keys: former,
+            public,
+            keys: former.map(|former| former.keys).unwrap_or_default(),
             name: String::new(),
             model: String::new(),
             version: String::new(),
@@ -306,16 +325,13 @@ impl Group {
         if !entry.model.is_empty() {
             member.model = entry.model.clone();
         }
-        if entry.removed {
-            self.handovers
-                .retain(|handover| handover.to != entry.id && handover.with != entry.id);
-        } else {
+        if !entry.removed {
             self.dismissed.retain(|id| *id != entry.id);
         }
     }
 
     fn trim(&mut self) {
-        while self.members.len() > MAX_ENTRIES {
+        while self.members.values().filter(|member| member.removed).count() > MAX_REMOVED {
             let oldest = self
                 .members
                 .iter()
@@ -370,6 +386,7 @@ impl Group {
             id,
             count: member.count + 1,
             removed: true,
+            public: member.public,
             name: String::new(),
             model: String::new(),
             address: None,
@@ -385,37 +402,40 @@ impl Group {
         for (id, member) in std::mem::take(&mut self.members) {
             if !member.removed {
                 self.dismiss(id);
-                if !member.keys.is_empty() {
-                    self.former.insert(id, member.keys);
-                }
+                let former = Former {
+                    public: member.public,
+                    keys: member.keys,
+                };
+                self.former.insert(id, former);
             }
         }
-        while self.former.len() > MAX_ENTRIES {
+        while self.former.len() > MAX_REMOVED {
             self.former.pop_first();
         }
-        self.handovers.clear();
         self.accepted = None;
     }
 
     /// The keys a printer's sealed request may have.
     pub fn keys(&self, id: Id) -> Vec<Secret> {
         let known = self.members.get(&id).map(|member| &member.keys);
-        known.or_else(|| self.former.get(&id)).cloned().unwrap_or_default()
+        let known = known.or_else(|| Some(&self.former.get(&id)?.keys));
+        known.cloned().unwrap_or_default()
     }
 
     /// What a printer that isn't in the group with this one is told: whose removal, and its count.
     pub fn removal(&self, id: Id) -> Option<Entry> {
-        let (gone, count) = match self.members.get(&id) {
-            Some(member) if member.removed => (id, member.count),
+        let (gone, count, public) = match self.members.get(&id) {
+            Some(member) if member.removed => (id, member.count, member.public),
             Some(_) => return None,
             // This printer left.
-            None if self.former.contains_key(&id) => (self.me, self.count - 1),
+            None if self.former.contains_key(&id) => (self.me, self.count - 1, self.signer().public()),
             None => return None,
         };
         Some(Entry {
             id: gone,
             count,
             removed: true,
+            public,
             name: String::new(),
             model: String::new(),
             address: None,
@@ -429,90 +449,23 @@ impl Group {
         }
     }
 
-    /// Keep a key another printer made for this one and `id`.
-    pub fn learn(&mut self, id: Id, key: Secret) -> bool {
-        let Some(member) = self.printer_mut(id) else {
-            return false;
-        };
-        if member.keys.contains(&key) {
-            return false;
-        }
-        if member.keys.len() >= MAX_KEYS {
-            // Never the one that last worked.
-            member.keys.remove(1);
-        }
-        member.keys.push(key);
-        true
-    }
-
-    /// Put the key that worked first. Returns whether it wasn't.
-    pub fn prefer(&mut self, id: Id, key: &Secret) -> bool {
-        let Some(member) = self.printer_mut(id) else {
-            return false;
-        };
-        match member.keys.iter().position(|known| known == key) {
-            None | Some(0) => false,
-            Some(at) => {
-                member.keys[..=at].rotate_right(1);
-                true
-            }
+    /// Keep a key this printer and `id` just agreed on.
+    pub fn learn(&mut self, id: Id, key: Secret) {
+        let member = self.members.get_mut(&id).map(|member| &mut member.keys);
+        if let Some(keys) = member.or_else(|| Some(&mut self.former.get_mut(&id)?.keys)) {
+            keys.insert(0, key);
+            keys.truncate(MAX_KEYS);
         }
     }
 
-    /// The printers this one has no key with yet.
-    pub fn lacking(&self) -> Vec<Id> {
-        self.printers()
-            .filter(|(_, member)| member.keys.is_empty())
-            .map(|(id, _)| id)
-            .collect()
-    }
-
-    /// The keys `asker` gets with the printers it lacks, for those this printer has a key with, and keep each for the
-    /// other printer.
-    pub fn introduce(&mut self, asker: Id, lacking: &[Id]) -> Vec<(Id, Secret)> {
-        let mut keys = Vec::new();
-        if self.printer(asker).is_none() {
-            return keys;
+    /// Put the key that worked first.
+    pub fn prefer(&mut self, id: Id, key: &Secret) {
+        let member = self.members.get_mut(&id).map(|member| &mut member.keys);
+        let keys = member.or_else(|| Some(&mut self.former.get_mut(&id)?.keys));
+        if let Some((keys, at)) = keys.and_then(|keys| keys.iter().position(|known| known == key).map(|at| (keys, at)))
+        {
+            keys[..=at].rotate_right(1);
         }
-        for id in lacking.iter().take(MAX_PRINTERS) {
-            if *id == asker || self.printer(*id).is_none_or(|member| member.keys.is_empty()) {
-                continue;
-            }
-            // Made before, when either asked and the answer was lost.
-            let made = self
-                .handovers
-                .iter()
-                .find(|made| [made.to, made.with] == [*id, asker] || [made.to, made.with] == [asker, *id]);
-            let key = match made {
-                Some(made) => made.key.clone(),
-                None => {
-                    let key = Secret::new();
-                    self.handovers.push(Handover {
-                        to: *id,
-                        with: asker,
-                        key: key.clone(),
-                    });
-                    key
-                }
-            };
-            keys.push((*id, key));
-        }
-        keys
-    }
-
-    /// The keys kept for `id`.
-    pub fn handovers(&self, id: Id) -> Vec<(Id, Secret)> {
-        self.handovers
-            .iter()
-            .filter(|handover| handover.to == id)
-            .map(|handover| (handover.with, handover.key.clone()))
-            .collect()
-    }
-
-    /// `id` has these keys now.
-    pub fn handed(&mut self, id: Id, keys: &[(Id, Secret)]) {
-        self.handovers
-            .retain(|made| made.to != id || !keys.iter().any(|(with, key)| *with == made.with && *key == made.key));
     }
 
     fn json(&self) -> Value {
@@ -531,7 +484,7 @@ impl Group {
             .iter()
             .map(|(id, member)| {
                 json!({"id": id.to_string(), "count": member.count, "removed": member.removed,
-                       "keys": keys(&member.keys), "name": member.name, "model": member.model,
+                       "public": hex(&member.public), "keys": keys(&member.keys), "name": member.name, "model": member.model,
                        "version": member.version, "address": member.address.map(|address| address.to_string()),
                        "seen": member.seen})
             })
@@ -539,19 +492,15 @@ impl Group {
         let former: Vec<Value> = self
             .former
             .iter()
-            .map(|(id, known)| json!({"id": id.to_string(), "keys": keys(known)}))
-            .collect();
-        let handovers: Vec<Value> = self
-            .handovers
-            .iter()
-            .map(|made| json!({"to": made.to.to_string(), "with": made.with.to_string(), "key": made.key.text()}))
+            .map(|(id, known)| json!({"id": id.to_string(), "public": hex(&known.public), "keys": keys(&known.keys)}))
             .collect();
         let accepted = self.accepted.as_ref().map(|accepted| {
             let entries: Vec<Value> = accepted.entries.iter().map(Entry::json).collect();
             json!({"id": accepted.id.to_string(), "key": accepted.key.text(), "printers": entries})
         });
-        json!({"id": self.me.to_string(), "count": self.count, "cookie": self.cookie.text(), "share": share, "since": since,
-               "printers": members, "former": former, "handovers": handovers, "accepted": accepted,
+        json!({"id": self.me.to_string(), "count": self.count, "sign": self.sign.text(), "run": self.run,
+               "cookie": self.cookie.text(), "share": share, "since": since,
+               "printers": members, "former": former, "accepted": accepted,
                "dismissed": self.dismissed.iter().map(Id::to_string).collect::<Vec<_>>()})
     }
 
@@ -562,6 +511,8 @@ impl Group {
         let mut group = Group {
             me: id(&value["id"])?,
             count: value["count"].as_u64()?,
+            sign: key(&value["sign"])?,
+            run: value["run"].as_u64()?,
             cookie: key(&value["cookie"])?,
             ..Group::new()
         };
@@ -577,6 +528,7 @@ impl Group {
             let member = Member {
                 count: entry.count,
                 removed: entry.removed,
+                public: entry.public,
                 keys: keys(&printer["keys"])?,
                 name: entry.name,
                 model: entry.model,
@@ -587,14 +539,11 @@ impl Group {
             group.members.insert(entry.id, member);
         }
         for printer in value["former"].as_array()? {
-            group.former.insert(id(&printer["id"])?, keys(&printer["keys"])?);
-        }
-        for made in value["handovers"].as_array()? {
-            group.handovers.push(Handover {
-                to: id(&made["to"])?,
-                with: id(&made["with"])?,
-                key: key(&made["key"])?,
-            });
+            let former = Former {
+                public: unhex(printer["public"].as_str()?)?,
+                keys: keys(&printer["keys"])?,
+            };
+            group.former.insert(id(&printer["id"])?, former);
         }
         group.accepted = match &value["accepted"] {
             Value::Null => None,
@@ -617,11 +566,20 @@ pub struct Book {
     group: Result<Group, String>,
     name: String,
     published: Option<Value>,
+    write: Write,
 }
+
+/// [`files::replace`], or without its wait for the storage in a test that saves a thousand times.
+type Write = fn(&Path, &[u8], u32) -> io::Result<()>;
 
 impl Book {
     pub fn open(path: PathBuf, public: PathBuf) -> Book {
+        Book::with(path, public, files::replace)
+    }
+
+    pub fn with(path: PathBuf, public: PathBuf, write: Write) -> Book {
         let mut book = Book {
+            write,
             path,
             public,
             group: Err(String::new()),
@@ -637,7 +595,7 @@ impl Book {
             Some(group) => Ok(group),
             None => {
                 let group = Group::new();
-                save(&self.path, &group)?;
+                save(&self.path, &group, self.write)?;
                 Ok(group)
             }
         });
@@ -672,7 +630,7 @@ impl Book {
         let made = change(&mut group);
         group.renew_since();
         if self.group.as_ref() != Ok(&group) {
-            save(&self.path, &group)?;
+            save(&self.path, &group, self.write)?;
             self.group = Ok(group);
             self.publish();
         }
@@ -702,18 +660,18 @@ impl Book {
         if self.published.as_ref() == Some(&public) {
             return;
         }
-        match files::replace(&self.public, public.to_string().as_bytes(), 0o600) {
+        match (self.write)(&self.public, public.to_string().as_bytes(), 0o600) {
             Ok(()) => self.published = Some(public),
             Err(error) => log(&format!("Couldn't save {}: {error}", self.public.display())),
         }
     }
 }
 
-fn save(path: &Path, group: &Group) -> Result<(), String> {
+fn save(path: &Path, group: &Group, write: Write) -> Result<(), String> {
     let text = format!("{}\n", group.json());
     path.parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| files::replace(path, text.as_bytes(), 0o600))
+        .and_then(|()| write(path, text.as_bytes(), 0o600))
         .map_err(|error| format!("The list of paired printers couldn't be saved: {error}"))
 }
 
@@ -769,23 +727,11 @@ pub mod tests {
         other.pair(one.me, key);
     }
 
-    /// Two printers' lists meet, with the keys each lacks.
+    /// Two printers compare their lists.
     fn meet(one: &mut Group, other: &mut Group) {
-        assert!(one.keys(other.me).iter().any(|key| other.keys(one.me).contains(key)));
-        if other.merge(&list(one)).left || one.merge(&list(other)).left {
-            return;
+        if !other.merge(&list(one)).left {
+            one.merge(&list(other));
         }
-        get_keys(one, other);
-        get_keys(other, one);
-    }
-
-    fn get_keys(asker: &mut Group, asked: &mut Group) {
-        let mut keys = asked.introduce(asker.me, &asker.lacking());
-        keys.extend(asked.handovers(asker.me));
-        for (with, key) in &keys {
-            asker.learn(*with, key.clone());
-        }
-        asked.handed(asker.me, &keys);
     }
 
     fn names(group: &Group) -> Vec<Id> {
@@ -807,9 +753,7 @@ pub mod tests {
         pair(&mut smart, &mut max);
         let everyone = all(&[&max, &plus, &smart]);
         assert_eq!(names(&smart), everyone);
-        // The Plus 5 is off. The Max 4 makes the key for it and the Smart 5.
-        meet(&mut smart, &mut max);
-        assert!(smart.lacking().is_empty());
+        // The Plus 5 is off.
         assert!(plus.printer(smart.me).is_none());
         meet(&mut plus, &mut max);
         assert_eq!(names(&plus), everyone);
@@ -828,18 +772,11 @@ pub mod tests {
         meet(&mut a, &mut b);
         meet(&mut a, &mut c);
         meet(&mut b, &mut d);
-        // C and D each got a key for the other from a printer of their own, so they have two.
-        meet(&mut a, &mut b);
         meet(&mut a, &mut c);
-        meet(&mut b, &mut d);
         let everyone = all(&[&a, &b, &c, &d]);
         for group in [&a, &b, &c, &d] {
             assert_eq!(names(group), everyone);
         }
-        // A and B hand on the keys they made, and then C and D reach each other.
-        meet(&mut a, &mut d);
-        meet(&mut b, &mut c);
-        meet(&mut c, &mut d);
     }
 
     #[test]
@@ -927,9 +864,10 @@ pub mod tests {
             let mut other = Group::new();
             pair(&mut one, &mut other);
             one.remove(other.me);
+            one.merge(&[]);
         }
         assert_eq!(one.printers().count(), MAX_PRINTERS - 1);
-        assert_eq!(one.members.len(), MAX_ENTRIES);
+        assert_eq!(one.members.len(), MAX_PRINTERS - 1 + MAX_REMOVED);
     }
 
     #[test]
@@ -946,7 +884,8 @@ pub mod tests {
                 group.dismiss(Id::new());
                 let third = Group::new();
                 pair(group, &mut third.clone());
-                group.introduce(third.me, &[other]);
+                group.remove(third.me);
+                group.run = 7;
                 group.accepted = Some(Accepted {
                     id: Id::new(),
                     key: Secret::new(),
@@ -961,6 +900,10 @@ pub mod tests {
         let path = dir.join("printers.json");
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(book(&dir).group().unwrap(), first.group().unwrap());
+        assert_eq!(
+            first.group().unwrap().public(other),
+            Some(first.group().unwrap().printer(other).unwrap().public)
+        );
         // The copy for the other services has no key.
         let public = std::fs::read_to_string(dir.join("group.json")).unwrap();
         assert!(public.contains(&other.to_string()) && public.contains("Plus 5"));
@@ -997,16 +940,22 @@ pub mod tests {
     fn a_key_that_works_comes_first_and_stays() {
         let (mut a, mut b) = (Group::new(), Group::new());
         pair(&mut a, &mut b);
+        let first = a.keys(b.me)[0].clone();
         let made: Vec<Secret> = (0..6).map(|_| Secret::new()).collect();
-        assert!(a.learn(b.me, made[0].clone()));
-        assert!(!a.learn(b.me, made[0].clone()));
-        assert!(a.prefer(b.me, &made[0]));
-        assert!(!a.prefer(b.me, &made[0]));
+        a.learn(b.me, made[0].clone());
+        assert_eq!(a.keys(b.me), [made[0].clone(), first.clone()]);
+        a.prefer(b.me, &first);
+        assert_eq!(a.keys(b.me), [first, made[0].clone()]);
         for key in &made[1..] {
             a.learn(b.me, key.clone());
         }
         assert_eq!(a.keys(b.me).len(), MAX_KEYS);
-        assert_eq!(a.keys(b.me)[0], made[0]);
-        assert_eq!(a.keys(b.me)[MAX_KEYS - 1], made[5]);
+        assert_eq!(a.keys(b.me)[0], made[5]);
+        // One that isn't in the group any more is still told so.
+        a.remove(b.me);
+        assert_eq!(a.keys(b.me).len(), MAX_KEYS);
+        b.leave(0);
+        assert_eq!(b.keys(a.me).len(), 1);
+        assert_eq!(b.public(a.me), Some(a.signer().public()));
     }
 }

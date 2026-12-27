@@ -1,20 +1,24 @@
 //! What paired printers say to each other, all of it sealed ([`super::seal`]) in `POST /peer/v1/message`.
 //!
-//! Each printer visits every other once a minute, sooner when something changed or a browser's page is open. A visit is
-//! a `state` call, in which both say what they do, what they share, how far their logs go, and which list of printers
-//! they have. The visitor then asks for what it lacks: `members` for the list and for keys, and `changes` for a kind's
-//! changes, a page at a time. `unpair` tells a printer at once what it would hear at its next visit.
+//! | Call | For |
+//! |---|---|
+//! | `gossip` | packets of [`super::gossip`]. The answer has those meant for the sender |
+//! | `sync` | how far the logs go, and which news and list of printers the other one has, and who is there |
+//! | `news` | the news a printer lacks |
+//! | `members` | the list of printers, compared and joined on both |
+//! | `changes` | a page of a kind's changes ([`super::carry`]) |
+//! | `unpair` | a removal, told at once to the printer it is about |
+//! | `here` | nothing but whether the printer is at an address |
 //!
 //! An answer that opens with the pair's key is what shows that the right printer is at an address. A printer goes to
 //! the address where that last happened, and to others it heard of only when nothing answers there. Another one takes
 //! its place when the key checks out there and the printer itself, inside a sealed answer, says it has that address. So
 //! a device that passes messages on unread never gets a browser's requests.
 //!
-//! Each paired printer has a thread of its own, so one that is off holds up no other.
+//! Two printers that have no key yet agree on one first ([`super::meet`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -22,83 +26,88 @@ use vo_common::clock;
 use vo_http::{Reply, Request};
 
 use super::carry::Mark;
-use super::group::{self, Entry};
-use super::release::{self, Answered};
+use super::gossip::Topic;
+use super::group::{self, Entry, Merged};
+use super::meet::{self, Asking};
+use super::release::Answered;
 use super::seal::{self, hex, unhex, Head, Id, Incoming, Outgoing, Secret, Use, HEAD};
+use super::upkeep::Job;
 use super::web::{allowed, Error};
-use super::{log, own, protocols, unix_time, Kind, Protocols, Refusal, Service};
+use super::{log, own, protocols, Inner, Kind, Protocols, Refusal, Service};
 
-/// The time between two visits, in seconds, and while a browser's page is open.
-const EVERY: f64 = 60.0;
-const EVERY_WATCHED: f64 = 10.0;
-/// The least time between two visits, in seconds, and after one that failed.
-const GAP: f64 = 1.0;
-const GAP_FAILED: f64 = 10.0;
-/// How many visits in a row fail before a printer counts as not answering.
-const FAILS: u32 = 2;
 /// How long a printer may take to answer, with its own services asked meanwhile.
-const WAIT: Duration = Duration::from_secs(25);
+pub const WAIT: Duration = Duration::from_secs(25);
+/// The same for what it answers by itself.
+pub const WAIT_SHORT: Duration = Duration::from_secs(8);
+/// How many calls in a row fail before a printer counts as not answering.
+const FAILS: u32 = 3;
 /// The addresses remembered for a printer besides the saved one.
 const MAX_ADDRESSES: usize = 4;
-/// The pages asked for in one visit, so a long first sharing doesn't keep a printer from being heard.
-const PAGES: usize = 20;
-/// The time between two times the last contact is saved, in seconds.
-const SAVE_SEEN: u64 = 3600;
+/// The least time between two tries to agree on a key with one printer, and between two to find where it is, in seconds.
+const AGREE_GAP: f64 = 10.0;
+const FIND_GAP: f64 = 10.0;
+const SOUGHT: usize = 4;
+/// The same for a printer that answers where it says it isn't, as behind another router.
+const MOVED_GAP: f64 = 600.0;
+/// How long a check of a printer's address serves a browser, in seconds.
+const CHECK_SERVES: f64 = 30.0;
 const MAX_MESSAGE: usize = 1024 * 1024;
-const MAX_ALERTS: usize = 8;
-const MAX_ALERT_TEXT: usize = 500;
+pub const MAX_ALERTS: usize = 4;
+const MAX_ALERT_TEXT: usize = 400;
 
-/// What a printer said of itself in its last `state` call or answer.
+/// What a printer last said of itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Told {
+    /// It said what it is and shares.
+    said: bool,
     pub kinds: Protocols,
     share: BTreeSet<Kind>,
+    addresses: Vec<Ipv4Addr>,
+    /// Its list of printers, as [`group::Group::digest`] makes it.
+    pub list: String,
+    /// Its releases, as [`super::release::known`] has them.
+    pub release: Value,
     pub state: Option<&'static str>,
     pub progress: Option<f64>,
     pub color: Option<String>,
-    addresses: Vec<Ipv4Addr>,
-    /// Its list of printers, as [`group::Group::digest`] makes it.
-    list: String,
-    heads: BTreeMap<Kind, Mark>,
-    /// The checksum of the release it has installed.
-    pub installed: Option<String>,
+    pub heads: BTreeMap<Kind, Mark>,
     pub alerts: Vec<Value>,
 }
 
 impl Told {
-    fn parse(value: &Value) -> Told {
-        let names = |value: &Value| -> BTreeSet<Kind> {
-            let names = value.as_array().into_iter().flatten();
-            names.filter_map(Value::as_str).filter_map(Kind::from_name).collect()
-        };
-        let state = value["state"].as_str();
-        Told {
-            kinds: protocols(&value["kinds"]),
-            share: names(&value["share"]),
-            state: ["printing", "paused", "klipper", "idle"]
-                .into_iter()
-                .find(|known| state == Some(known)),
-            progress: value["progress"].as_f64().map(|progress| progress.clamp(0.0, 1.0)),
-            color: value["color"].as_str().and_then(own::color_from),
-            addresses: addresses(&value["addresses"]),
-            list: group::text(&value["list"]),
-            heads: Kind::CARRIED
-                .iter()
-                .filter_map(|kind| Some((*kind, Mark::parse(&value["heads"][kind.name()])?)))
-                .collect(),
-            installed: value["release"]["installed"]
-                .as_str()
-                .filter(|checksum| unhex::<32>(checksum).is_some())
-                .map(str::to_string),
-            alerts: value["alerts"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(alert)
-                .take(MAX_ALERTS)
-                .collect(),
+    fn hear(&mut self, topic: Topic, value: &Value) {
+        match topic {
+            Topic::About => {
+                self.said = true;
+                self.kinds = protocols(&value["kinds"]);
+                let share = value["share"].as_array().into_iter().flatten();
+                self.share = share.filter_map(Value::as_str).filter_map(Kind::from_name).collect();
+                self.addresses = addresses(&value["addresses"]);
+                self.list = group::text(&value["list"]);
+                self.release = value["release"].clone();
+            }
+            Topic::Doing => {
+                let state = value["state"].as_str();
+                self.state = ["printing", "paused", "klipper", "idle"]
+                    .into_iter()
+                    .find(|known| state == Some(known));
+                self.progress = value["progress"].as_f64().map(|progress| progress.clamp(0.0, 1.0));
+                self.color = value["color"].as_str().and_then(own::color_from);
+            }
+            Topic::Logs => self.heads = heads(value),
+            Topic::Alerts => {
+                let alerts = value.as_array().into_iter().flatten();
+                self.alerts = alerts.filter_map(alert).take(MAX_ALERTS).collect();
+            }
         }
     }
+}
+
+pub fn heads(value: &Value) -> BTreeMap<Kind, Mark> {
+    Kind::CARRIED
+        .iter()
+        .filter_map(|kind| Some((*kind, Mark::parse(&value[kind.name()])?)))
+        .collect()
 }
 
 fn addresses(value: &Value) -> Vec<Ipv4Addr> {
@@ -108,7 +117,7 @@ fn addresses(value: &Value) -> Vec<Ipv4Addr> {
         .collect()
 }
 
-/// An alert as the pages can show it.
+/// An alert as the pages can show it, and small enough for news.
 pub fn alert(value: &Value) -> Option<Value> {
     let event = value["event"].as_str()?;
     let event = ["finished", "failed", "paused", "klipper"]
@@ -126,90 +135,90 @@ pub fn alert(value: &Value) -> Option<Value> {
 
 /// A paired printer as it is now, all in memory alone.
 pub struct Peer {
-    /// Which thread visits it. One that finds another number ends.
-    visitor: u64,
     incoming: Incoming,
-    /// Held during a call, so a printer's messages arrive in order.
-    outgoing: Arc<Mutex<Outgoing>>,
-    /// It answered with its key at the saved address.
-    pub online: bool,
+    outgoing: Outgoing,
+    /// It is there as the gossip has it.
+    pub there: bool,
+    /// How many calls to it failed in a row.
     fails: u32,
-    pub told: Option<Told>,
+    pub told: Told,
     /// Where else it may be, the last heard of first.
     addresses: Vec<Ipv4Addr>,
-    /// When it was last visited, and when the next visit is wanted before its time.
-    visited: Option<Instant>,
-    wanted: Option<Instant>,
-    heard: Option<Instant>,
-    /// The list it had when the two were last compared, so two that stay different aren't compared without end.
-    compared: String,
+    /// When its key last checked out at the saved address.
+    pub heard: Option<Instant>,
+    /// A browser's request waits for that now.
+    checking: bool,
+    /// When the two last tried to agree on a key, and when it was last looked for at another address.
+    agreed: Option<Instant>,
+    sought: Option<Instant>,
+    /// This printer's list and its own when they were last compared, so two that stay different aren't compared without
+    /// end.
+    compared: (String, String),
+}
+
+fn past(at: Option<Instant>, seconds: f64, now: Instant) -> bool {
+    at.is_none_or(|at| now.saturating_duration_since(at) >= clock::seconds(seconds))
 }
 
 impl Peer {
-    fn new(visitor: u64) -> Peer {
+    pub fn new() -> Peer {
         Peer {
-            visitor,
             incoming: Incoming::new(),
-            outgoing: Arc::default(),
-            online: false,
+            outgoing: Outgoing::default(),
+            there: false,
             fails: 0,
-            told: None,
+            told: Told::default(),
             addresses: Vec::new(),
-            visited: None,
-            wanted: None,
             heard: None,
-            compared: String::new(),
+            checking: false,
+            agreed: None,
+            sought: None,
+            compared: Default::default(),
         }
     }
 
-    /// Visit it soon.
-    pub fn soon(&mut self) {
-        let gap = if self.fails > 0 { GAP_FAILED } else { GAP };
-        let earliest = self
-            .visited
-            .map_or_else(Instant::now, |visited| visited + clock::seconds(gap));
-        self.wanted = Some(self.wanted.map_or(earliest, |wanted| wanted.min(earliest)));
+    /// It is there again as the gossip has it, so what failed before doesn't count.
+    pub fn came(&mut self) {
+        self.there = true;
+        self.fails = 0;
     }
 
-    /// When its next visit is.
-    fn due(&self, watched: bool) -> Instant {
-        let every = if watched { EVERY_WATCHED } else { EVERY };
-        let Some(visited) = self.visited else {
-            return Instant::now();
-        };
-        let retry = (1..FAILS)
-            .contains(&self.fails)
-            .then(|| visited + clock::seconds(GAP_FAILED));
-        [self.wanted, retry]
-            .into_iter()
-            .flatten()
-            .fold(visited + clock::seconds(every), Instant::min)
-            .max(visited + clock::seconds(GAP))
+    pub fn online(&self) -> bool {
+        self.there && self.fails < FAILS
     }
 
     /// Whether it shares `kind`, or true while it hasn't said.
     pub fn may_share(&self, kind: Kind) -> bool {
-        self.told.as_ref().is_none_or(|told| told.share.contains(&kind))
+        !self.told.said || self.told.share.contains(&kind)
     }
 
-    /// It announced itself. Returns whether to visit it there now.
-    pub fn announced(&mut self, address: Ipv4Addr) -> bool {
-        let new = self.may_be_at(address) && !self.online;
-        if new {
-            self.soon();
-        }
-        new
+    /// Whether it shares `kind` in a way this printer knows.
+    pub fn shares(&self, kind: Kind) -> bool {
+        self.told.share.contains(&kind) && common(&super::own_kinds(), &self.told.kinds, kind)
     }
 
-    fn may_be_at(&mut self, address: Ipv4Addr) -> bool {
-        if !allowed(address) || self.addresses.first() == Some(&address) {
-            return false;
+    /// Take news of it. Returns whether what it shares or its releases are others than before.
+    pub fn hear(&mut self, topic: Topic, value: &Value) -> bool {
+        let before = (self.told.share.clone(), self.told.release.clone());
+        self.told.hear(topic, value);
+        before != (self.told.share.clone(), self.told.release.clone())
+    }
+
+    /// The addresses it was heard of at, and then those it says it has.
+    fn elsewhere(&self) -> Vec<Ipv4Addr> {
+        let mut all = self.addresses.clone();
+        all.extend(self.told.addresses.iter().take(MAX_ADDRESSES));
+        let mut seen = BTreeSet::new();
+        all.retain(|address| seen.insert(*address));
+        all
+    }
+
+    fn may_be_at(&mut self, address: Ipv4Addr) {
+        if allowed(address) && self.addresses.first() != Some(&address) {
+            self.addresses.retain(|known| *known != address);
+            self.addresses.insert(0, address);
+            self.addresses.truncate(MAX_ADDRESSES);
         }
-        let new = !self.addresses.contains(&address);
-        self.addresses.retain(|known| *known != address);
-        self.addresses.insert(0, address);
-        self.addresses.truncate(MAX_ADDRESSES);
-        new
     }
 }
 
@@ -222,8 +231,8 @@ pub fn common(ours: &Protocols, theirs: &Protocols, kind: Kind) -> bool {
 }
 
 /// Why a call has no answer.
-#[derive(Debug, PartialEq)]
-enum Failed {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Failed {
     Away,
     /// It answered, and not with a key of the pair.
     Refused,
@@ -235,35 +244,199 @@ fn entries(list: &[Entry]) -> Vec<Value> {
     list.iter().map(Entry::json).collect()
 }
 
-fn keys(keys: &[(Id, Secret)]) -> Vec<Value> {
-    keys.iter()
-        .map(|(with, key)| json!({"with": with.to_string(), "key": key.text()}))
-        .collect()
-}
+impl Inner {
+    /// A printer may be at another address than the saved one. It's looked for there when it doesn't answer.
+    pub fn may_be_at(&mut self, id: Id, address: Ipv4Addr, now: Instant) {
+        let saved = self
+            .book
+            .known()
+            .and_then(|group| group.printer(id))
+            .and_then(|member| member.address);
+        let Some(peer) = self.peers.get_mut(&id).filter(|_| saved != Some(address)) else {
+            return;
+        };
+        peer.may_be_at(address);
+        if (saved.is_none() || !peer.online()) && past(peer.sought, FIND_GAP, now) {
+            peer.sought = Some(now);
+            self.work.add(Job::Find(id));
+        }
+    }
 
-fn parse_keys(value: &Value) -> Vec<(Id, Secret)> {
-    let list = value.as_array().into_iter().flatten().take(group::MAX_PRINTERS);
-    list.filter_map(|made| {
-        Some((
-            Id::parse(made["with"].as_str()?)?,
-            Secret::parse(made["key"].as_str()?)?,
-        ))
-    })
-    .collect()
-}
+    /// Try the printers again that are there as the gossip has it and that this one couldn't reach, a few at a time.
+    pub fn seek(&mut self, now: Instant) {
+        let lost = |(_, peer): &(&Id, &mut Peer)| peer.there && peer.fails > 0 && past(peer.sought, FIND_GAP, now);
+        for (id, peer) in self.peers.iter_mut().filter(lost).take(SOUGHT) {
+            peer.sought = Some(now);
+            self.work.add(Job::Find(*id));
+        }
+    }
 
-fn ids(value: &Value) -> Vec<Id> {
-    let list = value.as_array().into_iter().flatten().take(group::MAX_PRINTERS);
-    list.filter_map(|id| Id::parse(id.as_str()?)).collect()
+    /// Whether the two have another list of printers, and weren't compared since.
+    pub fn lists_differ(&self, id: Id) -> bool {
+        let Some(mine) = self.book.known().map(group::Group::digest) else {
+            return false;
+        };
+        self.peers.get(&id).is_some_and(|peer| {
+            let theirs = &peer.told.list;
+            !theirs.is_empty() && *theirs != mine && peer.compared != (mine, theirs.clone())
+        })
+    }
 }
 
 impl Service {
     // ---- Asking another printer ----
 
+    /// Ask a printer at its saved address, and then wherever else it may be.
+    pub fn call(&self, id: Id, body: &Value, wait: Duration) -> Result<Value, Failed> {
+        let saved = self.address(id);
+        let mut why = Failed::Away;
+        if let Some(address) = saved {
+            match self.call_at(id, address, body, wait) {
+                Ok(answer) => {
+                    self.reached(id, address, &answer);
+                    return Ok(answer);
+                }
+                Err(Failed::Removed) => return Err(Failed::Removed),
+                Err(failed) => why = failed,
+            }
+        }
+        if let Some(answer) = self.elsewhere(id, saved, body, wait) {
+            return answer;
+        }
+        let mut inner = self.lock();
+        let inner = &mut *inner;
+        if let Some(peer) = inner.peers.get_mut(&id) {
+            peer.fails = peer.fails.saturating_add(1);
+            if peer.fails == FAILS {
+                inner.work.add(Job::Show);
+                self.wake();
+            }
+        }
+        Err(why)
+    }
+
+    /// Ask a printer wherever it may be besides `saved`. None when it's nowhere.
+    fn elsewhere(
+        &self,
+        id: Id,
+        saved: Option<Ipv4Addr>,
+        body: &Value,
+        wait: Duration,
+    ) -> Option<Result<Value, Failed>> {
+        let others = self.lock().peers.get(&id)?.elsewhere();
+        for address in others.into_iter().filter(|other| Some(*other) != saved) {
+            match self.call_at(id, address, body, wait) {
+                Ok(answer) if addresses(&answer["addresses"]).contains(&address) => {
+                    if self.moved(id, address) {
+                        self.reached(id, address, &answer);
+                    }
+                    return Some(Ok(answer));
+                }
+                Err(Failed::Removed) => return Some(Err(Failed::Removed)),
+                // Tried again once it's heard of again, or while the printer says it has it.
+                _ => {
+                    if let Some(peer) = self.lock().peers.get_mut(&id) {
+                        peer.addresses.retain(|known| *known != address);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn moved(&self, id: Id, address: Ipv4Addr) -> bool {
+        let kept = self.lock().book.change(|group| {
+            if let Some(member) = group.printer_mut(id) {
+                member.address = Some(address);
+            }
+        });
+        match &kept {
+            Ok(()) => log(&format!("{id} is at {address} now")),
+            Err(why) => log(why),
+        }
+        kept.is_ok()
+    }
+
+    /// The printer answered at its saved address.
+    fn reached(&self, id: Id, address: Ipv4Addr, answer: &Value) {
+        let now = self.now();
+        let mut inner = self.lock();
+        let inner = &mut *inner;
+        let Some(peer) = inner.peers.get_mut(&id) else {
+            return;
+        };
+        if peer.fails >= FAILS {
+            inner.work.add(Job::Show);
+            inner.work.read_soon(true, now);
+            self.wake();
+        }
+        peer.fails = 0;
+        peer.heard = Some(now);
+        // Something may pass on what is sent there, unless there is a router in between.
+        let its = addresses(&answer["addresses"]);
+        if !its.is_empty() && !its.contains(&address) && past(peer.sought, MOVED_GAP, now) {
+            peer.sought = Some(now);
+            its.into_iter().for_each(|address| peer.may_be_at(address));
+            inner.work.add(Job::Find(id));
+            self.wake();
+        }
+    }
+
+    /// See whether a printer is where it was or where else it may be.
+    pub fn find(&self, id: Id) {
+        let here = json!({"call": "here"});
+        let saved = self.address(id);
+        let answers = self
+            .lock()
+            .peers
+            .get(&id)
+            .is_some_and(|peer| peer.online() && peer.fails == 0);
+        let _ = match answers {
+            // Something answers with its key at an address it doesn't have.
+            true if saved.is_some() => self.elsewhere(id, saved, &here, WAIT_SHORT),
+            _ => Some(self.call(id, &here, WAIT_SHORT)),
+        };
+    }
+
+    pub fn address(&self, id: Id) -> Option<Ipv4Addr> {
+        self.lock().book.known()?.printer(id)?.address
+    }
+
+    /// Where a browser's requests for a printer go: its saved address, where its key checked out just now or a moment
+    /// ago.
+    pub fn checked_address(&self, id: Id) -> Option<Ipv4Addr> {
+        let mut inner = self.lock();
+        loop {
+            let now = self.now();
+            let address = inner.book.known()?.printer(id)?.address;
+            let peer = inner.peers.get_mut(&id).filter(|peer| peer.online())?;
+            if address.is_some() && peer.fails == 0 && !past(peer.heard, CHECK_SERVES, now) {
+                return address;
+            }
+            if !peer.checking {
+                peer.checking = true;
+                break;
+            }
+            inner = self.wait(inner, None);
+        }
+        drop(inner);
+        let answer = self.call(id, &json!({"call": "here"}), WAIT_SHORT);
+        if let Some(peer) = self.lock().peers.get_mut(&id) {
+            peer.checking = false;
+        }
+        self.wake();
+        answer.ok()?;
+        self.address(id)
+    }
+
     /// Send `body` to the printer at `address`, and return its answer.
-    fn call_at(&self, id: Id, address: Ipv4Addr, body: &Value) -> Result<Value, Failed> {
-        let post = |sealed: &[u8]| self.web.post(address, "message", sealed, WAIT);
-        let (answer, secret, me, salt) = self.send(id, Use::Message, body, post)?;
+    pub fn call_at(&self, id: Id, address: Ipv4Addr, body: &Value, wait: Duration) -> Result<Value, Failed> {
+        let post = |sealed: &[u8]| self.web.post(address, "message", sealed, wait);
+        let sent = match self.send(id, Use::Message, body, post) {
+            Err(Failed::Refused) if self.agree_on_key(id, address) => self.send(id, Use::Message, body, post),
+            sent => sent,
+        };
+        let (answer, secret, me, salt) = sent?;
         let text = seal::open_answer(&secret, Use::Message, id, me, &salt, &answer).ok_or(Failed::Refused)?;
         let answer: Value = serde_json::from_slice(&text).map_err(|_| Failed::Refused)?;
         if let Some(removal) = Entry::list(&json!([answer["removed"]])) {
@@ -282,19 +455,23 @@ impl Service {
         body: &Value,
         post: impl Fn(&[u8]) -> Result<T, Error>,
     ) -> Result<(T, Secret, Id, [u8; seal::SALT]), Failed> {
-        let (me, keys, outgoing) = {
+        let (me, keys) = {
             let inner = self.lock();
             let group = inner.book.known().ok_or(Failed::Refused)?;
-            let outgoing = inner.peers.get(&id).map(|peer| Arc::clone(&peer.outgoing));
-            (group.me, group.keys(id), outgoing.unwrap_or_default())
+            (group.me, group.keys(id))
         };
-        let mut outgoing = outgoing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // For one that isn't in the group any more.
+        let mut spare = Outgoing::default();
         for secret in keys {
-            for _ in 0..2 {
-                let (number, count) = outgoing.next();
+            for _ in 0..3 {
                 let mut text = body.clone();
-                text["number"] = json!(number.map(|number| hex(&number)));
-                text["count"] = json!(count);
+                {
+                    let mut inner = self.lock();
+                    let peer = inner.peers.get_mut(&id);
+                    let (number, count) = peer.map_or(&mut spare, |peer| &mut peer.outgoing).next();
+                    text["number"] = json!(number.map(|number| hex(&number)));
+                    text["count"] = json!(count);
+                }
                 let (sealed, salt) = seal::request(&secret, purpose, me, id, text.to_string().as_bytes());
                 match post(&sealed) {
                     Ok(answer) => {
@@ -304,8 +481,11 @@ impl Service {
                     Err(Error::Status(409, body)) => {
                         let number = seal::open_answer(&secret, purpose, id, me, &salt, &body)
                             .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
-                            .and_then(|answer| unhex(answer["number"].as_str()?));
-                        outgoing.renew(number.ok_or(Failed::Refused)?);
+                            .and_then(|answer| unhex(answer["number"].as_str()?))
+                            .ok_or(Failed::Refused)?;
+                        let mut inner = self.lock();
+                        let peer = inner.peers.get_mut(&id);
+                        peer.map_or(&mut spare, |peer| &mut peer.outgoing).renew(number);
                     }
                     Err(Error::Status(403, _)) => break,
                     Err(_) => return Err(Failed::Away),
@@ -318,25 +498,49 @@ impl Service {
     /// Try a key that worked first from now on.
     fn key_worked(&self, id: Id, secret: &Secret) {
         let mut inner = self.lock();
-        let first = |inner: &super::Inner| {
-            inner
-                .book
-                .known()
-                .is_none_or(|group| group.keys(id).first() == Some(secret))
-        };
-        if !first(&inner) {
+        let group = inner.book.known();
+        if group.is_some_and(|group| group.keys(id).first() != Some(secret)) {
             let _ = inner.book.change(|group| group.prefer(id, secret));
         }
     }
 
-    /// Send `body` to the printer at its saved address.
-    fn call(&self, id: Id, body: &Value) -> Result<Value, Failed> {
-        let address = self.address(id).ok_or(Failed::Refused)?;
-        self.call_at(id, address, body)
-    }
-
-    pub fn address(&self, id: Id) -> Option<Ipv4Addr> {
-        self.lock().book.known()?.printer(id)?.address
+    /// Agree on a key with a printer whose public key is in the list. Returns whether there is one now.
+    fn agree_on_key(&self, id: Id, address: Ipv4Addr) -> bool {
+        let now = self.now();
+        let (asking, signer, public) = {
+            let mut inner = self.lock();
+            let known = inner.book.known();
+            let known = known.and_then(|group| Some((group.me, group.signer(), group.public(id)?)));
+            let Some((me, signer, public)) = known else {
+                return false;
+            };
+            if let Some(peer) = inner.peers.get_mut(&id) {
+                if !past(peer.agreed, AGREE_GAP, now) {
+                    return false;
+                }
+                peer.agreed = Some(now);
+            }
+            (Asking::new(me, &signer, id), signer, public)
+        };
+        let post = |path: &str, body: &Value| -> Option<Value> {
+            let answer = self.web.post(address, path, body.to_string().as_bytes(), WAIT_SHORT);
+            serde_json::from_slice(&answer.ok()?).ok()
+        };
+        let answer = post("key/ask", &asking.ask());
+        if answer.is_none() {
+            // Nothing there spent any time on it, and the printer may be at the next address.
+            if let Some(peer) = self.lock().peers.get_mut(&id) {
+                peer.agreed = None;
+            }
+        }
+        let made = answer
+            .and_then(|answer| asking.finish(&signer, public, &answer))
+            .and_then(|(done, key)| post("key/done", &done).map(|_| key));
+        let Some(key) = made else {
+            return false;
+        };
+        let kept = self.lock().book.change(|group| group.learn(id, key));
+        kept.is_ok()
     }
 
     /// Ask a printer for a release, whose answer is read as it comes.
@@ -353,284 +557,36 @@ impl Service {
         })
     }
 
-    // ---- Visiting ----
-
-    /// Visit a printer for as long as it's in the group.
-    fn visitor(&self, id: Id, visitor: u64) {
-        loop {
-            {
-                let mut inner = self.lock();
-                loop {
-                    let watched = inner.watching > 0;
-                    let Some(peer) = inner.peers.get_mut(&id).filter(|peer| peer.visitor == visitor) else {
-                        return;
-                    };
-                    let left = peer.due(watched).saturating_duration_since(Instant::now());
-                    if left.is_zero() {
-                        peer.wanted = None;
-                        break;
-                    }
-                    inner = self.wait(inner, Some(left));
-                }
-            }
-            let again = self.visit(id);
-            let mut inner = self.lock();
-            if let Some(peer) = inner.peers.get_mut(&id).filter(|peer| peer.visitor == visitor) {
-                peer.visited = Some(Instant::now());
-                if again {
-                    peer.soon();
-                }
-            }
-        }
-    }
-
-    /// One visit. Returns whether there is more to ask for.
-    fn visit(&self, id: Id) -> bool {
-        let mine = self.mine(id);
-        let reached = self.reach(id, &mine);
-        let answer = {
-            let mut inner = self.lock();
-            let Some(peer) = inner.peers.get_mut(&id) else {
-                return false;
-            };
-            match reached {
-                Some(answer) => {
-                    peer.online = true;
-                    peer.fails = 0;
-                    answer
-                }
-                None => {
-                    peer.fails = peer.fails.saturating_add(1);
-                    let gone = peer.fails >= FAILS && peer.online;
-                    let since = peer
-                        .heard
-                        .map(|heard| unix_time().saturating_sub(heard.elapsed().as_secs()));
-                    let alerts = match peer.fails >= FAILS {
-                        true => peer.told.as_mut().map(|told| std::mem::take(&mut told.alerts)),
-                        false => None,
-                    };
-                    peer.online &= peer.fails < FAILS;
-                    if gone {
-                        let _ = inner.book.change(|group| {
-                            if let (Some(member), Some(since)) = (group.printer_mut(id), since) {
-                                member.seen = Some(since);
-                            }
-                        });
-                    }
-                    drop(inner);
-                    self.alerts_over(id, &alerts.unwrap_or_default());
-                    self.push();
-                    return false;
-                }
-            }
-        };
-        self.heard(id, &answer);
-        if self.lists_differ(id) || self.lacks_keys() {
-            self.exchange_members(id);
-        }
-        self.pull(id)
-    }
-
-    /// Find where the printer answers with its key.
-    fn reach(&self, id: Id, body: &Value) -> Option<Value> {
-        let (saved, others) = {
-            let inner = self.lock();
-            let saved = inner.book.known()?.printer(id)?.address;
-            let others = inner.peers.get(&id)?.addresses.clone();
-            (saved, others)
-        };
-        for address in saved
-            .into_iter()
-            .chain(others.into_iter().filter(|other| Some(*other) != saved))
-        {
-            let answer = match self.call_at(id, address, body) {
-                Ok(answer) => answer,
-                Err(Failed::Removed) => return None,
-                Err(_) => {
-                    // Tried again once it's heard of again.
-                    if let Some(peer) = self.lock().peers.get_mut(&id) {
-                        peer.addresses.retain(|known| *known != address);
-                    }
-                    continue;
-                }
-            };
-            if saved == Some(address) {
-                return Some(answer);
-            }
-            if !addresses(&answer["addresses"]).contains(&address) {
-                continue;
-            }
-            let kept = self.lock().book.change(|group| {
-                if let Some(member) = group.printer_mut(id) {
-                    member.address = Some(address);
-                }
-            });
-            if let Err(why) = kept {
-                log(&why);
-                return None;
-            }
-            log(&format!("{id} is at {address} now"));
-            return Some(answer);
-        }
-        None
-    }
-
-    /// What this printer says of itself to another.
-    fn mine(&self, to: Id) -> Value {
-        let own = self.own.read();
-        let (list, share, alerts) = {
-            let mut inner = self.lock();
-            inner.book.called(&own.name);
-            let Some(group) = inner.book.known() else {
-                return json!({"call": "state"});
-            };
-            let share: Vec<Kind> = Kind::ALL
-                .into_iter()
-                .filter(|kind| group.shares(*kind) && (*kind != Kind::Spools || own.spools))
-                .collect();
-            let alerts = match share.contains(&Kind::Alerts) {
-                true => inner.alerts.clone(),
-                false => Vec::new(),
-            };
-            (group.digest(), share, alerts)
-        };
-        let heads: serde_json::Map<String, Value> = Kind::CARRIED
-            .into_iter()
-            .filter(|kind| self.shares_with(to, *kind))
-            .filter_map(|kind| Some((kind.name().to_string(), self.carrier.head(kind).ok()?.json())))
-            .collect();
-        let addresses: Vec<String> = own::addresses().iter().map(Ipv4Addr::to_string).collect();
-        let share: Vec<&str> = share.iter().map(|kind| kind.name()).collect();
-        json!({"call": "state", "name": own.name, "model": own.model, "version": own.version,
-               "kinds": super::own_protocols(), "share": share, "state": own.state, "progress": own.progress,
-               "color": own.color, "addresses": addresses, "list": list, "heads": heads,
-               "release": release::known(), "alerts": alerts})
-    }
-
-    /// Keep what a printer said of itself. Returns whether its logs or its list are others than before.
-    fn heard(&self, id: Id, value: &Value) -> bool {
-        let told = Told::parse(value);
-        let (name, model, version) = (
-            group::text(&value["name"]),
-            group::text(&value["model"]),
-            group::text(&value["version"]),
-        );
-        let (over, new, shown, changed) = {
-            let mut inner = self.lock();
-            let shown = inner.book.known().is_some_and(|group| group.shares(Kind::Alerts));
-            let Some(member) = inner.book.known().and_then(|group| group.printer(id)) else {
-                return false;
-            };
-            let now = unix_time();
-            let renamed = [
-                (&name, &member.name),
-                (&model, &member.model),
-                (&version, &member.version),
-            ]
-            .iter()
-            .any(|(told, known)| !told.is_empty() && told != known);
-            let old = member.seen.is_none_or(|seen| now.saturating_sub(seen) > SAVE_SEEN);
-            if renamed || old {
-                let _ = inner.book.change(|group| {
-                    if let Some(member) = group.printer_mut(id) {
-                        for (told, known) in [
-                            (name, &mut member.name),
-                            (model, &mut member.model),
-                            (version, &mut member.version),
-                        ] {
-                            if !told.is_empty() {
-                                *known = told;
-                            }
-                        }
-                        member.seen = Some(now);
-                    }
-                });
-            }
-            let Some(peer) = inner.peers.get_mut(&id) else {
-                return false;
-            };
-            peer.heard = Some(Instant::now());
-            for address in &told.addresses {
-                peer.may_be_at(*address);
-            }
-            let before = peer.told.replace(told.clone()).unwrap_or_default();
-            let changed = before.heads != told.heads || before.list != told.list;
-            let before = before.alerts;
-            let without = |some: &[Value], others: &[Value]| -> Vec<Value> {
-                let there = |alert: &&Value| !others.iter().any(|other| other["id"] == alert["id"]);
-                some.iter().filter(there).cloned().collect()
-            };
-            (
-                without(&before, &told.alerts),
-                without(&told.alerts, &before),
-                shown,
-                changed,
-            )
-        };
-        self.alerts_over(id, &over);
-        for alert in new.iter().filter(|_| shown) {
-            self.show_alert(id, alert, true);
-        }
-        if value["release"].is_object() && self.shares_with(id, Kind::Downloads) {
-            self.heard_release(&value["release"]);
-        }
-        // Whether alerts are wanted may have changed.
-        self.wake();
-        self.push();
-        changed
-    }
-
-    fn lacks_keys(&self) -> bool {
-        let inner = self.lock();
-        inner.book.known().is_some_and(|group| !group.lacking().is_empty())
-    }
-
-    /// Whether the two have another list of printers, or this one has a key for the other.
-    fn lists_differ(&self, id: Id) -> bool {
-        let inner = self.lock();
-        let Some(group) = inner.book.known() else {
-            return false;
-        };
-        let told = inner.peers.get(&id).and_then(|peer| peer.told.as_ref());
-        let compared = inner.peers.get(&id).map(|peer| &peer.compared);
-        told.is_some_and(|told| told.list != group.digest() && Some(&told.list) != compared)
-            || !group.handovers(id).is_empty()
-    }
-
-    /// Compare the lists of printers, and get and give keys.
-    fn exchange_members(&self, id: Id) {
+    /// Compare the lists of printers.
+    pub fn compare_lists(&self, id: Id) {
         let own = self.own.last();
-        let (body, given) = {
+        let body = {
             let inner = self.lock();
-            let Some(group) = inner.book.known() else {
+            let Some(group) = inner.book.known().filter(|_| inner.lists_differ(id)) else {
                 return;
             };
-            let given = group.handovers(id);
-            let lacking: Vec<String> = group.lacking().iter().map(Id::to_string).collect();
-            let list = entries(&group.entries(&own.name, &own.model));
-            (
-                json!({"call": "members", "printers": list, "lacking": lacking, "keys": keys(&given)}),
-                given,
-            )
+            json!({"call": "members", "printers": entries(&group.entries(&own.name, &own.model))})
         };
-        let Ok(answer) = self.call(id, &body) else {
+        let Ok(answer) = self.call(id, &body, WAIT_SHORT) else {
             return;
         };
         let Some(list) = Entry::list(&answer["printers"]) else {
             return;
         };
-        let got = parse_keys(&answer["keys"]);
-        let compared = answer["list"].as_str().map(str::to_string);
-        if let (Some(peer), Some(list)) = (self.lock().peers.get_mut(&id), compared) {
-            peer.compared = list;
+        if let Err(why) = self.merge(id, &list) {
+            log(&why);
+            return;
         }
-        if self.merge(id, &list, &got, &given).is_ok() && !got.is_empty() {
-            let _ = self.call(id, &json!({"call": "members", "got": keys(&got)}));
+        let mut inner = self.lock();
+        let mine = inner.book.known().map(group::Group::digest);
+        if let (Some(peer), Some(mine), Some(theirs)) = (inner.peers.get_mut(&id), mine, answer["list"].as_str()) {
+            peer.told.list = theirs.to_string();
+            peer.compared = (mine, theirs.to_string());
         }
     }
 
-    /// Take a list of printers and keys from another printer, which has the keys in `given` now.
-    fn merge(&self, from: Id, list: &[Entry], got: &[(Id, Secret)], given: &[(Id, Secret)]) -> Result<(), String> {
+    /// Take a list of printers from another printer.
+    fn merge(&self, from: Id, list: &[Entry]) -> Result<(), String> {
         let (merged, changed) = {
             let mut inner = self.lock();
             let by = inner
@@ -638,42 +594,34 @@ impl Service {
                 .known()
                 .and_then(|group| Some(group.printer(from)?.name.clone()));
             let (merged, changed) = inner.book.change(|group| {
-                let before = group.clone();
+                let before = group.digest();
                 let merged = group.merge(list);
-                group.handed(from, given);
-                for (with, key) in got {
-                    group.learn(*with, key.clone());
-                }
-                (merged, *group != before)
+                (merged, group.digest() != before)
             })?;
             if merged.left {
                 inner.pairings.ended = Some(("unpaired", by.unwrap_or_default()));
             }
             (merged, changed)
         };
-        if changed {
-            self.group_changed();
-        }
-        let mut inner = self.lock();
-        for (id, address) in merged.addresses {
-            if let Some(peer) = inner.peers.get_mut(&id) {
-                if peer.may_be_at(address) && !peer.online {
-                    peer.soon();
-                }
-            }
-        }
-        for (with, _) in got {
-            if let Some(peer) = inner.peers.get_mut(with) {
-                peer.fails = 0;
-                peer.soon();
-            }
-        }
-        drop(inner);
         if merged.left {
             log("This printer was unpaired by another one");
         }
-        self.wake();
+        if changed || merged.left {
+            self.group_changed();
+        }
+        self.may_be_at(merged);
         Ok(())
+    }
+
+    /// Take the addresses a list had for printers.
+    pub fn may_be_at(&self, merged: Merged) {
+        let now = self.now();
+        let mut inner = self.lock();
+        for (id, address) in merged.addresses {
+            inner.may_be_at(id, address, now);
+        }
+        drop(inner);
+        self.wake();
     }
 
     /// A printer says, sealed, that the two aren't paired. It may no longer be in the group, so nothing else is taken.
@@ -685,127 +633,84 @@ impl Service {
         {
             return;
         }
-        if let Err(why) = self.merge(from, removal, &[], &[]) {
+        if let Err(why) = self.merge(from, removal) {
             log(&why);
         }
-    }
-
-    /// Ask a printer for the changes this one hasn't. Returns whether there are more.
-    fn pull(&self, id: Id) -> bool {
-        let (mut new, mut again) = (false, false);
-        for kind in Kind::CARRIED {
-            let head = {
-                let inner = self.lock();
-                let told = inner.peers.get(&id).and_then(|peer| peer.told.as_ref());
-                told.and_then(|told| told.heads.get(&kind).cloned())
-            };
-            let Some(head) = head else {
-                continue;
-            };
-            let start = self.carrier.read(id, kind);
-            if start == Some(head) {
-                continue;
-            }
-            for page in 1.. {
-                if !self.shares_with(id, kind) {
-                    break;
-                }
-                let after = self.carrier.read(id, kind).map(|mark| mark.json());
-                let Ok(answer) = self.call(id, &json!({"call": "changes", "kind": kind.name(), "after": after})) else {
-                    break;
-                };
-                if !answer["page"].is_object() {
-                    break;
-                }
-                match self.carrier.take(id, kind, &answer["page"]) {
-                    Ok((more, some)) => {
-                        new |= some;
-                        if !more {
-                            break;
-                        }
-                    }
-                    Err(why) => {
-                        // 409 is a kind that isn't kept here now, and another a service that's away. Either is tried
-                        // again at the next visit.
-                        if why.status == 500 {
-                            log(&format!("Couldn't take shared {}: {}", kind.name(), why.message));
-                        }
-                        break;
-                    }
-                }
-                if page == PAGES {
-                    // A page can hold nothing yet while the owner prepares its first sharing.
-                    again |= self.carrier.read(id, kind) != start;
-                    break;
-                }
-            }
-        }
-        if new {
-            // They may be ones another printer lacks, and there may be new questions.
-            let mut inner = self.lock();
-            inner.look_questions = true;
-            for (other, peer) in &mut inner.peers {
-                if *other != id {
-                    peer.soon();
-                }
-            }
-            drop(inner);
-            self.wake();
-        }
-        again
     }
 
     // ---- Answering another printer ----
 
     /// Open a sealed request, or give the answer it gets instead.
     fn open(&self, request: &mut Request, purpose: Use, limit: usize) -> Result<(Secret, Head, Value), Reply> {
-        let refused = || Reply::json(403, &json!({"message": "This printer isn't paired with yours."}));
-        let away = |why: String| Reply::json(503, &json!({"message": why}));
+        let refused = refusal;
         let head = request
             .body(HEAD)
             .ok()
             .and_then(|head| Head::read(&head))
             .ok_or_else(refused)?;
         let from = super::sent_from(request);
-        // Nothing more is read for a printer that has no key.
-        let (secrets, accepted) = {
-            let mut inner = self.lock();
-            let group = inner.book.group().map_err(away)?;
-            if head.to != group.me {
-                return Err(refused());
-            }
-            let accepted = group.accepted.as_ref().filter(|accepted| accepted.id == head.from);
-            let accepted = accepted.map(|accepted| accepted.key.clone());
-            let mut secrets = group.keys(head.from);
-            secrets.extend(accepted.clone());
-            (secrets, accepted)
-        };
-        if secrets.is_empty() {
-            return Err(refused());
-        }
+        let secrets = self.secrets(&head)?;
         let held = request.body(limit + 1).map_err(|_| refused())?;
         if held.len() > limit {
             return Err(Reply::json(413, &json!({"message": "The message is too long."})));
         }
+        self.open_held(purpose, head, &secrets, &held, from)
+            .map_err(|(status, body)| Reply::bytes(status, "application/octet-stream", body))
+    }
+
+    /// The keys a request may be sealed with. Nothing more of it is read when there is none.
+    fn secrets(&self, head: &Head) -> Result<Vec<Secret>, Reply> {
+        let mut inner = self.lock();
+        let group = inner
+            .book
+            .group()
+            .map_err(|why| Reply::json(503, &json!({"message": why})))?;
+        let mut secrets = match head.to == group.me {
+            true => group.keys(head.from),
+            false => Vec::new(),
+        };
+        let accepted = group.accepted.as_ref();
+        secrets.extend(
+            accepted
+                .filter(|accepted| accepted.id == head.from && head.to == group.me)
+                .map(|accepted| accepted.key.clone()),
+        );
+        match secrets.is_empty() {
+            true => Err(refusal()),
+            false => Ok(secrets),
+        }
+    }
+
+    /// Open what a request holds, or give the status and body it's answered with instead.
+    fn open_held(
+        &self,
+        purpose: Use,
+        head: Head,
+        secrets: &[Secret],
+        held: &[u8],
+        from: Option<Ipv4Addr>,
+    ) -> Result<(Secret, Head, Value), (u16, Vec<u8>)> {
+        let refused = || (403, Vec::new());
         let (secret, text) = secrets
-            .into_iter()
+            .iter()
             .find_map(|secret| {
-                let text = seal::open_request(&secret, purpose, &head, &held)?;
-                Some((secret, text))
+                let text = seal::open_request(secret, purpose, &head, held)?;
+                Some((secret.clone(), text))
             })
             .ok_or_else(refused)?;
         let value: Value = serde_json::from_slice(&text).map_err(|_| refused())?;
-        if accepted.as_ref() == Some(&secret) {
-            self.confirm(head.from).map_err(away)?;
+        let accepted = self.lock().book.known().and_then(|group| group.accepted.clone());
+        if accepted.is_some_and(|accepted| accepted.id == head.from && accepted.key == secret) {
+            self.confirm(head.from).map_err(|why| (503, why.into_bytes()))?;
         }
         let answer = |status: u16, value: Value| {
             let text = value.to_string();
             let sealed = seal::answer(&secret, purpose, head.to, head.from, &head.salt, text.as_bytes());
-            Reply::bytes(status, "application/octet-stream", sealed)
+            (status, sealed)
         };
+        let now = self.now();
         let mut inner = self.lock();
-        let group = inner.book.group().map_err(away)?;
-        if let Some(removal) = group.removal(head.from) {
+        if let Some(removal) = inner.book.known().and_then(|group| group.removal(head.from)) {
             return Err(answer(200, json!({"removed": removal.json()})));
         }
         let number = value["number"].as_str().and_then(unhex);
@@ -815,10 +720,7 @@ impl Service {
             return Err(answer(409, json!({"number": hex(&number)})));
         }
         if let Some(from) = from {
-            if peer.may_be_at(from) && !peer.online {
-                peer.fails = 0;
-                peer.soon();
-            }
+            inner.may_be_at(head.from, from, now);
         }
         drop(inner);
         self.key_worked(head.from, &secret);
@@ -827,42 +729,62 @@ impl Service {
 
     /// The printer accepted here has used its key, so it's in the group.
     fn confirm(&self, id: Id) -> Result<(), String> {
-        {
+        let joined = {
             let mut inner = self.lock();
+            let its = inner.pairings.now.as_ref().map(|now| &now.agreed.them);
+            let version = its.filter(|them| them.id == id).map(|them| them.version.clone());
             let joined = inner.book.change(|group| {
-                let Some(accepted) = group.accepted.take_if(|accepted| accepted.id == id) else {
-                    return false;
-                };
-                group.merge(&accepted.entries);
+                let accepted = group.accepted.take_if(|accepted| accepted.id == id)?;
+                let merged = group.merge(&accepted.entries);
                 group.pair(id, accepted.key);
-                true
+                if let (Some(member), Some(version)) = (group.printer_mut(id), version) {
+                    member.version = version;
+                }
+                Some(merged)
             })?;
-            if !joined {
+            let Some(joined) = joined else {
                 return Ok(());
-            }
+            };
             inner
                 .pairings
                 .now
                 .take_if(|now| now.asking.is_none() && now.agreed.them.id == id);
-        }
+            joined
+        };
         log(&format!("Paired with {id}"));
         self.group_changed();
+        self.may_be_at(joined);
         Ok(())
     }
 
     /// `POST /peer/v1/message`.
     pub fn message(&self, request: &mut Request) -> Reply {
-        let (secret, head, value) = match self.open(request, Use::Message, MAX_MESSAGE) {
-            Ok(opened) => opened,
-            Err(reply) => return reply,
-        };
-        let answer = match self.answer(head.from, &value) {
-            Ok(answer) => answer,
-            Err(why) => return Reply::json(500, &json!({"message": why})),
-        };
+        let answered = self
+            .open(request, Use::Message, MAX_MESSAGE)
+            .and_then(|(secret, head, value)| {
+                let answer = self.answer_sealed(&secret, &head, &value);
+                answer.map_err(|why| Reply::json(500, &json!({"message": why})))
+            });
+        match answered {
+            Ok(sealed) => Reply::bytes(200, "application/octet-stream", sealed),
+            Err(reply) => reply,
+        }
+    }
+
+    fn answer_sealed(&self, secret: &Secret, head: &Head, value: &Value) -> Result<Vec<u8>, String> {
+        let mut answer = self.answer(head.from, value)?;
+        let addresses = self.own.addresses();
+        answer["addresses"] = json!(addresses.iter().map(Ipv4Addr::to_string).collect::<Vec<_>>());
         let text = answer.to_string();
-        let sealed = seal::answer(&secret, Use::Message, head.to, head.from, &head.salt, text.as_bytes());
-        Reply::bytes(200, "application/octet-stream", sealed)
+        let to = (head.to, head.from);
+        Ok(seal::answer(
+            secret,
+            Use::Message,
+            to.0,
+            to.1,
+            &head.salt,
+            text.as_bytes(),
+        ))
     }
 
     /// `POST /peer/v1/release`.
@@ -875,97 +797,91 @@ impl Service {
 
     fn answer(&self, from: Id, value: &Value) -> Result<Value, String> {
         match value["call"].as_str() {
-            Some("state") => {
-                let changed = self.heard(from, value);
-                self.answer_with_visit(from, changed);
-                Ok(self.mine(from))
+            Some("gossip") => Ok(json!({"packets": self.gossip_from(from, &value["packets"])})),
+            Some("sync") => Ok(self.synced()),
+            Some("news") => {
+                let inner = self.lock();
+                let items = inner.gossip.as_ref().map(|gossip| gossip.lacking(&value["have"]));
+                Ok(json!({"items": items}))
             }
-            Some("members") => self.members(from, value),
+            Some("members") => {
+                self.merge(from, &Entry::list(&value["printers"]).unwrap_or_default())?;
+                let own = self.own.last();
+                let mut inner = self.lock();
+                let group = inner.book.group()?;
+                Ok(json!({"printers": entries(&group.entries(&own.name, &own.model)), "list": group.digest()}))
+            }
             Some("changes") => {
                 let kind = value["kind"].as_str().and_then(Kind::from_name);
-                let kind = kind.filter(|kind| Kind::CARRIED.contains(kind) && self.shares_with(from, *kind));
-                Ok(
-                    match kind.map(|kind| self.carrier.give(kind, Mark::parse(&value["after"]))) {
-                        Some(Ok(page)) => json!({"page": page}),
-                        Some(Err(why)) => json!({"page": null, "message": why.message}),
-                        None => json!({"page": null}),
-                    },
-                )
+                // One that asks shares it itself, though this printer may not have heard so yet.
+                let shared = |kind: &Kind| Kind::CARRIED.contains(kind) && self.sharing_with(*kind).contains(&from);
+                let kind = kind.filter(shared);
+                let page = kind.map(|kind| self.carrier.give(kind, Mark::parse(&value["after"])));
+                Ok(json!({"page": page.and_then(Result::ok)}))
             }
             Some("unpair") => {
                 if let Some(removal) = Entry::list(&json!([value["removed"]])) {
-                    self.merge(from, &removal, &[], &[])?;
+                    self.merge(from, &removal)?;
                 }
                 Ok(json!({}))
             }
+            Some("here") => Ok(json!({})),
             _ => Ok(json!({"unknown": true})),
         }
     }
 
-    /// Visit a printer in turn that visited, when it has something new that this one lacks.
-    fn answer_with_visit(&self, id: Id, changed: bool) {
-        let (online, behind) = {
-            let inner = self.lock();
-            let told = inner
-                .peers
-                .get(&id)
-                .and_then(|peer| Some((peer.online, peer.told.as_ref()?.heads.clone())));
-            let Some((online, heads)) = told else {
-                return;
-            };
-            let behind = |(kind, head)| self.carrier.read(id, kind) != Some(head);
-            (online, heads.into_iter().any(behind))
-        };
-        if !online || changed && (behind || self.lists_differ(id)) {
-            if let Some(peer) = self.lock().peers.get_mut(&id) {
-                peer.soon();
-            }
-            self.wake();
+    /// `POST /peer/v1/key/...`: agree on a key with a printer of the group, or one that was in it.
+    pub fn agree(&self, path: &str, body: &[u8]) -> Reply {
+        match self.agreed(path, body) {
+            Some(answer) => Reply::json(200, &answer),
+            None => refusal(),
         }
     }
 
-    fn members(&self, from: Id, value: &Value) -> Result<Value, String> {
-        let got = parse_keys(&value["got"]);
-        let list = Entry::list(&value["printers"]).unwrap_or_default();
-        self.merge(from, &list, &parse_keys(&value["keys"]), &got)?;
-        let own = self.own.last();
-        let lacking = ids(&value["lacking"]);
+    fn agreed(&self, path: &str, body: &[u8]) -> Option<Value> {
+        let request: Value = serde_json::from_slice(body).ok()?;
+        let now = self.now();
         let mut inner = self.lock();
-        let (list, digest, mut given, others) = inner.book.change(|group| {
-            let made = group.introduce(from, &lacking);
-            let others = group.handovers(from);
-            (group.entries(&own.name, &own.model), group.digest(), made, others)
-        })?;
-        for key in others {
-            if !given.contains(&key) {
-                given.push(key);
-            }
+        let group = inner.book.group().ok()?;
+        let from = meet::from(&request, group.me)?;
+        let (me, signer, public) = (group.me, group.signer(), group.public(from)?);
+        if path == "key/ask" {
+            return inner.meetings.answer(me, &signer, from, public, &request, now);
         }
-        // The other printer of each new key gets it at once.
-        for (with, _) in &given {
-            if let Some(peer) = inner.peers.get_mut(with) {
-                peer.soon();
-            }
+        let key = inner.meetings.done(from, &request, now)?;
+        inner.book.change(|group| group.learn(from, key)).ok()?;
+        Some(json!({}))
+    }
+
+    /// Answer a request as nginx would pass it on.
+    #[cfg(test)]
+    pub fn asked(&self, path: &str, body: &[u8], from: Ipv4Addr) -> Result<Vec<u8>, Error> {
+        let refused = |status: u16, body: Vec<u8>| Error::Status(status, body);
+        assert!(body.len() <= MAX_MESSAGE);
+        if path.starts_with("key/") {
+            let answer = self.agreed(path, body);
+            return answer
+                .map(|answer| answer.to_string().into_bytes())
+                .ok_or(refused(403, Vec::new()));
         }
-        drop(inner);
-        self.wake();
-        Ok(json!({"printers": entries(&list), "list": digest, "keys": keys(&given)}))
+        assert_eq!(path, "message");
+        let head = Head::read(body).ok_or(refused(403, Vec::new()))?;
+        let secrets = self.secrets(&head).map_err(|_| refused(403, Vec::new()))?;
+        match self.open_held(Use::Message, head, &secrets, &body[HEAD..], Some(from)) {
+            Ok((secret, head, value)) => self
+                .answer_sealed(&secret, &head, &value)
+                .map_err(|why| refused(500, why.into_bytes())),
+            // A former member is answered in 200.
+            Err((200, body)) => Ok(body),
+            Err((status, body)) => Err(refused(status, body)),
+        }
     }
 
     // ---- The group ----
 
     /// Whether this printer and another both share `kind`, in a way both know.
     pub fn shares_with(&self, id: Id, kind: Kind) -> bool {
-        let spools = kind != Kind::Spools || self.own.last().spools;
-        let inner = self.lock();
-        let paired = inner
-            .book
-            .known()
-            .is_some_and(|group| group.shares(kind) && group.printer(id).is_some());
-        let told = inner.peers.get(&id).and_then(|peer| peer.told.as_ref());
-        spools
-            && paired
-            && told.is_some_and(|told| told.share.contains(&kind) && common(&super::own_kinds(), &told.kinds, kind))
+        self.shares(kind) && self.lock().peers.get(&id).is_some_and(|peer| peer.shares(kind))
     }
 
     /// The paired printers that share `kind`, and those that haven't said yet. None while this printer doesn't.
@@ -981,166 +897,54 @@ impl Service {
             .collect()
     }
 
-    /// After the group changed: visit new printers, and forget those that are gone.
-    pub fn group_changed(&self) {
-        let (ids, since, gone, new) = {
-            let mut inner = self.lock();
-            let Some(group) = inner.book.known() else {
-                return;
-            };
-            let ids: Vec<Id> = group.printers().map(|(id, _)| id).collect();
-            let since = group.since().clone();
-            let mut gone = Vec::new();
-            inner.peers.retain(|id, peer| {
-                let kept = ids.contains(id);
-                if !kept {
-                    gone.push((*id, peer.told.take().map(|told| told.alerts).unwrap_or_default()));
-                }
-                kept
-            });
-            let mut new = Vec::new();
-            for id in &ids {
-                if !inner.peers.contains_key(id) {
-                    inner.visitors += 1;
-                    let visitor = inner.visitors;
-                    inner.peers.insert(*id, Peer::new(visitor));
-                    new.push((*id, visitor));
-                }
-            }
-            inner.look_questions = true;
-            if ids.is_empty() {
-                inner.questions.clear();
-                inner.not_shared.clear();
-            }
-            for peer in inner.peers.values_mut() {
-                peer.soon();
-            }
-            (ids, since, gone, new)
-        };
-        self.carrier.keep_only(&ids);
-        self.carrier.shared_since(&since);
-        for (id, alerts) in gone {
-            self.alerts_over(id, &alerts);
-        }
-        for (id, visitor) in new {
-            let service = self.handle();
-            std::thread::spawn(move || service.visitor(id, visitor));
-        }
-        self.wake();
-        self.push();
-    }
-
     /// Take a printer out of the group, or this one when `id` is its own.
     pub fn unpair(&self, id: Id) -> Result<(), Refusal> {
-        let own = self.own.last();
-        let (told, removal) = {
-            let mut inner = self.lock();
-            let group = inner.book.group().map_err(|why| Refusal::new(500, why))?;
-            let me = group.me;
-            if id != me && group.printer(id).is_none() {
-                return Err(Refusal::new(404, "That printer isn't paired any more."));
+        let failed = |why| Refusal::new(500, why);
+        let mut inner = self.lock();
+        let group = inner.book.group().map_err(failed)?;
+        let me = group.me;
+        if id != me && group.printer(id).is_none() {
+            return Err(Refusal::new(404, "That printer isn't paired any more."));
+        }
+        let told: Vec<(Id, Ipv4Addr)> = group
+            .printers()
+            .filter(|(other, _)| id == me || *other == id)
+            .filter_map(|(other, member)| Some((other, member.address?)))
+            .collect();
+        let removal = inner
+            .book
+            .change(|group| {
+                match id == me {
+                    true => group.leave(0),
+                    false => group.remove(id),
+                }
+                // What this printer tells one that isn't in the group with it any more.
+                told.first().and_then(|(other, _)| group.removal(*other))
+            })
+            .map_err(failed)?;
+        // One that doesn't answer hears of it when it talks to a printer of the group.
+        for (to, address) in told {
+            if let Some(removal) = &removal {
+                inner.work.add(Job::Unpaired {
+                    to,
+                    address,
+                    removal: removal.json(),
+                });
             }
-            let told: Vec<(Id, Ipv4Addr)> = group
-                .printers()
-                .filter(|(other, _)| id == me || *other == id)
-                .filter_map(|(other, member)| Some((other, member.address?)))
-                .collect();
-            let count = group.entries(&own.name, &own.model)[0].count;
-            let changed = inner.book.change(|group| match id == me {
-                true => {
-                    group.leave(count);
-                    let mut mine = group.entries("", "").swap_remove(0);
-                    mine.count -= 1;
-                    mine.removed = true;
-                    mine
-                }
-                false => {
-                    group.remove(id);
-                    group
-                        .removal(id)
-                        .unwrap_or_else(|| group.entries("", "").swap_remove(0))
-                }
-            });
-            (told, changed.map_err(|why| Refusal::new(500, why))?)
-        };
+        }
+        drop(inner);
         self.group_changed();
         log(&format!("{id} was unpaired here"));
-        let service = self.handle();
-        // One that doesn't answer hears of it when it comes back, or at its next visit.
-        std::thread::spawn(move || {
-            for (other, address) in told {
-                let _ = service.call_at(other, address, &json!({"call": "unpair", "removed": removal.json()}));
-            }
-        });
         Ok(())
-    }
-
-    // ---- Alerts ----
-
-    fn show_alert(&self, id: Id, alert: &Value, active: bool) {
-        let name = {
-            let inner = self.lock();
-            let group = inner.book.known();
-            group.and_then(|group| Some(group.printer(id)?.name.clone()))
-        };
-        self.hub.alert(&shown(id, name.unwrap_or_default(), alert, active));
-    }
-
-    fn alerts_over(&self, id: Id, alerts: &[Value]) {
-        for alert in alerts {
-            self.show_alert(id, alert, false);
-        }
-    }
-
-    /// Ask vo-notify what holds on this printer, for as long as a paired printer wants to know. It answers once
-    /// something changed.
-    pub fn follow_alerts(&self) {
-        let mut since = String::new();
-        loop {
-            {
-                let mut inner = self.lock();
-                loop {
-                    let shares = inner.book.known().is_some_and(|group| group.shares(Kind::Alerts));
-                    let wanted = |peer: &Peer| {
-                        peer.told
-                            .as_ref()
-                            .is_some_and(|told| told.share.contains(&Kind::Alerts))
-                    };
-                    if shares && inner.peers.values().any(wanted) {
-                        break;
-                    }
-                    inner.alerts.clear();
-                    since.clear();
-                    inner = self.wait(inner, None);
-                }
-            }
-            let asked = Instant::now();
-            let answer = self.own_alerts(&since);
-            let token = answer.as_ref().and_then(|answer| answer["state"].as_str());
-            let known = token.is_some_and(|token| token == since);
-            match (&answer, token) {
-                (Some(answer), Some(token)) if !known => {
-                    since = token.to_string();
-                    let list = answer["alerts"].as_array().into_iter().flatten();
-                    let alerts: Vec<Value> = list.filter_map(alert).take(MAX_ALERTS).collect();
-                    let mut inner = self.lock();
-                    if inner.alerts != alerts {
-                        inner.alerts = alerts;
-                        inner.peers.values_mut().for_each(Peer::soon);
-                        self.bell.notify_all();
-                    }
-                }
-                // Nothing new, which took it a while to say.
-                (Some(_), Some(_)) if asked.elapsed() >= clock::seconds(GAP) => {}
-                (Some(_), Some(_)) => std::thread::sleep(clock::seconds(GAP)),
-                _ => std::thread::sleep(clock::seconds(GAP_FAILED)),
-            }
-        }
     }
 }
 
+fn refusal() -> Reply {
+    Reply::json(403, &json!({"message": "This printer isn't paired with yours."}))
+}
+
 /// An alert of a paired printer as the pages get it.
-pub fn shown(id: Id, name: String, alert: &Value, active: bool) -> Value {
+pub fn shown(id: Id, name: String, alert: &Value) -> Value {
     json!({"id": alert["id"], "printer": id.to_string(), "name": name, "event": alert["event"],
-           "message": alert["message"], "active": active})
+           "message": alert["message"]})
 }

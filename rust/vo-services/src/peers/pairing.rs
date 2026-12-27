@@ -4,8 +4,8 @@
 //!    hash of its public key ([`Asking::new`]).
 //! 2. The asked printer answers with who it is, its group, and a public key it just made ([`Asked::new`]).
 //! 3. The asking printer sends its public key, which has to have that hash ([`Asked::finish`]).
-//! 4. Both make the six digits from everything sent in these steps, and their key from the X25519 agreement and the
-//!    same. Everything after that is sealed with the key.
+//! 4. Both make the six digits from everything sent in these steps, their own Ed25519 keys included, and their key from
+//!    the X25519 agreement and the same. Everything after that is sealed with the key.
 //!
 //! A device in between that puts its own keys in place gets two sets of digits that differ. It has to choose its key
 //! for the asking printer while it knows only the hash of that printer's key, and its key for the asked printer before
@@ -27,7 +27,7 @@ use vo_common::clock;
 
 use super::find::Greeting;
 use super::group::{self, Accepted, Entry, Group};
-use super::seal::{self, derive, hex, same, unhex, Head, Id, Secret, Use};
+use super::seal::{self, derive, hex, same, unhex, Head, Id, Public, Secret, Use};
 use super::web::{self, Error};
 use super::{log, unix_time, Inner, Refusal, Service, PROTOCOL};
 
@@ -51,6 +51,8 @@ const WAIT: Duration = Duration::from_secs(10);
 #[derive(Clone, Debug, PartialEq)]
 pub struct About {
     pub id: Id,
+    /// Its own public key, so the digits are of that too.
+    pub public: Public,
     pub name: String,
     pub model: String,
     pub version: String,
@@ -65,7 +67,7 @@ impl About {
             .iter()
             .map(|(id, name)| json!({"id": id.to_string(), "name": name}))
             .collect();
-        json!({"protocol": PROTOCOL, "id": self.id.to_string(), "name": self.name, "model": self.model,
+        json!({"protocol": PROTOCOL, "id": self.id.to_string(), "public": hex(&self.public), "name": self.name, "model": self.model,
                "version": self.version, "group": group})
     }
 
@@ -74,13 +76,13 @@ impl About {
             return None;
         }
         let group = value["group"]
-            .as_array()
-            .filter(|group| group.len() < group::MAX_PRINTERS)?
+            .as_array()?
             .iter()
             .map(|printer| Some((Id::parse(printer["id"].as_str()?)?, group::text(&printer["name"]))))
             .collect::<Option<_>>()?;
         Some(About {
             id: Id::parse(value["id"].as_str()?)?,
+            public: unhex(value["public"].as_str()?)?,
             name: group::text(&value["name"]),
             model: group::text(&value["model"]),
             version: group::text(&value["version"]),
@@ -101,7 +103,7 @@ pub struct Agreed {
     pub secret: Secret,
 }
 
-fn hash(label: &[u8], parts: &[&[u8]]) -> [u8; 32] {
+pub fn hash(label: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     let mut context = digest::Context::new(&digest::SHA256);
     context.update(label);
     for part in parts {
@@ -117,7 +119,8 @@ fn commitment(id: Id, public: &[u8]) -> [u8; 32] {
     hash(b"valve-oil peers 1 commitment", &[&id.0, public])
 }
 
-fn key() -> (EphemeralPrivateKey, [u8; 32]) {
+/// An X25519 key made for one agreement, and its public half.
+pub fn key() -> (EphemeralPrivateKey, [u8; 32]) {
     let private = EphemeralPrivateKey::generate(&X25519, &SystemRandom::new()).expect("random numbers from the system");
     let public = private
         .compute_public_key()
@@ -305,6 +308,30 @@ impl Pairings {
                     "group": group, "digits": now.agreed.digits, "expires": now.expires, "accepted": now.accepted}))
     }
 
+    /// End a pairing nobody answered, or whose other printer went away. Returns whether one was going on.
+    pub fn watch(&mut self) -> bool {
+        let Some(now) = self.now.as_ref() else {
+            return false;
+        };
+        if now.asking.is_some() {
+            return true;
+        }
+        let name = called(&now.agreed.them);
+        if now.until <= Instant::now() && !now.accepted {
+            // The asking printer says why. Here the question goes away.
+            self.end("timeout");
+        } else if now.heard.elapsed() > clock::seconds(SILENT) {
+            // One that was accepted and took its key before it went away is in the group when it's back
+            // ([`Service::confirm`]). Without the key it asks again.
+            let shown = now.shown;
+            self.now = None;
+            if shown {
+                self.ended = Some(("unreachable", name));
+            }
+        }
+        true
+    }
+
     fn free(&self) -> bool {
         let half = self
             .asked
@@ -322,7 +349,7 @@ fn called(about: &About) -> String {
     }
 }
 
-/// The entries of `list` are those a printer named when it asked or answered.
+/// The entries of `list` are those a printer named when it asked or answered, with the public key it sent then.
 fn as_named(about: &About, list: &[Entry]) -> bool {
     let mut listed: Vec<Id> = list
         .iter()
@@ -332,7 +359,12 @@ fn as_named(about: &About, list: &[Entry]) -> bool {
     let mut named: Vec<Id> = about.all().collect();
     listed.sort();
     named.sort();
-    listed == named
+    listed == named && has_key(about, list)
+}
+
+fn has_key(about: &About, list: &[Entry]) -> bool {
+    let its = list.iter().find(|entry| entry.id == about.id);
+    its.is_some_and(|entry| entry.public == about.public && !entry.removed)
 }
 
 impl Inner {
@@ -340,6 +372,7 @@ impl Inner {
         let group = self.book.group()?;
         Ok(About {
             id: group.me,
+            public: group.signer().public(),
             name: own.name.clone(),
             model: own.model.clone(),
             version: own.version.clone(),
@@ -529,31 +562,35 @@ impl Service {
     /// The asked printer's operator accepted, and this printer is in its group from here on. False when it was cancelled
     /// here meanwhile, or why it can't be.
     fn join(&self, address: Ipv4Addr, agreed: &Agreed, list: &Value) -> Result<bool, &'static str> {
-        let entries = Entry::list(list).ok_or("changed")?;
+        let entries = Entry::list(list)
+            .filter(|list| has_key(&agreed.them, list))
+            .ok_or("changed")?;
         let them = agreed.them.id;
-        {
+        let joined = {
             let mut inner = self.lock();
             let mine = inner.pairings.now.as_ref();
             if mine.is_none_or(|now| now.agreed.secret != agreed.secret) {
                 return Ok(false);
             }
             let joined = inner.book.change(|group| {
-                group.merge(&entries);
+                let merged = group.merge(&entries);
                 group.pair(them, agreed.secret.clone());
                 if let Some(member) = group.printer_mut(them) {
                     // The key was checked here, with the digits.
                     member.address = Some(address);
                     member.version = agreed.them.version.clone();
                 }
+                merged
             });
-            if let Err(why) = joined {
+            inner.pairings.now.take_if(|_| joined.is_ok());
+            joined.map_err(|why| {
                 log(&why);
-                return Err("unsaved");
-            }
-            inner.pairings.now = None;
-        }
+                "unsaved"
+            })?
+        };
         log(&format!("Paired with {address}"));
         self.group_changed();
+        self.may_be_at(joined);
         Ok(true)
     }
 
@@ -754,31 +791,6 @@ impl Service {
             inner.pairings.ignore(pairing.agreed.them.id, pairing.from);
         }
     }
-
-    /// End a pairing nobody answered, or whose other printer went away. Returns whether one is going on.
-    pub fn watch_pairing(&self) -> bool {
-        let mut inner = self.lock();
-        let Some(now) = inner.pairings.now.as_ref() else {
-            return false;
-        };
-        if now.asking.is_some() {
-            return true;
-        }
-        let name = called(&now.agreed.them);
-        if now.until <= Instant::now() && !now.accepted {
-            // The asking printer says why. Here the question goes away.
-            inner.pairings.end("timeout");
-        } else if now.heard.elapsed() > clock::seconds(SILENT) {
-            // One that was accepted and took its key before it went away is in the group when it's back
-            // ([`Service::confirm`]). Without the key it asks again.
-            let shown = now.shown;
-            inner.pairings.now = None;
-            if shown {
-                inner.pairings.ended = Some(("unreachable", name));
-            }
-        }
-        true
-    }
 }
 
 fn full() -> String {
@@ -797,6 +809,7 @@ mod tests {
     fn about(name: &str) -> About {
         About {
             id: Id::new(),
+            public: seal::random(),
             name: name.into(),
             model: "max4".into(),
             version: "26.12.30.1".into(),
@@ -833,8 +846,8 @@ mod tests {
             let as_one = Asking::new(&one);
             let asked = Asked::new(&two, as_one.ask()).unwrap();
             let as_two = Asked::new(&two, asking.ask()).unwrap();
-            let (_, first) = asking.finish(one.id, &as_two.answer().to_vec()).unwrap();
-            let (reveal, _) = as_one.finish(one.id, &asked.answer().to_vec()).unwrap();
+            let (_, first) = asking.finish(one.id, as_two.answer()).unwrap();
+            let (reveal, _) = as_one.finish(one.id, asked.answer()).unwrap();
             let second = asked.finish(&reveal).unwrap();
             assert_ne!(first.secret, second.secret);
             same += usize::from(first.digits == second.digits);
@@ -851,14 +864,21 @@ mod tests {
             .unwrap()
             .replace("Max 4", "Max 5");
         let asked = Asked::new(&two, ask.as_bytes()).unwrap();
-        let (reveal, first) = asking.finish(one.id, &asked.answer().to_vec()).unwrap();
+        let (reveal, first) = asking.finish(one.id, asked.answer()).unwrap();
         let second = asked.finish(&reveal).unwrap();
         assert_ne!(first.secret, second.secret);
         assert_ne!(first.digits, second.digits);
+        // Another key of its own.
+        let asking = Asking::new(&one);
+        let mut ask: Value = serde_json::from_slice(asking.ask()).unwrap();
+        ask["public"] = json!(hex(&seal::random::<32>()));
+        let asked = Asked::new(&two, ask.to_string().as_bytes()).unwrap();
+        let (reveal, first) = asking.finish(one.id, asked.answer()).unwrap();
+        assert_ne!(first.digits, asked.finish(&reveal).unwrap().digits);
         // A key that isn't the one the hash was of.
         let (asking, other) = (Asking::new(&one), Asking::new(&one));
         let asked = Asked::new(&two, asking.ask()).unwrap();
-        let (reveal, _) = other.finish(one.id, &asked.answer().to_vec()).unwrap();
+        let (reveal, _) = other.finish(one.id, asked.answer()).unwrap();
         assert!(asked.finish(&reveal).is_none());
         // A key that agrees on the same secret with every other.
         let asked = Asked::new(&two, Asking::new(&one).ask()).unwrap();
@@ -877,6 +897,7 @@ mod tests {
             ("protocol", json!(2)),
             ("id", json!("x")),
             ("commitment", json!("00")),
+            ("public", json!("00")),
             ("group", json!(null)),
             ("group", json!([{"id": 5}])),
         ] {

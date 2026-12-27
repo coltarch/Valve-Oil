@@ -58,8 +58,8 @@ class FindingCase(PeersCase):
         status, state = one.ui("POST", f"found/{found[0]['id']}/dismiss")
         self.assertEqual((status, state["found"][0]["offer"]), (200, False))
         one.restart()
-        one.announce(PLUS5)
-        self.assertFalse(until(lambda: one.state()["found"], "finding it again")[0]["offer"])
+        found = until(lambda: one.announce(PLUS5) or one.state()["found"], "finding it again")
+        self.assertFalse(found[0]["offer"])
 
     def test_a_stock_printer_and_other_packets_arent_shown(self) -> None:
         one = self.printer(MAX4)
@@ -298,8 +298,8 @@ class ReleaseCase(PeersCase):
         kept.write_bytes(self.ARCHIVE)
 
     def get(self, printer: PeerPrinter) -> tuple[int, dict, bytes]:
-        return printer.request("GET", f"/release/{self.checksum}", headers={"Host": f"127.0.0.1:{printer.ports[7140]}"},
-                               raw=True)
+        headers = {"Host": f"127.0.0.1:{printer.ports[7140]}", "Connection": "close"}
+        return printer.request("GET", f"/release/{self.checksum}", headers=headers, raw=True)
 
     def test_copied_from_the_printer_that_has_it(self) -> None:
         one, other = self.two()

@@ -1,4 +1,5 @@
-//! The `events` WebSocket, which sends the pages and the VO screen the state at each change, and alerts as they come.
+//! The `events` WebSocket, which sends the pages and the VO screen the state at each change, and the other printers'
+//! alerts as they come and when they're over.
 
 use std::io::Write;
 use std::net::{Shutdown, TcpStream};
@@ -31,8 +32,9 @@ struct Page {
 struct Pages {
     pages: Vec<Page>,
     next: u64,
-    /// The state last sent.
+    /// The state and the alerts that hold, as they were last sent.
     state: Value,
+    alerts: Vec<Value>,
 }
 
 #[derive(Default)]
@@ -56,6 +58,34 @@ impl Pages {
             kept
         });
     }
+
+    fn update(&mut self, state: Value, alerts: Vec<Value>) {
+        if self.state != state {
+            self.send(&json!({"type": "state", "state": state}));
+            self.state = state;
+        }
+        if self.alerts != alerts {
+            let before = std::mem::replace(&mut self.alerts, alerts.clone());
+            for alert in before.iter().filter(|alert| !holds(alert, &alerts)) {
+                self.send(&message(alert, false));
+            }
+            for alert in alerts.iter().filter(|alert| !holds(alert, &before)) {
+                self.send(&message(alert, true));
+            }
+        }
+    }
+}
+
+fn holds(alert: &Value, alerts: &[Value]) -> bool {
+    alerts
+        .iter()
+        .any(|other| other["id"] == alert["id"] && other["printer"] == alert["printer"])
+}
+
+fn message(alert: &Value, active: bool) -> Value {
+    let mut alert = alert.clone();
+    alert["active"] = json!(active);
+    json!({"type": "alert", "alert": alert})
 }
 
 impl Hub {
@@ -63,19 +93,12 @@ impl Hub {
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Send the state `made` gives when it isn't what was sent last. It is made here, so an earlier one is never sent
-    /// after a later one.
-    pub fn state(&self, made: impl FnOnce() -> Value) {
+    /// Send what is new in the state and the alerts that `made` gives. They're made here, so earlier ones are never sent
+    /// after later ones.
+    pub fn show(&self, made: impl FnOnce() -> (Value, Vec<Value>)) {
         let mut pages = self.lock();
-        let state = made();
-        if pages.state != state {
-            pages.send(&json!({"type": "state", "state": state}));
-            pages.state = state;
-        }
-    }
-
-    pub fn alert(&self, alert: &Value) {
-        self.lock().send(&json!({"type": "alert", "alert": alert}));
+        let (state, alerts) = made();
+        pages.update(state, alerts);
     }
 
     /// Serve a page until it leaves, starting with the state and alerts `first` gives.
@@ -90,11 +113,11 @@ impl Hub {
             if pages.pages.len() >= MAX_PAGES {
                 return;
             }
-            // Made while no other state can be sent, so a page never gets an earlier one after a later one.
             let (state, alerts) = first();
-            let _ = messages.try_send(frame(&json!({"type": "state", "state": state})));
-            for alert in alerts.iter().take(WAITING / 2) {
-                let _ = messages.try_send(frame(&json!({"type": "alert", "alert": alert})));
+            pages.update(state, alerts);
+            let _ = messages.try_send(frame(&json!({"type": "state", "state": pages.state})));
+            for alert in pages.alerts.iter().take(WAITING / 2) {
+                let _ = messages.try_send(frame(&message(alert, true)));
             }
             pages.next += 1;
             let id = pages.next;

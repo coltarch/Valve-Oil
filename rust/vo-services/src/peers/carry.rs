@@ -1,8 +1,9 @@
 //! Carrying changes between this printer's owners ([`super::owner`]) and the other printers.
 //!
-//! An owner numbers the changes it stored in a log, whoever made them. Every message between two printers says how far
-//! each one's logs go ([`Carrier::heads`]), and a printer that is behind asks for what follows the last change it has, a
-//! page at a time. So a change passes through any printer that has it to one that never meets the printer that made it.
+//! An owner numbers the changes it stored in a log, whoever made them. Each printer tells the others how far its logs go
+//! ([`Carrier::head`]), and one that reads its logs asks for what follows the last change it has, a page at a time. What
+//! came from several printers goes to the owner in one call, so it's stored in one write. A change passes through any
+//! printer that has it to one that never meets the printer that made it.
 //!
 //! How far each printer's logs were read is kept in a file of this service's own, so the owners' databases change only
 //! with what they hold. The file may be older than what was read, or gone. Then changes are taken again, which changes
@@ -12,7 +13,7 @@
 //! from the start. When that happens with the last change of its own that this service saw, every printer's logs are read
 //! again from the start too. The same goes for a kind that is shared anew ([`Carrier::shared_since`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
@@ -24,8 +25,6 @@ use super::owner::{Answer, Owner, Refused, PAGE};
 use super::seal::Id;
 use super::{log, Kind};
 
-/// How long an owner's last number serves, in seconds, while the printers of a group all ask within a minute.
-const HEAD_SERVES: f64 = 5.0;
 /// The least time between two writes of what was read, in seconds.
 const SAVE_GAP: f64 = 300.0;
 const MAX_FILE: u64 = 1024 * 1024;
@@ -65,8 +64,8 @@ struct Marks {
     changed: Option<Instant>,
 }
 
-/// An owner's last number, or that it has none now, and when it was asked.
-type Asked = (Result<Mark, Refused>, Instant);
+/// An owner's last number, or that it has none now.
+type Asked = Result<Mark, Refused>;
 
 pub struct Carrier {
     path: PathBuf,
@@ -77,19 +76,26 @@ pub struct Carrier {
 }
 
 /// An owner's answer to [`Owner::changes`] as this service needs it.
-struct Page {
-    mark: Mark,
+pub struct Page {
+    pub mark: Mark,
     /// The number the page follows.
     from: Option<u64>,
-    changes: Value,
-    more: bool,
+    changes: Vec<Value>,
+    pub more: bool,
 }
 
-fn page(answer: &Value) -> Option<Page> {
+/// A page of another printer's log, and how far it was read before.
+pub struct Read {
+    pub printer: Id,
+    pub before: Option<Mark>,
+    pub page: Page,
+}
+
+pub fn page(answer: &Value) -> Option<Page> {
     Some(Page {
         mark: Mark::parse(answer)?,
         from: answer["from"].as_u64(),
-        changes: answer["changes"].as_array().map(|_| answer["changes"].clone())?,
+        changes: answer["changes"].as_array()?.clone(),
         more: answer["more"].as_bool().unwrap_or(false),
     })
 }
@@ -125,27 +131,19 @@ impl Carrier {
         Some(head.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
-    /// The owner's log changed, so it's asked again.
-    pub fn changed(&self, kind: Kind) {
-        if let Some(mut asked) = self.asked(kind) {
-            *asked = None;
-        }
-    }
-
-    /// How far this printer's log of `kind` goes.
-    pub fn head(&self, kind: Kind) -> Result<Mark, Refused> {
+    /// How far this printer's log of `kind` went when it was last looked at.
+    pub fn head(&self, kind: Kind) -> Asked {
         let mut asked = self.asked(kind).ok_or_else(odd)?;
-        if let Some((head, at)) = asked.as_ref() {
-            if at.elapsed() < clock::seconds(HEAD_SERVES) {
-                return head.clone();
-            }
-        }
-        let head = self.look(kind);
-        *asked = Some((head.clone(), Instant::now()));
-        head
+        asked.get_or_insert_with(|| self.ask_head(kind)).clone()
     }
 
-    fn look(&self, kind: Kind) -> Result<Mark, Refused> {
+    /// The same, asked now.
+    pub fn look(&self, kind: Kind) -> Asked {
+        let mut asked = self.asked(kind).ok_or_else(odd)?;
+        asked.insert(self.ask_head(kind)).clone()
+    }
+
+    fn ask_head(&self, kind: Kind) -> Asked {
         let known = self.marks().own.get(&kind).cloned();
         let owner = self.owner(kind).ok_or_else(odd)?;
         let (log_known, last) = known
@@ -184,33 +182,37 @@ impl Carrier {
         self.marks().read.get(&(printer, kind)).cloned()
     }
 
-    /// Give the owner a page another printer sent. Returns whether there is more, and whether anything was new.
-    pub fn take(&self, printer: Id, kind: Kind, answer: &Value) -> Result<(bool, bool), Refused> {
-        let page = page(answer).ok_or_else(odd)?;
-        let before = self.read(printer, kind);
+    /// Give the owner pages of other printers' logs in one call. Returns whether anything in them was new.
+    pub fn take(&self, kind: Kind, pages: Vec<Read>) -> Result<bool, Refused> {
+        // The same change often comes from more than one.
+        let mut seen = BTreeSet::new();
+        let mut changes = Vec::new();
+        for change in pages.iter().flat_map(|read| &read.page.changes) {
+            if seen.insert(change.to_string()) {
+                changes.push(change.clone());
+            }
+        }
         let mut new = false;
-        if page.changes.as_array().is_some_and(|changes| !changes.is_empty()) {
-            let taken = self
-                .owner(kind)
-                .ok_or_else(odd)?
-                .take(&printer.to_string(), page.changes)?;
+        if let (Some(first), false) = (pages.first(), changes.is_empty()) {
+            let owner = self.owner(kind).ok_or_else(odd)?;
+            let taken = owner.take(&first.printer.to_string(), Value::Array(changes))?;
             new = ["taken", "waiting"]
                 .iter()
                 .any(|count| taken[count].as_u64().unwrap_or(0) > 0);
         }
         if new {
             // Asked now, so an earlier database put back since the last look is noticed before its log goes on.
-            self.changed(kind);
-            self.head(kind)?;
+            self.look(kind)?;
         }
         let mut marks = self.marks();
-        if marks.read.get(&(printer, kind)) != before.as_ref() {
-            // Meanwhile it was set to start again.
-            return Ok((true, new));
+        for Read { printer, before, page } in pages {
+            // Unless it was set to start again meanwhile.
+            if marks.read.get(&(printer, kind)) == before.as_ref() {
+                marks.read.insert((printer, kind), page.mark);
+            }
         }
-        marks.read.insert((printer, kind), page.mark);
         marks.changed.get_or_insert_with(Instant::now);
-        Ok((page.more, new))
+        Ok(new)
     }
 
     /// Read the logs of each kind that is shared anew from the start, as in a first pairing.
@@ -228,7 +230,7 @@ impl Carrier {
     }
 
     /// Forget the printers that aren't in the group any more.
-    pub fn keep_only(&self, printers: &[Id]) {
+    pub fn keep_only(&self, printers: &BTreeSet<Id>) {
         let mut marks = self.marks();
         let before = marks.read.len();
         marks.read.retain(|(printer, _), _| printers.contains(printer));
@@ -334,7 +336,7 @@ impl Marks {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::group::tests::folder;
     use super::*;
     use std::sync::Arc;
@@ -342,19 +344,21 @@ mod tests {
     /// An owner whose items are numbers, with its log as `share` keeps one: the items, and the numbering's names, each
     /// with the number it began after.
     #[derive(Clone, Default)]
-    struct Kept {
+    pub struct Kept {
         items: Vec<u64>,
         runs: Vec<(String, usize)>,
     }
 
     #[derive(Default)]
-    struct Numbers {
-        kept: Mutex<Kept>,
+    pub struct Numbers {
+        pub kept: Mutex<Kept>,
         started: std::sync::atomic::AtomicBool,
+        /// How many changes each call to take some gave.
+        given: Mutex<Vec<usize>>,
     }
 
     impl Numbers {
-        fn add(&self, item: u64) {
+        pub fn add(&self, item: u64) {
             let mut kept = self.kept.lock().unwrap();
             if !self.started.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 let began = kept.items.len();
@@ -363,14 +367,14 @@ mod tests {
             kept.items.push(item);
         }
 
-        fn items(&self) -> Vec<u64> {
+        pub fn items(&self) -> Vec<u64> {
             let mut items = self.kept.lock().unwrap().items.clone();
             items.sort();
             items
         }
 
         /// The service starts again, with an earlier copy of what it kept if there is one.
-        fn restart(&self, earlier: Option<Kept>) {
+        pub fn restart(&self, earlier: Option<Kept>) {
             if let Some(earlier) = earlier {
                 *self.kept.lock().unwrap() = earlier;
             }
@@ -400,6 +404,7 @@ mod tests {
 
         fn take(&self, _from: &str, changes: Value) -> Answer {
             let mut taken = 0;
+            self.given.lock().unwrap().push(changes.as_array().unwrap().len());
             for item in changes.as_array().unwrap().iter().filter_map(Value::as_u64) {
                 if !self.items().contains(&item) {
                     self.add(item);
@@ -443,17 +448,45 @@ mod tests {
     /// `to` reads what it hasn't of `from`. Returns the pages it took.
     fn pull(to: &Side, from: &Side) -> usize {
         const KIND: Kind = Kind::Filaments;
-        to.carrier.changed(KIND);
-        from.carrier.changed(KIND);
-        to.carrier.head(KIND).unwrap();
+        to.carrier.look(KIND).unwrap();
         let mut pages = 0;
-        while to.carrier.read(from.id, KIND) != Some(from.carrier.head(KIND).unwrap()) {
-            let answer = from.carrier.give(KIND, to.carrier.read(from.id, KIND)).unwrap();
-            to.carrier.take(from.id, KIND, &answer).unwrap();
+        while to.carrier.read(from.id, KIND) != Some(from.carrier.look(KIND).unwrap()) {
+            let read = read(to, from);
+            to.carrier.take(KIND, vec![read]).unwrap();
             pages += 1;
             assert!(pages < 50, "it never ends");
         }
         pages
+    }
+
+    fn read(to: &Side, from: &Side) -> Read {
+        let before = to.carrier.read(from.id, Kind::Filaments);
+        let answer = from.carrier.give(Kind::Filaments, before.clone()).unwrap();
+        Read {
+            printer: from.id,
+            before,
+            page: page(&answer).unwrap(),
+        }
+    }
+
+    #[test]
+    fn what_came_from_several_printers_is_stored_in_one_call() {
+        let (one, two, three) = (side("reader"), side("first"), side("second"));
+        for item in 0..3 {
+            two.owner.add(item);
+            three.owner.add(item);
+        }
+        assert!(one
+            .carrier
+            .take(Kind::Filaments, vec![read(&one, &two), read(&one, &three)])
+            .unwrap());
+        assert_eq!(*one.owner.given.lock().unwrap(), [3]);
+        for from in [&two, &three] {
+            assert_eq!(
+                one.carrier.read(from.id, Kind::Filaments),
+                Some(from.carrier.head(Kind::Filaments).unwrap())
+            );
+        }
     }
 
     #[test]
@@ -554,14 +587,13 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_that_isnt_a_page_is_refused() {
-        let one = side("odd");
+    fn an_answer_that_isnt_a_page_is_none() {
         for answer in [
             json!({"log": "x"}),
             json!({"log": 5, "last": 1, "changes": []}),
             json!(null),
         ] {
-            assert!(one.carrier.take(Id::new(), Kind::Filaments, &answer).is_err());
+            assert!(page(&answer).is_none());
         }
     }
 
