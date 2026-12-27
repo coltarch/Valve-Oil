@@ -328,14 +328,14 @@ class InsertTests(checks.FlowTestCase):
                 hardware = printer.vendor.hardware
                 for slot in ("slot0", "slot1", "slot3"):
                     hardware.place(slot, INSERT_TIP)
-                # QIDI's INIT_GLOBALS sends INIT_RFID_READ 5 s after Klipper is ready, before a test can put
-                # filament in, so the test sends it as that macro does. A running install's marker skips it.
+                # Valve Oil sends _VO_BOX_START_UP 7 s after Klipper is ready, before a test can put filament in, so
+                # the test sends it again. A running install's marker skips the read.
                 skipped, rfid.start_up_read_skipped = rfid.start_up_read_skipped, lambda: True
-                printer.command("INIT_RFID_READ")
+                printer.command("_VO_BOX_START_UP")
                 self.assertEqual(printer.vendor.rfid_reads, [])
                 self.assertIn("start-up Box tag read is skipped", printer.responses.lines[-1])
                 rfid.start_up_read_skipped = skipped
-                printer.command("INIT_RFID_READ")
+                printer.command("_VO_BOX_START_UP")
 
                 self.assertEqual(printer.vendor.rfid_reads, ["slot0", "slot3"])
                 self.assertEqual(moves(printer, "slot1"), [])

@@ -57,6 +57,16 @@ describe('voPrinterWarnings', () => {
     expect(voPrinterWarnings({ warnings: [{ ...board, url }] })).toEqual([kept ? { ...board, url } : board])
   })
 
+  it.each([
+    ['keeps', '26.12.27.1', true],
+    ['drops', '', false],
+    ['drops', true, false]
+  ])('%s the release to install again %j', (_, reinstall, kept) => {
+    const warning = { id: 'valve_oil_release_waiting', level: 'warning', title: 'Valve Oil needs to be installed again.', message: '' }
+
+    expect(voPrinterWarnings({ warnings: [{ ...warning, reinstall }] })).toEqual([kept ? { ...warning, reinstall } : warning])
+  })
+
   it('shows a repeated id once', () => {
     expect(voPrinterWarnings({ warnings: [inputShaperOff, { ...inputShaperOff, title: 'Again' }] }))
       .toEqual([inputShaperOff])

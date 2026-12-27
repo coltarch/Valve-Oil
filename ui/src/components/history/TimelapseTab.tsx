@@ -324,7 +324,7 @@ function FilesCard() {
           )}
           <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3 wide:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
             {items.map((it) => (
-              <FileTile key={it.key} item={it} selected={selected.has(it.key)} selecting={picked.length > 0} onSelect={(on, shift) => select(it.key, on, shift)} onOpen={() => (it.kind === 'archive' || it.kind === 'other' ? downloadFile('timelapse', it.file.path) : setOpen(it))} />
+              <FileTile key={it.key} item={it} selected={selected.has(it.key)} onSelect={(on, shift) => select(it.key, on, shift)} onOpen={() => (it.kind === 'archive' || it.kind === 'other' ? downloadFile('timelapse', it.file.path) : setOpen(it))} />
             ))}
           </div>
         </div>
@@ -363,11 +363,11 @@ async function remove(items: TimelapseItem[]) {
   return true
 }
 
-function FileTile({ item, selected, selecting, onSelect, onOpen }: { item: TimelapseItem; selected: boolean; selecting: boolean; onSelect: (on: boolean, shift: boolean) => void; onOpen: () => void }) {
+function FileTile({ item, selected, onSelect, onOpen }: { item: TimelapseItem; selected: boolean; onSelect: (on: boolean, shift: boolean) => void; onOpen: () => void }) {
   const [broken, setBroken] = useState(false)
   const Icon = item.kind === 'archive' ? Archive : item.kind === 'image' ? ImageIcon : Film
   return (
-    <div className={`group relative overflow-hidden rounded-xl well ${selected ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`}>
+    <div className={`relative overflow-hidden rounded-xl well ${selected ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`}>
       <button className="group/open relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'tune.phase.open_named', { name: item.title })}>
         {item.poster && !broken ? <img src={fileUrl(item.poster.path)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} /> : <Icon size={30} />}
         {item.kind === 'video' && (
@@ -376,7 +376,7 @@ function FileTile({ item, selected, selecting, onSelect, onOpen }: { item: Timel
           </span>
         )}
       </button>
-      <CardCheck checked={selected} shown={selecting} onChange={onSelect} label={t('common.select_named', { name: item.title })} />
+      <CardCheck checked={selected} onChange={onSelect} label={t('common.select_named', { name: item.title })} />
       <div className="flex items-start gap-2 p-2.5">
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold" title={item.file.path}>
