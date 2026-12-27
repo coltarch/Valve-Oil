@@ -468,7 +468,9 @@ impl Step {
                 // Kept by its look and where it sits inside a pixel, not where it is: a scrolling column of spools
                 // moves by whole pixels, and each is drawn once rather than in every frame of the scroll.
                 let bounds = self.bounds(c.fonts);
-                let (fx, fy) = (s.cx - s.cx.floor(), s.cy - s.cy.floor());
+                // On the smaller panel a scroll lands anywhere in a pixel, so that's taken to a quarter of one.
+                let within = |v: f32| ((v - v.floor()) * 4.0).round() / 4.0;
+                let (fx, fy) = (within(s.cx), within(s.cy));
                 let (kx, ky) = (s.cx.floor() as i32 - bounds.x, s.cy.floor() as i32 - bounds.y);
                 let mut h = crate::gfx::hash::FxHasher::default();
                 "spool".hash(&mut h);
