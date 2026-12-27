@@ -228,6 +228,7 @@
     "remove": "移除预设",
     "empty": "还没有预设。为每种打印的材料添加一个，例如 PLA 或 PETG。",
     "remove_confirm": "确定要移除预设 {{name}} 吗？",
+    "removed": "此预设已被移除。",
     "sets_nothing": "不设置任何项",
     "move_up": "上移",
     "move_down": "下移",

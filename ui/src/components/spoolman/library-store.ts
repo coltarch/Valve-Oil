@@ -1,7 +1,7 @@
 // The spools the Box's slots and the external spool have from the printer's library, for the Box and External spool
 // cards. Only these are read, by number, and Moonraker sends their changes. The library can hold any number of spools,
 // so nothing here reads the rest (SpoolList.tsx reads a page at a time).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { createStore, patcher, useStore } from '../../lib/store'
 import { record } from '../../lib/json'
 import { client, printer, runGcode, usePrinter, type PrinterState } from '../../state/printer'
@@ -145,16 +145,36 @@ export function useSpoolSlots(): ReadonlyMap<number, number> {
   return useMemo(() => new Map([...(slotSpools(status, 'library')?.spools ?? [])].map(([slot, id]) => [id, slot])), [status])
 }
 
-/** A spool opened from the list of them, as it changes. One deleted meanwhile stays as it was, and its next change is refused. */
-export function useOpenSpool(spool: Spool | null): Spool | null {
+/** A spool opened from the list of them, as it changes. `onDeleted` is called once it's deleted, here or elsewhere. */
+export function useOpenSpool(spool: Spool | null, onDeleted: () => void): Spool | null {
   const [latest, setLatest] = useState(spool)
+  const id = spool?.id
+  const take = useEffectEvent((now: unknown) => (now === null ? onDeleted() : isSpool(now) && setLatest(toSpool(now))))
   useEffect(() => {
-    const off = client.on('notify_vo_spool_library_changed', ([event]) => {
-      const change = spoolChange(event)
-      if (change?.spool) setLatest((s) => (s?.id === change.id ? toSpool(change.spool) : s))
-    })
-    return () => void off()
-  }, [])
+    if (id == null) return
+    let { server } = printer.get()
+    let closed = false
+    const off = [
+      client.on('notify_vo_spool_library_changed', ([event]) => {
+        const change = spoolChange(event)
+        if (change?.id === id) take(change.spool)
+      }),
+      printer.subscribe(() => {
+        if (printer.get().server === server) return
+        server = printer.get().server
+        // A new connection to Moonraker can have missed changes.
+        if (!server) return
+        libraryProxy('GET', `/v1/spool/${id}`).then(
+          (now) => closed || take(now),
+          () => {},
+        )
+      }),
+    ]
+    return () => {
+      closed = true
+      off.forEach((stop) => stop())
+    }
+  }, [id])
   return latest
 }
 

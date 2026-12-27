@@ -45,10 +45,9 @@ export function PairingDialog({ pairing, onClose }: { pairing: Pairing; onClose:
 export function PairingQuestion({ pairing, answering: { error, setError } }: Answering) {
   const peers = usePeers()
   if (!peers) return null
-  const { side, printer, digits } = pairing
+  const { side, printer, digits, share } = pairing
   const group = wholeGroup(peers, pairing)
   const many = group.length > 2
-  const shared = SHARE_KINDS.filter((kind) => peers.share[kind])
   return (
     <div className="grid grid-cols-1 gap-3">
       <ErrorNotice error={error} onClose={() => setError('')} />
@@ -67,7 +66,7 @@ export function PairingQuestion({ pairing, answering: { error, setError } }: Ans
         {many && <>{t('printers.pairing.all', { names: listAnd(group) })} </>}
         {t(many ? 'printers.pairing.control_all' : 'printers.pairing.control')}
       </div>
-      {shared.length > 0 && <div className="text-ink-2">{t('printers.pairing.shared', { kinds: kindNames(shared), place: `${t('app.nav.settings')} → ${t('settings.sections.printers.label')}` })}</div>}
+      {share.length > 0 && <div className="text-ink-2">{t('printers.pairing.shared', { kinds: kindNames(share), place: `${t('app.nav.settings')} → ${t('settings.sections.printers.label')}` })}</div>}
     </div>
   )
 }

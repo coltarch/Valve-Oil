@@ -75,7 +75,9 @@ export function install(fake) {
   const peer = (p, more = {}) => ({ ...p, online: true, state: 'idle', progress: null, last_seen: Math.floor(Date.now() / 1000), update_needed: null, ...more })
   const state = () => ({
     id: self.id, name: self.name, model: self.model, color: self.color, ...doing(),
-    share, printers: sc.printers, found: sc.found, pairing: sc.pairing, ended: sc.ended,
+    share, printers: sc.printers, found: sc.found, ended: sc.ended,
+    // What both printers have on, from when the digits are there. The other one has everything on.
+    pairing: sc.pairing && { ...sc.pairing, share: sc.pairing.digits ? KINDS.filter((kind) => share[kind]) : [] },
     questions: Object.fromEntries(Object.entries(sc.questions).map(([kind, list]) => [kind, list.length]).filter(([, n]) => n)),
     not_shared: sc.notShared,
   })
