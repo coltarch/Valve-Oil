@@ -20,6 +20,7 @@ import {
   Info,
   LayoutGrid,
   List,
+  ListChecks,
   ListPlus,
   Lock,
   Pencil,
@@ -523,7 +524,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
               key={e.path}
               {...dragRow(e)}
               {...dropOn(e.path)}
-              className={`group flex items-center gap-2.5 rounded-xl bg-surface py-1 pr-1 pl-3 shadow-[var(--shadow-card)] ${selected.has(e.path) || dropDir === e.path ? 'shadow-[0_0_0_2px_var(--accent)]!' : ''}`}
+              className={`flex items-center gap-2.5 rounded-xl bg-surface py-1 pr-1 pl-3 shadow-[var(--shadow-card)] ${selected.has(e.path) || dropDir === e.path ? 'shadow-[0_0_0_2px_var(--accent)]!' : ''}`}
               onContextMenu={onMenu(e)}
             >
               {check(e)}
@@ -550,13 +551,12 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                   count={historyOf(e.path, e.modified)?.count ?? 0}
                   onOpen={() => open(e)}
                   selected={selected.has(e.path)}
-                  selecting={picked.length > 0}
                   onSelect={(on, shift) => select(e.path, on, shift)}
                   onMenu={(x, y) => openMenu(e, x, y)}
                 />
               </div>
             ) : (
-              <div key={e.path} {...dragRow(e)} className={`group relative rounded-xl ${selected.has(e.path) ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`} onContextMenu={onMenu(e)}>
+              <div key={e.path} {...dragRow(e)} className={`relative rounded-xl ${selected.has(e.path) ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`} onContextMenu={onMenu(e)}>
                 <button className="flex h-full w-full flex-col items-stretch overflow-hidden rounded-xl border-0 bg-surface p-0 text-left text-inherit shadow-[var(--shadow-card)] hover:shadow-[0_0_0_1px_var(--line-strong)]" onClick={(ev) => open(e, ev.clientX, ev.clientY)}>
                   <div className="grid aspect-[4/3] place-items-center overflow-hidden border-b border-line bg-inset">{isImage(e.name) ? <img src={client.fileUrl(root, e.path)} alt="" loading="lazy" className="max-h-[85%] max-w-[85%] object-contain" /> : <EntryIcon entry={e} size={34} />}</div>
                   <div className="grid gap-0.5 px-3 py-2.5">
@@ -568,7 +568,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                     </span>
                   </div>
                 </button>
-                <CardCheck checked={selected.has(e.path)} shown={picked.length > 0} onChange={(on, shift) => select(e.path, on, shift)} label={t('common.select_named', { name: e.name })} />
+                <CardCheck checked={selected.has(e.path)} onChange={(on, shift) => select(e.path, on, shift)} label={t('common.select_named', { name: e.name })} />
                 {more(e, 'iconbtn absolute top-1.5 right-1.5 h-7 w-7 bg-surface/90 shadow-[0_0_0_1px_var(--line)]', 15)}
               </div>
             ),
@@ -584,12 +584,18 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   return (
     <Card className="relative">
       <div className="relative flex flex-col gap-3" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(e) => hasFiles(e.dataTransfer) && !props.readonly && e.preventDefault()} onDrop={onDrop}>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-h-8 flex-wrap items-center gap-2">
           <Crumbs label={label} path={path} dirHref={dirHref} drop={dropOn} dropping={dropDir} />
-          <span className="text-[12px] font-semibold text-ink-3">
+          <span className="text-[12px] font-semibold text-ink-3 max-[359px]:hidden">
             {loading && <Spinner size={12} className="mr-1.5 align-[-2px]" />}
             {q ? t('files.browser.found', { count: entries.length }) : dir ? t('files.browser.items', { count: entries.length }) : ''}
           </span>
+          {/* The table has it in its header. */}
+          {!(wide && view === 'list') && !error && picked.length < entries.length && (
+            <button className="btn btn-sm max-sm:h-8 max-sm:w-8 max-sm:p-0" onClick={selectAll} aria-label={t('files.browser.select_all')} title={t('files.browser.select_all')}>
+              <ListChecks size={14} /> <span className="max-sm:hidden">{t('files.browser.select_all')}</span>
+            </button>
+          )}
         </div>
         {toolbar}
         {error ? <Empty>{root === 'gcodes' || !dir ? t('files.browser.open_failed', { error }) : error}</Empty> : empty ? <Empty>{q ? t('files.browser.no_results') : gcodes && !path ? t('files.browser.empty_gcodes') : t('files.browser.empty')}</Empty> : view === 'grid' ? gridBody : listBody}
