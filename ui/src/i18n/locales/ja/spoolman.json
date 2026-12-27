@@ -74,7 +74,7 @@
     "starting_weight": "開始時の重量",
     "left_label": "残量",
     "earlier": "以前のスプール",
-    "delete_title": "スプール #{{id}} を削除しますか？",
+    "delete_title": "スプール {{number}} を削除しますか？",
     "deleted": "このスプールは削除されています。",
     "no_answer": "スプールライブラリが応答しませんでした。もう一度お試しください。",
     "unavailable": "スプールライブラリを利用できません。",

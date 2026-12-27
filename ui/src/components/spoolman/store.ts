@@ -1,5 +1,6 @@
 import { createStore, patcher, useStore } from '../../lib/store'
 import { client, printer, runGcode } from '../../state/printer'
+import { printerOrigin } from '../../state/peers'
 import { RpcError } from '../../moonraker/client'
 import { t } from '../../i18n'
 import { errorText } from '../../lib/browser'
@@ -108,7 +109,7 @@ class Inventory {
     const info = proxy('/v1/info')
     const [address, version] = await Promise.allSettled([config, info])
     if (session !== this) return
-    if (address.status === 'fulfilled') patch({ url: spoolmanUrl(address.value.config?.spoolman?.server, client.httpBase) ?? null })
+    if (address.status === 'fulfilled') patch({ url: spoolmanUrl(address.value.config?.spoolman?.server, printerOrigin()) ?? null })
     if (version.status === 'fulfilled') {
       const v = version.value
       if (v && typeof v === 'object' && 'version' in v && typeof v.version === 'string') patch({ version: v.version })

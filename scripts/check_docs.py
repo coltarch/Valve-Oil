@@ -8,6 +8,8 @@
   every vo_ saved variable Valve Oil's Klipper code reads without writing is one of them or listed in STATE_VARIABLES.
 - Commands: every VO_ command, a [gcode_macro VO_...] or one a module registers, is in docs/settings.md, or listed
   in INTERNAL_COMMANDS. Commands only macros call are named _VO_.
+- Ports: every port vo-peers names (rust/vo-services/src/peers/mod.rs) is in the table under "Network and ports" in
+  docs/paired-printers.md, so an operator can let paired printers through a firewall.
 - Files and services: every vo- systemd unit and .vo_ state file the installer names is in docs/under-the-hood.md.
 """
 from __future__ import annotations
@@ -48,6 +50,11 @@ INTERNAL_COMMANDS = {
     "VO_SAVE_CONFIG_QD", "VO_UNLOAD_FILAMENT", "VO_WAIT_BED", "VO_WAIT_CHAMBER", "VO_WAIT_HOTEND",
     "VO_WIPE_AND_SCRAPE_NOZZLE", "VO_WIPE_NOZZLE_DROP",
 }
+
+# vo-peers' constants, and each port one names, alone or in an address.
+PEERS = REPO_ROOT / "rust/vo-services/src/peers/mod.rs"
+PORT_CONSTANT = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?const (\w+): ([^=;]+)=([^;]+);", re.MULTILINE)
+PORT_NUMBER = re.compile(r"(?:\d+(?:\.\d+){3}|[A-Za-z][\w.-]*|[\]}]):(\d{2,5})\b")  # after an address or a host
 
 problems: list[str] = []
 
@@ -182,6 +189,34 @@ def check_under_the_hood() -> None:
                             "listed. Add it to a row saying what it holds")
 
 
+def peer_ports(source: str) -> dict[str, str]:
+    """Each port a constant names, and the constant."""
+    ports = {}
+    for name, kind, value in PORT_CONSTANT.findall(source):
+        # A number of its own or at the end of an address, or the one in an address given as text.
+        found = re.findall(r"\d+", value.replace("_", ""))[-1:] if "u16" in kind or "SocketAddr" in kind else \
+            PORT_NUMBER.findall(value)
+        ports.update(dict.fromkeys(found, name))
+    return ports
+
+
+def check_ports() -> None:
+    page = DOCS / "paired-printers.md"
+    ports = peer_ports(PEERS.read_text(encoding="utf-8")) if PEERS.exists() else {}
+    if not ports:
+        problems.append(f"{rel(PEERS)} names no port. Keep vo-peers' ports there as constants, or point PEERS in "
+                        "scripts/check_docs.py at the file that has them")
+        return
+    text = page.read_text(encoding="utf-8") if page.exists() else ""
+    section = re.search(r"^## Network and ports$(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    table = "\n".join(re.findall(r"^\|.*$", section.group(1), re.MULTILINE)) if section else ""
+    for port, name in sorted(ports.items(), key=lambda item: int(item[0])):
+        if not re.search(rf"\b{port}\b", table):
+            problems.append(f"docs/paired-printers.md: the table under \"Network and ports\" lacks port {port} "
+                            f"({name} in {rel(PEERS)}). Add a row with its direction, what uses it, and whether it's "
+                            "encrypted")
+
+
 def main() -> int:
     check_links()
     check_history()
@@ -190,6 +225,7 @@ def main() -> int:
     check_settings(settings_md, klipper)
     check_commands(settings_md, klipper)
     check_under_the_hood()
+    check_ports()
     if problems:
         for problem in problems:
             print(problem, file=sys.stderr)

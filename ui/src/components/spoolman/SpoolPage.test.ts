@@ -6,8 +6,9 @@ import { act, button, click, render, typeInto } from '../../test/dom'
 import { PAGE_SPOOLS } from './library'
 
 const at = '2026-12-27T10:00:00Z'
-type Row = { id: number; used: number; start?: number; filament?: Record<string, unknown> }
-const view = ({ id, used, start, filament = {} }: Row) => ({
+type Row = { id: number; used: number; start?: number; filament?: Record<string, unknown>; from?: { id: string; name?: string; spool: number } }
+const view = ({ id, used, start, filament = {}, from }: Row) => ({
+  ...(from ? { started_on: from } : {}),
   id, archived: false, registered: at, first_used: at, last_used: at, used_weight: used,
   ...(start == null ? {} : { initial_weight: start, remaining_weight: Math.max(0, start - used) }),
   filament: { id, registered: at, density: 1.24, diameter: 1.75, name: 'QIDI PLA Basic', material: 'PLA', color_hex: 'FF0000', external_id: 'QFA01', vendor: { id: 1, registered: at, name: 'QIDI' }, ...filament },
@@ -240,6 +241,26 @@ it('asks before it deletes a spool', async () => {
   await p.settle()
   expect(p.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/v1/spool/1' })
   expect(p.onClose).toHaveBeenCalled()
+})
+
+it('names a spool started on another printer by that printer and its number there, and finds it by either number', async () => {
+  layout()
+  const from = { id: 'p5', name: 'Plus 5', spool: 17 }
+  const p = await start([{ id: 1, used: 5 }, { id: 4, used: 200, start: 1000, from }, { id: 6, used: 30, from: { id: 'gone', spool: 3 } }], { slot0: 4 })
+  await p.show('page')
+  expect(p.text()).toContain('Plus 5 #17')
+  expect(p.text()).not.toContain('#4')
+  await click(button(document.body, 'Delete')!)
+  expect(p.text()).toContain('Delete spool Plus 5 #17?')
+  await click([...document.querySelectorAll('button')].filter((b) => b.textContent === 'Cancel').at(-1)!)
+  await click(button(document.body, 'Earlier spools')!)
+  await p.settle()
+  // One whose printer was never known has only its number here.
+  expect(listed()).toEqual([1, 6])
+  typeInto(document.querySelector<HTMLInputElement>('input[type="search"]')!, '#17')
+  await p.settle(300)
+  // The library searches by the number on either printer.
+  expect(new URLSearchParams(p.requests.at(-1)!.query).get('search')).toBe('#17')
 })
 
 // Rows 60 px tall in a window 800 px tall, scrolled by `scroll`.
