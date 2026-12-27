@@ -2,7 +2,7 @@
 //! on the left, and the top bar with the printer's name, a status line, the clock, and Stop, with a progress line
 //! along its bottom edge during a print.
 
-use super::{control, Action, Look, Tab, View};
+use super::{control, qbox, Action, Look, Tab, View};
 use crate::data::format;
 use crate::data::lights;
 use crate::data::state::State;
@@ -22,10 +22,11 @@ const LIGHT_W: f32 = 44.0;
 /// The area screens lay out in: the frame's `main` with its 12 px padding.
 pub const CONTENT: Rect = Rect::new(RAIL + 12.0, BAR + 12.0, 800.0 - RAIL - 24.0, 480.0 - BAR - 24.0);
 
-const TABS: [(Tab, Icon, &str); 5] = [
+const TABS: [(Tab, Icon, &str); 6] = [
     (Tab::Home, Icon::House, "Home"),
     (Tab::Files, Icon::Folder, "Files"),
     (Tab::Box, Icon::Box, "Box"),
+    (Tab::Spools, Icon::Disc3, "Spools"),
     (Tab::Control, Icon::Move, "Control"),
     (Tab::Settings, Icon::SlidersHorizontal, "Settings"),
 ];
@@ -79,8 +80,11 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         let clip = Rect::new(x, y, w, h);
         ui.push(Step::Image { image: logo.clone(), x: x as i32, y: y as i32, clip, radii: [0.0; 4], opacity: 1.0 });
     }
-    for (i, (tab, icon, name)) in TABS.iter().enumerate() {
-        let r = Rect::new(6.0, 64.0 + i as f32 * 72.0, 71.0, 68.0);
+    // Spools only while the printer keeps them, when the six stand closer to fit.
+    let spools = s.own_spools();
+    let (height, step) = if spools { (64.0, 68.0) } else { (68.0, 72.0) };
+    for (i, (tab, icon, name)) in TABS.iter().filter(|(tab, ..)| spools || *tab != Tab::Spools).enumerate() {
+        let r = Rect::new(6.0, 64.0 + i as f32 * step, 71.0, height);
         let label = match ui.tr(name) {
             "Управление" => "Управ-\nление",
             "Настройки" => "Настрой-\nки",
@@ -106,11 +110,14 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         widgets::text_right(ui, clock_right(ui, s), mid - lh(15.0) / 2.0, lh(15.0), &clock, clock_style, ink_2);
     let title_x = RAIL + 16.0;
     // The Box tab's Use QIDI Box sits left of the clock over the slots, and the title keeps clear of it.
-    let use_box = (view.tab == Tab::Box && bar.back.is_none()).then(|| super::qbox::use_box_switch(s)).flatten();
-    let reserved = use_box.map_or(0.0, |_| super::qbox::switch_width(ui) + 24.0);
+    let use_box = (view.tab == Tab::Box && bar.back.is_none()).then(|| qbox::use_box_switch(s)).flatten();
+    let reserved = use_box.map_or(0.0, |_| qbox::switch_width(ui) + 24.0);
     // Home's case light switch sits left of the clock, over a print too. Other tabs have their own controls there.
     let light = view.tab == Tab::Home && bar.back.is_none() && lights::has_caselight(&s.printer);
     let reserved = if light { LIGHT_W + 12.0 } else { reserved };
+    // A list of spools has its search left of the clock.
+    let search = qbox::shows(view.tab).then(|| qbox::bar_action(s, &view.qbox)).flatten();
+    let reserved = if search.is_some() { 44.0 + 12.0 } else { reserved };
     let title_w = clock_x - 12.0 - reserved - title_x;
     if light {
         let kind = if lights::caselight_on(&s.printer) { widgets::ButtonKind::On } else { widgets::ButtonKind::Plain };
@@ -119,8 +126,13 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         let action = Action::Control(control::Act::CaselightToggle);
         widgets::button(ui, r, kind, label, action, s.printer.ready());
     }
+    if let Some(search) = &search {
+        let r = Rect::new(clock_x - 12.0 - 44.0, mid - 19.0, 44.0, 38.0);
+        let label = widgets::Label::new(ui.tr(""), 18.0).icon(Icon::Search, 19.0);
+        widgets::button(ui, r, widgets::ButtonKind::Plain, label, search.clone(), true);
+    }
     if let Some((on, enabled)) = use_box {
-        super::qbox::draw_switch(ui, clock_x - 24.0, mid, on, enabled);
+        qbox::draw_switch(ui, clock_x - 24.0, mid, on, enabled);
     }
     let name_h = 17.0 * 1.25;
     let name = s.identity.title();
@@ -145,16 +157,7 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         let label = widgets::Label::new(ui.tr(""), 18.0).icon(Icon::ArrowLeft, 20.0);
         widgets::button(ui, button, widgets::ButtonKind::Plain, label, action.clone(), true);
         let x = button.right() + 8.0;
-        // The Box tab's spool page has its search left of the clock.
-        let mut end = clock_x - 12.0;
-        if view.tab == Tab::Box {
-            if let Some(search) = super::qbox::bar_action(s, &view.qbox) {
-                let r = Rect::new(end - 44.0, mid - 19.0, 44.0, 38.0);
-                let label = widgets::Label::new(ui.tr(""), 18.0).icon(Icon::Search, 19.0);
-                widgets::button(ui, r, widgets::ButtonKind::Plain, label, search, true);
-                end = r.x - 12.0;
-            }
-        }
+        let end = clock_x - 12.0 - if search.is_some() { 44.0 + 12.0 } else { 0.0 };
         let style = TextStyle::new(18.0, BOLD);
         widgets::text_fit(ui, x, mid - lh(18.0) / 2.0, lh(18.0), title, style, ink, end - x);
     } else if view.tab == Tab::Control {

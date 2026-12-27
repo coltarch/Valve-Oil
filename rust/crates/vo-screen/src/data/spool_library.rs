@@ -1,5 +1,5 @@
 //! The printer's own spool library, which Moonraker's `vo_spool_library` component serves with Spoolman's calls: whether
-//! it answers, the pages of earlier spools near the ones on the screen, and a change waiting for Klipper. Only the
+//! it answers, the pages of spools near the ones on the screen, and a change waiting for Klipper. Only the
 //! slots' spools and those pages are ever held, whatever the library holds.
 
 use super::i18n::Language;
@@ -39,7 +39,7 @@ impl Place {
 
 /// How long Klipper has to report a slot's new spool once it ran the command.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(10);
-/// The earlier spools in one page.
+/// The spools in one page.
 pub const PAGE: usize = 50;
 /// How many spools past the ones on the screen are kept or read ahead.
 const AHEAD: usize = 20;
@@ -53,18 +53,18 @@ pub struct Library {
     pub error: Option<String>,
     /// The slots' spools the library says it doesn't have.
     pub gone: BTreeSet<u64>,
-    /// The earlier spools, while their list shows.
-    pub earlier: Option<Earlier>,
+    /// The spools of the list, while their list shows.
+    pub pages: Option<SpoolPages>,
     pub waiting: Option<Waiting>,
 }
 
-/// A new or earlier spool asked for a slot, until Klipper reports it.
+/// A new spool or another one asked for a slot, until Klipper reports it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Waiting {
     pub slot: usize,
     /// The spool the slot had.
     pub from: Option<u64>,
-    /// The earlier spool, or None for a new one.
+    /// The other spool, or None for a new one.
     pub give: Option<Spool>,
     /// When to give up, once Klipper ran the command.
     pub until: Option<Instant>,
@@ -80,7 +80,7 @@ impl Waiting {
     }
 }
 
-/// One page of earlier spools. Its place in the list stays when its spools are dropped.
+/// One page of spools. Its place in the list stays when its spools are dropped.
 #[derive(Clone, Debug, PartialEq, Default)]
 struct Page {
     /// The service's token for where it starts. None is the newest.
@@ -90,22 +90,22 @@ struct Page {
     asked: bool,
 }
 
-/// The earlier spools of a search and material, newest use first.
+/// The spools of a search and material, newest use first.
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct Earlier {
+pub struct SpoolPages {
     pub search: String,
     pub material: Option<String>,
     /// The library's materials, once read.
     pub materials: Option<Vec<String>>,
     pages: Vec<Page>,
     pub failed: Option<String>,
-    /// Tells this list's answers from an earlier search's.
+    /// Tells this list's answers from a search's before it.
     pub run: u64,
 }
 
-impl Earlier {
-    pub fn new(search: &str, material: Option<&str>, materials: Option<Vec<String>>, run: u64) -> Earlier {
-        Earlier {
+impl SpoolPages {
+    pub fn new(search: &str, material: Option<&str>, materials: Option<Vec<String>>, run: u64) -> SpoolPages {
+        SpoolPages {
             search: search.into(),
             material: material.map(String::from),
             materials,
@@ -265,7 +265,7 @@ pub fn used(spool: &Spool, language: Language) -> String {
     }
 }
 
-/// The lines that give `slot` an earlier spool's filament and colors, or None when the slot can't be edited now or
+/// The lines that give `slot` another spool's filament and colors, or None when the slot can't be edited now or
 /// already has them. The filament is the one with the spool's ID in the filament library, else the one a Spoolman spool
 /// would get. Every color is saved, since Klipper gives the slot's colors back to the spool.
 pub fn filament_lines(s: &State, slot: usize, spool: &Spool) -> Option<String> {
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn only_the_pages_near_the_ones_shown_are_held() {
-        let mut list = Earlier::new("", None, Some(Vec::new()), 1);
+        let mut list = SpoolPages::new("", None, Some(Vec::new()), 1);
         assert_eq!(list.show(0, 0), vec![(0, None)]);
         assert!(list.show(0, 0).is_empty(), "asked once");
         list.take(0, page(100), Some("a".into()));
@@ -354,8 +354,8 @@ mod tests {
     }
 
     #[test]
-    fn an_earlier_spools_filament_is_found_by_its_id_and_keeps_every_color() {
-        let (s, _) = crate::fixture::load(Path::new("tests/fixtures/spool-library-earlier.json")).unwrap();
+    fn another_spools_filament_is_found_by_its_id_and_keeps_every_color() {
+        let (s, _) = crate::fixture::load(Path::new("tests/fixtures/spool-library-choose.json")).unwrap();
         let mut v = row(9);
         // Renamed in the library since.
         v["filament"]["name"] = "Something else".into();

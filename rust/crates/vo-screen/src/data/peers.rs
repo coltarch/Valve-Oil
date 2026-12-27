@@ -377,6 +377,8 @@ pub struct Question {
     theirs: Value,
     /// Their values are the same too.
     pub same: bool,
+    /// They can be one. Two that can't only stay apart.
+    pub join: bool,
     /// The other printer's name.
     pub printer: String,
 }
@@ -405,6 +407,7 @@ impl Question {
                 mine: q["mine"].clone(),
                 theirs: q["theirs"].clone(),
                 same: q["same"] == true,
+                join: q["join"] != false,
                 printer: printer.to_string(),
             })
         });
@@ -414,9 +417,9 @@ impl Question {
         all
     }
 
-    /// Both can stay. An edit of Valve Oil's filament is one or the other.
+    /// Both can stay. Two edits of one Valve Oil filament are one or the other.
     pub fn can_keep(&self) -> bool {
-        !self.id.starts_with("shipped:")
+        !self.join || !self.id.starts_with("shipped:")
     }
 
     /// Keeping both needs another name, as a filament library goes by name.
@@ -695,6 +698,10 @@ mod tests {
         assert_eq!(all[0].differences(Language::English), (vec![row], false), "the ID is each printer's own");
         theirs["entry"]["flow"] = json!(2);
         assert!(list(&theirs)[0].differences(Language::English).1);
+        assert!(all[0].join);
+        let v = json!({"questions": [{"id": "shipped:1@2", "mine": mine, "theirs": theirs, "join": false}]});
+        let apart = &Question::list(Kind::Filaments, &v, &peers)[0];
+        assert_eq!((apart.join, apart.can_keep()), (false, true));
         assert_eq!(all[0].answer(&Answer::Theirs), json!({"id": "shipped:1", "join": "theirs"}));
         let kept = Answer::Keep(Some("PETG 2".into()));
         assert_eq!(all[0].answer(&kept), json!({"id": "shipped:1", "keep": true, "name": "PETG 2"}));

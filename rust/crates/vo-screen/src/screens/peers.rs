@@ -63,7 +63,7 @@ pub struct Same {
 impl Same {
     pub fn answer(&self, item: &Question) -> Option<Answer> {
         let chosen = self.chosen.iter().find(|((kind, id), _)| *kind == item.kind && *id == item.id);
-        chosen.map(|(_, a)| a.clone()).or_else(|| item.same.then_some(Answer::Mine))
+        chosen.map(|(_, a)| a.clone()).or_else(|| (item.same && item.join).then_some(Answer::Mine))
     }
 
     pub fn choose(&mut self, key: (Kind, String), answer: Answer) {
@@ -286,16 +286,24 @@ fn all_paired(names: &[String], language: Language) -> String {
     }
 }
 
-/// What the switches are about. "Share" is a tab of Files.
-fn share(language: Language) -> &'static str {
-    match language {
-        Language::English => "Share",
-        Language::French => "Partager",
-        Language::Hungarian => "Megosztás",
-        Language::Russian => "Общие данные",
-        Language::Chinese => "共享",
-        Language::Japanese => "共有",
+/// What the printers will share, from this one's switches that are on, and where those are. None with all of them off.
+pub fn sharing(peers: &Peers, language: Language) -> Option<String> {
+    let text = |name| crate::data::i18n::text(language, name);
+    let kinds: Vec<String> =
+        peers.share.iter().filter(|(_, on)| *on).map(|(kind, _)| text(kind.label()).to_lowercase()).collect();
+    if kinds.is_empty() {
+        return None;
     }
+    let kinds = crate::data::box_model::list_and(&kinds, language);
+    let place = format!("{} → {} → {}", text("Settings"), text("Network"), text(TITLE));
+    Some(match language {
+        Language::English => format!("They'll share {kinds}. Change this in {place}."),
+        Language::French => format!("Elles partageront ces éléments : {kinds}. Modifiez cela dans {place}."),
+        Language::Hungarian => format!("Ezeket osztják meg egymással: {kinds}. Itt módosíthatod: {place}."),
+        Language::Russian => format!("Общими будут {kinds}. Изменить это можно в разделе {place}."),
+        Language::Chinese => format!("它们将共享{kinds}。可在{place}中更改。"),
+        Language::Japanese => format!("共有するもの：{kinds}。{place} で変更できます。"),
+    })
 }
 
 /// Accepting the other printer. "Accept" is about a measurement.
@@ -314,10 +322,10 @@ const CONTROL_ONE: &str = "Whoever can open one of these printers can control th
 const CONTROL_ALL: &str = "Whoever can open one of these printers can control all of them.";
 const PAD: f32 = 20.0;
 const BUTTON_H: f32 = 56.0;
-const SWITCH_ROW: f32 = 44.0;
-const SWITCHES_W: f32 = 296.0;
+/// As tall as the digits get, to be read from across a room.
+const DIGITS: f32 = 120.0;
 
-/// The question on the asked printer, or the digits on the one that asked, with what this printer will share.
+/// The question on the asked printer, or the digits on the one that asked, with what the printers will share.
 fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let t = ui.theme;
     let language = ui.locale();
@@ -326,32 +334,7 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     ui.hit(blank_tag::AREA, Act::Covered.into());
     widgets::card(ui, CONTENT);
     let inner = CONTENT.inset(PAD);
-    let (body, buttons) = inner.split_bottom(BUTTON_H, 12.0);
-
-    // What this printer shares, at the right, as its switches in Settings.
-    let (left, right) = body.split_right(SWITCHES_W, 24.0);
-    widgets::section_label(ui, right.x, right.y, share(language));
-    let mut y = right.y + lh(11.0) + 4.0;
-    for (kind, on) in &peers.share {
-        let r = Rect::new(right.x, y, right.w, SWITCH_ROW);
-        let (name, w) = (ui.tr(kind.label()), right.w - toggle::WIDTH - 10.0);
-        // The longest names in French and Russian need the smaller size.
-        let fits = ui.measure(name, &TextStyle::new(15.0, SEMIBOLD)) <= w;
-        let size = if fits { 15.0 } else { 13.0 };
-        widgets::text_fit(
-            ui,
-            r.x,
-            r.center_y() - lh(size) / 2.0,
-            lh(size),
-            name,
-            TextStyle::new(size, SEMIBOLD),
-            t.ink,
-            w,
-        );
-        let (tx, ty) = (r.right() - toggle::WIDTH, r.center_y() - toggle::HEIGHT / 2.0);
-        toggle::toggle(ui, tx, ty, *on, r, Act::Switch(*kind, !on).into(), true);
-        y += SWITCH_ROW;
-    }
+    let (left, buttons) = inner.split_bottom(BUTTON_H, 12.0);
 
     // The digits take the height the text leaves.
     let title = if pairing.asked { question(name, language) } else { pairing_with(name, language) };
@@ -361,16 +344,22 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let group = peers.whole_group(pairing);
     let text_style = TextStyle::new(15.0, REGULAR);
     let small = TextStyle::new(13.0, REGULAR);
+    let sharing = sharing(peers, language).map(|text| widgets::wrap(ui, &text, &text_style, left.w, 4));
+    let sharing = sharing.unwrap_or_default();
     let compare = widgets::wrap(ui, &compare(name, pairing.asked, language), &text_style, left.w, 3);
     let control = ui.tr(if group.len() > 2 { CONTROL_ALL } else { CONTROL_ONE });
     let control = widgets::wrap(ui, control, &text_style, left.w, 3);
     let all =
         if group.len() > 2 { widgets::wrap(ui, &all_paired(&group, language), &small, left.w, 6) } else { Vec::new() };
     let head_h = title.len() as f32 * TITLE_LINE + lh(13.0);
-    let tail_h = (compare.len() + control.len()) as f32 * TEXT_LINE
-        + 6.0
-        + all.len() as f32 * SMALL_LINE
-        + if all.is_empty() { 0.0 } else { 6.0 };
+    let paragraphs = [
+        (&compare, text_style, TEXT_LINE, t.ink),
+        (&control, text_style, TEXT_LINE, t.ink),
+        (&all, small, SMALL_LINE, t.ink_2),
+        (&sharing, text_style, TEXT_LINE, t.ink_2),
+    ];
+    let paragraphs = paragraphs.into_iter().filter(|(lines, ..)| !lines.is_empty());
+    let tail_h: f32 = paragraphs.clone().map(|(lines, _, line, _)| lines.len() as f32 * line + 6.0).sum::<f32>() - 6.0;
     let mut y = left.y - 4.0;
     for line in &title {
         widgets::text(ui, left.x, y, TITLE_LINE, line, title_style, t.ink);
@@ -385,7 +374,7 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
         widgets::text_fit(ui, room.x, room.center_y() - lh(17.0) / 2.0, lh(17.0), &waiting, style, t.ink_2, room.w);
     } else {
         let digits = pairing.shown_digits();
-        let mut size = room.h.clamp(40.0, 84.0).floor();
+        let mut size = room.h.clamp(40.0, DIGITS).floor();
         while size > 40.0 && ui.measure(&digits, &TextStyle::new(size, BOLD)) > room.w {
             size -= 1.0;
         }
@@ -401,19 +390,12 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     }
 
     let mut y = left.bottom() - tail_h;
-    for line in &compare {
-        widgets::text(ui, left.x, y, TEXT_LINE, line, text_style, t.ink);
-        y += TEXT_LINE;
-    }
-    y += 6.0;
-    for line in &control {
-        widgets::text(ui, left.x, y, TEXT_LINE, line, text_style, t.ink);
-        y += TEXT_LINE;
-    }
-    y += 6.0;
-    for line in &all {
-        widgets::text(ui, left.x, y, SMALL_LINE, line, small, t.ink_2);
-        y += SMALL_LINE;
+    for (lines, style, height, ink) in paragraphs {
+        for line in lines {
+            widgets::text(ui, left.x, y, height, line, style, ink);
+            y += height;
+        }
+        y += 6.0;
     }
 
     let (accept, decline, cancel) = (accept(language), ui.tr("Decline"), ui.tr("Cancel"));
@@ -435,14 +417,14 @@ const TITLE_LINE: f32 = 28.0;
 const TEXT_LINE: f32 = 20.0;
 const SMALL_LINE: f32 = 17.0;
 
-/// Where the request sits during a print: over the job's name, clear of its buttons.
-const STRIP: Rect = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, 64.0);
+/// Where the request sits during a print: over the job's name, clear of the temperatures beside it and of the buttons.
+const STRIP: Rect = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w - super::printing::COLUMN - super::printing::GAP, 68.0);
 
 fn strip(ui: &mut Ui<Action>, pairing: &Pairing) {
     let t = ui.theme;
     ui.push(Step::Box { r: STRIP, radius: 14.0, fill: t.surface, ring: Some(Ring::inset(t.accent, 1.5)) });
     ui.hit(STRIP, Act::Covered.into());
-    let inner = STRIP.inset_xy(16.0, 0.0);
+    let inner = STRIP.inset_xy(14.0, 0.0);
     let cy = inner.center_y();
     let x_button = Rect::new(inner.right() - 48.0, cy - 24.0, 48.0, 48.0);
     widgets::button(ui, x_button, ButtonKind::Plain, Label::new("", 16.0).icon(Icon::X, 20.0), Act::Aside.into(), true);
@@ -450,13 +432,21 @@ fn strip(ui: &mut Ui<Action>, pairing: &Pairing) {
     let w = 32.0 + ui.measure(open, &TextStyle::new(16.0, CONTROL));
     let open_at = Rect::new(x_button.x - 8.0 - w, cy - 24.0, w, 48.0);
     widgets::button(ui, open_at, ButtonKind::Primary, Label::new(open, 16.0), Act::Open.into(), true);
-    let digits = pairing.shown_digits();
-    let style = TextStyle::new(30.0, BOLD);
-    let left = widgets::text_right(ui, open_at.x - 16.0, cy - 18.0, 36.0, &digits, style, t.accent_ink);
-    ui.push(Step::Icon { icon: Icon::Printer, x: inner.x, y: cy - 11.0, size: 22.0, color: t.ink_2 });
-    let x = inner.x + 22.0 + 12.0;
-    let title = question(&pairing.printer.name, ui.locale());
-    widgets::text_fit(ui, x, cy - lh(17.0) / 2.0, lh(17.0), &title, TextStyle::new(17.0, BOLD), t.ink, left - 16.0 - x);
+    // The question over its digits.
+    let (title, digits) = (question(&pairing.printer.name, ui.locale()), pairing.shown_digits());
+    let digits_h = if digits.is_empty() { 0.0 } else { 32.0 };
+    let y = cy - (lh(15.0) + digits_h) / 2.0;
+    widgets::text_fit(
+        ui,
+        inner.x,
+        y,
+        lh(15.0),
+        &title,
+        TextStyle::new(15.0, SEMIBOLD),
+        t.ink,
+        open_at.x - 14.0 - inner.x,
+    );
+    widgets::text(ui, inner.x, y + lh(15.0), 32.0, &digits, TextStyle::new(28.0, BOLD), t.accent_ink);
 }
 
 const OFFER: &str = "Pair the printers to share filaments, spools, presets, and updates.";
@@ -546,12 +536,17 @@ fn rows(peers: &Peers, page: &Page) -> Vec<Row> {
     rows
 }
 
-/// The tab shown. Nothing is shared without a paired printer, as after the last one was unpaired elsewhere.
+/// The switches show from when there's a printer to share with, so they can be set before pairing.
+fn can_share(peers: &Peers) -> bool {
+    !peers.printers.is_empty() || !peers.found.is_empty() || peers.pairing.is_some()
+}
+
+/// The tab shown.
 fn group(peers: &Peers, page: &Page) -> Group {
-    if peers.printers.is_empty() {
-        Group::Printers
-    } else {
+    if can_share(peers) {
         page.group
+    } else {
+        Group::Printers
     }
 }
 
@@ -564,7 +559,7 @@ pub fn list(s: &State, page: &Page) -> (scroll::Rows, usize) {
     }
 }
 
-/// The top bar on the page: back, its name, and the tabs once printers are paired.
+/// The top bar on the page: back, its name, and the tabs once there's a printer to share with.
 pub fn title(ui: &mut Ui<Action>, s: &State, r: Rect, page: &Page) {
     let ink = ui.theme.ink;
     let back = Rect::new(r.x, r.center_y() - 19.0, 44.0, 38.0);
@@ -572,8 +567,8 @@ pub fn title(ui: &mut Ui<Action>, s: &State, r: Rect, page: &Page) {
     widgets::button(ui, back, ButtonKind::Plain, label, Action::Settings(SettingsAct::Back), true);
     let x = back.right() + 8.0;
     let mut right = r.right();
-    let paired = s.peers.as_ref().filter(|p| !p.printers.is_empty());
-    if let Some(peers) = paired.filter(|_| page.same.is_none()) {
+    let sharing = s.peers.as_ref().filter(|p| can_share(p));
+    if let Some(peers) = sharing.filter(|_| page.same.is_none()) {
         let on = group(peers, page);
         let tabs: Vec<Segment<Action>> = [(Group::Printers, "Printers"), (Group::Sharing, "Sharing")]
             .into_iter()
@@ -928,7 +923,9 @@ fn draw_item(ui: &mut Ui<Action>, item: &Question, answer: Option<Answer>) {
     let theirs = ui.fit(&item.printer, &TextStyle::new(16.0, CONTROL), 180.0);
     let (join, keep) = (join(ui.locale()), ui.tr(KEEP_BOTH));
     let choose = |c: Choice| -> Action { Act::Choose(c).into() };
-    let mut buttons = if item.same {
+    let mut buttons = if !item.join {
+        Vec::new()
+    } else if item.same {
         vec![(kind(answer == Some(Answer::Mine)), Label::new(join, 16.0), choose(Choice::Mine), true)]
     } else {
         vec![

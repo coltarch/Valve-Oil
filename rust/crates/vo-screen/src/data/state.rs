@@ -169,6 +169,23 @@ impl State {
         self.place == Some(super::spool_library::Place::Spoolman)
     }
 
+    /// The spool feeding the toolhead from `slot`: the slot's in the printer's own library, or Spoolman's active one.
+    pub fn loaded_spool(&self, slot: usize) -> Option<&Spool> {
+        if self.spoolman() {
+            return self.spool.as_ref();
+        }
+        self.slot_spool(slot)
+    }
+
+    fn slot_spool(&self, slot: usize) -> Option<&Spool> {
+        self.slot_spools.get(self.slots()?.spools.get(&slot)?)
+    }
+
+    /// What's left on the slot's spool, 0 to 1, when that's known.
+    pub fn slot_left(&self, slot: usize) -> Option<f32> {
+        Some(self.slot_spool(slot)?.left()? as f32)
+    }
+
     /// Each slot's spool, or None with spools off or no `vo_spool_library` in Klipper.
     pub fn slots(&self) -> Option<super::spoolman::SlotSpools> {
         super::spoolman::slot_spools(&self.printer, self.place?)
