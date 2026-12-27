@@ -17,6 +17,11 @@ vo-http = { path = "crates/vo-http" }
 vo-moonraker = { path = "crates/vo-moonraker" }
 vo-screen = { path = "crates/vo-screen" }
 vo-share = { path = "crates/vo-share" }
+# The gossip between paired printers (`vo-services peers`): who is there, and news. It does no I/O of its own.
+foca = { version = "2.0.0", default-features = false, features = ["std"] }
+# What foca's interface takes and gives: packets, and what picks a printer.
+bytes = { version = "1", default-features = false }
+rand = { version = "0.10", default-features = false }
 libc = "0.2"
 # Compiles the SMB and NFS clients in crates/vo-share/vendor.
 cc = "1"

@@ -60,7 +60,7 @@ fn feed() -> &'static str {
 }
 
 /// What this printer tells of its releases: its feed, the feed's latest one, and the one it has installed.
-pub fn known() -> Value {
+fn known() -> Value {
     let feed = feed();
     let read = |path: &str| jobs::read_json(&host(path), 256 * 1024).unwrap_or_default();
     let latest = read(LATEST);
@@ -317,7 +317,7 @@ impl Service {
         };
         let until = Instant::now() + ANSWER;
         let mut soon = false;
-        let online = |id: &&Id| self.lock().peers.get(id).is_some_and(|peer| peer.online);
+        let online = |id: &&Id| self.lock().peers.get(id).is_some_and(|peer| peer.online());
         for id in sharing.iter().filter(online) {
             if Instant::now() + PRINTER_WAIT > until {
                 break;
@@ -342,8 +342,32 @@ impl Service {
         keep(Reply::json(404, &json!({"message": "No paired printer has it."})))
     }
 
-    /// Take a paired printer's word of a release: one on this printer's feed that it hasn't seen is asked about.
-    pub fn heard_release(&self, told: &Value) {
+    /// See to the releases here, and return what the others are told of them.
+    pub fn look_at_releases(&self) -> Value {
+        // Without a printer's folders.
+        #[cfg(test)]
+        if self.web.net.is_some() {
+            return Value::Null;
+        }
+        self.heard_releases();
+        self.check_release();
+        self.tidy_releases();
+        known()
+    }
+
+    /// Take the paired printers' word of a release: one on this printer's feed that it hasn't seen is asked about.
+    fn heard_releases(&self) {
+        let sharing = self.sharing_with(Kind::Downloads);
+        let told: Vec<Value> = {
+            let inner = self.lock();
+            let told = sharing.iter().filter_map(|id| inner.peers.get(id));
+            told.map(|peer| peer.told.release.clone())
+                .filter(Value::is_object)
+                .collect()
+        };
+        if told.is_empty() {
+            return;
+        }
         let own = known();
         for checksum in [&own["latest"], &own["installed"]]
             .iter()
@@ -351,8 +375,9 @@ impl Service {
         {
             self.carrier.release_asked(checksum);
         }
-        let latest = told["latest"].as_str().filter(|text| is_checksum(text));
-        if let Some(latest) = latest.filter(|_| told["feed"] == own["feed"]) {
+        let same_feed = told.iter().filter(|told| told["feed"] == own["feed"]);
+        let latest = same_feed.filter_map(|told| told["latest"].as_str());
+        for latest in latest.filter(|text| is_checksum(text)) {
             if !self.carrier.knows_release(latest) {
                 self.lock().ask_github = Some(latest.to_string());
             }
@@ -361,7 +386,7 @@ impl Service {
 
     /// Have vo-status ask GitHub about a release a paired printer saw, unless a print runs or is paused. Tried again
     /// later when it can't now.
-    pub fn check_release(&self) {
+    fn check_release(&self) {
         let Some(checksum) = self.lock().ask_github.clone() else {
             return;
         };
@@ -384,7 +409,7 @@ impl Service {
 
     /// Delete the kept archive once nobody needs it: every printer that shares downloads has the release, none does, it
     /// is a week old, or the storage is getting full.
-    pub fn tidy_releases(&self) {
+    fn tidy_releases(&self) {
         let Some(checksum) = kept() else {
             return;
         };
@@ -396,11 +421,8 @@ impl Service {
                 return;
             }
             sharing.iter().any(|id| {
-                inner.peers.get(id).is_none_or(|peer| {
-                    peer.told
-                        .as_ref()
-                        .is_none_or(|told| told.installed.as_deref() != Some(&checksum))
-                })
+                let peer = inner.peers.get(id);
+                peer.is_none_or(|peer| peer.told.release["installed"] != *checksum)
             })
         };
         let old = std::fs::metadata(&path)

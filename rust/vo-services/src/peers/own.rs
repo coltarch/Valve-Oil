@@ -42,11 +42,15 @@ struct Known {
     own: Own,
     named: Option<Instant>,
     seen: Option<Instant>,
+    addresses: Vec<Ipv4Addr>,
+    looked: Option<Instant>,
 }
 
 pub struct Printer {
     web: Web,
     moonraker: String,
+    /// Held while Moonraker is asked, so callers that come together ask once.
+    asking: Mutex<()>,
     known: Mutex<Known>,
 }
 
@@ -66,6 +70,7 @@ impl Printer {
         Printer {
             web,
             moonraker: net::local(vo_moonraker::URL).into_owned(),
+            asking: Mutex::default(),
             known: Mutex::new(known),
         }
     }
@@ -79,18 +84,47 @@ impl Printer {
         self.lock().own.clone()
     }
 
-    /// Read again what has served long enough. Callers that come together ask once.
+    /// Read again what has served long enough.
     pub fn read(&self) -> Own {
+        #[cfg(test)]
+        if self.web.net.is_some() {
+            return self.last();
+        }
+        let _asking = self.asking.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (mut own, named, seen) = {
+            let known = self.lock();
+            (known.own.clone(), known.named, known.seen)
+        };
+        let (names, doing) = (stale(named, NAMES_SERVE), stale(seen, DOING_SERVES));
+        if names {
+            self.names(&mut own);
+        }
+        if doing {
+            (own.state, own.progress) = self.doing();
+        }
         let mut known = self.lock();
-        if stale(known.named, NAMES_SERVE) {
-            self.names(&mut known.own);
+        known.own = own.clone();
+        if names {
             known.named = Some(Instant::now());
         }
-        if stale(known.seen, DOING_SERVES) {
-            (known.own.state, known.own.progress) = self.doing();
+        if doing {
             known.seen = Some(Instant::now());
         }
-        known.own.clone()
+        own
+    }
+
+    /// This printer's addresses, which may have changed a few seconds ago.
+    pub fn addresses(&self) -> Vec<Ipv4Addr> {
+        #[cfg(test)]
+        if let Some(net) = &self.web.net {
+            return vec![net.address()];
+        }
+        let mut known = self.lock();
+        if stale(known.looked, DOING_SERVES) {
+            known.addresses = addresses();
+            known.looked = Some(Instant::now());
+        }
+        known.addresses.clone()
     }
 
     /// Whether the printer does nothing a large read or an update check would disturb, asked now.

@@ -7,14 +7,18 @@
 //! takes the request's random bytes, so it answers that request and no other.
 //!
 //! What was seen on the network and sent again opens, as it is the same body. [`Incoming`] refuses it. The receiver
-//! hands out a random number, and a message carries that number and a count that only goes up. The receiver keeps both
+//! hands out a random number, and a message carries that number and a count that no other has. The receiver keeps both
 //! in memory, so after a restart it hands out another number and nothing sent before it is taken.
+//!
+//! Each printer also has an Ed25519 key of its own ([`Signer`]), whose public half is in the list of printers. Two that
+//! have no secret yet sign what they agree on one with.
 
 use std::fmt;
 
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305, NONCE_LEN};
 use ring::hkdf;
 use ring::rand::{SecureRandom, SystemRandom};
+use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
 
 /// The random bytes a sealed body starts with.
 pub const SALT: usize = 32;
@@ -143,6 +147,33 @@ impl fmt::Debug for Secret {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Secret")
     }
+}
+
+/// The public half of a printer's own key.
+pub type Public = [u8; 32];
+
+/// What a printer signs with, made from the 32 random bytes in `printers.json`.
+pub struct Signer(Ed25519KeyPair);
+
+impl Signer {
+    pub fn new(seed: &Secret) -> Signer {
+        Signer(Ed25519KeyPair::from_seed_unchecked(seed.bytes()).expect("32 bytes for an Ed25519 key"))
+    }
+
+    pub fn public(&self) -> Public {
+        let mut public = [0u8; 32];
+        public.copy_from_slice(self.0.public_key().as_ref());
+        public
+    }
+
+    pub fn sign(&self, text: &[u8]) -> Vec<u8> {
+        self.0.sign(text).as_ref().to_vec()
+    }
+}
+
+/// Whether the printer with this public key signed `text`.
+pub fn signed(public: &Public, text: &[u8], signature: &[u8]) -> bool {
+    UnparsedPublicKey::new(&ED25519, public).verify(text, signature).is_ok()
 }
 
 /// What a sealed body is for, so one can't stand in for another.
@@ -321,12 +352,18 @@ pub fn open_answer(
 
 pub type Number = [u8; 16];
 
+/// How far behind the newest message one may arrive, as a printer sends several at once.
+const WINDOW: u64 = 64;
+
 /// The messages taken from one printer.
 pub struct Incoming {
     /// Handed out for the sender's next messages, and the same until a message has it.
     offered: Number,
-    /// The number of the messages taken now, and the last one's count.
-    current: Option<(Number, u64)>,
+    /// The number of the messages taken now.
+    current: Option<Number>,
+    /// The highest count taken, and which of those below it were, the highest being the lowest bit.
+    highest: u64,
+    taken: u64,
 }
 
 impl Incoming {
@@ -334,20 +371,33 @@ impl Incoming {
         Incoming {
             offered: random(),
             current: None,
+            highest: 0,
+            taken: 0,
         }
     }
 
     /// Take a message that opened, once, or give the number the sender has to use instead.
     pub fn take(&mut self, number: Option<Number>, count: u64) -> Result<(), Number> {
-        match (&mut self.current, number) {
-            (Some((current, last)), Some(number)) if *current == number && count > *last => *last = count,
-            (_, Some(number)) if number == self.offered => {
-                self.current = Some((number, count));
-                self.offered = random();
+        if number.is_some() && number == self.current {
+            if count > self.highest {
+                let past = count - self.highest;
+                self.taken = if past < WINDOW { self.taken << past | 1 } else { 1 };
+                self.highest = count;
+                return Ok(());
             }
-            _ => return Err(self.offered),
+            let behind = self.highest - count;
+            if behind < WINDOW && self.taken >> behind & 1 == 0 {
+                self.taken |= 1 << behind;
+                return Ok(());
+            }
+        } else if number == Some(self.offered) {
+            self.current = number;
+            self.offered = random();
+            self.highest = count;
+            self.taken = 1;
+            return Ok(());
         }
-        Ok(())
+        Err(self.offered)
     }
 }
 
@@ -365,12 +415,12 @@ impl Outgoing {
         (self.number, self.count)
     }
 
-    /// Use the number the other printer handed out.
+    /// Use the number the other printer handed out, which another message sent meanwhile may have done already.
     pub fn renew(&mut self, number: Number) {
-        *self = Outgoing {
-            number: Some(number),
-            count: 0,
-        };
+        if self.number != Some(number) {
+            self.number = Some(number);
+            self.count = 0;
+        }
     }
 }
 
@@ -451,20 +501,26 @@ mod tests {
     }
 
     #[test]
-    fn a_message_is_taken_once_and_in_order() {
+    fn a_message_is_taken_once() {
         let (mut incoming, mut outgoing) = (Incoming::new(), Outgoing::default());
         let (number, count) = outgoing.next();
         let offered = incoming.take(number, count).unwrap_err();
         // Asking again, as anything sent again would, doesn't use the number up.
         assert_eq!(incoming.take(None, 1), Err(offered));
         outgoing.renew(offered);
-        let first = outgoing.next();
-        let second = outgoing.next();
-        let third = outgoing.next();
-        assert_eq!(incoming.take(first.0, first.1), Ok(()));
-        assert!(incoming.take(first.0, first.1).is_err());
+        let sent: Vec<_> = (0..100).map(|_| outgoing.next()).collect();
+        outgoing.renew(offered);
+        assert_eq!(outgoing.next(), (Some(offered), 101));
+        // Those sent at the same time may arrive in any order, each once.
+        for at in [0, 2, 1, 4, 3, 70, 40, 69] {
+            assert_eq!(incoming.take(sent[at].0, sent[at].1), Ok(()), "{at}");
+            assert!(incoming.take(sent[at].0, sent[at].1).is_err(), "{at}");
+        }
+        for at in [0, 1, 4, 6, 40, 70] {
+            assert!(incoming.take(sent[at].0, sent[at].1).is_err(), "{at}");
+        }
+        let third = sent[80];
         assert_eq!(incoming.take(third.0, third.1), Ok(()));
-        assert!(incoming.take(second.0, second.1).is_err());
         // A receiver that restarted takes nothing sent before.
         let mut restarted = Incoming::new();
         let number = restarted.take(third.0, third.1 + 1).unwrap_err();
@@ -480,6 +536,11 @@ mod tests {
 
     #[test]
     fn ids_and_keys_read_back_and_a_key_doesnt_print() {
+        let signer = Signer::new(&Secret::new());
+        let signature = signer.sign(b"text");
+        assert!(signed(&signer.public(), b"text", &signature));
+        assert!(!signed(&signer.public(), b"next", &signature));
+        assert!(!signed(&Signer::new(&Secret::new()).public(), b"text", &signature));
         let id = Id::new();
         assert_eq!(Id::parse(&id.to_string()), Some(id));
         assert_eq!(id.to_string().as_bytes()[14], b'4');

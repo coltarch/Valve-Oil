@@ -5,7 +5,7 @@
 
 use std::io::Read;
 use std::net::Ipv4Addr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use ureq::config::Config;
@@ -92,7 +92,20 @@ impl Read for Body {
 }
 
 #[derive(Clone)]
-pub struct Web(ureq::Agent);
+pub struct Web {
+    agent: ureq::Agent,
+    /// What stands in for the network and the clock in a test of a whole group.
+    #[cfg(test)]
+    pub net: Option<std::sync::Arc<dyn Net>>,
+}
+
+#[cfg(test)]
+pub trait Net: Send + Sync {
+    fn now(&self) -> std::time::Instant;
+    fn address(&self) -> Ipv4Addr;
+    fn seed(&self) -> u64;
+    fn post(&self, to: Ipv4Addr, path: &str, body: &[u8]) -> Result<Vec<u8>, Error>;
+}
 
 impl Web {
     pub fn new() -> Web {
@@ -106,13 +119,26 @@ impl Web {
             .max_idle_connections_per_host(1)
             .user_agent("valve-oil")
             .build();
-        Web(ureq::Agent::with_parts(config, DefaultConnector::new(), Literal))
+        Web {
+            agent: ureq::Agent::with_parts(config, DefaultConnector::new(), Literal),
+            #[cfg(test)]
+            net: None,
+        }
+    }
+
+    /// The time everything between the printers goes by.
+    pub fn now(&self) -> Instant {
+        #[cfg(test)]
+        if let Some(net) = &self.net {
+            return net.now();
+        }
+        Instant::now()
     }
 
     /// GET `path` of another printer, a JSON answer of at most `limit` bytes, or null for one that isn't JSON.
     pub fn greeting(&self, address: Ipv4Addr, path: &str, limit: usize, wait: Duration) -> Result<Value, Error> {
         let request = self
-            .0
+            .agent
             .get(url(address, path)?)
             .config()
             .timeout_global(Some(wait))
@@ -123,8 +149,12 @@ impl Web {
 
     /// POST `body` to `path` of another printer.
     pub fn post(&self, address: Ipv4Addr, path: &str, body: &[u8], wait: Duration) -> Result<Vec<u8>, Error> {
+        #[cfg(test)]
+        if let Some(net) = &self.net {
+            return net.post(address, path, body);
+        }
         let request = self
-            .0
+            .agent
             .post(url(address, path)?)
             .config()
             .timeout_global(Some(wait))
@@ -137,7 +167,7 @@ impl Web {
     /// then for each part of it.
     pub fn stream(&self, address: Ipv4Addr, path: &str, body: &[u8], wait: Duration) -> Result<Body, Error> {
         let answer = self
-            .0
+            .agent
             .post(url(address, path)?)
             .config()
             .timeout_recv_response(Some(wait))
@@ -154,7 +184,11 @@ impl Web {
 
     /// GET `url` of one of this printer's own services, with `headers`.
     pub fn get_local(&self, url: &str, headers: &[(&str, &str)], wait: Duration) -> Result<Value, Error> {
-        let mut request = self.0.get(url).config().timeout_global(Some(wait)).build();
+        #[cfg(test)]
+        if self.net.is_some() {
+            return Err(Error::Away("nothing else runs in this test".into()));
+        }
+        let mut request = self.agent.get(url).config().timeout_global(Some(wait)).build();
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
@@ -170,7 +204,7 @@ impl Web {
         wait: Duration,
     ) -> Result<Value, Error> {
         let mut request = self
-            .0
+            .agent
             .post(url)
             .config()
             .timeout_global(Some(wait))

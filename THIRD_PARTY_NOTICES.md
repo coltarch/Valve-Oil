@@ -234,6 +234,7 @@ Vendored dependency versions and artifact hashes are recorded in `installer/runt
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 | <https://github.com/image-rs/fdeflate> |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 | <https://github.com/rust-lang/flate2-rs> |
 | float-cmp | 0.9.0 | MIT | <https://github.com/mikedilger/float-cmp> |
+| foca | 2.0.0 | MPL-2.0 | <https://caio.co/de/foca/> |
 | foldhash | 0.2.0 | Zlib | <https://github.com/orlp/foldhash> |
 | gcd | 2.3.0 | MIT/Apache-2.0 | <https://github.com/frewsxcv/rust-gcd> |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 | <https://github.com/rust-random/getrandom> |
@@ -263,6 +264,8 @@ Vendored dependency versions and artifact hashes are recorded in `installer/runt
 | primal-check | 0.3.4 | MIT OR Apache-2.0 | <https://github.com/huonw/primal> |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | <https://github.com/dtolnay/proc-macro2> |
 | quote | 1.0.47 | MIT OR Apache-2.0 | <https://github.com/dtolnay/quote> |
+| rand | 0.10.5 | MIT OR Apache-2.0 | <https://github.com/rust-random/rand> |
+| rand_core | 0.10.1 | MIT OR Apache-2.0 | <https://github.com/rust-random/rand_core> |
 | resvg | 0.45.1 | Apache-2.0 OR MIT | <https://github.com/linebender/resvg> |
 | rgb | 0.8.53 | MIT | <https://github.com/kornelski/rust-rgb> |
 | ring | 0.17.14 | Apache-2.0 AND ISC | <https://github.com/briansmith/ring> |

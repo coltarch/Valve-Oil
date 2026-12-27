@@ -20,6 +20,8 @@
 //! - read or change anything paired printers send, pass one body off as another, send it to another printer, or send it
 //!   again ([`seal`]);
 //! - make a printer forget another. Only a sealed message says that one was unpaired ([`group`]);
+//! - take a printer's place when two that haven't talked agree on a key, which both sign ([`meet`]);
+//! - have a say in the gossip. Its packets are sealed too, and only those of printers in the list are read ([`gossip`]);
 //! - get anything by taking a printer's address. Without the pair's key it counts as not answering, no change goes to
 //!   it, and no browser is passed on to it ([`link`]);
 //! - make a printer ask anything but port 80 of an address on a local network, or go where an answer points ([`web`]).
@@ -34,22 +36,28 @@
 //!
 //! # Threads
 //!
-//! One listens for other printers and one waits for a request, one looks after the group and one asks for alerts, both
-//! asleep while there is nothing to do, and each paired printer has one that visits it. The state is behind one lock,
-//! which nobody holds while asking another service or printer. [`events::Hub`]'s lock is taken before it, never after.
+//! There is a fixed number of them, whatever the size of the group. One listens for other printers, one waits for a
+//! request, one asks for alerts, one does what is due ([`upkeep`]), and two each send the gossip and do what takes time.
+//! All but the first two sleep while no printer is paired. The state is behind one lock, which nobody holds while
+//! asking another service or printer. [`events::Hub`]'s lock is taken before it, never after.
 
 mod access;
 mod carry;
 mod events;
 mod find;
+mod gossip;
 mod group;
 mod link;
+mod meet;
 mod own;
 mod owner;
 mod pairing;
 mod presets;
 mod release;
 mod seal;
+#[cfg(test)]
+mod sim;
+mod upkeep;
 mod web;
 
 use std::collections::BTreeMap;
@@ -60,17 +68,20 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Map, Value};
 use vo_common::paths::host;
-use vo_common::{clock, files, jobs, net};
+use vo_common::{files, jobs, net};
 use vo_http::{ActionCheck, Reply, Request, Server};
 
-use carry::Carrier;
+use carry::{Carrier, Mark};
 use events::Hub;
 use find::{Finder, Greeting};
+use gossip::Gossip;
 use group::{Book, Entry};
 use link::Peer;
+use meet::Meetings;
 use owner::{Loopback, Owner, Refused};
 use pairing::Pairings;
 use seal::{Head, Id, HEAD};
+use upkeep::Work;
 use web::Web;
 
 const LISTEN: &str = "127.0.0.1:7140";
@@ -93,11 +104,10 @@ const ASKING: &str = "/home/qidi/.cache/valve-oil/peers/asking.json";
 
 /// How printers pair and seal messages. A printer pairs only with one that has the same.
 const PROTOCOL: u64 = 1;
-/// How often the group is looked after, in seconds, and while a browser's page is open.
-const LOOK: f64 = 60.0;
-const LOOK_WATCHED: f64 = 10.0;
 /// The requests of other devices answered at once.
 const MAX_OPEN: usize = 4;
+/// The threads that send the gossip's packets, and as many that do what else takes time.
+const THREADS: usize = 2;
 const MAX_SEALED: usize = 16;
 const MAX_PAIR_BODY: usize = 16 * 1024;
 const MAX_FOUND: usize = 32;
@@ -224,18 +234,20 @@ pub struct Inner {
     book: Book,
     pairings: Pairings,
     peers: BTreeMap<Id, Peer>,
-    /// The visiting threads started so far.
-    visitors: u64,
-    /// The browsers' pages open now.
-    watching: usize,
-    /// What holds on this printer, for the others' pages.
+    /// While a printer is paired.
+    gossip: Option<Gossip>,
+    work: Work,
+    /// The exchanges of keys other printers began.
+    meetings: Meetings,
+    /// What this printer tells the others: how far its logs go, its releases, and what holds on it for their pages.
+    heads: BTreeMap<Kind, Mark>,
+    releases: Value,
     alerts: Vec<Value>,
-    /// The questions each owner has, and whether to ask again.
+    /// When it last told what it's doing.
+    doing_told: Option<Instant>,
+    /// The questions each owner has.
     questions: BTreeMap<Kind, usize>,
     not_shared: BTreeMap<Kind, Vec<Value>>,
-    look_questions: bool,
-    /// An owner that was away hasn't said.
-    questions_missed: bool,
     /// An archive is on its way to another printer.
     sending: bool,
     /// The release this printer downloads itself, since when.
@@ -315,29 +327,36 @@ impl Service {
             loopback(Kind::Notifications, NOTIFY_SERVICE),
             (Kind::Presets, Box::new(presets::Presets::new())),
         ]);
-        let mut pairings = Pairings::default();
+        let book = Book::open(host(PRINTERS), host(GROUP));
+        let service = Service::build(web, book, Carrier::new(host(READ), owners));
         if let Some(asking) = jobs::read_json(&host(ASKING), 4096) {
-            pairings.ended = Some(("restarted", group::text(&asking["printer"])));
+            service.lock().pairings.ended = Some(("restarted", group::text(&asking["printer"])));
         }
+        service
+    }
+
+    fn build(web: Web, book: Book, carrier: Carrier) -> Arc<Service> {
         Arc::new_cyclic(|this| Service {
             this: this.clone(),
             own: own::Printer::new(web.clone()),
-            carrier: Carrier::new(host(READ), owners),
+            carrier,
             hub: Hub::default(),
             finder: Finder::default(),
             trust: access::Trust::new(web.clone()),
             web,
             inner: Mutex::new(Inner {
-                book: Book::open(host(PRINTERS), host(GROUP)),
-                pairings,
+                book,
+                pairings: Pairings::default(),
                 peers: BTreeMap::new(),
-                visitors: 0,
-                watching: 0,
+                gossip: None,
+                work: Work::default(),
+                meetings: Meetings::default(),
+                heads: BTreeMap::new(),
+                releases: Value::Null,
                 alerts: Vec::new(),
+                doing_told: None,
                 questions: BTreeMap::new(),
                 not_shared: BTreeMap::new(),
-                look_questions: false,
-                questions_missed: false,
                 sending: false,
                 downloading: None,
                 ask_github: None,
@@ -350,19 +369,40 @@ impl Service {
 
     fn start(&self) {
         self.keep_asked(None);
+        let own = self.own.read();
+        self.lock().book.called(&own.name);
         self.group_changed();
-        let service = self.handle();
-        std::thread::spawn(move || service.look_after());
-        let service = self.handle();
-        std::thread::spawn(move || service.follow_alerts());
-        let service = self.handle();
-        std::thread::spawn(move || {
+        let run = |act: fn(&Service)| {
+            let service = self.handle();
+            std::thread::spawn(move || act(&service));
+        };
+        run(Service::keep_up);
+        run(Service::follow_alerts);
+        for _ in 0..THREADS {
+            run(|service| service.work(true));
+            run(|service| service.work(false));
+        }
+        run(|service| {
             service.finder.run(
                 &service.web,
                 |address, greeting| service.found(address, greeting),
                 || service.push(),
             )
         });
+    }
+
+    /// The time everything between the printers goes by.
+    fn now(&self) -> Instant {
+        self.web.now()
+    }
+
+    /// What the gossip picks printers by.
+    fn seed(&self) -> u64 {
+        #[cfg(test)]
+        if let Some(net) = &self.web.net {
+            return net.seed();
+        }
+        u64::from_le_bytes(seal::random())
     }
 
     fn handle(&self) -> Arc<Service> {
@@ -390,7 +430,7 @@ impl Service {
 
     /// Send the pages the state if it changed. Never called with the lock held.
     fn push(&self) {
-        self.hub.state(|| self.state());
+        self.hub.show(|| (self.state(), self.alerts()));
     }
 
     fn keep_asked(&self, name: Option<&str>) {
@@ -416,64 +456,14 @@ impl Service {
 
     /// A printer announced itself.
     fn found(&self, address: Ipv4Addr, greeting: &Greeting) {
-        let mut inner = self.lock();
-        if let Some(peer) = inner.peers.get_mut(&greeting.id) {
-            if peer.announced(address) {
-                self.bell.notify_all();
-            }
-        }
-        drop(inner);
+        let now = self.now();
+        self.lock().may_be_at(greeting.id, address, now);
+        self.wake();
         self.push();
-    }
-
-    /// Look after pairings, questions, and releases.
-    fn look_after(&self) {
-        let mut looked: Option<Instant> = None;
-        let own = self.own.read();
-        self.lock().book.called(&own.name);
-        loop {
-            let pairing = self.watch_pairing();
-            {
-                let inner = self.lock();
-                let every = clock::seconds(if inner.watching > 0 { LOOK_WATCHED } else { LOOK });
-                let due = looked.is_none_or(|looked| looked.elapsed() >= every);
-                if inner.peers.is_empty() || !(due || inner.look_questions) {
-                    let left = match (pairing, inner.peers.is_empty()) {
-                        (true, _) => Some(clock::seconds(1.0)),
-                        (false, true) => None,
-                        (false, false) => looked.map(|looked| every.saturating_sub(looked.elapsed())),
-                    };
-                    // Something may have come between the two looks.
-                    let pairing_new = !pairing && inner.pairings.now.is_some();
-                    if !pairing_new {
-                        drop(self.wait(inner, left));
-                    }
-                    if pairing {
-                        self.push();
-                    }
-                    continue;
-                }
-            }
-            looked = Some(Instant::now());
-            let own = self.own.read();
-            {
-                let mut inner = self.lock();
-                inner.book.called(&own.name);
-                inner.look_questions |= std::mem::take(&mut inner.questions_missed);
-            }
-            self.ask_questions();
-            self.carrier.save_later();
-            self.check_release();
-            self.tidy_releases();
-            self.push();
-        }
     }
 
     /// Ask the owners how many questions they have for the operator.
     fn ask_questions(&self) {
-        if !std::mem::take(&mut self.lock().look_questions) {
-            return;
-        }
         for kind in Kind::CARRIED {
             let answer = match (self.shares(kind), self.carrier.owner(kind)) {
                 (true, Some(owner)) => owner.questions(),
@@ -500,27 +490,17 @@ impl Service {
                     inner.not_shared.remove(&kind);
                 }
                 // What was known stays until it's back.
-                Err(_) => inner.questions_missed = true,
+                Err(_) => {}
             }
         }
     }
 
     /// Whether this printer shares `kind` with anyone.
     fn shares(&self, kind: Kind) -> bool {
+        let here = kind != Kind::Spools || self.own.last().spools;
         let inner = self.lock();
         let group = inner.book.known();
-        group.is_some_and(|group| group.is_paired() && group.shares(kind))
-    }
-
-    /// What [`Service::follow_alerts`] asks, None without an answer.
-    fn own_alerts(&self, since: &str) -> Option<Value> {
-        let token = |character: char| character.is_ascii_alphanumeric() || "-._".contains(character);
-        let since = match !since.is_empty() && since.chars().all(token) {
-            true => format!("?since={since}"),
-            false => String::new(),
-        };
-        let url = format!("http://{}/share/v1/alerts{since}", net::local(NOTIFY_SERVICE));
-        self.web.get_local(&url, &[], ALERTS_WAIT).ok()
+        here && group.is_some_and(|group| group.is_paired() && group.shares(kind))
     }
 
     // ---- Requests ----
@@ -557,20 +537,22 @@ impl Service {
             .ok()
             .and_then(|body| serde_json::from_slice(&body).ok())
             .unwrap_or_default();
-        let Some(kind) = body["kind"].as_str().and_then(Kind::from_name) else {
+        if body["kind"].as_str().and_then(Kind::from_name).is_none() {
             return Refusal::new(400, "Unknown kind.").reply();
-        };
-        self.changed(kind);
+        }
+        self.changed();
         Reply::json(200, &json!({}))
     }
 
-    /// Tell the others of a change to `kind`, and look at its questions again.
-    fn changed(&self, kind: Kind) {
-        self.carrier.changed(kind);
+    /// Tell the others of a change to an item, and look at the questions again.
+    fn changed(&self) {
+        let now = self.now();
         let mut inner = self.lock();
-        inner.look_questions = true;
-        inner.peers.values_mut().for_each(Peer::soon);
-        self.bell.notify_all();
+        if inner.gossip.is_some() {
+            inner.work.look_soon(now);
+        }
+        drop(inner);
+        self.wake();
     }
 
     /// The calls between printers. Anything on the network can make them.
@@ -588,13 +570,14 @@ impl Service {
             ("GET", "hello") => self.hello(),
             ("POST", "message") => self.message(request),
             ("POST", "release") => self.release_asked(request),
-            ("POST", "pair/ask" | "pair/key" | "pair/result") => {
+            ("POST", "pair/ask" | "pair/key" | "pair/result" | "key/ask" | "key/done") => {
                 let from = sent_from(request);
                 let body = match request.body(MAX_PAIR_BODY + 1) {
                     Ok(body) if body.len() <= MAX_PAIR_BODY => body,
                     _ => return Refusal::new(413, "The request is too long.").reply(),
                 };
                 match path {
+                    "key/ask" | "key/done" => self.agree(path, &body),
                     "pair/ask" => match self.asked_to_pair(&body, from) {
                         Ok(answer) => Reply::bytes(200, "application/json", answer),
                         Err(reason) => refused(reason),
@@ -633,20 +616,11 @@ impl Service {
 
     /// The `events` WebSocket.
     fn events(&self, request: Request) {
-        // The VO screen always listens, and a browser's page only while someone may look at it.
-        let browser = !request.header("Host").is_some_and(|host| host.starts_with("127.0.0.1"));
         let Some(connection) = request.websocket() else {
             return;
         };
         self.own.read();
-        if browser {
-            self.lock().watching += 1;
-            self.wake();
-        }
         self.hub.serve(connection, || (self.state(), self.alerts()));
-        if browser {
-            self.lock().watching -= 1;
-        }
     }
 
     /// What both UIs ask, all of it behind Moonraker's check.
@@ -743,7 +717,7 @@ impl Service {
         let owner = self.carrier.owner(kind).filter(|_| self.shares(kind));
         let owner = owner.ok_or_else(|| Refusal::new(409, "These aren't shared any more."))?;
         let answer = owner.answer(body)?;
-        self.changed(kind);
+        self.changed();
         Ok(answer)
     }
 
@@ -774,13 +748,15 @@ impl Service {
             }
         }
         let refused = |reason| Reply::empty(403).header("X-VO-Reason", reason);
-        let inner = self.lock();
-        let id = Id::parse(id);
-        let known = id.and_then(|id| inner.book.known()?.printer(id));
-        let online = id.and_then(|id| inner.peers.get(&id)).is_some_and(|peer| peer.online);
-        match known {
+        let known = |id: &Id| {
+            self.lock()
+                .book
+                .known()
+                .is_some_and(|group| group.printer(*id).is_some())
+        };
+        match Id::parse(id).filter(known) {
             None => refused("unknown"),
-            Some(member) => match member.address.filter(|_| online) {
+            Some(id) => match self.checked_address(id) {
                 Some(address) => Reply::empty(204).header("X-VO-Printer", &address.to_string()),
                 None => refused("offline"),
             },
@@ -796,12 +772,11 @@ impl Service {
             return Vec::new();
         };
         let of = |(id, member): (Id, &group::Member)| -> Vec<Value> {
-            let told = inner.peers.get(&id).and_then(|peer| peer.told.as_ref());
-            let alerts = told.map(|told| told.alerts.as_slice()).unwrap_or_default();
-            alerts
-                .iter()
-                .map(|alert| link::shown(id, member.name.clone(), alert, true))
-                .collect()
+            let peer = inner.peers.get(&id);
+            let peer = peer.filter(|peer| peer.online() && peer.may_share(Kind::Alerts));
+            let alerts = peer.map(|peer| peer.told.alerts.as_slice()).unwrap_or_default();
+            let shown = |alert| link::shown(id, member.name.clone(), alert);
+            alerts.iter().map(shown).collect()
         };
         group.printers().flat_map(of).collect()
     }
@@ -852,17 +827,17 @@ impl Service {
     }
 
     fn shown(&self, me: Id, id: Id, member: &group::Member, peer: Option<&Peer>) -> Value {
-        let online = peer.is_some_and(|peer| peer.online);
-        let told = peer.and_then(|peer| peer.told.as_ref());
+        let online = peer.is_some_and(Peer::online);
+        let told = peer.map(|peer| &peer.told);
         let now = told.filter(|_| online);
         // The older printer of the two is the one with the lower number.
         let ours = own_kinds();
         let apart: Vec<Kind> = match told {
-            Some(told) => Kind::ALL
+            Some(told) if !told.kinds.is_empty() => Kind::ALL
                 .into_iter()
                 .filter(|kind| !link::common(&ours, &told.kinds, *kind))
                 .collect(),
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         let update_needed = apart.first().map(|kind| {
             let newest = |kinds: &Protocols| kinds.get(kind).and_then(|known| known.iter().max().copied());
