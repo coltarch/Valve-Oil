@@ -111,10 +111,10 @@ impl Spool {
         (initial > 0.0).then(|| ((initial - used) / initial).clamp(0.0, 1.0))
     }
 
-    /// Little enough is left to say so in the warning color, by the rule of VO UI: under 100 g. Never when what's left
-    /// isn't known.
+    /// Little enough is left to say so in the warning color, by the rule of VO UI: under 100 g, in the
+    /// whole grams shown. Never when what's left isn't known.
     pub fn low(&self) -> bool {
-        self.remaining_weight.is_some_and(|left| left < 100.0)
+        self.remaining_weight.is_some_and(|left| left.round() < 100.0)
     }
 
     /// The filament left can be set: Spoolman takes `remaining_weight` only with an initial weight.
