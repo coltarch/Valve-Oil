@@ -2,14 +2,23 @@ import { CircleAlert, CircleCheck, X } from 'lucide-react'
 import { createStore, useStore } from '../lib/store'
 import { t } from '../i18n'
 import { errorText } from '../lib/browser'
+import { Spinner } from './ui'
 
-type Toast = { id: number; text: string; tone: 'error' | 'ok' }
+type Toast = { id: number; text: string; tone: 'error' | 'ok' | 'busy' }
 const toasts = createStore<Toast[]>([])
 let nextId = 0
 
-export function toast(text: string, tone: Toast['tone'] = 'ok') {
+/** Shows a toast. More than four drop the oldest, but not one whose work still runs. */
+function show(text: string, tone: Toast['tone']) {
   const id = ++nextId
-  toasts.set((t) => [...t.slice(-3), { id, text, tone }])
+  toasts.set((t) => {
+    const oldest = t.length > 3 ? t.find((x) => x.tone !== 'busy') : undefined
+    return [...t.filter((x) => x !== oldest), { id, text, tone }]
+  })
+  return id
+}
+export function toast(text: string, tone: 'error' | 'ok' = 'ok') {
+  const id = show(text, tone)
   setTimeout(() => dismiss(id), tone === 'error' ? 8000 : 3500)
 }
 function dismiss(id: number) {
@@ -23,6 +32,16 @@ export async function attempt<T>(fn: () => Promise<T>, message = (error: string)
   } catch (e) {
     toast(message(errorText(e)), 'error')
     return undefined
+  }
+}
+
+/** `attempt`, with `text` as a toast for as long as the action runs. */
+export async function attemptShowing<T>(text: string, fn: () => Promise<T>): Promise<T | undefined> {
+  const id = show(text, 'busy')
+  try {
+    return await attempt(fn)
+  } finally {
+    dismiss(id)
   }
 }
 
@@ -40,7 +59,13 @@ export function Toasts() {
           role={item.tone === 'error' ? 'alert' : undefined}
           aria-atomic="true"
         >
-          {item.tone === 'error' ? <CircleAlert size={17} className="mt-px flex-none text-bad" /> : <CircleCheck size={17} className="mt-px flex-none text-good" />}
+          {item.tone === 'busy' ? (
+            <Spinner size={17} className="mt-px" />
+          ) : item.tone === 'error' ? (
+            <CircleAlert size={17} className="mt-px flex-none text-bad" />
+          ) : (
+            <CircleCheck size={17} className="mt-px flex-none text-good" />
+          )}
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.text}</span>
           <button className="iconbtn -my-1 -mr-2 h-7 w-7" onClick={() => dismiss(item.id)} aria-label={t('common.dismiss')}>
             <X size={15} />

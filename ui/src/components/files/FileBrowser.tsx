@@ -30,15 +30,15 @@ import {
   SquarePen,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react'
 import { Card, Empty, Segmented, SortHeader, Spinner, confirm, confirmDelete, SearchField } from '../ui'
-import { attempt, toast } from '../toast'
+import { attempt, attemptShowing, toast } from '../toast'
 import { CardCheck, FileCard } from '../FileCard'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Check, Popover } from './Popover'
 import { InfoDialog, MoveDialog, ViewDialog, promptName } from './dialogs'
 import { Cell, TableScroll, fmtDate } from './cells'
+import { PickedAction, SelectionBar, useSelection } from './selection'
 import { Crumbs, SortPicker } from './toolbar'
 import { filesFromDrop, filesWithPath, hasFiles } from './drop'
 import {
@@ -169,30 +169,16 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const oneRow = !useMedia('(min-width: 640px)')
 
   // ---- selection ----
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const anchor = useRef<number | null>(null)
+  const { selected, select, selectAll, clear } = useSelection(entries.map((e) => e.path))
   // Another folder or search starts at its first page with nothing selected.
   const place = JSON.stringify([root, path, q])
   const [shownPlace, setShownPlace] = useState(place)
   if (place !== shownPlace) {
     setShownPlace(place)
     setShownCount(PAGE_ROWS)
-    setSelected(new Set())
-    anchor.current = null
+    clear()
   }
   const picked = entries.filter((e) => selected.has(e.path))
-  const select = (e: FsEntry, on: boolean, shift: boolean) => {
-    const i = entries.indexOf(e)
-    setSelected((s) => {
-      const next = new Set(s)
-      if (shift && anchor.current != null) {
-        const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)]
-        for (const x of entries.slice(a, b + 1)) on ? next.add(x.path) : next.delete(x.path)
-      } else on ? next.add(e.path) : next.delete(e.path)
-      return next
-    })
-    anchor.current = i
-  }
 
   // ---- dialogs ----
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -244,7 +230,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     if (!ok) return
     // Every item leaves the list at once, though Moonraker deletes them one at a time.
     const show = hideDeleted(root, list)
-    setSelected(new Set())
+    clear()
     for (const e of list) await attempt(() => deleteItem(root, e))
     show()
   }
@@ -252,12 +238,11 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     list = writable(list).filter((e) => parentOf(e.path) !== dest && !(e.kind === 'dir' && (dest === e.path || dest.startsWith(`${e.path}/`))))
     for (const e of list) await attempt(() => moveItem(root, e.path, joinPath(dest, e.name)))
     if (list.length) toast(list.length === 1 ? t('files.browser.moved_named', { name: list[0].name }) : t('files.browser.moved_items', { count: list.length }))
-    setSelected(new Set())
+    clear()
   }
   const download = (list: FsEntry[]) => {
     if (list.length === 1 && list[0].kind === 'file') return downloadFile(root, list[0].path)
-    toast(t('files.browser.preparing_zip'))
-    attempt(() => downloadZip(root, path, list))
+    attemptShowing(t('files.browser.preparing_zip'), () => downloadZip(root, path, list))
   }
   const zip = (list: FsEntry[]) => {
     const name = zipName(list, '')
@@ -398,12 +383,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const filterTone = filters.length ? 'text-accent-ink' : ''
 
   const toolbar = picked.length ? (
-    // Stays at the top of the page while the list scrolls under it.
-    <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl px-2.5 py-2 max-sm:gap-1 max-sm:px-0.5" style={{ background: 'linear-gradient(var(--accent-tint), var(--accent-tint)), var(--surface)' }}>
-      <button className="iconbtn" onClick={() => setSelected(new Set())} aria-label={t('files.browser.clear_selection')}>
-        <X size={16} />
-      </button>
-      <b className="mr-auto min-w-0 max-sm:flex-1 max-sm:text-[13px] max-sm:leading-tight">{t('files.browser.selected', { count: picked.length })}</b>
+    <SelectionBar count={picked.length} onClear={clear}>
       {gcodes && hasQueue && picked.some((e) => isPrintable(e.name)) && (
         <PickedAction className="max-sm:hidden" icon={<ListPlus size={14} />} label={t('history.job.add_to_queue')} onClick={() => enqueue(picked)} />
       )}
@@ -417,7 +397,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
       <button className="iconbtn" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, items: picked })} aria-label={t('history.jobs.more')}>
         <Ellipsis size={16} />
       </button>
-    </div>
+    </SelectionBar>
   ) : (
     <div className="flex items-center gap-2 sm:flex-wrap">
       <SearchField className="min-w-0 flex-1 sm:min-w-[160px] wide:max-w-[560px]" placeholder={q ? '' : t('files.browser.search')} value={query} onChange={setQuery} clearLabel={t('console.clear_search')} />
@@ -495,7 +475,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
     job: jobOf(e),
     rowProps: { ...dragRow(e), ...(e.kind === 'dir' ? dropOn(e.path) : {}), onContextMenu: onMenu(e) },
     onOpen: (x: number, y: number) => open(e, x, y),
-    onSelect: (on: boolean, shift: boolean) => select(e, on, shift),
+    onSelect: (on: boolean, shift: boolean) => select(e.path, on, shift),
     more: (className: string) => more(e, className),
   })
   // One layout at a time, the table on wider screens and the list on phones.
@@ -505,7 +485,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
         <thead>
           <tr>
             <th className="w-8 pr-0!">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('files.browser.select_all')} checked={entries.length > 0 && picked.length === entries.length} onChange={(e) => setSelected(new Set(e.target.checked ? entries.map((x) => x.path) : []))} />
+              <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={t('files.browser.select_all')} checked={entries.length > 0 && picked.length === entries.length} onChange={(e) => (e.target.checked ? selectAll() : clear())} />
             </th>
             {[{ value: 'name', label: t('common.name') }, ...shownColumns].map((c: Pick<Column, 'value' | 'label' | 'numeric'>) => (
               <SortHeader key={c.value} className={c.value === 'name' ? 'stick-start' : ''} label={c.label} on={sortBy === c.value} desc={sortDesc} onSort={() => (setSortBy(c.value), setSortDesc(sortBy === c.value ? !sortDesc : !!c.numeric))} />
@@ -532,7 +512,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
   const gridDirs = shown.filter((e) => e.kind === 'dir')
   const gridFiles = shown.filter((e) => e.kind === 'file')
   const check = (e: FsEntry) => (
-    <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={selected.has(e.path)} onChange={(ev) => select(e, ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} onClick={(ev) => ev.stopPropagation()} aria-label={t('common.select_named', { name: e.name })} />
+    <input type="checkbox" className="h-4 w-4 flex-none accent-[var(--accent)]" checked={selected.has(e.path)} onChange={(ev) => select(e.path, ev.target.checked, (ev.nativeEvent as MouseEvent).shiftKey)} onClick={(ev) => ev.stopPropagation()} aria-label={t('common.select_named', { name: e.name })} />
   )
   const gridBody = (
     <div className="grid grid-cols-1 gap-3">
@@ -571,7 +551,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                   onOpen={() => open(e)}
                   selected={selected.has(e.path)}
                   selecting={picked.length > 0}
-                  onSelect={(on, shift) => select(e, on, shift)}
+                  onSelect={(on, shift) => select(e.path, on, shift)}
                   onMenu={(x, y) => openMenu(e, x, y)}
                 />
               </div>
@@ -588,7 +568,7 @@ export function FileBrowser({ root, path, dirHref, editHref, previewHref, onPrin
                     </span>
                   </div>
                 </button>
-                <CardCheck checked={selected.has(e.path)} shown={picked.length > 0} onChange={(on, shift) => select(e, on, shift)} label={t('common.select_named', { name: e.name })} />
+                <CardCheck checked={selected.has(e.path)} shown={picked.length > 0} onChange={(on, shift) => select(e.path, on, shift)} label={t('common.select_named', { name: e.name })} />
                 {more(e, 'iconbtn absolute top-1.5 right-1.5 h-7 w-7 bg-surface/90 shadow-[0_0_0_1px_var(--line)]', 15)}
               </div>
             ),
@@ -674,15 +654,6 @@ export function MoreRows({ onSeen }: { onSeen: () => void }) {
     if (seen) latest.current()
   }, [seen])
   return <div ref={ref} className="h-8" aria-hidden />
-}
-
-/** A button of the selection's toolbar, only its icon where the longest language wouldn't fit on one row. */
-function PickedAction({ icon, label, danger, className = '', onClick }: { icon: ReactNode; label: string; danger?: boolean; className?: string; onClick: () => void }) {
-  return (
-    <button className={`btn btn-sm max-[899px]:h-8 max-[899px]:w-8 max-[899px]:p-0 ${danger ? 'btn-danger' : ''} ${className}`} onClick={onClick} aria-label={label} title={label}>
-      {icon} <span className="max-[899px]:hidden">{label}</span>
-    </button>
-  )
 }
 
 type RowProps = {

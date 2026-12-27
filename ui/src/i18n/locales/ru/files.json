@@ -168,6 +168,7 @@
     "locked": "fluidd.cfg доступен только для чтения. Valve Oil оставляет его таким, каким его поставляет QIDI.",
     "open_failed": "Не удалось открыть {{path}} ({{status}})",
     "download_failed": "Не удалось скачать {{name}} ({{status}})",
+    "zip_no_space": "На принтере не хватает места для zip-архива размером {{size}}. Выберите меньше файлов.",
     "upload_failed_status": "Ошибка загрузки ({{status}})",
     "upload_failed": "Ошибка загрузки",
     "not_gcode_named": "{{name}} не является G-code или нарезанным .gcode.3mf.",
