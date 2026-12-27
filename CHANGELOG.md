@@ -1,6 +1,9 @@
 # Changelog
 
 ## 26.12.27.1
+- [FilaMan](https://www.filaman.app/) can be used in place of Spoolman, with a spool for each QIDI Box slot. Install its **Spoolman API** plugin and enter FilaMan's address with `/spoolman` at the end under **Settings → Add-ons → Spoolman**. See [Using FilaMan](docs/spoolman.md#using-filaman) and [issue #965](https://github.com/thelegendtubaguy/valve-oil/issues/965).
+- Spoolman and FilaMan can now show which printer and slot each spool is in, as the spool's location, for example `Garage Q2 · 1A`. A spool gets its earlier location back when it leaves the slot. Turn on **Show slots as locations in Spoolman** in a slot's spool picker, or under **Spool settings** there on the VO screen. It's off by default. See [Seeing each spool's slot in Spoolman](docs/spoolman.md#seeing-each-spools-slot-in-spoolman).
+- **RFID settings** on the VO screen's spool page is now **Spool settings**.
 - An upcoming Valve Oil update will remove Fluidd, and Valve Oil UI will be the only web interface. Fluidd now says so at the top of every page until you close the message. If there's something you still need Fluidd for, please [file an issue](https://github.com/thelegendtubaguy/valve-oil/issues/new/choose).
 - A Z offset you change while a print is paused is now kept when it resumes, and saved when the print ends. Before, **Resume** put back the offset from before the pause.
 - The Z offset can now be adjusted in steps of 0.001 mm, in **Tune** in Valve Oil UI and on the VO screen, and on Home and **Control → Move** in Valve Oil UI. Before, the smallest step was 0.005 mm.
