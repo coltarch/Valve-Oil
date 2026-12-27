@@ -26,7 +26,7 @@ Start once `add-spool-library` is merged and archived.
 - [ ] 3.4 Add a **Network and ports** section to `docs/paired-printers.md` with a table of each port, its direction, what uses it, and whether it's encrypted. Say what to allow between two networks or VLANs, that a guest network or client isolation keeps printers apart, what a paired printer's page sends unencrypted, what goes to the internet, and that no port has to be opened on the router. Link it from `docs/troubleshooting.md` for a printer that isn't found or isn't answering, and from `docs/under-the-hood.md`. Add the check to `scripts/check_docs.py` that the table has every port `vo-peers` listens on or connects to. Verify with the docs checks, and that they fail with a port left out.
 - [ ] 3.5 Show only the latest alert with a count of the others, say in the pairing question what will be shared, and move the switches to Settings from when a printer is found. Verify with UI tests and VO screen fixtures.
 - [ ] 3.6 Add the Spools page to both UIs' navigation, with a spool's weights and Delete for one in no slot, and the filament library beside it in Valve Oil UI. Verify with UI tests, VO screen fixtures, and the size test on the page's reads.
-- [ ] 3.7 Draw a slot's spool with the filament that's left, by one rule in both UIs. Verify with tests for full, half, nearly empty, empty, and unknown spools, and VO screen fixtures.
+- [ ] 3.7 Draw a slot's spool with the filament that's left, by one rule in both UIs. Verify with tests for full, half, a fifth, less than that, nothing left, and unknown, and VO screen fixtures.
 
 ## 4. Sharing filaments and presets
 

@@ -10,6 +10,7 @@ import { externalIdle, QIDI_BOX_EXTERNAL_SLOT, slotStatus, slotTagLabel, useHeat
 import { TagChip } from './TagChip'
 import { spoolCount } from '../spoolman/library'
 import { useSlotSpool } from '../spoolman/library-store'
+import { useSlotLeft } from '../spoolman/slot-left'
 import { t, type MessageKey } from '../../i18n'
 
 type Handlers = { selected: number | null; onSelect: (slot: number) => void; onTool: (tool: number, slot: number) => void; onHeater: (box: number) => void }
@@ -67,6 +68,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
   const group = box.runoutGroups[slot.index]?.letter
   const loaded = box.loadedSlot === slot.index
   const held = useSlotSpool(slot.index)
+  const left = useSlotLeft(slot.index)
   // The Box turning this slot's spool while it heats shows on the spool itself, which turns, rather than on the Box's
   // line above, where it came and went every few seconds and pushed the heater button onto a line of its own.
   const turning = box.spoolRoll?.rolling === slot.label
@@ -111,7 +113,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
       </div>
       <button type="button" aria-pressed={selected} title={title} onClick={() => onSelect(slot.index)} className="flex w-full min-w-0 flex-1 flex-col items-center gap-0.5 border-0 bg-transparent p-0 text-center text-inherit">
         <span className={`flex ${turning ? 'spin-slow' : ''}`} title={turning ? t('box.units.turning') : undefined}>
-          <Spool slot={slot} size={SLOT_SPOOL} label={false} loaded={loaded} />
+          <Spool slot={slot} size={SLOT_SPOOL} label={false} loaded={loaded} left={left} />
         </span>
         {slot.present && (
           <>
@@ -121,7 +123,7 @@ function SlotTile({ box, slot, selected, onSelect, onTool }: { box: BoxState; sl
           </>
         )}
         {/* Its line is there while the spool is read, so the tile doesn't grow when it comes. */}
-        {held?.id != null && held.spool !== null && <span className="num min-h-[1.25em] w-full text-[11.5px] leading-tight text-ink-2">{held.spool && spoolCount(held.spool)}</span>}
+        {held && (slot.present || held.spool !== null) && <span className="num min-h-[1.25em] w-full text-[11.5px] leading-tight text-ink-2">{held.spool !== undefined && spoolCount(held.spool)}</span>}
         {status && <span className={`mt-0.5 max-w-full text-[10px] font-bold [overflow-wrap:anywhere] uppercase @min-[66px]:tracking-[0.07em] ${status.cls}`}>{t(status.textKey)}</span>}
         <span className="sr-only">{details}</span>
       </button>
@@ -178,19 +180,21 @@ function ExternalRow({ box, slot, selected, onSelect, onTool }: { box: BoxState;
   // Not at the toolhead: an empty spool, with the saved filament dimmed, so it doesn't read as a spool on the holder.
   const idle = externalIdle(box, slot)
   const on = selected === slot.index
-  const spool = useSlotSpool(slot.index)?.spool
+  const held = useSlotSpool(slot.index)
+  const left = useSlotLeft(slot.index)
+  const count = held && held.spool !== undefined && (slot.present || held.spool) ? spoolCount(held.spool) : null
   const state = loaded || idle ? <span className={`text-[10px] font-bold tracking-[0.07em] uppercase ${loaded ? 'text-accent-ink' : 'text-ink-3'}`}>{loaded ? t('box.units.status.loaded') : t('box.slot.not_at_toolhead')}</span> : null
   return (
     <div className={`tile box-selectable grid-cols-[minmax(0,1fr)_auto] items-center gap-3! px-3! py-2! ${on ? 'bg-accent-tint!' : ''}`} style={on ? SELECTED : undefined}>
       <button type="button" aria-pressed={on} onClick={() => onSelect(slot.index)} className="flex min-w-0 items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit">
-        <Spool slot={idle ? { ...slot, present: false } : slot} size={30} label={false} loaded={loaded && !on} />
+        <Spool slot={idle ? { ...slot, present: false } : slot} size={30} label={false} loaded={loaded && !on} left={left} />
         <span className="min-w-0">
           {/* Its state is at the end of the row, or with the label in a narrow card, which leaves the name the room. */}
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className="section-label">{t('box.external_spool')}</span>
             {state && <span className="@min-[22rem]:hidden">{state}</span>}
           </span>
-          <span className={`block font-semibold [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{slot.name || slot.type ? [slot.vendor, slot.name ?? slot.type].filter(Boolean).join(' ') : <span className="text-ink-3">{t('box.units.not_set')}</span>}{spool && <span className="num text-[12.5px] font-normal text-ink-2"> · {spoolCount(spool)}</span>}</span>
+          <span className={`block font-semibold [overflow-wrap:anywhere] ${idle ? 'text-ink-3' : ''}`}>{slot.name || slot.type ? [slot.vendor, slot.name ?? slot.type].filter(Boolean).join(' ') : <span className="text-ink-3">{t('box.units.not_set')}</span>}{count && <span className="num text-[12.5px] font-normal text-ink-2"> · {count}</span>}</span>
         </span>
       </button>
       <div className="flex items-center gap-1.5">

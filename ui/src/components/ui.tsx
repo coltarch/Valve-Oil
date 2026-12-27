@@ -166,10 +166,14 @@ export function useModalFocus(open: boolean, surfaceRef: RefObject<HTMLElement |
 
 /**
  * A modal surface over a dimmed page, kept modal for the keyboard by useModalFocus. Mount it only while it's open.
- * `onClose` runs on Escape, and with `backdropClose` on a press outside it. Dialog is one.
+ * `onClose` runs on Escape, and with `backdropClose` on a press outside it. One that opens by itself (`unprompted`) takes
+ * the focus as a whole, so none of its buttons looks picked. Dialog is one.
  */
-export function Modal({ onClose, backdropClose, className, backdropClassName = '', role = 'dialog', labelledBy, children }: { onClose: () => void; backdropClose?: boolean; className: string; backdropClassName?: string; role?: 'dialog' | 'alertdialog'; labelledBy?: string; children: ReactNode }) {
+export function Modal({ onClose, backdropClose, unprompted, className, backdropClassName = '', role = 'dialog', labelledBy, children }: { onClose: () => void; backdropClose?: boolean; unprompted?: boolean; className: string; backdropClassName?: string; role?: 'dialog' | 'alertdialog'; labelledBy?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (unprompted) ref.current?.focus()
+  }, [unprompted])
   useModalFocus(true, ref, onClose)
   return (
     <div className={`dialog-backdrop ${backdropClassName}`} onMouseDown={backdropClose ? (e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } } : undefined}>
@@ -193,11 +197,11 @@ export function Modal({ onClose, backdropClose, className, backdropClassName = '
   )
 }
 
-export function Dialog({ open, onClose, title, children, footer, size }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'full' }) {
+export function Dialog({ open, onClose, title, children, footer, size, unprompted }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'wide' | 'full'; unprompted?: boolean }) {
   const titleId = useId()
   if (!open) return null
   return (
-    <Modal onClose={onClose} backdropClose className={`dialog ${size ?? ''}`} labelledBy={titleId}>
+    <Modal onClose={onClose} backdropClose unprompted={unprompted} className={`dialog ${size ?? ''}`} labelledBy={titleId}>
       <div className="dialog-head">
         <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">{title}</div>
         <button className="iconbtn" onClick={onClose} aria-label={t('common.close')}>

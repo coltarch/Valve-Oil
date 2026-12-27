@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{json, Value};
 use vo_common::{files, jobs};
@@ -16,6 +16,8 @@ const LIMIT: u64 = 256 * 1024;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Destination {
     pub id: u64,
+    /// The same on every printer that shares it.
+    pub uuid: String,
     pub name: String,
     /// Apprise's address, with its secrets.
     pub url: String,
@@ -29,9 +31,17 @@ pub struct Destination {
 
 impl Destination {
     fn parse(value: &Value) -> Option<Destination> {
+        let shared = Destination::from_shared(value.get("id")?.as_u64()?, "", value)?;
+        let uuid = value["uuid"].as_str().unwrap_or("").to_string();
+        Some(Destination { uuid, ..shared })
+    }
+
+    /// A destination from what paired printers share of it. None for one with events this release doesn't know.
+    pub fn from_shared(id: u64, uuid: &str, value: &Value) -> Option<Destination> {
         let text = |key: &str| value.get(key)?.as_str().map(str::to_string);
         Some(Destination {
-            id: value.get("id")?.as_u64()?,
+            id,
+            uuid: uuid.to_string(),
             name: text("name")?,
             url: text("url")?,
             service: text("service")?,
@@ -50,8 +60,20 @@ impl Destination {
     }
 
     fn saved(&self) -> Value {
+        let mut value = self.shared();
+        value["id"] = json!(self.id);
+        value["uuid"] = json!(self.uuid);
+        value
+    }
+
+    /// What paired printers share of it, which is everything but this printer's own number. It holds the address's
+    /// secrets.
+    pub fn shared(&self) -> Value {
         let mut value = self.shown();
         value["url"] = json!(self.url);
+        if let Some(value) = value.as_object_mut() {
+            value.shift_remove("id");
+        }
         value
     }
 }
@@ -69,13 +91,13 @@ pub fn kinds(value: &Value) -> Option<Vec<Kind>> {
 pub struct Store {
     path: PathBuf,
     destinations: Mutex<Vec<Destination>>,
-    added: Condvar,
 }
 
 impl Store {
-    /// The saved destinations. A file that can't be read is kept beside a new one.
-    pub fn open(path: PathBuf) -> Store {
-        let destinations = match jobs::read_json(&path, LIMIT) {
+    /// The saved destinations. A file that can't be read is kept beside a new one. One without a UUID, which a release
+    /// before paired printers saved, gets the one `was` knows for its address or a new one.
+    pub fn open(path: PathBuf, was: &dyn Fn(&str) -> Option<String>) -> Store {
+        let mut destinations: Vec<Destination> = match jobs::read_json(&path, LIMIT) {
             Some(value) => value["destinations"]
                 .as_array()
                 .map(|all| all.iter().filter_map(Destination::parse).collect())
@@ -88,11 +110,24 @@ impl Store {
                 Vec::new()
             }
         };
-        Store {
+        let named = destinations.iter().all(|destination| !destination.uuid.is_empty());
+        for at in 0..destinations.len() {
+            if destinations[at].uuid.is_empty() {
+                let known =
+                    was(&destinations[at].url).filter(|uuid| destinations.iter().all(|other| other.uuid != *uuid));
+                destinations[at].uuid = known.unwrap_or_else(crate::share::uuid);
+            }
+        }
+        let store = Store {
             path,
             destinations: Mutex::new(destinations),
-            added: Condvar::new(),
+        };
+        if !named {
+            if let Err(error) = store.change(|_| ()) {
+                log(&format!("{} couldn't be saved: {error}", store.path.display()));
+            }
         }
+        store
     }
 
     fn lock(&self) -> MutexGuard<'_, Vec<Destination>> {
@@ -113,17 +148,6 @@ impl Store {
         self.lock().is_empty()
     }
 
-    /// Wait until there is a destination.
-    pub fn wait_for_any(&self) {
-        let mut destinations = self.lock();
-        while destinations.is_empty() {
-            destinations = self
-                .added
-                .wait(destinations)
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-        }
-    }
-
     /// Change the destinations and save them; one that couldn't be saved leaves them as they were.
     pub fn change<T>(&self, change: impl FnOnce(&mut Vec<Destination>) -> T) -> io::Result<T> {
         let mut destinations = self.lock();
@@ -135,7 +159,6 @@ impl Store {
         }
         files::replace(&self.path, json!({"destinations": saved}).to_string().as_bytes(), 0o600)?;
         *destinations = next;
-        self.added.notify_all();
         Ok(answer)
     }
 }
@@ -148,6 +171,7 @@ mod tests {
     fn destination(id: u64) -> Destination {
         Destination {
             id,
+            uuid: format!("00000000-0000-4000-8000-{id:012}"),
             name: "Phone".into(),
             url: "ntfys://secret-topic".into(),
             service: "ntfy".into(),
@@ -162,16 +186,43 @@ mod tests {
     fn destinations_come_back_from_a_file_only_the_user_reads() {
         let folder = std::env::temp_dir().join(format!("vo-notify-store-{}", std::process::id()));
         let path = folder.join("notifications.json");
-        let store = Store::open(path.clone());
+        let store = Store::open(path.clone(), &|_| None);
         assert!(store.is_empty());
         store.change(|all| all.push(destination(1))).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(Store::open(path.clone()).all(), [destination(1)]);
+        assert_eq!(Store::open(path.clone(), &|_| None).all(), [destination(1)]);
         assert!(!destination(1).shown().to_string().contains("secret-topic"));
 
         std::fs::write(&path, "{").unwrap();
-        assert!(Store::open(path.clone()).is_empty());
+        assert!(Store::open(path.clone(), &|_| None).is_empty());
         assert!(folder.join("notifications.json.unreadable").exists());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_destination_of_an_earlier_release_gets_one_uuid_for_good() {
+        let folder = std::env::temp_dir().join(format!("vo-notify-uuid-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("notifications.json");
+        let earlier = |id: u64| {
+            let mut saved = destination(id).saved();
+            saved.as_object_mut().unwrap().shift_remove("uuid");
+            saved
+        };
+        std::fs::write(&path, json!({"destinations": [earlier(1), earlier(2)]}).to_string()).unwrap();
+        let first = Store::open(path.clone(), &|_| None).all();
+        assert_ne!(first[0].uuid, first[1].uuid);
+        assert_eq!(
+            Store::open(path.clone(), &|_| None).all(),
+            first,
+            "the second update makes none"
+        );
+        // An earlier release, back after a rolled back install, saves the file without them.
+        std::fs::write(&path, json!({"destinations": [earlier(1), earlier(2)]}).to_string()).unwrap();
+        let was = |url: &str| (url == "ntfys://secret-topic").then(|| first[0].uuid.clone());
+        let again = Store::open(path.clone(), &was).all();
+        assert_eq!(again[0], first[0]);
+        assert_ne!(again[1].uuid, first[0].uuid);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

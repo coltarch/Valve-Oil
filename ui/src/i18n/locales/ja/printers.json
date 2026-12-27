@@ -23,6 +23,7 @@
     "all": "次のプリンターがすべてペアリングされます：{{names}}。",
     "control": "どちらかのプリンターを開ける人は、もう一方も操作できます。",
     "control_all": "いずれかのプリンターを開ける人は、すべてのプリンターを操作できます。",
+    "shared": "共有する項目：{{kinds}}。{{place}} で変更できます。",
     "share": "共有",
     "paired": "{{name}} とペアリングしました"
   },
@@ -39,7 +40,8 @@
     "finished": "{{name}} の印刷が完了しました",
     "failed": "{{name}} の印刷が失敗しました",
     "paused": "{{name}} の印刷が一時停止しました",
-    "klipper": "{{name}} の Klipper が停止しました"
+    "klipper": "{{name}} の Klipper が停止しました",
+    "more": "ほか {{n}} 件"
   },
   "share": {
     "filaments": "フィラメント",
