@@ -113,12 +113,12 @@ export function parseAlert(value: unknown): { alert: PrinterAlert; active: boole
 
 // ---- items that look the same ----
 
-/** An item both printers have under one name. `mine` is this printer's and `theirs` the one of the printer `printer`. */
-export type Question = { id: string; mine: Record<string, unknown>; theirs: Record<string, unknown>; same: boolean; printer: string }
+/** An item both printers have under one name. `mine` is this printer's and `theirs` the one of the printer `printer`. Without `join` the two can't become one. */
+export type Question = { id: string; mine: Record<string, unknown>; theirs: Record<string, unknown>; same: boolean; join: boolean; printer: string }
 export type Answer = { id: string; join: 'mine' | 'theirs' } | { id: string; keep: true; name?: string }
 
 export const parseQuestions = (value: unknown): Question[] =>
-  each(record(value).questions, (v) => (optionalText(v.id) && isRecord(v.mine) && isRecord(v.theirs) ? { id: text(v.id), mine: v.mine, theirs: v.theirs, same: v.same === true, printer: text(v.printer) } : null))
+  each(record(value).questions, (v) => (optionalText(v.id) && isRecord(v.mine) && isRecord(v.theirs) ? { id: text(v.id), mine: v.mine, theirs: v.theirs, same: v.same === true, join: v.join !== false, printer: text(v.printer) } : null))
 
 /** Two edits of one of Valve Oil's filaments can't both be kept. */
-export const canKeepBoth = (q: Question) => !q.id.startsWith('shipped:')
+export const canKeepBoth = (q: Question) => !q.join || !q.id.startsWith('shipped:')

@@ -6,7 +6,7 @@ import { errorText, useBusy } from '../../lib/browser'
 import { answerQuestions, readQuestions, usePeers, usePrinterNames } from '../../state/peers'
 import { QUESTION_KINDS, type Question, type QuestionKind } from '../../state/peers-model'
 import { t } from '../../i18n'
-import { answerOf, differences, itemName, nameTaken, needsName, picks, type Pick } from './same-items'
+import { answerOf, differences, itemName, nameTaken, needsName, picks, presetPick, type Pick } from './same-items'
 
 type Item = { kind: QuestionKind; question: Question }
 type Choice = { pick: Pick; name?: string }
@@ -28,7 +28,7 @@ export function SameItemsDialog({ onClose }: { onClose: () => void }) {
     try {
       const lists = await Promise.all(kinds.map(async (kind) => (await readQuestions(kind)).map((question) => ({ kind, question }))))
       // Those that need a choice come first within their kind.
-      setItems(lists.flatMap((list) => list.sort((a, b) => Number(a.question.same) - Number(b.question.same))))
+      setItems(lists.flatMap((list) => list.sort((a, b) => Number(!!presetPick(a.question)) - Number(!!presetPick(b.question)))))
     } catch (e) {
       setError(errorText(e))
       setItems((held) => held ?? [])
@@ -45,7 +45,7 @@ export function SameItemsDialog({ onClose }: { onClose: () => void }) {
   const choiceOf = (item: Item): Required<Choice> => {
     const { question: q } = item
     const chosen = choices[keyOf(item)]
-    return { pick: chosen?.pick ?? (q.same ? 'join' : ''), name: chosen?.name ?? `${itemName(q)} ${nameOf(q)}` }
+    return { pick: chosen?.pick ?? presetPick(q), name: chosen?.name ?? `${itemName(q)} ${nameOf(q)}` }
   }
   const choose = (item: Item, choice: Choice) => setChoices((c) => ({ ...c, [keyOf(item)]: { ...c[keyOf(item)], ...choice } }))
   const answers = (items ?? []).flatMap((item) => {

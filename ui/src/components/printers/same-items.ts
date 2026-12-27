@@ -58,7 +58,13 @@ export type Pick = 'join' | 'mine' | 'theirs' | 'keep' | ''
 export const itemName = (q: Question) => text(q.mine.name) || text(q.theirs.name)
 
 /** What can be picked for a question. */
-export const picks = (q: Question): Exclude<Pick, ''>[] => [...(q.same ? (['join'] as const) : (['mine', 'theirs'] as const)), ...(canKeepBoth(q) ? (['keep'] as const) : [])]
+export function picks(q: Question): Exclude<Pick, ''>[] {
+  const one = q.same ? (['join'] as const) : (['mine', 'theirs'] as const)
+  return [...(q.join ? one : []), ...(canKeepBoth(q) ? (['keep'] as const) : [])]
+}
+
+/** Identical items are joined unless something else is picked. The others wait for a choice. */
+export const presetPick = (q: Question): Pick => (q.same && q.join ? 'join' : '')
 
 /** A printer can't have two filaments of one name. */
 export const needsName = (kind: QuestionKind) => kind === 'filaments'
