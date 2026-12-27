@@ -13,6 +13,7 @@
 - The spools on the Box card and the VO screen now show how much filament is left on them once their weight is known, also with Spoolman.
 - `VO_SPOOLMAN_SLOT` is now `VO_SPOOL_LIBRARY`. The old name still works.
 - A spool deleted in Spoolman now leaves the slot it was in, and its tags.
+- An open Valve Oil UI page no longer floods the printer with requests while Valve Oil's status service isn't answering. Before, it asked for the clock again as soon as each try failed.
 
 ## 26.12.27.1
 - **Settings → Screen → Language** on the VO screen now shows the current language, and tapping it opens a list of them all. Before, every language had its own button on the row, and they covered the row's name.
