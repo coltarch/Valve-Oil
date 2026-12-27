@@ -1048,6 +1048,30 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         )
         self.assertEqual(nginx_site.read_bytes(), q2)
 
+    def test_dry_run_names_qidis_fluidd_files_only_when_the_run_would_leave_them_served(self):
+        """An operator took "would preserve Fluidd service worker" for a problem to fix before installing, though the
+        install serves the package Fluidd and never uses that file."""
+        for site_changed in (False, True):
+            with self.subTest(site_changed=site_changed):
+                printer_root = copy_base_runtime(homing_patched=True)
+                root = fake_system_root(include_fluidd_bundle=True, include_nginx_site=True)
+                (root / "home/qidi/fluidd/sw.js").write_text("// another Fluidd's\n", encoding="utf-8")
+                if site_changed:
+                    (root / remote_screen.NGINX_SITE.lstrip("/")).write_text("server {}\n", encoding="utf-8")
+                env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+                env[SYSTEM_ROOT_ENV] = str(root)
+                paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=env)
+                manifest = with_fluidd_build(load_manifest(REPO_ROOT / "installer/package.yaml"))
+                report = io.StringIO()
+                system_optimizations.maybe_emit_system_dry_run(
+                    paths=paths, manifest=manifest, reporter=PlainReporter(report), prior_state=None,
+                    cli_options=SystemOptimizationCliOptions(), environ=env, run=fake_host_run(root),
+                )
+                self.assertIn("would install Fluidd", report.getvalue())
+                check = self.assertIn if site_changed else self.assertNotIn
+                check("Fluidd service worker", report.getvalue())
+                check(system_optimizations.FLUIDD_BOX_OPERATION, report.getvalue())
+
     def test_moonraker_cache_admission_and_restart_failure_preserve_source(self):
         for fault in ("unknown", "unknown_metascan", "symlink", "restart", "concurrent"):
             with self.subTest(fault=fault):
