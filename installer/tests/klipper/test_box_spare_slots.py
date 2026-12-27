@@ -231,7 +231,9 @@ class Gcode:
         self.handlers[name] = func
 
     def run_script(self, script):
-        self.scripts.append(script)
+        # vo_box_motion's start-up runs 7 s after Klipper is ready, during these tests' moves (test_startup).
+        if script != "_VO_BOX_START_UP":
+            self.scripts.append(script)
         for line in script.strip().split("\n"):
             parts = line.split()
             params = dict(part.split("=", 1) for part in parts[1:])
