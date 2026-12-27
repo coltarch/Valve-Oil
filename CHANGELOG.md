@@ -1,6 +1,7 @@
 # Changelog
 
 ## 26.12.27.1
+- An upcoming Valve Oil update will remove Fluidd, and Valve Oil UI will be the only web interface. Fluidd now says so at the top of every page until you close the message. If there's something you still need Fluidd for, please [file an issue](https://github.com/thelegendtubaguy/valve-oil/issues/new/choose).
 - A Z offset you change while a print is paused is now kept when it resumes, and saved when the print ends. Before, **Resume** put back the offset from before the pause.
 - The Z offset can now be adjusted in steps of 0.001 mm, in **Tune** in Valve Oil UI and on the VO screen, and on Home and **Control → Move** in Valve Oil UI. Before, the smallest step was 0.005 mm.
 - **Files** in Valve Oil UI now has **Select all** in the Grid view and on phones, and every file in the Grid view and under **History → Timelapse** shows its checkbox. Before, a checkbox showed only with the mouse over its file, so selecting several files to delete, move, or download was easy to miss. See [issue #958](https://github.com/thelegendtubaguy/valve-oil/issues/958).
