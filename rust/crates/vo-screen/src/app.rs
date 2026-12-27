@@ -16,6 +16,7 @@ mod probe;
 mod probe_notice;
 mod saver;
 pub(crate) mod shares;
+mod spool_library;
 mod system;
 
 use crate::data::box_model::TagFormat;
@@ -24,6 +25,7 @@ use crate::data::format;
 use crate::data::job::{FileMeta, PastJob};
 use crate::data::moonraker::{self, Incoming, Moonraker};
 use crate::data::printer::{self as data_printer, Asleep, Klippy};
+use crate::data::spool_library::Place;
 use crate::data::state::{BoxSent, Spool, SpoolList, State, Thumb};
 use crate::data::thumbs::{self, Decoded};
 use crate::gfx::geom::Rect;
@@ -115,6 +117,8 @@ enum Req {
     SpoolmanSettings,
     /// The filament left set on a spool.
     SpoolWeight,
+    /// The printer's own spool library.
+    Library(spool_library::LibraryReq),
     Action,
     /// Dry's `VO_BED_DRY`, which answers once heating has started.
     BedDry,
@@ -316,8 +320,10 @@ pub struct App {
     sys: system::Local,
     /// The objects their outlines were last asked for, while the Objects page shows.
     outlines_for: Option<Value>,
-    /// The spools `vo_spoolman` last said the slots have, to notice when that changes.
+    /// The spools `vo_spool_library` last said the slots have, to notice when that changes.
     slot_spool_ids: std::collections::BTreeSet<u64>,
+    /// The last list of the library's earlier spools read.
+    library_run: u64,
 }
 
 impl App {
@@ -378,6 +384,7 @@ impl App {
             sys: system::Local::new(),
             outlines_for: None,
             slot_spool_ids: Default::default(),
+            library_run: 0,
         }
     }
 
@@ -425,6 +432,7 @@ impl App {
             self.uninstall_tick(now);
             self.probe_notice_tick(now);
             self.blank_tag_tick();
+            self.library_waits(now);
             if self.trim_at.is_some_and(|at| now >= at) {
                 // A screen left behind, or every screen drawn once: what it ran no longer needs to stay mapped.
                 self.trim_at = None;
@@ -554,6 +562,7 @@ impl App {
             self.clock_frame_at,
             self.probe_notice_due(),
             self.share_due(),
+            self.library_due(),
             (self.warm.is_some() && !self.first_ready).then(Instant::now),
         ]
         .into_iter()
@@ -563,6 +572,7 @@ impl App {
 
     fn draw(&mut self, now: Instant) {
         self.files_fetch();
+        self.earlier_fetch();
         self.dirty = false;
         // The frame shows Klipper's status as it is now, whatever it's drawn for.
         self.pace.drew(now);
@@ -1121,6 +1131,13 @@ impl App {
                     let call = commands::spool_weight(id, grams);
                     self.request(call.method, call.params, Req::SpoolWeight);
                 }
+                Effect::StartingWeight(id, grams) => {
+                    let call = commands::starting_weight(id, grams);
+                    self.request(call.method, call.params, Req::SpoolWeight);
+                }
+                Effect::GiveSpool(slot, spool) => self.give_spool(slot, spool),
+                Effect::DeleteSpool(id) => self.delete_spool(id),
+                Effect::EarlierSpools => self.earlier_read(),
                 Effect::Sort(order) => {
                     self.send(commands::spool_sort(&order));
                     self.state.spool_sort = order;
@@ -1132,7 +1149,7 @@ impl App {
 
     /// The spool page opened: Spoolman's list, Fluidd's Spoolman settings, and the slots' spools.
     fn spool_page_opened(&mut self) {
-        if !self.state.spoolman {
+        if !self.state.spoolman() {
             return;
         }
         self.state.spool_list = SpoolList::Loading;
@@ -1146,11 +1163,12 @@ impl App {
     /// Reads the slots' spools through Moonraker's Spoolman proxy, one at a time: every one with `all`, else those not
     /// read yet. Spools no slot has any more are let go.
     fn read_slot_spools(&mut self, all: bool) {
-        let ids: std::collections::BTreeSet<u64> = match crate::data::spoolman::slot_spools(&self.state.printer) {
-            Some(ss) if self.state.spoolman && self.state.connected => ss.spools.values().copied().collect(),
-            _ => Default::default(),
-        };
+        let ids = self.slot_spool_wants();
         self.state.slot_spools.retain(|id, _| ids.contains(id));
+        self.state.library.gone.retain(|id| ids.contains(id));
+        if ids.is_empty() {
+            self.state.library.error = None;
+        }
         self.slot_spool_ids = ids.clone();
         for id in ids {
             if (all || !self.state.slot_spools.contains_key(&id)) && self.loading.insert(format!("spool:{id}")) {
@@ -1168,6 +1186,11 @@ impl App {
         if self.state.spool.as_ref().is_some_and(|a| a.id == spool.id) {
             self.state.spool = Some(spool.clone());
         }
+        self.state.library.gone.remove(&spool.id);
+        self.state.library.error = None;
+        if let Some(earlier) = &mut self.state.library.earlier {
+            earlier.update(&spool);
+        }
         if let SpoolList::Loaded(list) = &mut self.state.spool_list {
             if let Some(row) = list.iter_mut().find(|r| r.id == spool.id) {
                 *row = spool;
@@ -1182,6 +1205,7 @@ impl App {
         if !showing && self.state.spool_list != SpoolList::Closed {
             self.state.spool_list = SpoolList::Closed;
         }
+        self.earlier_left();
     }
 
     /// A tag write's command ended: its card says how, or a toast does when the card was closed.
@@ -1285,6 +1309,7 @@ impl App {
         if self.state.spool_list != SpoolList::Closed {
             self.state.spool_list = SpoolList::Failed(String::new());
         }
+        self.library_lost();
     }
 
     /// Klipper went away (or Moonraker did): its objects are listed and subscribed again once it's ready.
@@ -1380,8 +1405,16 @@ impl App {
                     .as_array()
                     .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>())
                     .unwrap_or_default();
-                self.state.spoolman = components.iter().any(|c| c == "spoolman");
-                if self.state.spoolman {
+                self.state.place = Place::from_components(&components);
+                // A spool page opened for another place has nothing to show.
+                if matches!(&self.view.qbox.page, qbox::Page::Spool(p) if !p.shows(&self.state)) {
+                    self.view.qbox.page = qbox::Page::Slots;
+                }
+                if self.state.own_spools() {
+                    self.state.spool = None;
+                    self.library_status_ask();
+                }
+                if self.state.spoolman() {
                     self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId);
                     // A spool page left open through a reconnect reads its list again.
                     if matches!(self.state.spool_list, SpoolList::Failed(_)) {
@@ -1526,8 +1559,15 @@ impl App {
             }
             Req::SlotSpool(id) => {
                 self.loading.remove(&format!("spool:{id}"));
-                if let Some(spool) = crate::data::spoolman::unwrap_proxy(&v).ok().and_then(Spool::parse) {
-                    self.spool_read(spool);
+                let own = self.state.own_spools();
+                match crate::data::spoolman::unwrap_proxy(&v) {
+                    Ok(row) => {
+                        if let Some(spool) = if own { Spool::of_library(row) } else { Spool::parse(row) } {
+                            self.spool_read(spool);
+                        }
+                    }
+                    Err(e) if own => self.library_spool_refused(id, &v, &e),
+                    Err(_) => {}
                 }
             }
             Req::SpoolmanSettings => {
@@ -1536,16 +1576,24 @@ impl App {
                 self.state.spool_warn = crate::data::spoolman::Warn::from_value(&v["value"]);
             }
             Req::SpoolWeight => match crate::data::spoolman::unwrap_proxy(&v) {
+                Ok(r) if self.state.own_spools() => {
+                    if let Some(spool) = Spool::of_library(r) {
+                        self.spool_read(spool);
+                    }
+                    self.weight_answered(true);
+                }
                 Ok(r) => {
                     if let Some(spool) = Spool::parse(r) {
                         self.spool_read(spool);
                     }
                 }
+                Err(e) if self.state.own_spools() => self.weight_refused(&v, &e),
                 Err(e) => {
                     self.note(format_args!("refused: {e}"));
                     self.toast(Toast::error(e, Instant::now()));
                 }
             },
+            Req::Library(why) => self.library_reply(why, &v),
             Req::Action => {}
             Req::BedDry => self.dry_started(),
             Req::Calibration(id) if id == self.view.settings.calibration.command_id => {
@@ -1665,12 +1713,16 @@ impl App {
             }
             Req::SlotSpool(id) => {
                 self.loading.remove(&format!("spool:{id}"));
+                self.library_spool_refused(id, &Value::Null, message);
+                self.dirty = true;
             }
             // Never saved: Fluidd's defaults.
             Req::SpoolmanSettings => {
                 self.state.spool_sort = Default::default();
                 self.state.spool_warn = Default::default();
             }
+            Req::Library(why) => self.library_refused(why, &Value::Null, message),
+            Req::SpoolWeight if self.state.own_spools() => self.weight_refused(&Value::Null, message),
             Req::SpoolWeight => {
                 self.note(format_args!("refused: {message}"));
                 self.toast(Toast::error(message, Instant::now()));
@@ -1723,6 +1775,8 @@ impl App {
                 | "notify_history_changed"
                 | "notify_filelist_changed"
                 | "notify_active_spool_set"
+                | "notify_spoolman_status_changed"
+                | "notify_vo_spool_library_changed"
                 | "notify_gcode_response"
                 | "notify_timelapse_event"
         )
@@ -1809,6 +1863,12 @@ impl App {
                 }
                 self.files_changed(params)
             }
+            // The library's active spool is the loaded slot's.
+            "notify_active_spool_set" if self.state.own_spools() => {}
+            "notify_spoolman_status_changed" if self.state.own_spools() => {
+                self.library_connected(params[0]["spoolman_connected"] == true);
+            }
+            "notify_vo_spool_library_changed" if self.state.own_spools() => self.library_changed(&params[0]),
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),
             // A timelapse setting changed in VO UI or Fluidd. Its frames and renders come here too, and change nothing.
             "notify_timelapse_event" => self.dirty |= self.state.timelapse.changed(&params[0]),
@@ -1837,13 +1897,11 @@ impl App {
             self.state.box_sent = None;
         }
         let now = Instant::now();
-        if self.state.spoolman {
-            let ids: std::collections::BTreeSet<u64> = crate::data::spoolman::slot_spools(&self.state.printer)
-                .map(|ss| ss.spools.into_values().collect())
-                .unwrap_or_default();
-            if ids != self.slot_spool_ids {
+        if self.state.place.is_some() {
+            if self.slot_spool_wants() != self.slot_spool_ids {
                 self.read_slot_spools(false);
             }
+            self.library_status();
         }
         self.dirty |= self.view.control.settle(&self.state.printer, now);
         let name = self.state.printer.text("print_stats", "filename");
@@ -2140,7 +2198,7 @@ mod tests {
         }
     }
 
-    fn asked(app: &App, which: fn(&Req) -> bool) -> usize {
+    pub(super) fn asked(app: &App, which: fn(&Req) -> bool) -> usize {
         app.pending.values().filter(|r| which(r)).count()
     }
 
@@ -2510,7 +2568,7 @@ mod tests {
         assert_eq!(box_edit(&app).list_y, y);
     }
 
-    fn spool_app(fixture: &str) -> App {
+    pub(super) fn spool_app(fixture: &str) -> App {
         let mut app = app();
         let (state, view) = crate::fixture::load(&Path::new("tests/fixtures").join(fixture)).unwrap();
         app.state = state;
@@ -2593,7 +2651,7 @@ mod tests {
         app.loading.clear();
         app.state
             .printer
-            .merge(&json!({"vo_spoolman": {"spools": {"slot0": 7, "slot1": 18, "slot2": 12, "slot4": 15}}}));
+            .merge(&json!({"vo_spool_library": {"spools": {"slot0": 7, "slot1": 18, "slot2": 12, "slot4": 15}}}));
         app.read_slot_spools(false);
         assert!(!app.state.slot_spools.contains_key(&3), "no slot has #3 any more");
         assert_eq!(asked(&app, |r| matches!(r, Req::SlotSpool(18))), 1);

@@ -25,6 +25,7 @@ pub mod saver;
 pub mod schedule;
 pub mod shares;
 pub mod skew;
+pub mod spool_library;
 pub mod spoolman;
 pub mod start_stages;
 pub mod state;

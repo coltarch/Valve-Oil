@@ -37,7 +37,8 @@
 //! The Box tab's page goes in `view.box`: `{"selected": 1, "page": "edit", "slot": 1}`,
 //! `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`, or `{"page": "spool", "slot": 1}` (see
 //! `screens::qbox::view_from_json`). Spoolman's spools go in `spoolman_spools`, as its API gives them, and Fluidd's
-//! Spoolman settings in `spoolman_settings`.
+//! Spoolman settings in `spoolman_settings`. The printer's own spool library is `spool_library` (true, false for one
+//! that's stopped, or `{"error": "..."}`) with its spools in `library_spools`.
 //!
 //! The probe Z offset notice shows from `status.vo_probe_offset_notice`, and `view.probe_notice` sets its
 //! acknowledgement (`"sending"`, or `{"error": "..."}` for a refusal). The blank spool tag question shows from
@@ -62,6 +63,7 @@
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
 
 use crate::data::job::{FileMeta, PastJob};
+use crate::data::spool_library::{Earlier, Place, Waiting};
 use crate::data::state::{BoxSent, Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
 use crate::screens::files::{FilesView, Layout};
@@ -118,7 +120,14 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         }
     }
     load_saver(&mut s, &v["saver"], dir);
-    s.spoolman = v["spoolman"].as_bool().unwrap_or(false);
+    // `spool_library` true, or `{"error": "..."}` for one whose spools can't be read, or false for one that's stopped.
+    if v["spoolman"] == true {
+        s.place = Some(Place::Spoolman);
+    } else if !v["spool_library"].is_null() {
+        s.place = Some(Place::Printer);
+        s.library.up = v["spool_library"] != false;
+        s.library.error = v["spool_library"]["error"].as_str().map(String::from);
+    }
     // `box_load_sent`: the slot whose Load was tapped and that the printer hasn't run yet.
     s.box_sent = v["box_load_sent"].as_u64().map(|slot| BoxSent { action: BoxAction::Load(slot as usize), id: 0 });
     // moonraker-timelapse's settings, as `machine.timelapse.get_settings` answers, and `server.webcams.list`'s webcams.
@@ -134,15 +143,38 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         initial_weight: o.get("initial_weight").and_then(Value::as_f64),
         ..Spool::default()
     });
-    // `spoolman_spools`: Spoolman's spools as its API gives them, for the slots `vo_spoolman` names and the spool page's
+    // `spoolman_spools`: Spoolman's spools as its API gives them, for the slots `vo_spool_library` names and the spool page's
     // list; `spool_list` is `"loading"` or `{"error": "..."}` for a list that hasn't come.
+    // The library's go in `library_spools`, as the service gives them, newest first.
+    let own: Vec<Spool> = v["library_spools"].as_array().into_iter().flatten().filter_map(Spool::of_library).collect();
     let spools: Vec<Spool> = v["spoolman_spools"].as_array().into_iter().flatten().filter_map(Spool::parse).collect();
-    if let Some(ss) = crate::data::spoolman::slot_spools(&s.printer) {
-        for sp in spools.iter().filter(|sp| ss.spools.values().any(|id| *id == sp.id)) {
+    if let Some(ss) = s.slots().filter(|_| s.library.up || s.spoolman()) {
+        for sp in own.iter().chain(&spools).filter(|sp| ss.spools.values().any(|id| *id == sp.id)) {
             s.slot_spools.insert(sp.id, sp.clone());
         }
     }
-    if v["view"]["box"]["page"] == "spool" {
+    let page = &v["view"]["box"];
+    if s.own_spools() && page["earlier"] == true {
+        let (search, material) = (page["search"].as_str().unwrap_or(""), page["material"].as_str());
+        let mut materials: Vec<String> = own.iter().filter_map(|sp| sp.material.clone()).collect();
+        materials.sort();
+        materials.dedup();
+        let mut earlier = Earlier::new(search, material, Some(materials), 0);
+        // `library_next` is a token for a next page that hasn't come.
+        let shown = own.iter().filter(|sp| crate::data::spoolman::matches(sp, search));
+        let current = page["slot"].as_u64().and_then(|i| Some(*s.slots()?.spools.get(&(i as usize))?));
+        let shown = shown
+            .filter(|sp| Some(sp.id) != current)
+            .filter(|sp| material.is_none_or(|m| sp.material.as_deref() == Some(m)));
+        earlier.take(0, shown.cloned().collect(), v["library_next"].as_str().map(String::from));
+        earlier.failed = v["earlier_error"].as_str().map(String::from);
+        s.library.earlier = Some(earlier);
+    }
+    if v["library_waiting"] == true {
+        let slot = page["slot"].as_u64().unwrap_or(0) as usize;
+        s.library.waiting = Some(Waiting { slot, from: None, give: None, until: None });
+    }
+    if page["page"] == "spool" && s.spoolman() {
         s.spool_list = match &v["spool_list"] {
             Value::String(l) if l == "loading" => SpoolList::Loading,
             Value::Object(o) => SpoolList::Failed(o.get("error").and_then(Value::as_str).unwrap_or("").to_string()),

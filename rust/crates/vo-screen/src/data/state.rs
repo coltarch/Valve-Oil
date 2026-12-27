@@ -112,13 +112,15 @@ pub struct State {
     pub meta: HashMap<String, FileMeta>,
     /// Thumbnails by file name.
     pub thumbs: HashMap<String, Thumb>,
-    /// Moonraker has its Spoolman component.
-    pub spoolman: bool,
+    /// Where spools are kept, or None when spools are off.
+    pub place: Option<super::spool_library::Place>,
+    /// The printer's own spool library.
+    pub library: super::spool_library::Library,
     /// moonraker-timelapse's settings and the webcams, for Settings → Printer's Timelapse page. A print with the
     /// timelapse enabled keeps the case light on for its frames.
     pub timelapse: super::timelapse::Timelapse,
     pub spool: Option<Spool>,
-    /// The spools the Box slots have (`vo_spoolman`), by ID, read one at a time.
+    /// The spools the Box slots have (`vo_spool_library`), by ID, read one at a time.
     pub slot_spools: std::collections::BTreeMap<u64, Spool>,
     /// Spoolman's list, while the Box tab's spool page shows.
     pub spool_list: SpoolList,
@@ -143,6 +145,21 @@ pub struct State {
 }
 
 impl State {
+    /// Spools are kept on the printer.
+    pub fn own_spools(&self) -> bool {
+        self.place == Some(super::spool_library::Place::Printer)
+    }
+
+    /// A Spoolman server keeps the spools.
+    pub fn spoolman(&self) -> bool {
+        self.place == Some(super::spool_library::Place::Spoolman)
+    }
+
+    /// Each slot's spool, or None with spools off or no `vo_spool_library` in Klipper.
+    pub fn slots(&self) -> Option<super::spoolman::SlotSpools> {
+        super::spoolman::slot_spools(&self.printer, self.place?)
+    }
+
     pub fn language(&self) -> crate::data::i18n::Language {
         self.system.prefs.language
     }
