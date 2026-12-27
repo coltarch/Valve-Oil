@@ -3,16 +3,22 @@ printer is a service of its own on this machine, with `peers_printer.py`'s stand
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import secrets
 import stat
 import time
+import uuid
+import zipfile
+from dataclasses import replace
 
 from installer.tests.interface.harness import for_each_implementation
 from installer.tests.interface.peers_printer import (ACTION, BUILDS, FEED, GROUP, KEPT, KINDS, PRINTERS, Network,
                                                      PeerPrinter, until)
+from installer.tests.interface.status_printer import StatusCase
 
-MAX4, PLUS5, SMART5 = "10.0.0.4", "10.0.0.5", "10.0.0.6"
-MODELS = {MAX4: ("Max 4", "max4"), PLUS5: ("Plus 5", "plus5"), SMART5: ("Smart 5", "smart5")}
+MAX4, PLUS5, SMART5, Q2 = "10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.7"
+MODELS = {MAX4: ("Max 4", "max4"), PLUS5: ("Plus 5", "plus5"), SMART5: ("Smart 5", "smart5"), Q2: ("Q2", "q2")}
 
 
 class PeersCase:
@@ -29,9 +35,8 @@ class PeersCase:
         return self.printer(MAX4, **options), self.printer(PLUS5, **options)
 
     def ask(self, asker: PeerPrinter, asked: PeerPrinter) -> dict:
-        """Ask to pair, and return the question on the asked printer."""
-        status, state = asker.ui("POST", "pair", {"address": asked.address})
-        self.assertEqual(status, 200, state)
+        """Ask to pair, and return the question on the asked printer, which takes one only every 5 s."""
+        until(lambda: asker.ui("POST", "pair", {"address": asked.address})[0] == 200, "asking")
         return until(lambda: asked.state()["pairing"], "the question")
 
     def pair(self, asker: PeerPrinter, asked: PeerPrinter) -> None:
@@ -40,6 +45,13 @@ class PeersCase:
         for one, other in ((asker, asked), (asked, asker)):
             until(lambda: any(printer["name"] == other.name and printer["online"] for printer in one.state()["printers"]),
                   f"{one.name} reaching {other.name}")
+
+    def together(self, *printers: PeerPrinter) -> None:
+        """Wait until each reaches all the others, and only them."""
+        for printer in printers:
+            names = sorted(other.name for other in printers if other is not printer)
+            until(lambda: sorted(its["name"] for its in printer.state()["printers"] if its["online"]) == names
+                  and len(printer.state()["printers"]) == len(names), f"{printer.name} reaching {names}")
 
     def ended(self, printer: PeerPrinter) -> dict:
         return until(lambda: printer.state()["ended"], "the end of the pairing")
@@ -207,6 +219,121 @@ class PairingCase(PeersCase):
             self.assertIsNone(one.state()["pairing"])
 
 
+class GroupCase(PeersCase):
+    def test_a_third_printer_reaches_one_that_was_off(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        other.stop()
+        third = self.printer(SMART5)
+        question = self.ask(third, one)
+        self.assertEqual(third.state()["pairing"]["group"], ["Plus 5"])
+        self.assertEqual(question["printer"]["name"], "Smart 5")
+        one.ui("POST", "pair/accept")
+        until(lambda: len(third.state()["printers"]) == 2, "both in the list")
+        other.start()
+        self.together(one, other, third)
+
+    def test_two_printers_of_a_group_pair_with_new_ones_at_once(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        third, fourth = self.printer(SMART5), self.printer(Q2)
+        self.ask(third, one)
+        self.ask(fourth, other)
+        one.ui("POST", "pair/accept")
+        other.ui("POST", "pair/accept")
+        self.together(one, other, third, fourth)
+
+    def test_a_group_of_sixteen_takes_no_more(self) -> None:
+        one, other = self.two()
+        one.stop()
+        saved = json.loads(one.read(PRINTERS))
+        saved["printers"] = [{"id": str(uuid.uuid4()), "count": 1, "removed": False, "public": secrets.token_hex(32),
+                              "keys": [], "name": f"Printer {number}", "model": "max4", "version": "26.12.30.1",
+                              "address": None, "seen": None} for number in range(15)]
+        one.write(PRINTERS, json.dumps(saved))
+        one.start()
+        self.assertEqual(len(one.state()["printers"]), 15)
+        for asker, asked in ((one, other), (other, one)):
+            status, answer = asker.ui("POST", "pair", {"address": asked.address})
+            self.assertEqual(status, 409, answer)
+            self.assertIn("16", answer["message"])
+            self.assertIsNone(asked.state()["pairing"])
+
+    def test_unpaired_while_it_is_off(self) -> None:
+        one, other = self.two()
+        third = self.printer(SMART5)
+        self.pair(one, other)
+        self.pair(third, one)
+        self.together(one, other, third)
+        other.stop()
+        self.assertEqual(one.ui("DELETE", f"printers/{other.service_id}")[0], 200)
+        self.together(one, third)
+        other.start()
+        self.assertEqual(self.ended(other)["reason"], "unpaired")
+        self.assertEqual(other.state()["printers"], [])
+        self.together(one, third)
+        # They can pair again.
+        self.pair(other, third)
+        self.together(one, other, third)
+
+    def test_a_printer_leaves(self) -> None:
+        one, other = self.two()
+        third = self.printer(SMART5)
+        self.pair(one, other)
+        self.pair(third, one)
+        self.together(one, other, third)
+        self.assertEqual(one.ui("DELETE", f"printers/{one.service_id}")[1]["printers"], [])
+        self.together(other, third)
+        self.assertIsNone(one.state()["ended"])
+        self.assertEqual(json.loads(one.read(GROUP))["since"], {})
+
+    def test_a_printer_that_gets_another_address_is_reached_there(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        # Its old address goes to another device, which gets nothing.
+        stranger = self.printer(SMART5)
+        self.network.at[PLUS5] = stranger
+        self.network.at[Q2], other.address = other, Q2
+        other.set_ipv4("wlan0", Q2)
+        until(lambda: one.state()["printers"][0]["address"] == Q2, "the new address")
+        self.together(one, other)
+        self.assertEqual(stranger.state()["printers"], [])
+
+    def test_another_device_at_its_address_gets_nothing(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        other.stop()
+        self.network.at[PLUS5] = self.printer(SMART5)
+        until(lambda: not one.state()["printers"][0]["online"], "the printer being away", 20)
+        self.assertEqual(one.request("GET", f"/api/v1/route/{other.service_id}", headers={
+            "X-Real-IP": "10.0.0.99", "Host": MAX4})[0], 403)
+
+    def test_a_message_counts_once_and_only_from_a_paired_printer(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        seen = [(target, body) for _, target, path, body, _ in list(self.network.passed) if path == "message"]
+        self.assertTrue(seen)
+        before = other.state()["printers"][0]["address"], one.state()["printers"][0]["address"]
+        at = {MAX4: one, PLUS5: other}
+        for address, body in seen:
+            for changed in (body, body[:-1] + bytes([body[-1] ^ 1]), body[:20], b""):
+                status, _, answer = at[address].request("POST", "/peer/v1/message", changed,
+                                                        {"X-Real-IP": SMART5, "Host": address}, raw=True)
+                self.assertGreaterEqual(status, 400, answer)
+        self.assertEqual((other.state()["printers"][0]["address"], one.state()["printers"][0]["address"]), before)
+        self.together(one, other)
+
+    def test_a_damaged_file_starts_again_unpaired(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        one.stop()
+        one.write(PRINTERS, '{"id": 5')
+        one.start()
+        self.assertEqual(one.state()["printers"], [])
+        self.assertEqual(one.read(f"{PRINTERS}.damaged"), '{"id": 5')
+        self.pair(one, other)
+
+
 class PagesCase(PeersCase):
     def test_a_write_needs_the_header_and_a_json_body(self) -> None:
         one = self.printer(MAX4)
@@ -362,5 +489,30 @@ class ReleaseCase(PeersCase):
         until(lambda: not kept.exists(), "deleting the copy")
 
 
-for case in (FindingCase, PairingCase, PagesCase, ReleaseCase):
+class SupportBundleCase(PeersCase, StatusCase):
+    def setUp(self) -> None:
+        """Pair two printers, and give the one whose bundle is made what the first keeps."""
+        PeersCase.setUp(self)
+        status, self.implementation = self.implementation, replace(self.implementation, service="peers")
+        self.paired, other = self.two()
+        self.pair(self.paired, other)
+        self.implementation = status
+        StatusCase.setUp(self)
+        for path in (PRINTERS, GROUP):
+            self.printer.write(path, self.paired.read(path))
+
+    def test_a_support_bundle_has_no_key(self) -> None:
+        self.start()
+        status, _, data = self.call("GET", "/api/support-bundle")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+            held = {name: bundle.read(name) for name in bundle.namelist()}
+        self.assertTrue(held)
+        for key in self.paired.keys():
+            with_it = [name for name, text in held.items() if key.encode() in text or bytes.fromhex(key) in text]
+            self.assertEqual(with_it, [])
+
+
+for case in (FindingCase, PairingCase, GroupCase, PagesCase, ReleaseCase):
     for_each_implementation("peers", globals(), case)
+for_each_implementation("status", globals(), SupportBundleCase)
