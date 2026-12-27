@@ -138,7 +138,7 @@ Changes from others wait in a table while a print runs or is paused, judged with
 
 ### Spools
 
-Tables are added to `spools.db`, empty until spools are shared. `spool.used` stays this printer's own count, which only goes up. The others' counts are kept by spool and printer, and a higher one replaces a lower one, so nothing is counted twice whatever order it comes in. After an earlier `spools.db` is put back, a printer takes its own count from the others when theirs is higher. Used is the sum, and left is the starting weight minus that.
+Tables are added to `spools.db`, empty until spools are shared. `spool.used` stays the use shown, which is every printer's, so a page of spools adds nothing up and the release before shows the right numbers from the same file. This printer's own count only goes up and is kept beside it. The others' counts are kept by spool and printer, and a higher one replaces a lower one, so nothing is counted twice whatever order it comes in. After an earlier `spools.db` is put back, a printer takes its own count from the others when theirs is higher. Used is the sum, and left is the starting weight minus that.
 
 Two joined spools keep the counts apart by printer, and the starting weight is set so that what's left is that of the printer that used it last. The printer and number a spool started with are kept to show and search, not to find it by. Spools in `loose` aren't shared.
 

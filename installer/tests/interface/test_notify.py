@@ -16,7 +16,10 @@ from installer.tests.interface.harness import WAIT, FakeMoonraker, Printer, Serv
 
 DESTINATIONS = "/home/qidi/printer_data/valve_oil/notifications.json"
 CACHE = "/home/qidi/.cache/valve-oil/notify"
+SHARED = "/home/qidi/printer_data/valve_oil/notifications-shared.json"
+GROUP = "/home/qidi/printer_data/valve_oil/group.json"
 SECRET = "very-secret-topic"
+THIS, OTHER, THEIRS, OTHERS = (f"{number:08}-0000-4000-8000-000000000000" for number in (1, 2, 3, 4))
 POST_HEADERS = {"Content-Type": "application/json", "X-Valve-Oil": "notify"}
 # Answers `check` by the address and `send` with the failures the test asked for, and keeps each run.
 HELPER = """#!{python}
@@ -44,6 +47,12 @@ else:
                          for m in given["messages"]]}}
 print(json.dumps(answer))
 """
+
+
+def service(name: str, topic: str) -> dict:
+    """A service as another printer shares it."""
+    return {"name": name, "service": "ntfy", "takes_photo": True, "address": f"ntfys://{topic[0]}...c",
+            "events": ["finished"], "photo": False, "url": f"ntfys://{topic}"}
 
 
 class NotifyCase:
@@ -168,6 +177,226 @@ class NotifyCase:
         self.assertEqual(self.post("/api/delete", {"id": destination})[0], 200)
         self.until(lambda: not self.moonraker.connected(), "Moonraker's connection closing")
         self.until(lambda: list(self.printer.path(CACHE).iterdir()) == [], "the cache emptying")
+
+    # ---- Alerts for paired printers ----
+
+    def alerts(self, since: str | None = None) -> dict:
+        status, answer = self.call("GET", "/share/v1/alerts" + (f"?since={since}" if since else ""))
+        self.assertEqual(status, 200, answer)
+        return answer
+
+    def shared(self) -> dict:
+        """Ask for the alerts as vo-peers does, and wait until the service follows the printer."""
+        answer = self.alerts()
+        self.moonraker.wait_for("printer.objects.subscribe")
+        self.until(self.printer.path(f"{CACHE}/seen.json").exists, "what was told being kept")
+        return answer
+
+    def told(self, answer: dict) -> list[tuple[str, str]]:
+        return [(alert["event"], alert["message"]) for alert in answer["alerts"]]
+
+    def test_alerts_are_told_without_a_destination_while_they_hold(self) -> None:
+        self.start()
+        now = self.shared()
+        self.assertEqual(now["alerts"], [])
+        printing = {"state": "printing", "filename": "cube.gcode"}
+        self.moonraker.status_update({"print_stats": printing})
+        self.moonraker.status_update({"print_stats": {"state": "paused"}, "vo_load_alert": {
+            "pause": {"reason": "tangled", "step": "", "since": 100.0}}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("paused", "The spool is tangled")])
+        self.moonraker.status_update({"print_stats": printing, "vo_load_alert": {"pause": None}})
+        now = self.alerts(now["state"])
+        self.assertEqual(now["alerts"], [])
+        self.moonraker.status_update({"print_stats": {"state": "complete"}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("finished", "cube")])
+        self.moonraker.status_update({"print_stats": {"state": "standby", "filename": ""}})
+        now = self.alerts(now["state"])
+        self.assertEqual(now["alerts"], [])
+        self.moonraker.status_update({"print_stats": printing})
+        self.moonraker.status_update({"print_stats": {"state": "error", "message": "Move out of range"}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("failed", "Move out of range")])
+        self.moonraker.status_update({"print_stats": printing})
+        now = self.alerts(now["state"])
+        self.assertEqual(now["alerts"], [])
+        self.moonraker.status_update({"webhooks": {"state": "shutdown", "state_message": "Timer too close\nMore"}})
+        now = self.alerts(now["state"])
+        self.assertEqual(self.told(now), [("klipper", "Timer too close")])
+        # Nothing was sent, as there is no destination.
+        self.assertEqual(self.messages(), [])
+
+    def test_an_alert_keeps_its_id_through_a_restart_and_is_over_when_it_ended_meanwhile(self) -> None:
+        self.start()
+        now = self.shared()
+        self.status = {**self.status, "print_stats": {"state": "paused", "filename": "cube.gcode", "message": ""},
+                       "vo_load_alert": {"pause": {"reason": "tangled", "step": "", "since": 100.0}}}
+        self.moonraker.status_update({"print_stats": {"state": "printing", "filename": "cube.gcode"}})
+        self.moonraker.status_update({name: self.status[name] for name in ("print_stats", "vo_load_alert")})
+        [alert] = self.alerts(now["state"])["alerts"]
+        self.service.stop()
+        self.start()
+        self.assertEqual(self.alerts()["alerts"], [alert])
+        self.service.stop()
+        self.status = {**self.status, "print_stats": {"state": "printing", "filename": "cube.gcode", "message": ""},
+                       "vo_load_alert": {"pause": None}}
+        self.start()
+        self.until(lambda: self.alerts()["alerts"] == [], "the pause being over")
+
+    def test_a_printer_is_followed_for_alerts_only_while_they_are_asked_for(self) -> None:
+        self.start()
+        self.shared()
+        self.until(lambda: not self.moonraker.connected(), "Moonraker's connection closing")  # 90 s on the printer
+        self.until(lambda: list(self.printer.path(CACHE).iterdir()) == [], "the cache emptying")
+
+    def test_only_the_printer_itself_is_answered_about_sharing(self) -> None:
+        self.start()
+        self.pair()
+        self.add()
+        for headers in ({"Host": "192.168.1.20"}, {"Origin": "http://192.168.1.20"}):
+            for call in ("alerts", "notifications/changes", "notifications/questions"):
+                status, answer = self.call("GET", f"/share/v1/{call}", headers=headers)
+                self.assertEqual(status, 403)
+                self.assertNotIn(SECRET, json.dumps(answer))
+
+    # ---- Sharing with paired printers ----
+
+    def pair(self, since: str = "one") -> None:
+        """What vo-peers writes for a paired printer."""
+        self.printer.write(GROUP, json.dumps({"id": THIS, "name": "Max 4", "since": {"notifications": since},
+                                              "printers": [{"id": OTHER, "name": "Plus 5"}]}))
+
+    def changes(self) -> dict[str, dict]:
+        """The shared services by their UUID, as another printer gets them."""
+        status, answer = self.call("GET", "/share/v1/notifications/changes")
+        self.assertEqual(status, 200, answer)
+        return {change["id"]: change for change in answer["changes"]}
+
+    def give(self, *changes: dict) -> dict:
+        """Take changes from the other printer, as vo-peers passes them on."""
+        status, answer = self.call("POST", "/share/v1/notifications/changes", {"from": OTHER, "changes": [
+            {"order": 1000, "by": OTHER, "deleted": False, **change} for change in changes]})
+        self.assertEqual(status, 200, answer)
+        return answer
+
+    def shown(self) -> list[dict]:
+        return self.call("GET", "/api/destinations")[1]["destinations"]
+
+    def names(self) -> list[str]:
+        return [destination["name"] for destination in self.shown()]
+
+    def test_services_are_shared_with_their_addresses_which_no_page_or_log_shows(self) -> None:
+        self.pair()
+        self.start()
+        self.add()
+        [(uuid, change)] = self.changes().items()
+        self.assertEqual((change["by"], change["value"]["url"], change["value"]["name"]),
+                         (THIS, f"ntfys://{SECRET}", "Phone"))
+        self.assertNotIn("id", change["value"])
+
+        # An edit without the address keeps it on both.
+        self.post("/api/save", {"id": 1, "name": "My phone", "url": None, "events": ["finished"], "photo": False})
+        edited = self.changes()[uuid]
+        self.assertEqual((edited["value"]["name"], edited["value"]["url"]), ("My phone", f"ntfys://{SECRET}"))
+        self.assertGreater(edited["order"], change["order"])
+
+        # One from the other printer sends this printer's messages, and shows as this printer's own do.
+        self.assertEqual(self.give({"id": THEIRS, "value": service("Workshop", "their-secret-topic")})["waiting"], 0)
+        [mine, theirs] = self.shown()
+        self.assertEqual((theirs["name"], theirs["address"], theirs["last"]), ("Workshop", "ntfys://t...c", None))
+        self.assertEqual(self.post("/api/test", {"id": theirs["id"]})[0], 200)
+        self.assertEqual(self.messages()[-1]["url"], "ntfys://their-secret-topic")
+        self.assertIsNone(self.shown()[0]["last"])
+        shown = json.dumps([self.shown(), self.call("GET", "/share/v1/notifications/questions")[1]])
+        self.service.stop()
+        for secret in (SECRET, "their-secret-topic"):
+            self.assertNotIn(secret, shown + self.service.output)
+        for path in (DESTINATIONS, SHARED):
+            self.assertEqual(stat.S_IMODE(self.printer.path(path).stat().st_mode), 0o600)
+
+        # Both keep their identity through a restart, and a deletion reaches the other printer.
+        self.start()
+        self.assertEqual(self.changes()[uuid], edited)
+        self.post("/api/delete", {"id": mine["id"]})
+        self.assertTrue(self.changes()[uuid]["deleted"])
+        self.give({"id": THEIRS, "order": 1001, "deleted": True, "value": None})
+        self.assertEqual(self.shown(), [])
+
+    def test_the_same_service_on_both_is_asked_about_with_its_address_masked(self) -> None:
+        self.pair()
+        self.start()
+        self.add()
+        self.give({"id": THEIRS, "value": service("Plus phone", SECRET)}, {"id": OTHERS, "value": service("Mail", "x")})
+        self.assertEqual(self.names(), ["Phone", "Mail"])
+        status, asked = self.call("GET", "/share/v1/notifications/questions")
+        self.assertEqual(status, 200)
+        self.assertNotIn(SECRET, json.dumps(asked))
+        [question] = asked["questions"]
+        self.assertEqual((question["mine"]["name"], question["theirs"]["name"], question["same"], question["printer"]),
+                         ("Phone", "Plus phone", False, OTHER))
+        self.assertEqual(question["theirs"]["address"], "ntfys://v...c")
+        # It changes on the other printer while the operator looks at it.
+        self.give({"id": THEIRS, "order": 1001, "value": service("Shed phone", SECRET)})
+        before = self.changes()
+        status, refused = self.call("POST", "/share/v1/notifications/questions",
+                                    {"answers": [{"id": question["id"], "join": "theirs"}]})
+        self.assertEqual((status, list(refused)), (409, ["message"]))
+        self.assertEqual((self.changes(), self.names()), (before, ["Phone", "Mail"]))
+        [question] = self.call("GET", "/share/v1/notifications/questions")[1]["questions"]
+        status, left = self.call("POST", "/share/v1/notifications/questions",
+                                 {"answers": [{"id": question["id"], "join": "theirs"}]})
+        self.assertEqual((status, left["questions"]), (200, []))
+        self.assertEqual(self.names(), ["Shed phone", "Mail"])
+        self.assertIn({"joined": min(self.changes())}, [change["value"] for change in self.changes().values()])
+        # The printer's messages go there once.
+        self.moonraker.status_update({"print_stats": {"state": "printing", "filename": "cube.gcode"}})
+        self.moonraker.status_update({"print_stats": {"state": "complete"}})
+        self.assertEqual(sorted(message["url"] for message in self.sent(2)), [f"ntfys://{SECRET}", "ntfys://x"])
+
+    def test_services_from_others_wait_for_the_print_and_for_moonraker(self) -> None:
+        self.pair()
+        self.start()
+        self.moonraker.objects["print_stats"]["state"] = "paused"
+        self.assertEqual(self.give({"id": THEIRS, "value": service("Workshop", "x")})["waiting"], 1)
+        self.assertEqual(self.shown(), [])
+        self.assertIn(THEIRS, self.changes(), "it is passed on meanwhile")
+        self.service.stop()
+        self.start()
+        self.moonraker.objects["print_stats"]["state"] = "complete"
+        self.changes()
+        self.assertEqual(self.names(), ["Workshop"])
+        self.moonraker.objects["print_stats"]["state"] = "printing"
+        self.assertEqual(self.give({"id": THEIRS, "order": 1001, "value": service("Shed", "x")})["waiting"], 1)
+        self.moonraker.objects["print_stats"]["state"] = "complete"
+        # Nobody has to ask again.
+        self.until(lambda: self.names() == ["Shed"], "the change after the print")
+
+    def test_more_than_ten_together_leaves_each_printer_with_its_own(self) -> None:
+        self.pair()
+        self.start()
+        for index in range(6):
+            self.add(name=f"Phone {index}", url=f"ntfys://topic-{index}")
+        self.give(*({"id": f"{index:08}-0000-4000-8000-000000000000", "value": service(f"Mail {index}", f"mail-{index}")}
+                    for index in range(5)))
+        self.assertEqual(len(self.shown()), 6)
+        answer = self.call("GET", "/share/v1/notifications/questions")[1]
+        self.assertEqual(answer["not_shared"], [{"name": f"Mail {index}", "reason": "full"} for index in range(5)])
+        self.post("/api/delete", {"id": self.shown()[0]["id"]})
+        self.changes()
+        self.assertEqual(len(self.shown()), 10)
+
+    def test_a_service_deleted_while_not_shared_stays_on_the_other_printer(self) -> None:
+        self.pair()
+        self.start()
+        self.add()
+        self.add(name="Mail", url="ntfys://mail")
+        before = self.changes()
+        self.post("/api/delete", {"id": 1})
+        self.pair(since="two")
+        self.assertEqual({uuid: change["deleted"] for uuid, change in self.changes().items()},
+                         dict.fromkeys(before, False))
+        self.assertEqual(sorted(self.names()), ["Mail", "Phone"])
 
     def test_a_failed_test_says_why(self) -> None:
         (self.printer.fake_dir / "failing").write_text("1")
