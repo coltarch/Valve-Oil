@@ -4,7 +4,7 @@
 import { useEffect, useMemo } from 'react'
 import { afterKlipperAnswers, client, printer, usePrinter } from './printer'
 import { Read, useRead } from './file-cache'
-import { rootList, type HistoryJob } from './files'
+import { rootList, useWithoutDeleted, type HistoryJob } from './files'
 import { createStore, useStore } from '../lib/store'
 import { toast } from '../components/toast'
 import { t } from '../i18n'
@@ -241,10 +241,11 @@ function onTimelapseEvent(e: TimelapseEvent) {
 /** The timelapse folder, kept current from Moonraker's file changes. */
 export function useTimelapseFiles(): TimelapseFile[] | null {
   const s = useRead(rootList('timelapse'))
-  return useMemo(() => {
-    const list = s.value ?? (s.error ? [] : null)
-    return list && (list as TimelapseFile[]).filter((x) => !x.path.startsWith('.') && !x.path.includes('/.'))
+  const list = useMemo(() => {
+    const all = s.value ?? (s.error ? [] : null)
+    return all && (all as TimelapseFile[]).filter((x) => !x.path.startsWith('.') && !x.path.includes('/.'))
   }, [s.value, s.error])
+  return useWithoutDeleted('timelapse', list)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
