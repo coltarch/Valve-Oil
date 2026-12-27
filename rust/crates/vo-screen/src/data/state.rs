@@ -131,6 +131,10 @@ pub struct State {
     pub files: super::files::Files,
     /// The network share, for Files' Share tab, and whether a copy from it was asked for and hasn't begun.
     pub share: super::shares::Share,
+    /// The paired printers, or None while the pairing service can't be reached.
+    pub peers: Option<super::peers::Peers>,
+    /// A pairing, an answer to one, or an unpairing is on its way to that service.
+    pub peers_sending: bool,
     pub share_starting: bool,
     /// Valve Oil's status, the Wi-Fi, the VO screen's own settings, and versions, for Settings and Klipper stopped.
     pub system: super::system::System,
@@ -145,6 +149,16 @@ pub struct State {
 }
 
 impl State {
+    /// A spool's number: "#3", or "Max 4 #17" for one a paired printer started, as that printer has it.
+    pub fn spool_number(&self, spool: &Spool) -> String {
+        let shared = spool.started_on.as_ref().and_then(|from| {
+            let now = self.peers.as_ref().and_then(|p| p.name_of(&from.printer));
+            let name = now.or(Some(from.name.as_str()).filter(|name| !name.is_empty()))?;
+            Some(format!("{name} #{}", from.spool))
+        });
+        shared.unwrap_or_else(|| format!("#{}", spool.id))
+    }
+
     /// Spools are kept on the printer.
     pub fn own_spools(&self) -> bool {
         self.place == Some(super::spool_library::Place::Printer)
