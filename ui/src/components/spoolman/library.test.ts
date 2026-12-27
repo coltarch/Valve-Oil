@@ -78,6 +78,23 @@ describe('earlier spools', () => {
     expect([...pages.store.get().pages.keys()]).toEqual([3])
   })
 
+  it('read the pages after one again when a spool used meanwhile moved its end', async () => {
+    let order = Array.from({ length: PAGE_SPOOLS * 3 }, (_, i) => i + 1)
+    const pages = new SpoolPages(async (query) => {
+      const before = new URLSearchParams(query).get('before')
+      const from = before == null ? 0 : order.indexOf(Number(before)) + 1
+      const ids = order.slice(from, from + PAGE_SPOOLS)
+      return { spools: ids.map((id) => raw(id)), next: from + PAGE_SPOOLS < order.length ? String(ids.at(-1)) : null }
+    })
+    for (const page of [0, 1, 2]) await pages.load(page)
+    const used = PAGE_SPOOLS * 2 + 5
+    order = [used, ...order.filter((id) => id !== used)]
+    await pages.load(0)
+    expect([...pages.store.get().pages.keys()]).toEqual([0])
+    for (const page of [1, 2]) await pages.load(page)
+    expect([...pages.store.get().pages.values()].flat().map((s) => s.id)).toEqual(order)
+  })
+
   it('read nothing more after a failure until asked to', async () => {
     let fail = true
     let reads = 0

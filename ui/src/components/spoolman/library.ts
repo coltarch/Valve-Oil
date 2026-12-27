@@ -122,17 +122,28 @@ export class SpoolPages {
 
   async load(page: number) {
     this.reading.add(page)
+    const start = this.starts[page]
+    let read: Partial<PagesState> = {}
     try {
-      const answer = await this.read(pageQuery(this.search, this.material, this.starts[page]))
+      const answer = await this.read(pageQuery(this.search, this.material, start))
       if (!isRecord(answer) || !Array.isArray(answer.spools)) throw new Error(t('spoolman.library.unavailable'))
-      const spools = records(answer.spools).filter(isSpool).map(toSpool)
-      if (page === this.starts.length - 1 && typeof answer.next === 'string') this.starts.push(answer.next)
-      this.store.set((s) => ({ ...s, pages: new Map(s.pages).set(page, spools), known: this.starts.length }))
+      // An earlier page can have moved this one meanwhile. It's then read again if it's still in view.
+      if (this.starts[page] === start) {
+        const next = typeof answer.next === 'string' ? answer.next : null
+        const { pages } = this.store.get()
+        let kept = [...pages]
+        // A spool used since can have moved the end of this page, and the pages after it no longer follow on.
+        if ((this.starts[page + 1] ?? null) !== next) {
+          this.starts.splice(page + 1, Infinity, ...(next != null ? [next] : []))
+          kept = kept.filter(([p]) => p <= page)
+        }
+        read = { pages: new Map(kept).set(page, records(answer.spools).filter(isSpool).map(toSpool)), known: this.starts.length }
+      }
     } catch (e) {
-      this.store.set((s) => ({ ...s, error: errorText(e) }))
-    } finally {
-      this.reading.delete(page)
+      read = { error: errorText(e) }
     }
+    this.reading.delete(page)
+    this.store.set((s) => ({ ...s, ...read }))
   }
 
   /** A spool that changed, or null for one deleted, in the pages held. */

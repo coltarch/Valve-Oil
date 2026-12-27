@@ -146,6 +146,15 @@ it('shows slots as they are with spools off while the library is stopped, and th
   p.notify('notify_spoolman_status_changed', { spoolman_connected: true })
   await p.settle()
   expect(button(el, '12 g used')).toBeDefined()
+
+  // One read that fails, with the connection up, lasts until the library is heard from again.
+  p.over.connected = false
+  p.setSlots({ slot0: 1, slot1: 2 })
+  await p.settle()
+  p.over.connected = true
+  p.event('updated', view(p.library.get(1)!))
+  await p.settle()
+  expect(p.requests.filter((r) => r.path === '/v1/spool/2').length).toBeGreaterThan(1)
 })
 
 it.each([['spoolman'], [null]])('shows and reads nothing of the library while spools are kept elsewhere (%s)', async (place) => {

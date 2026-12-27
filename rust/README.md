@@ -79,7 +79,7 @@ A print changes Moonraker's database about once a second, so each of the service
 
 `vo-services/src/filaments/spools/` keeps the printer's spools in `printer_data/valve_oil/spools.db` and answers the part of Spoolman's API that Moonraker's Spoolman component uses, at `/spools/api/v1/` on `vo-filaments`' port. Its calls are listed in `spools/mod.rs`. It answers only requests whose `Host` is `127.0.0.1:7135`, since nginx passes `/vo-filaments/` to the same port, so a UI asks through Moonraker's `server.spoolman.proxy`.
 
-- A file that can't be read is never replaced. Every call then answers 503, and the filament library works on.
+- A file that can't be read is never replaced. Every call then answers 500, as when a change can't be saved, since a 503 from Moonraker means the service is away, and the filament library works on.
 - A use is saved with SQLite's `synchronous=NORMAL`, so a power cut can lose the latest. Every other change is saved with `FULL`, so a number Klipper has saved is never given to another spool, and a deleted filament's ID has left its spools before the filament library gives it out again.
 - The file takes about 77 bytes for each tagged spool. No query may read all of `spool` or `tag`. A test checks the plans of the queries on its list, so add a new one there.
 
