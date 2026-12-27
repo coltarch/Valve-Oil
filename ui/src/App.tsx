@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Cpu,
+  Disc3,
   Ellipsis,
   ExternalLink,
   Folder,
@@ -50,6 +51,7 @@ import { UninstallScreen } from './components/updates/Uninstall'
 import { useMedia } from './lib/browser'
 import { useResize } from './lib/resize'
 import { useStore } from './lib/store'
+import { useSpoolsKept } from './components/spoolman/library-store'
 import { installStepText, installTitle } from './components/updates/Install'
 import { fluiddUrl } from './lib/links'
 import { useTheme } from './lib/theme'
@@ -78,11 +80,12 @@ const ScreenWindowHost = lazy(() => import('./components/system/ScreenWindow'))
 const BlankTagDialog = lazy(() => import('./components/box/BlankTagDialog').then((m) => ({ default: m.BlankTagDialog })))
 
 // Labels are message keys, looked up while rendering.
-type NavItem = { route: Route; labelKey: MessageKey; icon: ReactNode; mobile?: boolean }
+type NavItem = { route: Route; path?: string; labelKey: MessageKey; icon: ReactNode; mobile?: boolean }
 const I = 22
 const NAV: NavItem[] = [
   { route: 'home', labelKey: 'app.nav.home', icon: <House size={I} />, mobile: true },
   { route: 'files', labelKey: 'app.nav.files', icon: <Folder size={I} />, mobile: true },
+  { route: 'filaments', labelKey: 'common.filament', icon: <Disc3 size={I} /> },
   { route: 'control', labelKey: 'app.nav.control', icon: <Move size={I} />, mobile: true },
   { route: 'console', labelKey: 'app.nav.console', icon: <SquareTerminal size={I} /> },
   { route: 'tune', labelKey: 'app.nav.tune', icon: <Grid3x3 size={I} /> },
@@ -117,6 +120,9 @@ export function App() {
   useApplyIdentity()
   const origin = usePrinterOrigin()
   const railRef = useMoreBelow<HTMLElement>()
+  // Filament opens on the spools while the printer keeps them, and otherwise has only the filament library.
+  const spoolsKept = useSpoolsKept()
+  const nav = spoolsKept ? NAV.map((n) => (n.route === 'filaments' ? { ...n, path: 'spools' } : n)) : NAV
   const stripsRef = useMoreBelow<HTMLDivElement>()
 
   const Screen = SCREENS[route]
@@ -135,7 +141,7 @@ export function App() {
         <a href={href('home')} className="rail-logo" title="Valve Oil" aria-label={t('app.nav.home')}>
           <PrinterLogo height={40} />
         </a>
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <RailItem key={n.route} item={n} on={route === n.route} />
         ))}
         <div className="mt-auto" />
@@ -166,7 +172,7 @@ export function App() {
           {/* A screen that can't load, as after an update under this tab, doesn't take the rest of the page with it. */}
           <LoadBoundary key={route}>{body}</LoadBoundary>
         </PageScroller>
-        <MobileNav nav={NAV} route={route} />
+        <MobileNav nav={nav} route={route} />
       </main>
       {/* Alerts, toasts, uploads, and the minimized SSH console stack up from the page's bottom, so none covers another. */}
       <div className="page-foot">
@@ -293,7 +299,7 @@ function WindowButton({ popped, label, icon, onClick }: { popped: boolean; label
 
 function RailItem({ item, on }: { item: NavItem; on: boolean }) {
   return (
-    <a href={href(item.route)} className={`rail-item ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
+    <a href={href(item.route, item.path ?? '')} className={`rail-item ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
       {item.icon}
       {t(item.labelKey)}
       {item.route === 'updates' && <UpdatingBadge />}
@@ -328,7 +334,7 @@ function MobileNav({ nav, route }: { nav: NavItem[]; route: Route }) {
             onClick={(e) => e.stopPropagation()}
           >
             {rest.map((n) => (
-              <a key={n.route} href={href(n.route)} className={`rail-item ${route === n.route ? 'on' : ''}`} onClick={() => setMore(false)}>
+              <a key={n.route} href={href(n.route, n.path ?? '')} className={`rail-item ${route === n.route ? 'on' : ''}`} onClick={() => setMore(false)}>
                 {n.icon}
                 {t(n.labelKey)}
               </a>

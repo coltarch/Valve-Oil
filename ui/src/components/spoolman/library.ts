@@ -1,5 +1,5 @@
 // The printer's own spool library, which answers through Moonraker in Spoolman's shapes: the commands that change a
-// slot's spool, what a slot shows of it, the weights, and the earlier spools a page at a time.
+// slot's spool, what a slot shows of it, the weights, and the list of spools a page at a time.
 import { t } from '../../i18n'
 import { isRecord, records } from '../../lib/json'
 import { createStore } from '../../lib/store'
@@ -12,24 +12,24 @@ import { isSpool, toSpool, wholeGrams, type RawSpool, type Spool } from './spool
 /** Starts a new spool for a slot (16: the external spool). */
 export const newSpoolCommand = (slot: number) => `VO_SPOOL_LIBRARY SLOT=${slot} NEW=1`
 
-/** Gives a slot an earlier spool, taking it off any other slot. */
+/** Gives a slot a spool the library has, taking it off any other slot. */
 export const giveSpoolCommand = (slot: number, id: number) => `VO_SPOOL_LIBRARY SLOT=${slot} SPOOL=${id}`
 
 /** What a spool is called: its filament's brand and name, else its material, else its number. */
 export const spoolName = ({ id, started_on: from, filament: f }: Spool) => (f.name ? brandedName(f.vendor?.name, f.name) : [f.vendor?.name, f.material].filter(Boolean).join(' ') || t('spoolman.spool_n', { id: from?.spool ?? id }))
 
-const usedText = (spool: Spool) => t('spoolman.library.used', { count: Math.round(spool.used_weight ?? 0) })
+const usedText = (spool: Spool | null) => t('spoolman.library.used', { count: Math.round(spool?.used_weight ?? 0) })
 
-/** What a slot shows of its spool: what's left once its weight is known, and what's used until then. */
-export const spoolCount = (spool: Spool) => (spool.remaining_weight != null ? t('spoolman.library.left', { count: Math.round(Math.max(0, spool.remaining_weight)) }) : usedText(spool))
+/** What's shown of a spool: what's left once its weight is known, and what's used until then. Null is one with nothing counted yet. */
+export const spoolCount = (spool: Spool | null) => (spool?.remaining_weight != null ? t('spoolman.library.left', { count: Math.round(Math.max(0, spool.remaining_weight)) }) : usedText(spool))
 
 /** Both on the spool's page, once its weight is known. */
-export const spoolCounts = (spool: Spool) => (spool.remaining_weight != null ? [spoolCount(spool), usedText(spool)] : [usedText(spool)])
+export const spoolCounts = (spool: Spool | null) => (spool?.remaining_weight != null ? [spoolCount(spool), usedText(spool)] : [usedText(spool)])
 
 // ---- weights ----
 
 const MOST_GRAMS = 100_000
-// Offered for a spool with no starting weight, and saved only when the operator saves.
+// Suggested for a spool with no starting weight.
 const OFFERED_GRAMS = 1000
 
 /** What's typed into the two fields. One that isn't there, or is empty, isn't given. */
@@ -37,8 +37,9 @@ export type WeightEntry = { start?: string; left?: string }
 
 /**
  * The starting weight and what's left as their fields show them, following each other through what's used, and what Save
- * sends: only what was typed, or the offered starting weight when nothing was. With no starting weight saved, what's
- * left alone makes it that plus what's used, as the library does. `body` is null when there's nothing to save.
+ * sends, which is only what was typed. With no starting weight saved the fields are empty and `hints` has what they
+ * would be, and what's left alone makes the starting weight that plus what's used, as the library does. `body` is null
+ * when there's nothing to save.
  */
 export function weightFields(spool: Spool, entry: WeightEntry) {
   const used = Math.round(spool.used_weight ?? 0)
@@ -54,11 +55,10 @@ export function weightFields(spool: Spool, entry: WeightEntry) {
   const body: { initial_weight?: number; remaining_weight?: number } = {}
   if (start != null && start !== saved) body.initial_weight = start
   if (left != null && (saved == null || left !== remaining)) body.remaining_weight = left
-  // The offered weight, or the same typed over it.
-  if (saved == null && left == null && entry.start !== '') body.initial_weight = start ?? OFFERED_GRAMS
   return {
-    start: entry.start ?? String(shownStart),
-    left: entry.left ?? String(remaining),
+    start: entry.start ?? (saved == null ? '' : String(shownStart)),
+    left: entry.left ?? (saved == null ? '' : String(remaining)),
+    hints: { start: String(shownStart), left: String(remaining) },
     startBad,
     leftBad,
     most,
@@ -67,7 +67,7 @@ export function weightFields(spool: Spool, entry: WeightEntry) {
   }
 }
 
-// ---- earlier spools, a page at a time ----
+// ---- the list of spools, a page at a time ----
 
 export const PAGE_SPOOLS = 50
 

@@ -72,15 +72,15 @@
     "left_one": "{{count}} g maradt",
     "left_other": "{{count}} g maradt",
     "spool": "Tekercs",
-    "nothing": "Még nincs mért fogyás",
     "starting_weight": "Kezdőtömeg",
     "left_label": "Maradék",
-    "earlier": "Korábbi tekercsek",
+    "choose": "Tekercs választása",
     "delete_title": "Törlöd ezt a tekercset: {{number}}?",
     "deleted": "Ezt a tekercset törölték.",
     "no_answer": "A tekercstár nem válaszolt. Próbáld újra.",
     "unavailable": "A tekercstár nem érhető el.",
-    "none": "Nincs korábbi tekercs"
+    "none": "Még nincs tekercs",
+    "no_others": "Nincs másik tekercs"
   },
   "sort": {
     "id": "Azonosító",
