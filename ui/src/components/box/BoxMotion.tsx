@@ -1,5 +1,6 @@
-// Valve Oil's Box load and unload motion: reads vo_box_motion and edits only through VO_BOX_MOTION. Every printer has
-// the same settings, for all slots and for each slot.
+// Valve Oil's Box load and unload motion, and how the Box feeds the loaded slot: reads vo_box_motion and edits only
+// through VO_BOX_MOTION. Every printer has the same settings, for all slots and for each slot. The feed's can change
+// during a print, which uses them from the next push.
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { confirm, SectionLabel, Notice } from '../ui'
@@ -11,10 +12,11 @@ import { useJobActive } from '../../state/job'
 import { errorText } from '../../lib/browser'
 
 // The fields with a label (box.motion.labels.<field>); any other the module publishes shows its own name.
-const LABELLED = new Set(['hub_speed', 'hub_accel', 'fast_length', 'fast_speed', 'approach_speed', 'load_accel', 'unload_extruder_length', 'unload_speed', 'unload_accel', 'park_length', 'park_speed', 'park_accel', 'feed_speed', 'feed_length'])
+const LABELLED = new Set(['hub_speed', 'hub_accel', 'fast_length', 'fast_speed', 'approach_speed', 'load_accel', 'unload_extruder_length', 'unload_speed', 'unload_accel', 'park_length', 'park_speed', 'park_accel', 'feed_speed', 'feed_accel', 'feed_length'])
 
 const label = (f: string) => (LABELLED.has(f) ? t(`box.motion.labels.${f}` as MessageKey) : f)
 const key = (scope: Scope) => String(scope)
+const isFeed = (f: string) => f.startsWith('feed_')
 
 export function BoxMotion() {
   const raw = usePrinter((s) => s.status.vo_box_motion)
@@ -26,9 +28,12 @@ export function BoxMotion() {
   const [pending, setPending] = useState(false)
 
   const motion: Motion | null = boxMotion(raw)
-  const locked = pending || printing || !ready
+  const locked = pending || !ready
 
   if (!motion) return null
+  const fieldLocked = (f: string) => locked || (printing && !isFeed(f))
+  // What Apply sends: while printing, only the feed's settings.
+  const editable: Motion = printing ? { ...motion, fields: motion.fields.filter(isFeed) } : motion
 
   const slots = Object.keys(motion.slots)
     .map(Number)
@@ -68,12 +73,12 @@ export function BoxMotion() {
   }
 
   // Called as a function, not a component, so the inputs keep focus across renders.
-  const fields = (scope: Scope) => {
+  const fields = (scope: Scope, shown: string[]) => {
     const d = drafts[key(scope)] ?? {}
     const saved = motionSaved(motion, scope)
     return (
       <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:grid-cols-3 md:grid-cols-4">
-        {motion.fields.map((f) => {
+        {shown.map((f) => {
           const bad = !(f in d) && motionSavedInvalid(motion, f, saved[f])
           const value = f in d ? d[f] : saved[f] != null && !bad ? String(saved[f]) : ''
           const wrong = f in d && motionDraftInvalid(motion, f, d[f])
@@ -88,7 +93,7 @@ export function BoxMotion() {
                     style={wrong || bad ? { boxShadow: 'inset 0 0 0 1.5px var(--crimson)' } : undefined}
                     type="number"
                     inputMode="numeric"
-                    disabled={locked}
+                    disabled={fieldLocked(f)}
                     placeholder={String(motionBlank(motion, scope, f) ?? '')}
                     value={value}
                     onChange={(e) => setDrafts((x) => ({ ...x, [key(scope)]: { ...x[key(scope)], [f]: e.target.value } }))}
@@ -99,7 +104,7 @@ export function BoxMotion() {
               </label>
               {/* Outside the label, whose clicks go to the field. */}
               {reset && (
-                <button type="button" className="iconbtn absolute -top-1 right-0 h-6 w-6" disabled={locked} title={reset} aria-label={reset} onClick={() => run(scope, boxMotionFieldResetCommand(scope, f), f)}>
+                <button type="button" className="iconbtn absolute -top-1 right-0 h-6 w-6" disabled={fieldLocked(f)} title={reset} aria-label={reset} onClick={() => run(scope, boxMotionFieldResetCommand(scope, f), f)}>
                   <RotateCcw size={13} />
                 </button>
               )}
@@ -110,14 +115,23 @@ export function BoxMotion() {
     )
   }
 
-  // A scope's fields, the reason its last change was refused, and its Reset, when something is saved, and Apply.
+  // A scope's fields, the feed's apart, the reason its last change was refused, and its Reset, when something is saved
+  // and no print runs, and Apply.
   const editor = (scope: Scope, hint: string, reset: string, ask: string) => {
-    const command = boxMotionCommand(motion, scope, drafts[key(scope)] ?? {})
-    const resetScript = boxMotionResetCommand(motion, scope)
+    const command = boxMotionCommand(editable, scope, drafts[key(scope)] ?? {})
+    const resetScript = printing ? null : boxMotionResetCommand(motion, scope)
+    const feed = motion.fields.filter(isFeed)
     return (
       <>
         <div className="text-[12.5px] text-ink-3">{hint}</div>
-        {fields(scope)}
+        {fields(scope, motion.fields.filter((f) => !isFeed(f)))}
+        {feed.length > 0 && (
+          <>
+            <div className="font-semibold">{t('box.motion.feed_title')}</div>
+            {fields(scope, feed)}
+            {feed.includes('feed_length') && <Notice tone="warn">{t('box.motion.feed_length_warning', { value: `${motion.defaults.feed_length} mm` })}</Notice>}
+          </>
+        )}
         {errors[key(scope)] && (
           <Notice tone="bad" icon={false} role="alert">
             {errors[key(scope)]}
@@ -157,7 +171,7 @@ export function BoxMotion() {
           {n}
         </div>
       ))}
-      {locked && !pending && <div className="text-[12.5px] text-ink-3">{t('box.motion.locked')}</div>}
+      {printing && ready && <div className="text-[12.5px] text-ink-3">{t('box.motion.locked')}</div>}
       {editor('all', t('box.motion.global_hint'), t('common.reset'), t('box.motion.reset_all_confirm'))}
       {slots.length > 0 && (
         <div className="grid grid-cols-1">

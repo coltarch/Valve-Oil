@@ -59,12 +59,13 @@ const MOTION_LIMITS = {
   park_length: [260, 1000, 'mm'],
   park_speed: [10, 150, 'mm/s'],
   park_accel: [20, 400, 'mm/s²'],
-  feed_speed: [10, 150, 'mm/s'],
+  feed_speed: [10, 26, 'mm/s'],
+  feed_accel: [20, 100, 'mm/s²'],
   feed_length: [5, 120, 'mm'],
 }
 // Each printer's defaults (--box-motion max4|q2) differ only in the fast push, its path length. The Max 4 has its
 // release values saved for all slots; the Q2 has none.
-const QIDI_MOTION = { hub_speed: 85, hub_accel: 50, fast_speed: 100, approach_speed: 10, load_accel: 100, unload_extruder_length: 120, unload_speed: 100, unload_accel: 50, park_length: 260, park_speed: 80, park_accel: 50, feed_speed: 40, feed_length: 18 }
+const QIDI_MOTION = { hub_speed: 85, hub_accel: 50, fast_speed: 100, approach_speed: 10, load_accel: 100, unload_extruder_length: 120, unload_speed: 100, unload_accel: 50, park_length: 260, park_speed: 80, park_accel: 50, feed_speed: 26, feed_accel: 40, feed_length: 18 }
 const MOTION_PRINTERS = {
   max4: { defaults: { ...QIDI_MOTION, fast_length: 930 }, settings: { fast_length: 950, approach_speed: 25, unload_extruder_length: 55 } },
   q2: { defaults: { ...QIDI_MOTION, fast_length: 660 }, settings: {} },
@@ -146,7 +147,6 @@ export function install(fake) {
     if (C !== 'VO_BOX_MOTION') return false
     const p = params(line)
     const m = st().vo_box_motion
-    if (['printing', 'paused'].includes(st().print_stats.state)) throw rpcError('Box motion settings can be changed while the printer is not printing')
     const slot = p.SLOT != null ? `slot${p.SLOT}` : null
     if (slot && !m.slots[slot]) throw rpcError(`Unknown Box slot '${p.SLOT}'`)
     const clear = slot ? 'global' : 'default'
