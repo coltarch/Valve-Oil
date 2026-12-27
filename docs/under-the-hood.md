@@ -80,13 +80,14 @@ Each step that would end a print asks Klipper again right before it runs. Those 
 | `vo-addons` service | Installs and removes [add-ons](addons.md), and sets [where spools are kept](spoolman.md#where-spools-are-kept). For a Spoolman server it changes only the `server` option of `[spoolman]` in `moonraker.conf`, and it takes that section out when you choose otherwise. It restarts Moonraker only while the printer is idle. |
 | `vo-filaments` service | Serves the [filament library](qidi-box.md#the-filament-library) to Valve Oil UI and Fluidd at `/vo-filaments/`, keeps `~/printer_data/valve_oil/qidi-filaments.json` current, and serves the [spool library](qidi-box.md#the-spool-library) to Moonraker only. Uninstall removes it. |
 | `vo-notify` service | Sends [notifications](notifications.md) and serves their settings to Valve Oil UI at `/vo-notify/`. It follows the printer only while a service is set up, and runs Apprise only while a message goes out. Uninstall removes it. |
+| `vo-peers` service | Finds and pairs [printers](paired-printers.md), shares between them, and serves the settings to Valve Oil UI and the VO screen at `/vo-peers/`. Paired printers reach it at `/vo-peer/`, and `/printer/` shows another one's page. [Network and ports](paired-printers.md#network-and-ports) lists what it sends. Uninstall removes it. |
 | `vo-shares` service | Lists and copies files from the [network share](network-shares.md) for Valve Oil UI and the VO screen at `/vo-shares/`. It starts when one of them asks for it and stops after a minute unused. Uninstall removes it. |
 | `vo-status` service | Behind the **Valve Oil** section of Fluidd's Settings and Valve Oil UI's [Updates](valve-oil-ui.md#updates) screen, **Update now**, **Uninstall**, [Diagnostics](troubleshooting.md#diagnostics), the support bundle, the Wi-Fi scan and switch, and the [password change](install.md#the-qidi-password). It writes `~/printer_data/logs/vo_memory.log` when the [printer runs low on memory](troubleshooting.md#the-printer-running-low-on-memory), at most 512 KB with its rotated copy. |
 | `vo-ssh-console` service and socket | The [SSH console](valve-oil-ui.md#ssh-console)'s shells. The socket listens on the printer itself, and the service starts only when the console opens and stops once no shell is left. |
 | Moonraker's camera entry and `~/printer_data/.vo_camera_entry.json` | Switches QIDI's camera entry from snapshots to the MJPEG stream, so viewers get every frame. Only while it's still QIDI's entry; the record lets uninstall switch it back, unless you've changed it. |
 | `~/printer_data/moonraker.asvc` | Adds `vo-screen` to the services Fluidd and Valve Oil UI list, so you can [restart the touchscreen app](fluidd.md#restart-the-touchscreen-app) from them. |
 
-The services listen only on the printer itself, and Moonraker checks every request that reaches them through the web server.
+The services listen only on the printer itself, and Moonraker checks every request that reaches them through the web server. The exceptions are `vo-peers`' two UDP ports for finding printers, and `/vo-peer/`, where it checks the pair's key itself.
 
 ## System
 
@@ -105,6 +106,7 @@ The services listen only on the printer itself, and Moonraker checks every reque
 | `~/printer_data/.vo_skip_box_rfid_read` | The boot ID while an install runs. QIDI's start-up Box RFID read is skipped while it's there, and runs again at the next Klipper start. The install removes it when it ends, and after a reboot it skips nothing. |
 | `~/printer_data/valve_oil/filaments.db` | The [filament library](qidi-box.md#the-filament-library), with your own and edited filaments. Install and update replace only Valve Oil's filaments in it, and uninstall leaves it. It's in the install's backups and the support bundle. |
 | `~/printer_data/valve_oil/spools.db` | The [spool library](qidi-box.md#the-spool-library). Installs, updates, and uninstall leave it as it is, and it's in neither the install's backups nor the support bundle. |
+| `~/printer_data/valve_oil/printers.json` | The [paired printers](paired-printers.md), their keys, and what is shared. Only the printer's own user can read it. Uninstall leaves it, and the support bundle doesn't have it. |
 | `~/printer_data/valve_oil/spool_library.json` | Whether spools are [kept on the printer](spoolman.md#where-spools-are-kept) when no Spoolman server is set. |
 | `~/printer_data/valve_oil/qidi-filaments.json` | A copy of the filament library in QIDI's format, which the [VO screen](vo-screen.md) reads. |
 | `~/printer_data/valve_oil/notifications.json` | The services set up for [notifications](notifications.md), with their tokens, which only the `qidi` user can read. It isn't in the support bundle. Uninstall leaves it. |

@@ -316,7 +316,7 @@ Edit it on Valve Oil UI's **Filaments** page, with or without a Box. Each filame
 - **Your own** filaments are the ones you add. Updates never change them. A new filament gets an ID starting `QFJ`, `QFK`, or `QFM`, which Valve Oil's filaments never use.
 - A filament Valve Oil no longer ships stays while a Box slot or the external spool uses it.
 - The page won't delete a filament a Box slot or the external spool uses, and names the slot.
-- **Export** saves the library to a file, and **Import** on another printer adds the filaments you pick from it. Filaments that are the same on both are left out, and a changed one is replaced only if you select it.
+- **Export** saves the library to a file, and **Import** on another printer adds the filaments you pick from it. Filaments that are the same on both are left out, and a changed one is replaced only if you select it. [Paired printers](paired-printers.md) share your filaments by themselves.
 
 Klipper and the VO screen pick up a change straight away.
 
@@ -350,6 +350,8 @@ Click the count on a slot or on the External spool card to open its spool. Befor
 - **Delete** removes the spool and its count.
 
 The grams are an estimate from the length of filament used and a typical density for its material. After weighing a spool, enter what's left to correct it.
+
+[Paired printers](paired-printers.md) share spools that have a tag or a weight and count together what each of them uses. A spool started on another printer shows that printer's name and its number there.
 
 The library stays on the printer through Valve Oil and QIDI firmware updates, and when you uninstall Valve Oil. It isn't in Valve Oil's [backups](troubleshooting.md). To keep your spools in Spoolman instead, or to turn counting off, see [Where spools are kept](spoolman.md#where-spools-are-kept).
 
