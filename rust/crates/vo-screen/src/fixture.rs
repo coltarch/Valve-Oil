@@ -45,8 +45,8 @@
 //!
 //! `view` may also hold Settings' `pane` (`screen`, `updates`, `network`, `printer`, `about`), Printer's Timelapse page
 //! (`timelapse`: `{"group": "parking", "top": 2}`), Settings → Screen's, Printer's, or Updates' scroll position (`screen`:
-//! `{"scroll": 40}`), a list open over Printer, Timelapse, or Updates (`choose`: `tune`, `camera`, `park_position`, or
-//! `check_hours`), About's Time zone page
+//! `{"scroll": 40}`), a list open over Screen, Printer, Timelapse, or Updates (`choose`: `language`, `tune`, `camera`,
+//! `park_position`, or `check_hours`), About's Time zone page
 //! (`time_zone`: `{"region": "America", "top": 32}`), an `edit` on the keyboard
 //! (`{"what": "name"}` or `{"what": "password", "ssid": "..."}`, with `text`, `show`, and `message`), an `ask`
 //! (`update_now`, `uninstall`, `usb_install`), and `standby`. As JSON, the fields above look like:
@@ -65,7 +65,7 @@ use crate::data::job::{FileMeta, PastJob};
 use crate::data::state::{BoxSent, Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
 use crate::screens::files::{FilesView, Layout};
-use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView, SlipPage};
+use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView, SlipPage, Z_STEP};
 use crate::screens::print_setup::{self, Setup};
 use crate::screens::qbox::BoxAction;
 use crate::screens::{Dialog, Tab, View};
@@ -330,7 +330,7 @@ fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Set
 }
 
 /// The print screens' view: `{"page": "tune"|"objects", "overlay": "temps"|"leave_out NAME"|"keypad OBJECT ENTRY"|
-/// "pause_at_layer", "z_step": 0, "pending": {"speed": 105}}` (pending knobs: `speed`, `flow`, `z_offset`, or a
+/// "pause_at_layer", "z_step": 1, "pending": {"speed": 105}}` (pending knobs: `speed`, `flow`, `z_offset`, or a
 /// heater or fan object).
 fn print_view(v: &Value) -> PrintView {
     let page = match v["page"].as_str() {
@@ -393,7 +393,7 @@ fn print_view(v: &Value) -> PrintView {
         page,
         overlay,
         slip,
-        z_step: v["z_step"].as_u64().unwrap_or(0) as usize,
+        z_step: v["z_step"].as_u64().map_or(Z_STEP, |i| i as usize),
         pending,
         list_top: v["list_top"].as_u64().unwrap_or(0) as usize,
         ..PrintView::default()

@@ -61,6 +61,10 @@ Valve Oil's configuration SHALL reduce homing, probing, mesh, and filament-trans
 - **AND** adjustments from the touchscreen, Valve Oil UI, Fluidd, or the console during the print are still saved
 - **AND** an absolute Z offset set from anywhere replaces the earlier adjustments, so only the file's adjustments after it are left out
 
+#### Scenario: The Z offset is changed while a print is paused
+- **WHEN** the operator changes the runtime Z offset while a print is paused, and resumes it
+- **THEN** the print goes on at the new offset from its first move, the rest of the layer it paused in included, and the print's end saves the change as one made while printing
+
 #### Scenario: A print with a measured Z offset ends
 - **WHEN** a print that used a measured Z offset ends, finished or cancelled
 - **THEN** the saved `z_offset` is unchanged, and only the operator's adjustment to the measured offset is saved, without the print file's own adjustments

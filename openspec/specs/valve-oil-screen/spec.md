@@ -279,7 +279,7 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 
 #### Scenario: Language row and lower Screen settings
 - **WHEN** an operator opens Settings → Screen on the 800×480 panel
-- **THEN** Language is a full-width row below Brightness, and a drag reveals every lower Screen setting, warning, printer-name control, and accent swatch without exposing touch targets outside the visible content area
+- **THEN** Language is a full-width row below Brightness, whose button shows the current language and opens the list of languages, and a drag reveals every lower Screen setting, warning, printer-name control, and accent swatch without exposing touch targets outside the visible content area
 
 #### Scenario: Lower Printer settings
 - **WHEN** an operator opens Settings → Printer on a printer with a chamber heater, the bed mesh settings, a Box, the load alert, and the timelapse, in English or Russian
@@ -502,8 +502,8 @@ While Moonraker has its timelapse component, Settings → Printer on the VO scre
 The VO screen SHALL offer English, Hungarian, Russian, and Chinese as its interface languages, each named in its own language, default to English when no valid selection is stored, and retain the selection across restarts and updates. Hungarian, Russian, and Chinese SHALL cover all Valve Oil-owned screen, dialog, confirmation, setting, empty, waiting, error, and screensaver text while preserving user-provided names and filenames, protocol identifiers, and unknown external error text.
 
 #### Scenario: Operator selects Chinese
-- **WHEN** an operator selects 简体中文 in the VO screen settings
-- **THEN** the selected screen and subsequent VO screen views render their Valve Oil-owned text in Simplified Chinese, with every label whole inside its control
+- **WHEN** an operator opens Language in the VO screen settings and picks 简体中文 from the list
+- **THEN** the list closes, and the selected screen and subsequent VO screen views render their Valve Oil-owned text in Simplified Chinese, with every label whole inside its control
 
 #### Scenario: Operator selects Russian
 - **WHEN** an operator selects Russian in the VO screen settings

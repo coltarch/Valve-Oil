@@ -145,7 +145,7 @@ class Printer:
             printer=self, gcode=self.gcode, takeover=self.takeover, engine=self.engine,
             motion=types.SimpleNamespace(hardware=hardware, geared=lambda slot: slot in self.geared,
                                          queue=types.SimpleNamespace(busy=lambda: self.busy)),
-            values=lambda slot: dict({"feed_speed": 40, "feed_length": 18}, **self.slot_values.get(slot, {})),
+            values=lambda slot: dict({"feed_speed": 26, "feed_accel": 40, "feed_length": 18}, **self.slot_values.get(slot, {})),
             _variables=lambda: self.variables)
         self.slot_values = {}
         self.feed = FEED.BoxFeed(self.owner)
@@ -191,6 +191,15 @@ class Printer:
         for callback in callbacks:
             callback(self.reactor.now)
 
+    def reject(self, mcu):
+        """The Box answers an arm whose push it can't plan, from Klipper's serial thread."""
+        mcu = self.mcus[mcu]
+        oid = self.autofeed._dev_by_mcu[mcu]["oid"]
+        mcu.responses[("MCB_ERR", oid)]({"oid": oid})
+        callbacks, self.reactor.callbacks = self.reactor.callbacks, []
+        for callback in callbacks:
+            callback(self.reactor.now)
+
     def buffer(self, state):
         """The buffer switch's button reading, as Klipper's buttons_irq passes it."""
         handler = dict(self.takeover.cuts)["buffer"]
@@ -204,15 +213,15 @@ STOP_BOX1 = [("mcu_box1", "set_limit_a", [22, 0]), ("mcu_box1", "mcb_auto_abort"
              ("mcu_box1", "mcb_auto_abort", [22])]
 
 
-def arm_commands(mcu, oid, stepper_oid, wants, v=9412, a=9411, lmax=4235, enable=32):
+def arm_commands(mcu, oid, stepper_oid, wants, v=6118, a=9411, lmax=4235, enable=32):
     return [(mcu, "mcb_config_stepper", [oid, stepper_oid]), (mcu, "mcb_query", [oid, 0, 8400, 0, 0]),
             (mcu, "set_limit_a", [oid, wants]), (mcu, "mcb_auto_start", [oid, v, a, lmax, 1, enable, 1])]
 
 
 class ArmTests(unittest.TestCase):
     def test_arming_sends_qidis_commands_at_the_slots_feed_speed_and_length(self):
-        # QIDI's arm at 40 mm/s and 18 mm (harness, 2026-12-21): v 9412, a 9411, lmax 4235 steps, forward, the slot's
-        # enable pin (1B: PC0, pin 32), inverted.
+        # QIDI's arm (harness, 2026-12-21) at 26 mm/s rather than 40: v 6118, a 9411, lmax 4235 steps, forward, the
+        # slot's enable pin (1B: PC0, pin 32), inverted.
         printer = Printer().ready()
         self.assertTrue(printer.feed.arm(1))
         self.assertEqual(printer.sent(), arm_commands("mcu_box1", 22, 11, 0))
@@ -221,10 +230,10 @@ class ArmTests(unittest.TestCase):
 
     def test_a_slots_own_feed_speed_and_length_and_its_enable_pin(self):
         printer = Printer().ready()
-        printer.slot_values[6] = {"feed_speed": 60, "feed_length": 30}
+        printer.slot_values[6] = {"feed_speed": 15, "feed_accel": 20, "feed_length": 30}
         printer.feed.arm(6)
         # 2C: Box 2's feed device, PD2 (pin 50).
-        self.assertEqual(printer.sent(), arm_commands("mcu_box2", 23, 16, 0, v=14118, lmax=7059, enable=50))
+        self.assertEqual(printer.sent(), arm_commands("mcu_box2", 23, 16, 0, v=3529, a=4705, lmax=7059, enable=50))
 
     def test_arming_relays_what_the_buffer_last_read(self):
         printer = Printer()
@@ -313,7 +322,7 @@ class MotorTests(unittest.TestCase):
 class BufferTests(unittest.TestCase):
     def test_the_buffer_switch_is_cut_from_qidi_and_relayed_to_the_armed_box(self):
         printer = Printer().ready()
-        self.assertEqual([trigger for trigger, _handler in printer.takeover.cuts], ["buffer", "auto_feed"])
+        self.assertEqual([trigger for trigger, _handler in printer.takeover.cuts], ["buffer", "auto_feed", "slot_sync"])
         # Not armed: only read.
         printer.buffer(0)
         self.assertEqual(printer.sent(), [])
@@ -390,11 +399,11 @@ class LoadedSlotTests(unittest.TestCase):
         self.assertEqual(printer.tick().sent(), STOP_BOX1)
         self.assertIsNone(printer.feed.armed)
 
-    def test_a_new_feed_speed_or_length_is_used_at_once(self):
+    def test_a_new_feed_setting_is_used_at_once(self):
         printer = Printer().ready().tick()
         printer.log.clear()
-        printer.slot_values[1] = {"feed_speed": 60, "feed_length": 30}
-        self.assertEqual(printer.tick().sent(), arm_commands("mcu_box1", 22, 11, 0, v=14118, lmax=7059))
+        printer.slot_values[1] = {"feed_speed": 15, "feed_accel": 20, "feed_length": 30}
+        self.assertEqual(printer.tick().sent(), arm_commands("mcu_box1", 22, 11, 0, v=3529, a=4705, lmax=7059))
 
     def test_a_box_left_out_isnt_armed_and_a_shutdown_ends_the_check(self):
         printer = Printer(firmware="02.03.01.21", variables={"last_load_slot": "slot5"}).ready()
@@ -403,6 +412,57 @@ class LoadedSlotTests(unittest.TestCase):
         printer.shut_down = True
         printer.tick()
         self.assertEqual(printer.reactor.timers[0].waketime, printer.reactor.NEVER)
+
+
+class RejectedTests(unittest.TestCase):
+    """The Box answers MCB_ERR to a push it can't plan and feeds nothing."""
+
+    def test_a_rejected_feed_is_logged_and_armed_again_a_little_faster(self):
+        printer = Printer().ready()
+        printer.feed.arm(1)
+        printer.log.clear()
+        for accel in (41, 42):
+            with self.assertLogs(level="WARNING") as logs:
+                printer.reject(0)
+            self.assertIn("Box 1 rejected 1B's feed, 18 mm a push at 26 mm/s and %d mm/s²" % (accel - 1), logs.output[0])
+        self.assertEqual([(name, data[2]) for _mcu, name, data in printer.sent()],
+                         [("mcb_auto_start", 9647), ("mcb_auto_start", 9882)])
+        # The check leaves it as armed, and the next arm starts from the setting again.
+        self.assertEqual(printer.tick().sent()[2:], [])
+        printer.log.clear()
+        printer.slot_values[1] = {"feed_length": 20}
+        self.assertEqual(printer.tick().sent()[-1][2][2], 9411)
+
+    def test_a_feed_rejected_every_time_is_an_error_on_the_console_and_pauses_a_print(self):
+        for state, scripts in (("printing", ["PAUSE\n\nM400"]), ("standby", []), ("paused", [])):
+            with self.subTest(state=state):
+                printer = Printer().ready()
+                printer.state(state)
+                printer.feed.arm(1)
+                with self.assertLogs(level="WARNING") as logs:
+                    for _ in range(FEED.REJECTED_RETRIES):
+                        printer.reject(0)
+                    self.assertEqual(printer.raw, [])
+                    printer.log.clear()
+                    printer.reject(0)
+                self.assertEqual(len(printer.raw), 1)
+                self.assertTrue(printer.raw[0].startswith("!! Box 1 can't feed 1B with its feed settings, 18 mm"))
+                self.assertIn(printer.raw[0][3:], logs.output[-1])
+                self.assertEqual(printer.sent(), STOP_BOX1)
+                self.assertEqual(printer.scripts, scripts)
+                self.assertEqual(printer.tangled, [])
+                # It isn't armed again until the buffer is full, a print starts or resumes, or a load.
+                self.assertEqual(printer.tick().sent(), STOP_BOX1)
+
+    def test_a_rejection_after_the_feed_stopped_is_only_logged(self):
+        printer = Printer().ready()
+        printer.feed.arm(1)
+        printer.feed.stop()
+        printer.log.clear()
+        with self.assertLogs(level="WARNING") as logs:
+            printer.reject(0)
+        self.assertIn("isn't armed any more", logs.output[0])
+        self.assertEqual((printer.sent(), printer.raw), ([], []))
 
 
 class StopTests(unittest.TestCase):

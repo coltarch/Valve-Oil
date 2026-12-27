@@ -629,6 +629,12 @@ While a release, a firmware update, or a board flash is waiting, `vo_printer_war
 - **THEN** the warning and the Valve Oil section say that Valve Oil needs to be installed again, without naming it as a newer release
 - **AND** an install of that release ends the wait without waiting for the next check
 
+#### Scenario: The operator dismisses the reinstall warning
+- **WHEN** the operator dismisses the warning that Valve Oil needs to be installed again in Valve Oil UI, such as after changing its files on purpose
+- **THEN** that browser hides it on every screen, and the Updates screen still says that Valve Oil needs to be installed again
+- **AND** other warnings, a newer release's included, still show and can't be dismissed
+- **AND** the warning shows again when it is about another release, or when it returns after the printer stopped reporting it
+
 #### Scenario: Only authorized same-origin requests change settings
 - **WHEN** a client reads the Valve Oil section's data or changes a setting in it
 - **THEN** the request is served only under the same authorization and same-origin rules as the add-ons route

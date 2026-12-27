@@ -73,7 +73,7 @@ const SLOT_SPOOLS = [SPOOLS[1], SPOOLS[0], SPOOLS[2]]
 function SpoolButton({ spool, newTag }: { spool?: S; newTag?: boolean }) {
   if (newTag)
     return (
-      <button className="btn tone-warn h-[56px] w-[208px] flex-none justify-start! gap-2.5! px-3! text-left">
+      <button className="btn tone-warn h-[56px] w-[232px] flex-none justify-start! gap-2.5! px-3! text-left">
         <Ring s={null} size={34} />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-[15px] font-bold">New spool</span>
@@ -83,7 +83,7 @@ function SpoolButton({ spool, newTag }: { spool?: S; newTag?: boolean }) {
       </button>
     )
   return (
-    <button className="btn h-[56px] w-[208px] flex-none justify-start! gap-2.5! px-3! text-left">
+    <button className="btn h-[56px] w-[232px] flex-none justify-start! gap-2.5! px-3! text-left">
       <Ring s={spool ?? null} size={34} />
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block text-[15px] font-bold">{spool ? `Spool #${spool.id}` : 'No spool'}</span>
@@ -131,14 +131,14 @@ function SpoolRow({ s, current, edit }: { s: S; current?: boolean; edit?: boolea
 }
 
 function RegistrationButton() {
-  return <button className="btn h-[48px] w-[208px]"><SlidersHorizontal size={19} /> RFID settings</button>
+  return <button className="btn h-[48px] w-[232px]"><SlidersHorizontal size={19} /> Spool settings</button>
 }
 
 function SpoolActions() {
   return (
     <div className="flex shrink-0 items-center justify-between border-t border-line pt-3">
       <RegistrationButton />
-      <button className="btn h-[48px] w-[208px]">Unassign spool</button>
+      <button className="btn h-[48px] w-[232px]">Unassign spool</button>
     </div>
   )
 }
@@ -148,11 +148,12 @@ function TagSettings() {
     <Dim>
       <div className="card w-[480px] p-0!">
         <div className="flex h-[68px] items-center justify-between px-4">
-          <span className="text-[20px] font-bold">RFID · All slots</span>
+          <span className="text-[20px] font-bold">Spools · All slots</span>
           <button className="btn h-[44px] w-[44px] p-0!"><X size={20} /></button>
         </div>
         <Row name="Auto-create spools from tags"><Toggle on /></Row>
         <Row name="Starting weight"><button className="btn h-[44px]">Catalog <ChevronRight size={18} /></button></Row>
+        <Row name="Show slots as locations in Spoolman"><Toggle on /></Row>
       </div>
     </Dim>
   )
@@ -244,7 +245,7 @@ export const SPOOLMAN: Record<string, () => ReactNode> = {
   'spoolman-box': () => <BoxSpools sel={1} />,
   'spoolman-box-new-tag': () => <BoxSpools sel={2} newTag />,
   'spoolman-pick': () => <Pick />,
-  'spoolman-pick-rfid': () => <Pick overlay={<TagSettings />} />,
+  'spoolman-pick-settings': () => <Pick overlay={<TagSettings />} />,
   'spoolman-pick-empty': () => (
     <PickFrame empty>
       <div className="flex h-full flex-col gap-3">
@@ -253,7 +254,7 @@ export const SPOOLMAN: Record<string, () => ReactNode> = {
           <span className="text-[20px] font-semibold">No available spools in Spoolman</span>
           <div className="flex gap-3">
             <RegistrationButton />
-            <button className="btn h-[48px] w-[208px]"><RefreshCw size={18} /> Refresh list</button>
+            <button className="btn h-[48px] w-[232px]"><RefreshCw size={18} /> Refresh list</button>
           </div>
         </div>
       </div>

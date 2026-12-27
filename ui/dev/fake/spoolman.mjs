@@ -141,6 +141,7 @@ export function install(fake) {
   }
   let autoCreate = false
   let startingWeight = 0
+  let locations = false
   const needsSpool = () =>
     autoCreate || Object.keys(slots).length || Object.keys(links).length
       ? Object.keys(slotTags)
@@ -151,7 +152,7 @@ export function install(fake) {
     const slot = loadedSlot()
     return {
       loaded_slot: slot == null ? null : `slot${slot}`, spools: { ...slots }, needs_spool: needsSpool(),
-      auto_create: autoCreate, starting_weight: startingWeight,
+      auto_create: autoCreate, starting_weight: startingWeight, locations,
     }
   }
   // A spool is in one slot at a time: giving it to a slot takes it off the others, whose labels are returned.
@@ -196,7 +197,7 @@ export function install(fake) {
   fake.status((status) => {
     status.save_variables.variables.vo_spoolman_spools = { ...slots }
     status.save_variables.variables.vo_spoolman_tags = { links: { ...links }, slots: { ...slotTags } }
-    status.vo_spoolman = { loaded_slot: null, spools: { ...slots }, needs_spool: needsSpool(), auto_create: autoCreate, starting_weight: startingWeight }
+    status.vo_spoolman = { loaded_slot: null, spools: { ...slots }, needs_spool: needsSpool(), auto_create: autoCreate, starting_weight: startingWeight, locations }
     queueMicrotask(sync)
   })
 
@@ -208,6 +209,11 @@ export function install(fake) {
 
   fake.gcode(async (C, p) => {
     if (C === 'VO_SPOOLMAN_SLOT') {
+      if (p.LOCATIONS != null) {
+        locations = p.LOCATIONS === '1'
+        sync()
+        return true
+      }
       if (p.AUTO_CREATE != null) {
         autoCreate = p.AUTO_CREATE === '1'
         startingWeight = autoCreate ? Number(p.WEIGHT ?? 0) : 0
