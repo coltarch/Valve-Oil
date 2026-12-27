@@ -15,7 +15,7 @@ On every printer with USB Boxes, Valve Oil SHALL run every Box filament flow its
 
 #### Scenario: QIDI's own triggers
 - **WHEN** a slot's inlet sensor or the hub sensor changes, the buffer switch changes, or Klipper starts
-- **THEN** no QIDI callback, timer, or start-up script moves a slot, saves Box state, arms a feed, or sends G-code
+- **THEN** no QIDI callback, timer, or start-up script moves a slot, gears one to the extruder, saves Box state, arms a feed, or sends G-code
 
 #### Scenario: Klipper restarts during a flow
 - **WHEN** Klipper restarts or shuts down while a Box flow runs

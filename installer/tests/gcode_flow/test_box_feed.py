@@ -181,6 +181,22 @@ class BoxFeedTests(checks.FlowTestCase):
                         self.assertEqual(printer.status("print_stats")["state"], state)
                         checks.assert_no_errors(self, printer)
 
+    def test_a_slot_loaded_before_a_klipper_start_is_fed_and_can_be_unloaded_and_ejected(self):
+        # QIDI's Q2 box_extras gears the slot slot_sync names to the extruder at every Klipper start with filament at
+        # the toolhead. The slot then had no feed, and its unload and eject stopped with "geared to the extruder".
+        for printer_id in PRINTERS:
+            for command, inlet in (("UNLOAD_FILAMENT_CONTROL SLOT=0", True), ("EJECT_FILAMENT_CONTROL SLOT=0", False)):
+                with self.subTest(printer=printer_id, command=command):
+                    printer, box = printer_with_box(printer_id)
+                    self.assertEqual([slot for slot in range(4) if box.geared("slot%d" % slot)], [])
+                    settle(printer)
+                    self.assertEqual(feed(printer).armed[1], 0)
+                    printer.command(command)
+                    self.assertEqual(printer.variables()["last_load_slot"], "slot16")
+                    self.assertFalse(box.filaments["slot0"].sees("hub"))
+                    self.assertEqual("slot0" in printer.vendor.inlets, inlet)
+                    checks.assert_no_errors(self, printer)
+
     def test_an_unload_leaves_the_feed_off(self):
         for printer_id in PRINTERS:
             with self.subTest(printer=printer_id):
