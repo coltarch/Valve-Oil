@@ -216,6 +216,7 @@ BOX_MOTION_SETTINGS = frozenset({
     "vo_box_park_speed",
     "vo_box_park_accel",
     "vo_box_feed_speed",
+    "vo_box_feed_accel",
     "vo_box_feed_length",
 })
 # The Max 4's two-stage speeds, which this release retires, by the single setting each pair is carried over to.

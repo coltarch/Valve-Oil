@@ -19,7 +19,9 @@ timer dispatch): a feed is unchanged with the slot motor idle; behind a step
 Klipper queued seconds ahead, stock piles up move slots and patched waits; a
 re-arm during a feed puts the slot's clock back; an abort of a feed whose
 steps are all queued disarms it; and a full move pool leaves interrupts as
-they were.
+they were. The feed settings vo_box_motion allows arm the patched image, some
+only with an acceleration a few mm/s² higher, which it answers MCB_ERR to
+without, and a push armed that way feeds.
 
 --bootloader-backup: runs the transfer tool against the captured bootloader's
 own code (USB stack, delays, PLL setup, and the final jump or reset stubbed;
@@ -805,6 +807,7 @@ TIMER_LIST, FREE_LIST = 0x20000000, 0x20000238
 STEPPER_TYPE, PWM_TYPE = 0x0800A7BD, 0x0800D375
 OVERFLOW_ENCODER = 0x080102B0  # output("Move queue overflow")
 MCB_STATE_ENCODER = 0x080102F0  # MCB_STATE, sent as a feed starts
+MCB_ERR_ENCODER = 0x080102F8  # MCB_ERR, a push mcb_auto_start can't plan
 FEED_HANDLERS = dict(
     allocate_oids=0x08008334, finalize_config=0x08009690, config_stepper=0x0800A7BC, queue_step=0x0800B504,
     reset_step_clock=0x0800A768, mcb_config=0x08009D94, mcb_config_stepper=0x08009B28, mcb_query=0x08009DC0,
@@ -813,6 +816,11 @@ STEPPER, MCB = 0, 1  # oids
 # Feed speed and length in steps: five chunks of up to 128 steps, a fiftieth of a stock feed at a fiftieth of its
 # speed, so a feed takes as long with a fiftieth of the steps to emulate.
 FEED_V, FEED_LMAX = 470, 564
+# vo_box_motion's FEED_SPEED, FEED_ACCEL, and FEED_LENGTH bounds and defaults (box_motion.py), one slot motor step in
+# mm, and the most a rejected push's acceleration has to rise for the Box to take it, of all of them.
+FEED_SPEEDS, FEED_ACCELS, FEED_LENGTHS = range(10, 27), range(20, 101), range(5, 121)
+DEFAULT_ACCEL, DEFAULT_LENGTH = 40, 18
+STEP_DIST, MOST_NUDGES = 13.6 / 3200, 4
 
 
 def pin(port: str, number: int) -> int:
@@ -996,8 +1004,40 @@ def check_autofeed(stock: bytes, patched: bytes) -> None:
         box.uc.reg_write(UC_ARM_REG_PRIMASK, 0)
         box.command("queue_step", STEPPER, 1000, 1, 0)
         require(box.uc.reg_read(UC_ARM_REG_PRIMASK) == mask, "move_alloc overflow: interrupt mask")
+    check_feed_settings(patched)
     print("auto-feed: feeds unchanged with the slot idle, no pile-up behind a held step, clock put back on re-arm, "
           "abort in state 3 disarms, overflow keeps the interrupt mask OK")
+
+
+def check_feed_settings(patched: bytes) -> None:
+    box = FeedBox(patched)
+
+    def nudges(speed, accel, length):
+        for nudge in range(MOST_NUDGES + 1):
+            box.sent.clear()
+            # As box_motion_feed.py's _start_pushes sends it.
+            box.command("mcb_auto_start", MCB, round(speed / STEP_DIST), int((accel + nudge) / STEP_DIST),
+                        round(length / STEP_DIST), 1, pin("C", 15), 1)
+            if box.state() == 1:
+                return nudge
+            require([encoder for _, encoder in box.sent] == [MCB_ERR_ENCODER], "a rejected feed isn't answered MCB_ERR")
+        raise CheckFailed(f"auto-feed can't take {length} mm at {speed} mm/s and {accel} mm/s²")
+
+    pushes = {(speed, accel, DEFAULT_LENGTH) for speed in FEED_SPEEDS for accel in FEED_ACCELS}
+    pushes |= {(speed, DEFAULT_ACCEL, length) for speed in FEED_SPEEDS for length in FEED_LENGTHS}
+    needed = {push: nudges(*push) for push in sorted(pushes)}
+    require(not any(nudge for (_, accel, _), nudge in needed.items() if accel == DEFAULT_ACCEL),
+            "auto-feed rejects a push at the default acceleration")
+    # One that needs correcting feeds, and puts the slot's step clock back.
+    before = box.step_clock()
+    require(nudges(26, 37, 9) > 0, "a push known to be rejected wasn't")
+    box.sent.clear()
+    box.command("set_limit_a", MCB, 1)
+    box.run(2)
+    box.command("set_limit_a", MCB, 0)
+    box.run(2)
+    require(sum(encoder == MCB_STATE_ENCODER for _, encoder in box.sent) >= 2 and box.step_clock() == before,
+            "a push armed again after MCB_ERR didn't feed")
 
 
 def check_rfid(patched: bytes) -> None:
