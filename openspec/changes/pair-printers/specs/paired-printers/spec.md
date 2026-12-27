@@ -26,6 +26,10 @@ A printer SHALL notice other Valve Oil printers on its network without being set
 - **THEN** pairing goes on as with one that was found
 - **AND** an address with no Valve Oil printer that can pair is refused with why
 
+#### Scenario: Only the web port is allowed between printers
+- **WHEN** a firewall lets paired printers reach each other only on TCP port 80, in both directions
+- **THEN** everything between them works except finding each other, and no other port is needed
+
 ### Requirement: Pairing is accepted on both printers
 Two printers SHALL be paired only after an operator starts it on one and accepts it on the other, in Valve Oil UI or on the VO screen. Both SHALL show the same six digits, which differ if anything between the printers changed what they sent. The question SHALL say that whoever can open one printer will be able to control the other.
 

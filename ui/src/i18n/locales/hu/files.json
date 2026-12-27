@@ -152,6 +152,7 @@
     "locked": "A fluidd.cfg írásvédett. A Valve Oil a gyári QIDI-változatot hagyja meg.",
     "open_failed": "Sikertelen megnyitás: {{path}} ({{status}})",
     "download_failed": "Sikertelen letöltés: {{name}} ({{status}})",
+    "zip_no_space": "Nincs elég hely a nyomtatón egy {{size}} méretű ZIP-hez. Jelölj ki kevesebb fájlt.",
     "upload_failed_status": "Sikertelen feltöltés ({{status}})",
     "upload_failed": "Sikertelen feltöltés",
     "not_gcode_named": "A(z) {{name}} nem G-kód vagy szeletelt .gcode.3mf fájl.",

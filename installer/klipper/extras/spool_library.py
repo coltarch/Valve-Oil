@@ -1,13 +1,33 @@
-# Spoolman spools for QIDI Box slots for Valve Oil.
+# Each slot's spool for Valve Oil, in the printer's spool library or Spoolman.
 #
-# Moonraker's Spoolman integration charges extrusion to one active spool.
-# This module keeps a spool for each Box slot, and for the external spool,
-# in the saved variable vo_spoolman_spools, and makes the loaded slot's
-# spool the active one whenever the slot QIDI records as loaded changes.
-# A loaded slot without a spool makes no spool active, so its filament isn't
-# charged to another slot's spool. Clearing the last spool or tag makes no
-# spool active too. After that, with no spools or tags saved, the active
-# spool is left alone, as without this module.
+# Moonraker charges extrusion to one active spool. This module keeps a spool
+# for each QIDI Box slot, and for the external spool, and makes the loaded
+# slot's spool the active one whenever the slot QIDI records as loaded
+# changes. A loaded slot without a spool makes no spool active, so its
+# filament isn't charged to another slot's spool.
+#
+# Where spools are kept is Moonraker's choice, and shows in the remote method
+# it has registered: vo_spool_library_slot for the library on the printer,
+# else spoolman_set_active_spool for a Spoolman server. The two have separate
+# slots, so a number from one never reaches the other, and a slot that empties
+# loses its spool in both. While neither is connected the last one stays, and
+# a tag read before either has connected since Klipper started waits for it.
+#
+# The spool library (LibrarySlots) does its own bookkeeping. This module asks
+# it about a slot through vo_spool_library_slot, and Moonraker answers with
+# _VO_SPOOL_LIBRARY_TAG: when a tag is read ("find"), when a slot without a
+# spool is loaded ("start"), when the operator starts or gives a spool ("new",
+# "give"), and when a slot's filament changes ("filament"). Nothing waits for
+# an answer. A slot has no spool until there is one, and find, start, and
+# filament are asked again after a while. The slots' spools are saved in
+# vo_spool_library_spools, 0 for one the operator left without, and the hash
+# of each one's tag in vo_spool_library_tags, so a spool with another tag
+# never takes over its count. Nothing is written to the console.
+#
+# The rest is Spoolman's. Its spools are in the saved variable
+# vo_spoolman_spools. Clearing the last spool or tag makes no spool active
+# too. After that, with no spools or tags saved, the active spool is left
+# alone, as without this module.
 #
 # Spool tags: vo_box_rfid reports each of QIDI's slot reads with the hash of
 # the UID of the tag it accepted (USB Boxes on the Valve Oil Box firmware),
@@ -32,24 +52,27 @@
 # filament goes in, and a new tag read then becomes that spool's. What each
 # slot was last seen holding is saved in vo_spoolman_slot_filament, so this
 # holds across restarts. The external spool has no inlet sensor and keeps
-# its spool.
+# its spool. The library's slots follow the same rules, but what they were
+# last seen holding isn't saved.
 #
 # Spoolman 0.27 and later link tags to spools by UID. Each read with a tag
 # also asks Moonraker's Spoolman component, which the installer patches, for
 # the spool Spoolman links that UID to, and Moonraker answers with
-# _VO_SPOOLMAN_TAG. A spool Spoolman names becomes the tag's spool and goes
+# _VO_SPOOL_LIBRARY_TAG. A spool Spoolman names becomes the tag's spool and goes
 # to the slot, unless the slot has read again or been given a spool since.
 # With no answer, or no spool, the read stands as above. The read's console
 # message waits for the answer, up to FIND_TAG_SECONDS, so it isn't
 # contradicted a moment later; an answer after that still counts.
 #
-# VO_SPOOLMAN_SLOT SLOT=<n> SPOOL=<id> sets a slot's spool; SPOOL=0 clears
+# VO_SPOOL_LIBRARY SLOT=<n> SPOOL=<id> sets a slot's spool; SPOOL=0 clears
 # it. Without SLOT it sets the loaded slot's spool, which is how the
-# installer's Moonraker patch passes on a spool picked in Fluidd. With no
-# parameters it lists the spools.
+# installer's Moonraker patch passes on a spool picked in Fluidd. NEW=1 starts
+# a new spool in the library, and FORGET=<id> takes a deleted spool off its
+# slot and tags. With no parameters it lists the spools.
 
 import logging
 import os
+import re
 
 AUTO_VARIABLE = "vo_spoolman_auto_create"
 SPOOLS_VARIABLE = "vo_spoolman_spools"
@@ -63,9 +86,21 @@ EXTERNAL_SLOT = 16
 SET_ACTIVE_METHOD = "spoolman_set_active_spool"
 SLOT_READ_EVENT = "vo_box_rfid:slot_read"
 FIND_TAG_METHOD = "vo_spoolman_find_tag"
+LIBRARY, SPOOLMAN = "library", "spoolman"
+LIBRARY_SPOOLS_VARIABLE = "vo_spool_library_spools"
+LIBRARY_TAGS_VARIABLE = "vo_spool_library_tags"
+LIBRARY_SLOT_METHOD = "vo_spool_library_slot"
+LIBRARY_ACTIVE_METHOD = "vo_spool_library_set_active"
+FIND, START, NEW, GIVE, FILAMENT = "find", "start", "new", "give", "filament"
+CHOICES = (NEW, GIVE)  # the operator's, never repeated
+# How long an answer is waited for before the library is asked again, doubling
+# up to the maximum.
+ASK_AGAIN_SECONDS, ASK_AGAIN_MAX = 10.0, 60.0
 FIND_TAG_SECONDS = 15.0
 CHECK_INTERVAL = 0.5
 HEX_DIGITS = "0123456789ABCDEF"
+LIBRARY_ID = re.compile(r"QF[A-Z][0-9]{2}")
+COLOR = re.compile(r"#?([0-9A-Fa-f]{6})")
 UNSET = object()
 
 
@@ -89,13 +124,278 @@ def _spool_id(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-class Spoolman:
+def _is_uid(uid):
+    return (isinstance(uid, str) and 8 <= len(uid) <= 20 and not len(uid) % 2
+            and all(c in HEX_DIGITS for c in uid))
+
+
+def _filament_state(was, filled, loaded):
+    """What a slot last seen holding WAS holds now, and whether its spool was
+    taken out. A slot that empties while loaded has run out, and its spool
+    counts as taken out once it fills again or stops being loaded."""
+    if was in (FILLED, RAN_OUT) and not filled and loaded:
+        return RAN_OUT, False
+    return FILLED if filled else EMPTY, (was == FILLED and not filled) or was == RAN_OUT
+
+
+class Request:
+    """What the library was asked about a slot, until its answer."""
+
+    def __init__(self, action, tag, filament, again, tries):
+        self.read = os.urandom(8).hex()  # None once it has failed
+        self.action, self.tag, self.filament = action, tag, filament
+        self.again, self.tries = again, tries
+
+
+class LibrarySlots:
+    """The slots' spools in the library on the printer, and what the library
+    is asked about them."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.printer = owner.printer
+        self.seen = {}  # Box slot -> FILLED, EMPTY, or RAN_OUT
+        self.filaments = {}  # slot -> the saved filament and colors its spool has
+        # The tag last read in each slot since Klipper started, (hash, UID),
+        # and the slots whose tag the library hasn't answered for. Never save
+        # or log a UID.
+        self.reads = {}
+        self.unfound = set()
+        self.asked = {}  # slot -> Request
+        self.due = owner.reactor.NEVER  # when to ask again
+
+    # ----------------------------------------------------------------- state
+    def saved(self):
+        """(spool by slot number, its tag's hash by slot number). A spool of 0
+        is a slot the operator left without one."""
+        variables = self.owner._variables()
+        found = []
+        for name, kind in ((LIBRARY_SPOOLS_VARIABLE, int), (LIBRARY_TAGS_VARIABLE, str)):
+            values = variables.get(name)
+            values = values if isinstance(values, dict) else {}
+            found.append({_slot_number(key): value for key, value in values.items()
+                          if _slot_number(key) is not None and type(value) is kind})
+        spools = {slot: spool for slot, spool in found[0].items() if spool >= 0}
+        return spools, {slot: tag for slot, tag in found[1].items() if tag and slot in spools}
+
+    def spools(self):
+        return {slot: spool for slot, spool in self.saved()[0].items() if spool}
+
+    def _save(self, spools, tags):
+        old_spools, old_tags = self.saved()
+        tags = {slot: tag for slot, tag in tags.items() if slot in spools}
+        saves = [(LIBRARY_TAGS_VARIABLE, tags, old_tags), (LIBRARY_SPOOLS_VARIABLE, spools, old_spools)]
+        if set(old_spools) - set(spools):
+            # Power lost between the two never leaves a spool without its tag.
+            saves.reverse()
+        for name, now, before in saves:
+            if now != before:
+                self.owner._save_variable(name, {"slot%d" % slot: value for slot, value in sorted(now.items())})
+
+    def _saved_filament(self, slot):
+        variables = self.owner._variables()
+        return variables.get("filament_slot%d" % slot), variables.get("color_slot%d" % slot)
+
+    def _filament(self, slot):
+        """The slot's filament for the library, or None when it has none."""
+        saved, colors = self._saved_filament(slot)
+        saved = str(saved if saved is not None else "").strip()
+        library = saved if LIBRARY_ID.fullmatch(saved) else None
+        if library is None and not (saved.isdigit() and int(saved)):
+            return None
+        kind = name = vendor = color = ""
+        # Its text from the filament library, else QIDI's, which has the
+        # numbers of earlier firmware and Fluidd's own picker too.
+        resolver = self.printer.lookup_object("vo_box_runout_continue", None)
+        if resolver is not None:
+            try:
+                kind, name, vendor, color = resolver.filament(slot, self.owner.reactor.monotonic())
+            except Exception:
+                logging.exception("vo_spool_library: %s's filament can't be read", slot_label(slot))
+        if library is None and not kind:
+            return None
+        found = [COLOR.fullmatch(str(value)) for value in (colors if isinstance(colors, list) else [color])]
+        return {"library": library, "vendor": vendor or None, "name": name or None, "material": kind or None,
+                "colors": [match.group(1).upper() for match in found if match]}
+
+    # ------------------------------------------------------------ following
+    def follow(self):
+        """Take the spool off each Box slot whose filament was taken out."""
+        spools, tags = self.saved()
+        seen = dict(self.seen)
+        loaded = _slot_number(self.owner._variables().get("last_load_slot"))
+        for slot in range(EXTERNAL_SLOT):
+            filled = self.owner._slot_filled(slot)
+            if filled is None:
+                continue
+            was = seen.get(slot, FILLED if slot in spools else EMPTY)
+            seen[slot], gone = _filament_state(was, filled, slot == loaded)
+            if gone:
+                spools.pop(slot, None)
+                self.unfound.discard(slot)
+                for held in (self.reads, self.filaments, self.asked, self.owner.held):
+                    held.pop(slot, None)
+        self._save(spools, tags)
+        self.seen = seen  # after a failed save the slot is emptied again
+        for slot in spools:
+            self.filaments.setdefault(slot, self._saved_filament(slot))
+
+    def read(self, slot, tag, uid):
+        """A tag was read in SLOT. Another tag than its spool's is another
+        spool, as is any tag once the slot has run out, and on the external
+        spool, which nothing sees being changed."""
+        if not tag or not _is_uid(uid):
+            return
+        for other in [other for other, read in self.reads.items() if read[0] == tag and other != slot]:
+            del self.reads[other]
+            self.unfound.discard(other)
+            self._drop_question(other)
+        self.reads[slot] = (tag, uid)
+        ran_out = self.seen.get(slot) == RAN_OUT
+        if ran_out:
+            self.seen[slot] = FILLED if self.owner._slot_filled(slot) else EMPTY
+        spools, tags = self.saved()
+        if slot in spools:
+            if tags.get(slot) == tag:
+                if not spools[slot]:
+                    return  # the operator left this spool without one
+            elif tags.get(slot) or ran_out or slot == EXTERNAL_SLOT or not spools[slot]:
+                del spools[slot]
+                self.filaments.pop(slot, None)
+                self._save(spools, tags)
+        self.unfound.add(slot)
+        self._drop_question(slot)
+
+    def _drop_question(self, slot):
+        if slot in self.asked and self.asked[slot].action not in CHOICES:
+            del self.asked[slot]
+
+    # --------------------------------------------------------------- asking
+    def _needed(self, slot, spools, loaded):
+        if slot in self.unfound:
+            return FIND
+        if slot not in spools:
+            return START if slot == loaded else None
+        if (spools[slot] and self.seen.get(slot) != RAN_OUT
+                and self.filaments.get(slot) != self._saved_filament(slot) and self._filament(slot) is not None):
+            return FILAMENT
+        return None
+
+    def ask(self):
+        """Ask the library what the slots need and it hasn't been asked."""
+        self.due = self.owner.reactor.NEVER
+        if self.owner.place != LIBRARY:
+            return
+        now = self.owner.reactor.monotonic()
+        spools = self.saved()[0]
+        loaded = self.owner.loaded_slot()
+        for slot in range(EXTERNAL_SLOT + 1):
+            request = self.asked.get(slot)
+            if request is None or request.again <= now:
+                # One given up on still takes a late answer until another
+                # request replaces it.
+                action = self._needed(slot, spools, loaded)
+                if action is None or not self.send(slot, action):
+                    continue
+                request = self.asked[slot]
+            self.due = min(self.due, request.again)
+
+    def send(self, slot, action, spool=None):
+        """Ask the library, returning whether Moonraker took the question."""
+        spools, tags = self.saved()
+        tag, uid = self.reads.get(slot, (None, None))
+        if action == FILAMENT or (action == FIND and slot not in tags):
+            spool = spools.get(slot) or None
+        before = self.asked.get(slot)
+        tries = before.tries + 1 if before is not None and before.action == action else 0
+        request = Request(action, tag, self._saved_filament(slot), self.owner.reactor.monotonic()
+                          + min(ASK_AGAIN_SECONDS * 2 ** min(tries, 8), ASK_AGAIN_MAX), tries)
+        try:
+            self.owner.webhooks.call_remote_method(LIBRARY_SLOT_METHOD, slot=slot, read=request.read, action=action,
+                                                   spool=spool, tag=uid, filament=self._filament(slot))
+        except self.printer.command_error:
+            return False  # Moonraker has just disconnected
+        self.asked[slot] = request
+        return True
+
+    def answer(self, slot, read, spool, failed):
+        """Moonraker's answer: the slot's spool, or 0 for none."""
+        request = self.asked.get(slot)
+        if request is None or not read or request.read != read:
+            return  # superseded
+        request.read = None
+        if failed or (not spool and request.action not in (FIND, FILAMENT)):
+            if request.action in CHOICES:
+                del self.asked[slot]
+            return
+        self._take(slot, request, spool)
+        del self.asked[slot]
+
+    def _take(self, slot, request, spool):
+        spools, tags = self.saved()
+        # A spool is in one slot at a time, and its tag stays its own.
+        for other in [other for other, held in spools.items() if (held == spool != 0) != (other == slot)]:
+            del spools[other]
+            tags.pop(other, None)
+            self.filaments.pop(other, None)
+        if spool:
+            spools[slot] = spool
+            self.filaments[slot] = request.filament
+            if request.tag:
+                tags = {other: tag for other, tag in tags.items() if tag != request.tag}
+                tags[slot] = request.tag
+            filled = self.owner._slot_filled(slot)
+            if filled is not None and request.action not in (FIND, FILAMENT):
+                # A spool the operator gives an empty slot is the next one put
+                # in. One started for a slot that ran out is still feeding.
+                self.seen[slot] = FILLED if filled else RAN_OUT if request.action == START else EMPTY
+        self._save(spools, tags)
+        if self.reads.get(slot, (None,))[0] == request.tag:
+            self.unfound.discard(slot)
+
+    # -------------------------------------------------------------- choices
+    def without(self, slot):
+        """Leave SLOT without a spool until its spool is changed."""
+        spools, tags = self.saved()
+        spools[slot] = 0
+        if slot in self.reads:
+            tags[slot] = self.reads[slot][0]
+        self._save(spools, tags)
+        self.unfound.discard(slot)
+        self.asked.pop(slot, None)
+        self.filaments.pop(slot, None)
+
+    def forget(self, spool):
+        """SPOOL was deleted."""
+        spools, tags = self.saved()
+        for slot in [slot for slot, held in spools.items() if held == spool]:
+            del spools[slot]
+            self.filaments.pop(slot, None)
+        self._save(spools, tags)
+
+    def reset(self):
+        self._save({}, {})
+        self.asked.clear()
+        self.filaments.clear()
+        self.unfound.update(self.reads)
+
+
+class SpoolLibrary:
     def __init__(self, config):
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
         self.gcode = self.printer.lookup_object("gcode")
         self.webhooks = self.printer.lookup_object("webhooks")
-        self.synced = UNSET
+        self.place = None  # LIBRARY or SPOOLMAN while Moonraker has it
+        self.last = None  # the last of them since Klipper started
+        # What came in before either was connected: each slot's read, and
+        # Spoolman's console messages.
+        self.held = {}
+        self.unsaid = []
+        self.library = LibrarySlots(self)
+        # The loaded slot and active spool last sent to each place, which
+        # Moonraker keeps apart.
+        self.synced = {LIBRARY: UNSET, SPOOLMAN: UNSET}
         # The saved variables the last sync found nothing left to do for.
         # Every save replaces them, so while they are the same object the
         # check twice a second has nothing to do.
@@ -109,15 +409,60 @@ class Spoolman:
         self.reads = {}
         self.requests = {}
         self.gcode.register_command(
-            "VO_SPOOLMAN_SLOT", self.cmd_VO_SPOOLMAN_SLOT,
-            desc="Set or list the Spoolman spool for each QIDI Box slot")
-        self.gcode.register_command("_VO_SPOOLMAN_TAG", self.cmd_VO_SPOOLMAN_TAG)
+            "VO_SPOOL_LIBRARY", self.cmd_VO_SPOOL_LIBRARY,
+            desc="Set or list the spool of each QIDI Box slot and the external spool")
+        self.gcode.register_command("_VO_SPOOL_LIBRARY_TAG", self.cmd_VO_SPOOL_LIBRARY_TAG)
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler(SLOT_READ_EVENT, self._slot_read)
 
     def _ready(self):
         self.timer = self.reactor.register_timer(self._check,
                                                  self.reactor.NOW)
+
+    # ----------------------------------------------------------------- place
+    def _connected(self, method):
+        """Whether Moonraker has METHOD registered. Klipper forgets a closed
+        connection's methods only when one is called."""
+        methods = getattr(self.webhooks, "_remote_methods", {})
+        return any(not connection.is_closed() for connection in methods.get(method, ()))
+
+    def _follow_place(self):
+        """Follow where Moonraker keeps spools now."""
+        place = (LIBRARY if self._connected(LIBRARY_SLOT_METHOD)
+                 else SPOOLMAN if self._connected(SET_ACTIVE_METHOD) else None)
+        if place == self.place:
+            return
+        self.place, self.settled = place, None
+        if place is None:
+            return
+        last, self.last = self.last, place
+        held, self.held = self.held, {}
+        unsaid, self.unsaid = self.unsaid, []
+        logging.info("vo_spool_library: spools are kept in %s", "the library" if place == LIBRARY else "Spoolman")
+        self.library.asked.clear()  # its answers went with the connection
+        if place == LIBRARY:
+            for pending in (self.reads, self.finding, self.requests):
+                pending.clear()
+            self.synced[LIBRARY] = UNSET
+        elif last != SPOOLMAN:
+            for message in unsaid:
+                self.gcode.respond_info(message)
+            for slot, read in held.items():
+                self._spoolman_read(slot, *read)
+
+    def _in_library(self):
+        """Whether the slots shown and changed are the library's. Before
+        Moonraker has connected they are Spoolman's when it has any."""
+        if self.last is None:
+            return not self.spools() and not self.tags()[0] and self._auto_weight() is None
+        return self.last == LIBRARY
+
+    def _say(self, message):
+        """Write MESSAGE to the console if spools are kept in Spoolman."""
+        if self.last == SPOOLMAN:
+            self.gcode.respond_info(message)
+        elif self.last is None:
+            self.unsaid.append(message)
 
     # ----------------------------------------------------------------- state
     def _variables(self):
@@ -268,22 +613,19 @@ class Spoolman:
                     continue
                 # Its spool went elsewhere, or it emptied before a read.
                 was = FILLED if was == GIVEN_FILLED else EMPTY
-            state = FILLED if filled else EMPTY
-            if was in (FILLED, RAN_OUT) and not filled and slot == loaded:
-                state = RAN_OUT
-            elif (was == FILLED and not filled) or was == RAN_OUT:
+            now[slot], gone = _filament_state(was, filled, slot == loaded)
+            if gone:
                 spool = self._empty(slot, spools, links, slots, untracked)
                 if spool:
                     cleared.append((slot, spool, filled))
-            now[slot] = state
         self._save(spools, (links, slots))
         self._save_untracked(untracked)
         self._save_filament(now)
         for slot, spool, filled in cleared:
             message = "Spoolman: %s %s, so it no longer has spool %d." % (
                 slot_label(slot), "has a new spool" if filled else "is empty", spool)
-            self.gcode.respond_info(message)
-            logging.info("vo_spoolman: %s", message)
+            self._say(message)
+            logging.info("vo_spool_library: %s", message)
 
     def _save_variable(self, name, value):
         save_vars = self.printer.lookup_object("save_variables")
@@ -344,12 +686,12 @@ class Spoolman:
                 message, finding[1:] = finding[1], [None, None]
                 if message:
                     self.gcode.respond_info(message)
-        if self.settled is not None and self.settled is self._variables():
-            return eventtime + CHECK_INTERVAL
         try:
-            self.sync()
+            self._follow_place()
+            if self.settled is None or self.settled is not self._variables() or eventtime >= self.library.due:
+                self.sync()
         except Exception:
-            logging.exception("vo_spoolman: spool sync failed")
+            logging.exception("vo_spool_library: spool sync failed")
         return eventtime + CHECK_INTERVAL
 
     def sync(self):
@@ -358,36 +700,44 @@ class Spoolman:
         except Exception:
             # A failed save leaves the slots as they were; the active spool
             # still follows the loaded slot.
-            logging.exception("vo_spoolman: following the slots' filament failed")
+            logging.exception("vo_spool_library: following the slots' filament failed")
+        try:
+            self.library.follow()
+            self.library.ask()
+        except Exception:
+            logging.exception("vo_spool_library: following the library's slots failed")
+            self.library.due = self.reactor.monotonic() + ASK_AGAIN_SECONDS
         variables = self.settled = self._variables()
-        spools = self.spools()
-        empty = not spools and not self.tags()[0]
+        if self.place is None:
+            return  # _follow_place syncs again once Moonraker connects
+        library = self.place == LIBRARY
+        spools = self.library.spools() if library else self.spools()
+        empty = not library and not spools and not self.tags()[0]
         if empty:
             # No spool or tag is left. From now on the active spool is left
             # alone, as without this module, but the spool this module made
             # active is cleared first: with no binding left, it would keep
             # taking the extrusion.
-            if self.synced is UNSET:
+            if self.synced[SPOOLMAN] is UNSET:
                 return
-            slot, spool = self.synced[0], None
+            slot, spool = self.synced[SPOOLMAN][0], None
         else:
             slot = self.loaded_slot()
             if slot is None:
                 return
             spool = spools.get(slot)
-            if self.synced == (slot, spool):
+            if self.synced[self.place] == (slot, spool):
                 return
         self.settled = None
         try:
-            self.webhooks.call_remote_method(SET_ACTIVE_METHOD,
+            self.webhooks.call_remote_method(LIBRARY_ACTIVE_METHOD if library else SET_ACTIVE_METHOD,
                                              spool_id=spool)
         except self.printer.command_error:
-            # Moonraker isn't connected or has no [spoolman] section; try
-            # again on the next check.
+            # Moonraker isn't connected; try again on the next check.
             return
-        self.synced = UNSET if empty else (slot, spool)
+        self.synced[self.place] = UNSET if empty else (slot, spool)
         self.settled = variables
-        logging.info("vo_spoolman: %s loaded, active spool %s",
+        logging.info("vo_spool_library: %s loaded, active spool %s",
                      slot_label(slot), spool)
 
     def _give(self, spools, slot, spool):
@@ -403,10 +753,25 @@ class Spoolman:
     def _slot_read(self, slot, tag, uid=None, profile=None):
         """vo_box_rfid's report of QIDI's read of SLOT: the accepted tag's
         hash and its UID as hex, or None for both."""
+        if type(slot) is not int or not 0 <= slot <= EXTERNAL_SLOT:
+            return
+        try:
+            self._follow_place()
+            self.library.read(slot, tag, uid)
+        except Exception:
+            logging.exception("vo_spool_library: slot %s's tag read failed", slot_label(slot))
+        if self.last == SPOOLMAN:
+            self._spoolman_read(slot, tag, uid, profile)
+            return
+        if self.place is None and (tag or slot not in self.held):
+            self.held[slot] = (tag, uid, profile)
+        self.sync()
+
+    def _spoolman_read(self, slot, tag, uid, profile):
         try:
             message, linked = self._apply_read(slot, tag)
         except Exception:
-            logging.exception("vo_spoolman: slot %s's tag read failed", slot_label(slot))
+            logging.exception("vo_spool_library: slot %s's tag read failed", slot_label(slot))
             return
         for other, read in list(self.reads.items()):
             if other == slot or read[0] == tag:
@@ -414,9 +779,7 @@ class Spoolman:
                 self.finding.pop(other, None)
                 self.requests.pop(other, None)
         asked = False
-        if (type(slot) is int and 0 <= slot <= EXTERNAL_SLOT and isinstance(tag, str) and tag
-                and isinstance(uid, str) and 8 <= len(uid) <= 20 and not len(uid) % 2
-                and all(c in HEX_DIGITS for c in uid)):
+        if isinstance(tag, str) and tag and _is_uid(uid):
             self.reads[slot] = (tag, uid, profile)
             registering = self._auto_weight() is not None
             weight = self._auto_weight() if slot not in self.spools() else None
@@ -426,7 +789,7 @@ class Spoolman:
                                    report=True)
         if not asked and message:
             self.gcode.respond_info(message)
-        logging.info("vo_spoolman: %s read %s%s", slot_label(slot),
+        logging.info("vo_spool_library: %s read %s%s", slot_label(slot),
                      "tag %s" % (tag,) if tag else "no tag",
                      "; %s" % (message,) if message else "")
         self.sync()
@@ -462,8 +825,6 @@ class Spoolman:
     def _apply_read(self, slot, tag):
         """Returns the console message, if any, and the spool a new tag
         became the spool of, if it did."""
-        if not isinstance(slot, int) or not 0 <= slot <= EXTERNAL_SLOT:
-            return None, None
         awaiting = self._awaiting_tag(slot)
         linked = None
         spools = self.spools()
@@ -494,11 +855,11 @@ class Spoolman:
             message = "Spoolman: %s's tag is now spool %d's." % (slot_label(slot), linked)
         elif slot in spools:
             message = ("Spoolman: %s has a spool with a new tag, so it's no longer spool %d. "
-                       "Choose its spool with Change spool, or VO_SPOOLMAN_SLOT SLOT=%d SPOOL=<id>."
+                       "Choose its spool with Change spool, or VO_SPOOL_LIBRARY SLOT=%d SPOOL=<id>."
                        % (slot_label(slot), spools.pop(slot), slot))
         elif spools or links:
             message = ("Spoolman: %s has a spool with a new tag. Choose its spool with Change spool, "
-                       "or VO_SPOOLMAN_SLOT SLOT=%d SPOOL=<id>." % (slot_label(slot), slot))
+                       "or VO_SPOOL_LIBRARY SLOT=%d SPOOL=<id>." % (slot_label(slot), slot))
         self._save(spools, (links, slots))
         self._was_read(slot, tag)
         return message, linked
@@ -518,13 +879,23 @@ class Spoolman:
                 slot_label(slot), spool,
                 "; taken off %s" % (", ".join(slot_label(s) for s in moved),) if moved else "")
         self._save(spools, (links, slots))
-        logging.info("vo_spoolman: Spoolman links %s's tag %s to spool %d", slot_label(slot), tag, spool)
+        logging.info("vo_spool_library: Spoolman links %s's tag %s to spool %d", slot_label(slot), tag, spool)
         return message
 
-    def cmd_VO_SPOOLMAN_TAG(self, gcmd):
-        """Moonraker's answer to FIND_TAG_METHOD: the spool Spoolman links
-        the tag read in SLOT to, or SPOOL=0 for none."""
+    def cmd_VO_SPOOL_LIBRARY_TAG(self, gcmd):
+        """Moonraker's answer to LIBRARY_SLOT_METHOD, the slot's spool, or to
+        FIND_TAG_METHOD, the spool Spoolman links the tag read in SLOT to.
+        SPOOL=0 for none."""
         slot = gcmd.get_int("SLOT", minval=0, maxval=EXTERNAL_SLOT)
+        if gcmd.get("TAG", None) is None:
+            try:
+                self.library.answer(slot, gcmd.get("READ", "").lower(), gcmd.get_int("SPOOL", 0, minval=0),
+                                    gcmd.get_int("CHECK", 0) != 0)
+                self.sync()
+            except Exception:
+                # An error here would show on the console, or shut Klipper down.
+                logging.exception("vo_spool_library: the library's answer for %s failed", slot_label(slot))
+            return
         tag = gcmd.get("TAG").lower()
         spool = gcmd.get_int("SPOOL", 0, minval=0)
         finding = self.finding.get(slot)
@@ -542,30 +913,38 @@ class Spoolman:
 
     def get_status(self, eventtime):
         slot = self.loaded_slot()
-        spools = self.spools()
+        library = self._in_library()
+        spools = self.library.spools() if library else self.spools()
         on, weight = self._registration()
         return {
-            "auto_create": on,
+            "place": self.place,
+            "auto_create": on and not library,
             "starting_weight": weight,
             "loaded_slot": None if slot is None else "slot%d" % slot,
             "spools": dict(("slot%d" % slot, spool)
                            for slot, spool in spools.items()),
             "tag_reads": {"slot%d" % s: value for s, value in self.requests.items()},
-            "needs_spool": ["slot%d" % slot for slot in self.needs_spool(spools)],
+            "needs_spool": [] if library else ["slot%d" % slot for slot in self.needs_spool(spools)],
         }
 
     # -------------------------------------------------------------- command
-    def cmd_VO_SPOOLMAN_SLOT(self, gcmd):
+    def cmd_VO_SPOOL_LIBRARY(self, gcmd):
+        self._follow_place()
+        library = self._in_library()
         spools = self.spools()
         if gcmd.get_int("RESET", 0, minval=0, maxval=1):
-            following = self.synced is not UNSET
+            if library:
+                self.library.reset()
+                self.sync()
+                return
+            following = self.synced[SPOOLMAN] is not UNSET
             self.finding.clear()
             self.reads.clear()
             self.requests.clear()
             self._save({}, ({}, {}))
             self._save_untracked({})
             self.sync()
-            cleared = following and self.synced is UNSET
+            cleared = following and self.synced[SPOOLMAN] is UNSET
             gcmd.respond_info("Spoolman: cleared every slot's spool and "
                               "every tag's spool. %sThe active spool no "
                               "longer follows the loaded slot."
@@ -583,9 +962,20 @@ class Spoolman:
             return
         if weight is not None:
             raise gcmd.error("Spoolman: set the starting weight with AUTO_CREATE=1 WEIGHT=<grams>.")
+        forget = gcmd.get_int("FORGET", None, minval=1)
+        if forget is not None:
+            if library:
+                self.library.forget(forget)
+            else:
+                self._forget(forget)
+            self.sync()
+            return
+        new = gcmd.get_int("NEW", 0, minval=0, maxval=1)
+        if new and not library:
+            raise gcmd.error("Spoolman: NEW=1 is for spools kept on the printer. Add the spool in Spoolman.")
         spool = gcmd.get_int("SPOOL", None, minval=0)
-        if spool is None:
-            gcmd.respond_info(self._listing(spools))
+        if spool is None and not new:
+            gcmd.respond_info(self._library_listing() if library else self._listing(spools))
             return
         slot = gcmd.get_int("SLOT", None, minval=0, maxval=EXTERNAL_SLOT)
         if slot is None:
@@ -593,6 +983,16 @@ class Spoolman:
             if slot is None:
                 raise gcmd.error("Spoolman: no slot is recorded as loaded; "
                                  "name one with SLOT=")
+        if library:
+            if new or spool:
+                # The slot has the spool once the library answers.
+                if self.place != LIBRARY or not self.library.send(slot, NEW if new else GIVE, spool):
+                    logging.info("vo_spool_library: %s keeps its spool, as the library isn't connected",
+                                 slot_label(slot))
+            else:
+                self.library.without(slot)
+            self.sync()
+            return
         links, slots = self.tags()
         untracked = self.untracked()
         waiting = slot in self.needs_spool(spools, (links, slots))
@@ -627,13 +1027,36 @@ class Spoolman:
         self.reads.pop(slot, None)
         gcmd.respond_info(message)
 
+    def _forget(self, spool):
+        """SPOOL was deleted in Spoolman: no slot or tag has it."""
+        spools = self.spools()
+        links, slots = self.tags()
+        held = [slot for slot, value in sorted(spools.items()) if value == spool]
+        self._save({slot: value for slot, value in spools.items() if value != spool},
+                   ({tag: value for tag, value in links.items() if value != spool}, slots))
+        if held:
+            self._say("Spoolman: spool %d was deleted, so %s no longer has it."
+                      % (spool, ", ".join(slot_label(slot) for slot in held)))
+
+    def _library_listing(self):
+        spools = self.library.spools()
+        lines = ["%s: spool %d" % (slot_label(slot), spool) for slot, spool in sorted(spools.items())]
+        lines = ["Spool library:"] + lines if lines else ["Spool library: no slot has a spool."]
+        loaded = self.loaded_slot()
+        if loaded is not None:
+            lines.append("Loaded: %s, %s" % (slot_label(loaded), "spool %d" % spools[loaded] if loaded in spools
+                                             else "no spool"))
+        if self.place is None:
+            lines.append("Moonraker isn't connected to the spool library or Spoolman.")
+        return "\n".join(lines)
+
     def _listing(self, spools):
         links, slots = self.tags()
         waiting = self.needs_spool(spools, (links, slots))
         if not spools and not waiting:
             return ("Spoolman: no slot has a spool, so the active spool "
                     "doesn't follow the loaded slot. Set one with "
-                    "VO_SPOOLMAN_SLOT SLOT=<n> SPOOL=<id>.")
+                    "VO_SPOOL_LIBRARY SLOT=<n> SPOOL=<id>.")
         lines = ["Spoolman spools:"]
         for slot in sorted(set(spools) | set(waiting)):
             if slot in spools:
@@ -648,12 +1071,11 @@ class Spoolman:
             lines.append("Loaded: %s, %s" % (
                 slot_label(loaded),
                 "spool %d" % spool if spool else "no spool"))
-        methods = getattr(self.webhooks, "_remote_methods", None)
-        if isinstance(methods, dict) and SET_ACTIVE_METHOD not in methods:
+        if self.place is None:
             lines.append("Moonraker's Spoolman integration isn't connected; "
                          "add [spoolman] to moonraker.conf.")
         return "\n".join(lines)
 
 
 def load_config(config):
-    return Spoolman(config)
+    return SpoolLibrary(config)

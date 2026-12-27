@@ -22,6 +22,7 @@ Start once `add-spool-library` is merged and archived.
 - [ ] 3.1 Add Settings → Paired printers to Valve Oil UI, with the offer, the pairing question, adding by address, unpairing, and the switches, in every language. Verify with UI tests for each and the translation checks.
 - [ ] 3.2 Add the same to the VO screen. Verify with `vo-screen` tests for the same cases, a request during a print, and one that arrives with a question about the print open.
 - [ ] 3.3 Add `docs/paired-printers.md` with pairing, the one address, what is shared, and who can control what, and link it from `docs/README.md` and `docs/valve-oil-ui.md`. Verify with the docs checks.
+- [ ] 3.4 Add a **Network and ports** section to `docs/paired-printers.md` with a table of each port, its direction, what uses it, and whether it's encrypted. Say what to allow between two networks or VLANs, that a guest network or client isolation keeps printers apart, what a paired printer's page sends unencrypted, what goes to the internet, and that no port has to be opened on the router. Link it from `docs/troubleshooting.md` for a printer that isn't found or isn't answering, and from `docs/under-the-hood.md`. Add the check to `scripts/check_docs.py` that the table has every port `vo-peers` listens on or connects to. Verify with the docs checks, and that they fail with a port left out.
 
 ## 4. Sharing filaments and presets
 

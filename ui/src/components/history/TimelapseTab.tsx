@@ -1,12 +1,15 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Archive, Download, Ellipsis, Film, Image as ImageIcon, Pencil, Play, Settings2, Trash2, Video } from 'lucide-react'
+import { Archive, Download, Ellipsis, Film, Image as ImageIcon, ListChecks, Pencil, Play, Settings2, Trash2, Video } from 'lucide-react'
 import { Card, Dialog, Empty, Loading, MenuButton, Spinner, Toggle, confirmDelete } from '../ui'
 import { href } from '../../lib/router'
 import { useBusy } from '../../lib/browser'
 import { fmtDateTime, fmtSize } from '../../lib/format'
-import { attempt, toast } from '../toast'
+import { attempt, attemptShowing, toast } from '../toast'
 import { client } from '../../state/printer'
-import { downloadFile } from '../../state/files'
+import { deleteItem, downloadFile, downloadZip, hideDeleted } from '../../state/files'
+import { CardCheck } from '../FileCard'
+import { baseName } from '../files/fs'
+import { PickedAction, SelectionBar, useSelection } from '../files/selection'
 import { postTimelapseSettings, renderTimelapse, saveTimelapseFrames, useTimelapse, useTimelapseFiles } from '../../state/history'
 import { frameFile, isBlocked, lastFrame, renderLength, TIMELAPSE_DEFAULTS, timelapseItems, type TimelapseItem, type TimelapseSettings } from './logic'
 import { usePageVisible } from '../visibility'
@@ -295,6 +298,8 @@ function FilesCard() {
   const [open, setOpen] = useState<TimelapseItem | null>(null)
   const items = files ? timelapseItems(files) : null
   const videos = items?.filter((i) => i.kind === 'video').length ?? 0
+  const { selected, select, selectAll, clear } = useSelection(items?.map((i) => i.key) ?? [])
+  const picked = items?.filter((i) => selected.has(i.key)) ?? []
   return (
     <Card title={t('history.timelapse.files_title')} icon={<Video size={14} />} aside={items ? t('history.timelapse.videos', { count: videos }) : undefined}>
       {!items ? (
@@ -302,10 +307,26 @@ function FilesCard() {
       ) : items.length === 0 ? (
         <Empty>{t('history.timelapse.empty')}</Empty>
       ) : (
-        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3 wide:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
-          {items.map((it) => (
-            <FileTile key={it.key} item={it} onOpen={() => (it.kind === 'archive' || it.kind === 'other' ? downloadFile('timelapse', it.file.path) : setOpen(it))} />
-          ))}
+        <div className="grid gap-3">
+          {picked.length ? (
+            <SelectionBar count={picked.length} onClear={clear}>
+              {picked.length < items.length && <PickedAction icon={<ListChecks size={14} />} label={t('files.browser.select_all')} onClick={selectAll} />}
+              <PickedAction icon={<Download size={14} />} label={t('common.download')} onClick={() => download(picked)} />
+              <PickedAction icon={<Trash2 size={14} />} label={t('common.delete')} danger onClick={() => remove(picked)} />
+            </SelectionBar>
+          ) : (
+            // As tall as the selection's toolbar, so the videos stay put when it takes this row.
+            <div className="flex min-h-12 items-center">
+              <button className="btn btn-sm" onClick={selectAll}>
+                <ListChecks size={14} /> {t('files.browser.select_all')}
+              </button>
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3 wide:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
+            {items.map((it) => (
+              <FileTile key={it.key} item={it} selected={selected.has(it.key)} selecting={picked.length > 0} onSelect={(on, shift) => select(it.key, on, shift)} onOpen={() => (it.kind === 'archive' || it.kind === 'other' ? downloadFile('timelapse', it.file.path) : setOpen(it))} />
+            ))}
+          </div>
         </div>
       )}
       {open && <PlayerDialog item={open} onClose={() => setOpen(null)} />}
@@ -315,30 +336,47 @@ function FilesCard() {
 
 const fileUrl = (path: string) => client.fileUrl('timelapse', path)
 
-async function remove(item: TimelapseItem) {
-  const paired = item.kind === 'video' && item.poster ? item.poster : null
-  const ok = await confirmDelete(t('history.timelapse.delete_title'), t(paired ? 'history.timelapse.delete_body_paired' : 'history.timelapse.delete_body', { file: item.file.path }))
+/** One item downloads as it is, several as a zip. A video's preview image stays out of both. */
+function download(items: TimelapseItem[]) {
+  if (items.length === 1) return downloadFile('timelapse', items[0].file.path)
+  attemptShowing(t('files.browser.preparing_zip'), () => downloadZip('timelapse', '', items.map(({ file }) => ({ kind: 'file', name: baseName(file.path), path: file.path, size: file.size }))))
+}
+
+/** Asks, then deletes the items, each video with its preview image. False when cancelled. */
+async function remove(items: TimelapseItem[]) {
+  const previewOf = (i: TimelapseItem) => (i.kind === 'video' ? i.poster : null)
+  const [first] = items
+  const ok = await (items.length === 1
+    ? confirmDelete(t('history.timelapse.delete_title'), t(previewOf(first) ? 'history.timelapse.delete_body_paired' : 'history.timelapse.delete_body', { file: first.file.path }))
+    : confirmDelete(t('files.browser.delete_title_items', { count: items.length }), t('files.browser.delete_body')))
   if (!ok) return false
-  await attempt(async () => {
-    await client.call('server.files.delete_file', { path: `timelapse/${item.file.path}` })
-    if (paired) await client.call('server.files.delete_file', { path: `timelapse/${paired.path}` }).catch(() => {})
-  })
+  // Every item leaves the page at once, though Moonraker deletes them one at a time.
+  const show = hideDeleted('timelapse', items.flatMap((i) => [i.file, previewOf(i)].filter((f) => f !== null)))
+  for (const i of items) {
+    const preview = previewOf(i)
+    await attempt(async () => {
+      await deleteItem('timelapse', { kind: 'file', ...i.file })
+      if (preview) await deleteItem('timelapse', { kind: 'file', ...preview }).catch(() => {})
+    })
+  }
+  show()
   return true
 }
 
-function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void }) {
+function FileTile({ item, selected, selecting, onSelect, onOpen }: { item: TimelapseItem; selected: boolean; selecting: boolean; onSelect: (on: boolean, shift: boolean) => void; onOpen: () => void }) {
   const [broken, setBroken] = useState(false)
   const Icon = item.kind === 'archive' ? Archive : item.kind === 'image' ? ImageIcon : Film
   return (
-    <div className="overflow-hidden rounded-xl well">
-      <button className="group relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'tune.phase.open_named', { name: item.title })}>
+    <div className={`group relative overflow-hidden rounded-xl well ${selected ? 'shadow-[0_0_0_2px_var(--accent)]' : ''}`}>
+      <button className="group/open relative grid aspect-video w-full place-items-center border-0 bg-black/20 p-0 text-ink-3" onClick={onOpen} aria-label={t(item.kind === 'video' ? 'history.timelapse.play' : 'tune.phase.open_named', { name: item.title })}>
         {item.poster && !broken ? <img src={fileUrl(item.poster.path)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} /> : <Icon size={30} />}
         {item.kind === 'video' && (
-          <span className="absolute grid h-11 w-11 place-items-center rounded-full bg-black/55 text-white transition group-hover:scale-110 group-hover:bg-black/70">
+          <span className="absolute grid h-11 w-11 place-items-center rounded-full bg-black/55 text-white transition group-hover/open:scale-110 group-hover/open:bg-black/70">
             <Play size={20} className="ml-0.5" fill="currentColor" />
           </span>
         )}
       </button>
+      <CardCheck checked={selected} shown={selecting} onChange={onSelect} label={t('common.select_named', { name: item.title })} />
       <div className="flex items-start gap-2 p-2.5">
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold" title={item.file.path}>
@@ -354,7 +392,7 @@ function FileTile({ item, onOpen }: { item: TimelapseItem; onOpen: () => void })
           label={t('history.timelapse.actions')}
           items={[
             { label: t('common.download'), icon: <Download size={15} />, onSelect: () => downloadFile('timelapse', item.file.path) },
-            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => remove(item) },
+            { label: t('common.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => remove([item]) },
           ]}
         />
       </div>
@@ -374,7 +412,7 @@ function PlayerDialog({ item, onClose }: { item: TimelapseItem; onClose: () => v
           <span className="mr-auto text-[12.5px] text-ink-3 max-sm:w-full">
             {fmtDateTime((item.when ?? item.file.modified) * 1000)} · {fmtSize(item.file.size)}
           </span>
-          <button className="btn btn-danger" onClick={() => remove(item).then((gone) => gone && onClose())}>
+          <button className="btn btn-danger" onClick={() => remove([item]).then((gone) => gone && onClose())}>
             <Trash2 size={15} /> {t('common.delete')}
           </button>
           <a className="btn" href={fileUrl(item.file.path)} download={item.file.path.split('/').pop()}>
