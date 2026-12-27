@@ -840,7 +840,7 @@ class MotionSettingsTests(unittest.TestCase):
                 self.assertEqual(status["fields"], [
                     "hub_speed", "hub_accel", "fast_length", "fast_speed", "approach_speed", "load_accel",
                     "unload_extruder_length", "unload_speed", "unload_accel", "park_length", "park_speed",
-                    "park_accel", "feed_speed", "feed_length"])
+                    "park_accel", "feed_speed", "feed_accel", "feed_length"])
                 self.assertEqual(status["defaults"], dict(MODULE.DEFAULTS, fast_length=fast))
                 self.assertEqual(status["effective"], status["defaults"])
                 self.assertEqual(set(status["settings"].values()), {None})
@@ -908,6 +908,24 @@ class MotionSettingsTests(unittest.TestCase):
         self.assertEqual(motion.values(2)["hub_speed"], 100)
         printer.gcode.run("VO_BOX_MOTION", RESET=1)
         self.assertEqual(motion.values(2), motion.get_status()["defaults"])
+
+    def test_a_changed_feed_length_warns_about_the_buffer(self):
+        printer, _motion = start()
+        for params, warns in (({"FEED_LENGTH": 30}, "FEED_LENGTH=default puts it back."),
+                              ({"FEED_LENGTH": 10, "SLOT": 2}, "FEED_LENGTH=global puts it back."),
+                              ({"FEED_LENGTH": 18}, None), ({"FEED_LENGTH": "default"}, None),
+                              ({"FEED_SPEED": 15, "FEED_ACCEL": 30}, None)):
+            with self.subTest(params=params):
+                printer.gcode.run("VO_BOX_MOTION", **params)
+                last = printer.gcode.responses[-1].splitlines()[-1]
+                self.assertEqual("Warning: FEED_LENGTH" in last, warns is not None)
+                self.assertTrue(warns is None or last.endswith(warns), last)
+
+    def test_a_feed_speed_saved_above_what_the_box_can_feed_uses_the_default(self):
+        _printer, motion = start(variables={"vo_box_feed_speed": 40})
+        self.assertEqual(motion.values(0)["feed_speed"], 26)
+        self.assertEqual(motion.get_status()["problems"],
+                         ["FEED_SPEED: saved 40 is not a whole number from 10 to 26 mm/s; using 26"])
 
     def test_an_invalid_saved_value_uses_the_default_and_says_why(self):
         printer, motion = start(variables={"vo_box_park_length": 5000, "vo_box_hub_speed": 85.5,
