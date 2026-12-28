@@ -465,7 +465,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
     let tabs = PANES
         .iter()
         .map(|(pane, name)| Segment {
-            label: Label::new(ui.tr(name), 15.0),
+            label: Label::new(ui.tr(name), 16.0),
             on: local.pane == *pane,
             action: Action::Settings(Act::Pane(*pane)),
             enabled: true,
@@ -506,14 +506,14 @@ pub fn row(ui: &mut Ui<Action>, r: Rect, name: &'static str, sub: Option<&str>, 
     let body = Rect::new(r.x, r.y + if first { 0.0 } else { 1.0 }, r.w, r.h - if first { 0.0 } else { 1.0 });
     let inner = body.inset_xy(16.0, 6.0);
     let subs: Vec<String> =
-        sub.map(|s| widgets::wrap(ui, s, &TextStyle::new(13.0, 400), inner.w * 0.62, 2)).unwrap_or_default();
-    let h = lh(16.0) + subs.len() as f32 * lh(13.0);
+        sub.map(|s| widgets::wrap(ui, s, &TextStyle::new(14.0, 400), inner.w * 0.62, 2)).unwrap_or_default();
+    let h = lh(17.0) + subs.len() as f32 * lh(14.0);
     let mut y = body.center_y() - h / 2.0;
-    widgets::text(ui, inner.x, y, lh(16.0), ui.tr(name), TextStyle::new(16.0, SEMIBOLD), ink);
-    y += lh(16.0);
+    widgets::text(ui, inner.x, y, lh(17.0), ui.tr(name), TextStyle::new(17.0, SEMIBOLD), ink);
+    y += lh(17.0);
     for l in &subs {
-        widgets::text(ui, inner.x, y, lh(13.0), l, TextStyle::new(13.0, 400), ink_3);
-        y += lh(13.0);
+        widgets::text(ui, inner.x, y, lh(14.0), l, TextStyle::new(14.0, 400), ink_3);
+        y += lh(14.0);
     }
     inner
 }
@@ -521,7 +521,7 @@ pub fn row(ui: &mut Ui<Action>, r: Rect, name: &'static str, sub: Option<&str>, 
 /// A button that opens a page or a list (VO UI's `<select>`), its right edge at `right`: what's chosen and a chevron,
 /// on the inset color. Returns its box.
 pub fn open_button(ui: &mut Ui<Action>, right: f32, cy: f32, text: &str, action: Action, enabled: bool) -> Rect {
-    let style = TextStyle::new(16.0, widgets::CONTROL);
+    let style = TextStyle::new(17.0, widgets::CONTROL);
     let text = ui.fit(text, &style, 220.0);
     let w = 16.0 + ui.measure(&text, &style) + 10.0 + 18.0 + 12.0;
     let b = Rect::new(right - w, cy - 22.0, w, 44.0);
@@ -530,7 +530,7 @@ pub fn open_button(ui: &mut Ui<Action>, right: f32, cy: f32, text: &str, action:
     let fade = |c: crate::gfx::color::Color| if enabled { c } else { c.with_alpha(c.a as f32 / 255.0 * 0.45) };
     let (ring, ink, ink_3) = (fade(t.line_strong), fade(t.ink), fade(t.ink_3));
     ui.push(Step::Box { r: b, radius: 10.0, fill, ring: Some(crate::ui::step::Ring::outset(ring, 1.0)) });
-    widgets::text(ui, b.x + 16.0, b.center_y() - lh(16.0) / 2.0, lh(16.0), &text, style, ink);
+    widgets::text(ui, b.x + 16.0, b.center_y() - lh(17.0) / 2.0, lh(17.0), &text, style, ink);
     ui.push(Step::Icon {
         icon: Icon::ChevronRight,
         x: b.right() - 12.0 - 18.0,
@@ -552,23 +552,23 @@ pub fn stepper(ui: &mut Ui<Action>, right: f32, cy: f32, value: &str, down: Opti
     let minus = Rect::new(field.x - gap - bw, cy - 22.0, bw, 44.0);
     let none = Action::Settings(Act::Stay);
     let (down_ok, up_ok) = (down.is_some(), up.is_some());
-    let icon = |i| Label::new("", 20.0).icon(i, 20.0);
+    let icon = |i| Label::new("", 21.0).icon(i, 20.0);
     widgets::button(ui, minus, ButtonKind::Plain, icon(Icon::Minus), down.unwrap_or(none.clone()), down_ok);
     let t = ui.theme;
     let (inset, ink) = (t.inset, t.ink);
     ui.push(Step::Box { r: field, radius: 10.0, fill: inset, ring: None });
-    let style = TextStyle::new(16.0, BOLD);
+    let style = TextStyle::new(17.0, BOLD);
     let text = ui.fit(value, &style, fw - 12.0);
     let w = ui.measure(&text, &style);
-    widgets::text(ui, field.center_x() - w / 2.0, cy - lh(16.0) / 2.0, lh(16.0), &text, style, ink);
+    widgets::text(ui, field.center_x() - w / 2.0, cy - lh(17.0) / 2.0, lh(17.0), &text, style, ink);
     widgets::button(ui, plus, ButtonKind::Plain, icon(Icon::Plus), up.unwrap_or(none), up_ok);
 }
 
 /// The height a row with `sub` needs: at least `min`, more when its sub takes two lines.
 pub fn row_height(ui: &Ui<Action>, r_w: f32, sub: Option<&str>, min: f32) -> f32 {
     let lines =
-        sub.map(|s| widgets::wrap(ui, s, &TextStyle::new(13.0, 400), (r_w - 32.0) * 0.62, 2).len()).unwrap_or(0);
-    min.max(12.0 + lh(16.0) + lines as f32 * lh(13.0))
+        sub.map(|s| widgets::wrap(ui, s, &TextStyle::new(14.0, 400), (r_w - 32.0) * 0.62, 2).len()).unwrap_or(0);
+    min.max(12.0 + lh(17.0) + lines as f32 * lh(14.0))
 }
 
 /// Text wrapped to `w` at `x`, from `y`, at most `max` lines. Returns the height drawn.
@@ -593,9 +593,9 @@ pub fn para(
 /// A question as VO UI's dialogs ask it: a title, what it does (in a warning tint when it's a strong one), for
 /// uninstall the OS optimizations choice, and Cancel beside the action.
 fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     let u = &s.system.updates;
-    let mut act = Label::new(ui.tr(""), 16.0);
+    let mut act = Label::new(ui.tr(""), 17.0);
     let mut cancel_label = "Cancel";
     let mut w = 600.0;
     let (title, body, strong, act_label, kind): (String, String, bool, &str, ButtonKind) = match ask {
@@ -662,32 +662,42 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
     let t = ui.theme;
     let (ink, ink_3, warn, warn_tint) = (t.ink, t.ink_3, t.warn, t.warn_tint);
     let inner_w = w - 40.0;
-    let body_style = TextStyle::new(15.0, 400);
     let body_w = if strong { inner_w - 24.0 - 26.0 } else { inner_w };
-    let body_lines = widgets::wrap(ui, &body, &body_style, body_w, 12);
-    let body_h = body_lines.len() as f32 * lh(15.0) + if strong { 20.0 } else { 0.0 };
     let undo = matches!(ask, Ask::Uninstall);
     let undo_sub = ui.tr("Puts back QIDI's settings for swap, the CPU, storage, package sources, and the services Valve Oil turned off. If that needs a restart, the printer restarts when the uninstall finishes.");
-    let undo_lines =
-        if undo { widgets::wrap(ui, undo_sub, &TextStyle::new(13.0, 400), inner_w - 34.0, 3) } else { Vec::new() };
-    let undo_h = if undo { 12.0 + lh(15.0) + undo_lines.len() as f32 * lh(13.0) } else { 0.0 };
-    let h = 20.0 + lh(20.0) + 12.0 + body_h + undo_h + 16.0 + 56.0 + 20.0;
-    let r = screen.center(w, h.min(470.0));
+    // The body and the undo line under it, at VO UI's sizes where the sheet is too tall for the screen at the VO
+    // screen's.
+    let lay_out = |size: f32, sub: f32| {
+        let body_lines = widgets::wrap(ui, &body, &TextStyle::new(size, 400), body_w, 12);
+        let body_h = body_lines.len() as f32 * lh(size) + if strong { 20.0 } else { 0.0 };
+        let undo_lines =
+            if undo { widgets::wrap(ui, undo_sub, &TextStyle::new(sub, 400), inner_w - 34.0, 3) } else { Vec::new() };
+        let undo_h = if undo { 12.0 + lh(size) + undo_lines.len() as f32 * lh(sub) } else { 0.0 };
+        let h = 20.0 + lh(21.0) + 12.0 + body_h + undo_h + 16.0 + 56.0 + 20.0;
+        (size, sub, body_lines, body_h, undo_lines, undo_h, h)
+    };
+    let mut sheet = lay_out(16.0, 14.0);
+    if sheet.6 > screen.h - 16.0 {
+        sheet = lay_out(widgets::vo_ui_size(16.0), widgets::vo_ui_size(14.0));
+    }
+    let (size, sub, body_lines, body_h, undo_lines, undo_h, h) = sheet;
+    let body_style = TextStyle::new(size, 400);
+    let r = screen.center(w, h.min(screen.h - 16.0));
     widgets::card(ui, r);
     ui.hit(r, Action::Settings(Act::Stay));
     let inner = r.inset(20.0);
-    widgets::text_fit(ui, inner.x, inner.y, lh(20.0), &title, TextStyle::new(20.0, BOLD), ink, inner.w);
-    let mut y = inner.y + lh(20.0) + 12.0;
+    widgets::text_fit(ui, inner.x, inner.y, lh(21.0), &title, TextStyle::new(21.0, BOLD), ink, inner.w);
+    let mut y = inner.y + lh(21.0) + 12.0;
     if strong {
         let tint = Rect::new(inner.x, y, inner.w, body_h);
         ui.push(Step::Box { r: tint, radius: 8.0, fill: warn_tint, ring: None });
         ui.push(Step::Icon { icon: Icon::TriangleAlert, x: inner.x + 12.0, y: y + 12.0, size: 16.0, color: warn });
         for (i, l) in body_lines.iter().enumerate() {
-            widgets::text(ui, inner.x + 38.0, y + 10.0 + i as f32 * lh(15.0), lh(15.0), l, body_style, ink);
+            widgets::text(ui, inner.x + 38.0, y + 10.0 + i as f32 * lh(size), lh(size), l, body_style, ink);
         }
     } else {
         for (i, l) in body_lines.iter().enumerate() {
-            widgets::text(ui, inner.x, y + i as f32 * lh(15.0), lh(15.0), l, body_style, ink);
+            widgets::text(ui, inner.x, y + i as f32 * lh(size), lh(size), l, body_style, ink);
         }
     }
     y += body_h;
@@ -701,14 +711,14 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
             ui,
             inner.x + 34.0,
             y,
-            lh(15.0),
+            lh(size),
             ui.tr("Also undo the OS optimizations"),
-            TextStyle::new(15.0, SEMIBOLD),
+            TextStyle::new(size, SEMIBOLD),
             ink,
         );
         for (i, l) in undo_lines.iter().enumerate() {
-            let ly = y + lh(15.0) + i as f32 * lh(13.0);
-            widgets::text(ui, inner.x + 34.0, ly, lh(13.0), l, TextStyle::new(13.0, 400), ink_3);
+            let ly = y + lh(size) + i as f32 * lh(sub);
+            widgets::text(ui, inner.x + 34.0, ly, lh(sub), l, TextStyle::new(sub, 400), ink_3);
         }
         ui.hit(line, Action::Settings(Act::UndoOs));
     }
@@ -718,7 +728,7 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
         ui,
         Rect::new(buttons.x, buttons.y, half, buttons.h),
         ButtonKind::Plain,
-        Label::new(ui.tr(cancel_label), 16.0),
+        Label::new(ui.tr(cancel_label), 17.0),
         Action::Settings(Act::Cancel),
         true,
     );
@@ -733,7 +743,7 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
 
 /// VO UI's hold button: `label` with a smaller "hold" after it, filled from the left as far as it's been held (0 to 1).
 fn hold_button(ui: &mut Ui<Action>, r: Rect, label: &str, action: Action, held: f32) {
-    widgets::button(ui, r, ButtonKind::Danger, Label::new("", 16.0), action, true);
+    widgets::button(ui, r, ButtonKind::Danger, Label::new("", 17.0), action, true);
     let bad = ui.theme.bad;
     if held > 0.0 {
         let radius = 10.0;
@@ -742,9 +752,9 @@ fn hold_button(ui: &mut Ui<Action>, r: Rect, label: &str, action: Action, held: 
     }
     let hint = ui.tr("hold");
     let runs =
-        [(label, TextStyle::new(16.0, CONTROL), bad, 0.0), (hint, TextStyle::new(13.0, 500), bad.with_alpha(0.8), 7.0)];
+        [(label, TextStyle::new(17.0, CONTROL), bad, 0.0), (hint, TextStyle::new(14.0, 500), bad.with_alpha(0.8), 7.0)];
     let x = r.center_x() - widgets::runs_width(ui, &runs) / 2.0;
-    let base = baseline(r.center_y() - lh(16.0) / 2.0, lh(16.0), 16.0);
+    let base = baseline(r.center_y() - lh(17.0) / 2.0, lh(17.0), 17.0);
     widgets::text_runs(ui, x, base, &runs);
 }
 

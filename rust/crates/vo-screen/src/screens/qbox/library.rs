@@ -11,7 +11,7 @@ use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
-use crate::screens::frame::CONTENT;
+use crate::screens::frame::content;
 use crate::screens::measure_charts::{facts, pills};
 use crate::screens::{settings, Action};
 use crate::ui::frame::Ui;
@@ -55,7 +55,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         Err(why) => return unavailable(ui, s, why),
     };
     let waiting = s.library.waiting.is_some();
-    let (head, rest) = CONTENT.split_top(HEAD_H, GAP);
+    let (head, rest) = content().split_top(HEAD_H, GAP);
     header(ui, s, p, head, spool);
     if let Some(sp) = spool {
         let (rows, _) = rest.split_top(2.0 * ROW_H, 0.0);
@@ -82,7 +82,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     let w = (row.w - (n - 1.0) * GAP) / n;
     for (i, (name, icon, kind, act)) in buttons.into_iter().enumerate() {
         let r = Rect::new(row.x + i as f32 * (w + GAP), row.y, w, row.h);
-        widgets::button(ui, r, kind, Label::new(ui.tr(name), 16.0).icon(icon, 19.0), act.into(), !waiting);
+        widgets::button(ui, r, kind, Label::new(ui.tr(name), 17.0).icon(icon, 19.0), act.into(), !waiting);
     }
 }
 
@@ -118,31 +118,31 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
         right -= size + 16.0;
     } else if let Some(sp) = counted {
         // With a weight, what's used goes under what's left.
-        let (style, small) = (TextStyle::new(22.0, BOLD), TextStyle::new(14.0, REGULAR));
-        let below = if sp.remaining_weight.is_some() { lh(14.0) } else { 0.0 };
+        let (style, small) = (TextStyle::new(22.0, BOLD), TextStyle::new(15.0, REGULAR));
+        let below = if sp.remaining_weight.is_some() { lh(15.0) } else { 0.0 };
         let y = inner.center_y() - (lh(22.0) + below) / 2.0;
         let mut left =
             widgets::text_right(ui, right, y, lh(22.0), &count(sp, s.language()), style, grams_ink(ui, sp, t.ink));
         if below > 0.0 {
             let text = used(sp, s.language());
-            left = left.min(widgets::text_right(ui, right, y + lh(22.0), lh(14.0), &text, small, t.ink_2));
+            left = left.min(widgets::text_right(ui, right, y + lh(22.0), lh(15.0), &text, small, t.ink_2));
         }
         right = left - 16.0;
     }
     // The slot's own page has the slot in its title.
     let at = spool.filter(|_| p.slot.is_none()).and_then(|sp| s.slots()?.of(sp.id)).map(slot_label);
     let chip = at.as_ref().map_or(0.0, |at| pill_width(ui, at, 13.0) + 10.0);
-    let below = if sub.is_empty() { 0.0 } else { lh(14.0) };
+    let below = if sub.is_empty() { 0.0 } else { lh(15.0) };
     let id = spool.map_or_else(|| slot?.filament_id.as_deref(), |sp| sp.filament_id.as_deref());
     let measured = facts(ui, s, id, true);
     let pills_h = if measured.is_empty() { 0.0 } else { 6.0 + 23.0 };
-    let y = inner.center_y() - (lh(19.0) + below + pills_h) / 2.0;
-    let w = widgets::text_fit(ui, x, y, lh(19.0), &name, TextStyle::new(19.0, BOLD), t.ink, right - x - chip);
+    let y = inner.center_y() - (lh(20.0) + below + pills_h) / 2.0;
+    let w = widgets::text_fit(ui, x, y, lh(20.0), &name, TextStyle::new(20.0, BOLD), t.ink, right - x - chip);
     if let Some(at) = &at {
-        pill(ui, x + w + 10.0, y + (lh(19.0) - lh(13.0) - 8.0) / 2.0, at, 13.0, t.inset, t.ink);
+        pill(ui, x + w + 10.0, y + (lh(20.0) - lh(14.0) - 8.0) / 2.0, at, 13.0, t.inset, t.ink);
     }
-    widgets::text_fit(ui, x, y + lh(19.0), lh(14.0), &sub, TextStyle::new(14.0, REGULAR), t.ink_2, right - x);
-    pills(ui, (x, y + lh(19.0) + below + 6.0), right - x, &measured);
+    widgets::text_fit(ui, x, y + lh(20.0), lh(15.0), &sub, TextStyle::new(15.0, REGULAR), t.ink_2, right - x);
+    pills(ui, (x, y + lh(20.0) + below + 6.0), right - x, &measured);
 }
 
 fn weight(ui: &mut Ui<Action>, s: &State, r: Rect, name: &'static str, grams: Option<f64>, act: SpoolAct) {
@@ -154,23 +154,23 @@ fn weight(ui: &mut Ui<Action>, s: &State, r: Rect, name: &'static str, grams: Op
 
 /// The spool is still being read (`why` is None), or the library can't be reached or read.
 fn unavailable(ui: &mut Ui<Action>, s: &State, why: Option<&str>) {
-    let v = CONTENT;
+    let v = content();
     let title = if why.is_none() { "Loading…" } else { "The spool library isn't available." };
-    let detail_style = TextStyle::new(14.0, REGULAR);
+    let detail_style = TextStyle::new(15.0, REGULAR);
     let detail = widgets::wrap(ui, why.unwrap_or(""), &detail_style, v.w - 80.0, 3);
     let retry = why.is_some() && s.connected && s.library.up;
-    let below = detail.len() as f32 * lh(14.0) + if retry { 16.0 + BUTTON_H } else { 0.0 };
-    let line = Rect::new(v.x, v.center_y() - (lh(20.0) + below) / 2.0, v.w, lh(20.0));
-    widgets::centered_label(ui, line, &Label::new(ui.tr(title), 20.0), SEMIBOLD, 0.0, ui.theme.ink);
+    let below = detail.len() as f32 * lh(15.0) + if retry { 16.0 + BUTTON_H } else { 0.0 };
+    let line = Rect::new(v.x, v.center_y() - (lh(21.0) + below) / 2.0, v.w, lh(21.0));
+    widgets::centered_label(ui, line, &Label::new(ui.tr(title), 21.0), SEMIBOLD, 0.0, ui.theme.ink);
     let mut y = line.bottom();
     for text in &detail {
         let w = ui.measure(text, &detail_style);
-        widgets::text(ui, v.center_x() - w / 2.0, y, lh(14.0), text, detail_style, ui.theme.ink_2);
-        y += lh(14.0);
+        widgets::text(ui, v.center_x() - w / 2.0, y, lh(15.0), text, detail_style, ui.theme.ink_2);
+        y += lh(15.0);
     }
     if retry {
         let r = Rect::new(v.center_x() - 104.0, y + 16.0, 208.0, BUTTON_H);
-        let label = Label::new(ui.tr("Try again"), 16.0).icon(Icon::RefreshCw, 18.0);
+        let label = Label::new(ui.tr("Try again"), 17.0).icon(Icon::RefreshCw, 18.0);
         widgets::button(ui, r, ButtonKind::Plain, label, SpoolAct::Refresh.into(), true);
     }
 }
@@ -190,8 +190,8 @@ pub fn ask_delete(ui: &mut Ui<Action>, s: &State, id: u64) {
         Language::Chinese => format!("删除料盘 {number}？"),
         Language::Japanese => format!("スプール {number} を削除しますか？"),
     };
-    let (keep, act) = (Label::new(ui.tr("Cancel"), 16.0), Label::new(ui.tr("Delete"), 16.0));
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let (keep, act) = (Label::new(ui.tr("Cancel"), 17.0), Label::new(ui.tr("Delete"), 17.0));
+    let screen = crate::screens::frame::screen();
     let act = (act, ButtonKind::Danger);
     let (on_keep, on_act) = (SpoolAct::DeleteAnswer(false).into(), SpoolAct::DeleteAnswer(true).into());
     let name = spool.map_or("", |sp| sp.name.as_str());

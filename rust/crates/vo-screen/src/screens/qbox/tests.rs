@@ -1595,7 +1595,7 @@ fn backups_hide_clear_and_a_lone_handle() {
     let icons = |frame: &crate::ui::frame::Frame<Action>| {
         let handle = |step: &crate::ui::step::Step| {
             matches!(step, crate::ui::step::Step::Icon { icon: crate::gfx::icons::Icon::Move, x, .. }
-                if *x > crate::screens::frame::CONTENT.x)
+                if *x > crate::screens::frame::content().x)
         };
         frame.items.iter().filter(|item| handle(&item.step)).count()
     };
@@ -1789,7 +1789,7 @@ fn a_slot_read_from_a_tag_gets_the_gold_chip_in_its_tiles_corner_and_beside_its_
     };
     let frame = build(&s, &look, &v, &fonts, None);
     // 1A and 1C, in Box 1's tiles. 1D's spool has gone, and 2A is on Box 2's tab.
-    let c = crate::screens::frame::CONTENT;
+    let c = crate::screens::frame::content();
     let tile = (c.w - 3.0 * 12.0) / 4.0;
     let corner = |k: f32| (c.x + k * (tile + 12.0) + tile - 10.0 - slots::CHIP.0, c.y + 46.0 + 12.0 + 10.0);
     assert_eq!(chips(&v), [corner(0.0), corner(2.0)]);
