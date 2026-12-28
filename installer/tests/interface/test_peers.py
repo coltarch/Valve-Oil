@@ -317,6 +317,8 @@ class GroupCase(PeersCase):
 
     def test_a_group_of_sixteen_takes_no_more(self) -> None:
         one, other = self.two()
+        # It listens before it has written its list, and answers after.
+        one.state()
         one.stop()
         saved = json.loads(one.read(PRINTERS))
         saved["printers"] = [{"id": str(uuid.uuid4()), "count": 1, "removed": False, "public": secrets.token_hex(32),
