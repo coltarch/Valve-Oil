@@ -15,9 +15,12 @@ Each service has its own switches.
 | Event | When |
 |---|---|
 | The print needs you | The print paused without you asking. The message says why, such as a spool that ran out or is tangled, a Box that stopped, or a filament change in the print file. |
+| A queued print's spool ran out | A spool ran out during a print, no other slot has the same filament, and a queued print needs it. You get it right away, also when the print goes on from another spool. A spool you take out yourself sends nothing. |
 | The print finished | With how long it took. |
 | The print failed or Klipper stopped | With Klipper's reason. Also when a power cut or a Klipper restart ended a print, once the printer is back. |
 | The print started, was cancelled, or resumed | Off unless you turn them on. |
+
+When another print is queued, the message that a print ended names the one that comes next once the build plate is clear.
 
 Messages carry the [printer's name](valve-oil-ui.md#telling-printers-apart) and are in the language of the [touchscreen](vo-screen.md).
 

@@ -150,7 +150,8 @@ mod tests {
 
     #[test]
     fn vo_uis_cases() {
-        let cases: Value = serde_json::from_str(include_str!("../../../../../ui/src/state/spool-needs.cases.json")).unwrap();
+        let cases: Value =
+            serde_json::from_str(include_str!("../../../../../ui/src/state/spool-needs.cases.json")).unwrap();
         for case in cases.as_array().unwrap() {
             let spools = Spools {
                 left: grams(&case["left"]).into_iter().filter_map(|(slot, g)| Some((slot, g?))).collect(),

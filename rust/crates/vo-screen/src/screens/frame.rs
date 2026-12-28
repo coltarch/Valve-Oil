@@ -24,7 +24,7 @@ pub const CONTENT: Rect = Rect::new(RAIL + 12.0, BAR + 12.0, 800.0 - RAIL - 24.0
 
 const TABS: [(Tab, Icon, &str); 6] = [
     (Tab::Home, Icon::House, "Home"),
-    (Tab::Files, Icon::Folder, "Files"),
+    (Tab::Files, Icon::Boat, "Prints"),
     (Tab::Box, Icon::Box, "Box"),
     (Tab::Spools, Icon::Disc3, "Spools"),
     (Tab::Control, Icon::Move, "Control"),

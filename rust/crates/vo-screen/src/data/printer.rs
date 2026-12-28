@@ -198,7 +198,7 @@ const BOX_EXTRAS_FIELDS: &[&str] = &["b_endstop_state"];
 const HEATER_FIELDS: &[&str] = &["temperature", "target"];
 /// Objects subscribed while the screen sleeps, whatever it shows: what wakes it (a pause, the probe Z offset notice,
 /// Klipper's by-hand bed screws helper),
-/// what standby acts on (the lights, the print's file), and what the Clock and the charts read.
+/// what standby acts on (the lights, the print's file), what the Clock and the charts read, and what a touch shows first.
 const ASLEEP: &[(&str, Option<&[&str]>)] = &[
     ("webhooks", None),
     ("print_stats", None),
@@ -212,6 +212,9 @@ const ASLEEP: &[(&str, Option<&[&str]>)] = &[
     ("display_status", Some(&["progress"])),
     ("vo_load_alert", Some(&["pause"])),
     ("bed_screws", Some(&["is_active"])),
+    // The build plate question is the first thing a touch shows, so the queue is current then, but for the timelapse's
+    // progress, which changes every few seconds.
+    (super::print_queue::OBJECT, Some(&["entries", "next", "last", "waiting", "error", "takes_over"])),
 ];
 /// Configuration sections kept from `configfile.settings`: heater limits, the bed's size, and its screws.
 const SETTINGS: &[&str] = &[
@@ -666,6 +669,17 @@ mod tests {
             p.asleep = Some(asleep);
             assert!(!p.subscription()["objects"].as_object().unwrap().contains_key(crate::data::schedule::OBJECT));
         }
+    }
+
+    #[test]
+    fn a_sleeping_screen_follows_the_queue_but_not_the_timelapses_progress() {
+        let mut p = Printer::default();
+        let queue = crate::data::print_queue::OBJECT;
+        p.set_objects(&json!({"objects": ["webhooks", "print_stats", queue]}));
+        assert_eq!(p.subscription()["objects"][queue], Value::Null);
+        p.asleep = Some(Asleep::Readings);
+        let fields = p.subscription()["objects"][queue].clone();
+        assert_eq!(fields, json!(["entries", "next", "last", "waiting", "error", "takes_over"]));
     }
 
     #[test]

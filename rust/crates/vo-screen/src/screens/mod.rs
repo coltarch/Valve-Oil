@@ -84,6 +84,8 @@ pub struct View {
     pub files: files::FilesView,
     /// The print setup, over Files, for the file in it.
     pub setup: Option<print_setup::Setup>,
+    /// Prints' Queue tab, and a queued print's page.
+    pub queue: queue::QueueView,
     /// The print's pages, what's over them, and Tune's values on their way.
     pub print: print_flow::PrintView,
     /// The Box tab's Box, slot, and page, and the Spools tab's page.
@@ -376,8 +378,13 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     let job = Job::read(&s.printer);
     let printing = job.state.active() && s.printer.klippy == Klippy::Ready;
     let setup = view.setup.as_ref().filter(|_| view.tab == Tab::Files);
+    let queued = queue::shown(s, view).filter(|_| setup.is_none());
     let back = match view.tab {
-        Tab::Files => setup.map(|p| (format::display_name(&p.filename), Action::Files(files::FilesAction::Back))),
+        Tab::Files => match (setup, &queued) {
+            (Some(p), _) => Some((format::display_name(&p.filename), Action::Files(files::FilesAction::Back))),
+            (None, Some(q)) => Some((format::display_name(&q.entry.file), Action::Queue(queue::QueueAct::Back))),
+            (None, None) => None,
+        },
         Tab::Box | Tab::Spools => {
             qbox::title(&view.qbox, s.language()).map(|t| (t, Action::Box(qbox::BoxAction::Back)))
         }
@@ -401,7 +408,7 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     // Worked out once a frame: the bar, the page, and the start stages' memory each need it.
     let flow = print_flow::screen(s, &view.print, &job);
     let bar = home.then(|| print_flow::bar_for(s, &job, flow.as_ref())).flatten().unwrap_or_else(|| {
-        let own_title = view.tab == Tab::Settings || (files_tab && setup.is_none());
+        let own_title = view.tab == Tab::Settings || (files_tab && back.is_none());
         // The status line shows only under the printer's name, never beside a back button, Control's tabs, or a
         // page's own title.
         let shows_status = back.is_none() && view.tab != Tab::Control && !own_title;
@@ -437,11 +444,13 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
         Tab::Home => match (&view.preheat, &view.dry) {
             (Some(p), _) => preheat::draw(&mut ui, s, p),
             (None, Some(d)) if dry::shows(s, d) => dry::draw(&mut ui, s, d),
-            _ => home::draw(&mut ui, s),
+            _ => home::draw(&mut ui, s, &view.print.plate),
         },
-        Tab::Files => match setup {
-            Some(p) => print_setup::draw(&mut ui, s, p),
-            None => files::draw(&mut ui, s, &view.files),
+        Tab::Files => match (setup, &view.queue.item, &queued) {
+            (Some(p), _, _) => print_setup::draw(&mut ui, s, p),
+            (None, Some(item), Some(q)) => queue::draw_item(&mut ui, s, item, q),
+            _ if view.files.tab == files::FilesTab::Queue => queue::draw(&mut ui, s, &view.queue),
+            _ => files::draw(&mut ui, s, &view.files),
         },
         Tab::Box | Tab::Spools if box_under => qbox::over(&mut ui, s, &view.qbox),
         Tab::Box | Tab::Spools => {
@@ -454,6 +463,7 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
         let area = frame::frame(&mut ui, s, look, view, &bar);
         match setup {
             Some(p) => print_setup::over(&mut ui, s, p),
+            None if queued.is_some() => {}
             None => {
                 if !klipper::shown(s) {
                     files::title(&mut ui, s, &view.files, area);

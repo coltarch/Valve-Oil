@@ -112,6 +112,8 @@ pub struct State {
     pub meta: HashMap<String, FileMeta>,
     /// Thumbnails by file name.
     pub thumbs: HashMap<String, Thumb>,
+    /// The queue's pictures Home shows, by file and size (`screens::plate::pictures`).
+    pub queue_pictures: HashMap<(String, u32), Rc<Image>>,
     /// Where spools are kept, or None when spools are off.
     pub place: Option<super::spool_library::Place>,
     /// The printer's own spool library.

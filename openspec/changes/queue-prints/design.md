@@ -29,7 +29,7 @@ See proposal.md for the motivation. What shapes the approach:
 
 Extending Moonraker's queue was rejected, as it can't hold choices or see the Box, and Moonraker is QIDI's file to patch. A Rust service was rejected because it would start prints from outside Klipper, with a gap between its check and the start.
 
-Each entry has a random ID, the file with its size and time, the copies left, the mesh and polar cooler as `VO_PRINT_CHOICE` takes them, and for each tool the slot with the filament, vendor, and color IDs it held. The queue holds 50 entries of up to 100 copies.
+Each entry has a random ID, the file with its size and time, the copies left, the mesh and polar cooler as `VO_PRINT_CHOICE` takes them, and for each tool the slot with the filament, vendor, and color IDs it held. It also keeps that filament's type, name, brand, and color as text, only for showing, so a UI can say what a print needs once the slot holds something else. The queue holds 50 entries of up to 100 copies.
 
 ### Changes come through an endpoint
 
@@ -59,15 +59,21 @@ The VO screen adds one copy at a time and can change the number on the queued pr
 
 ### A backup for a short spool
 
-The plate question saves the choice with `VO_BOX_BACKUPS`, the slot's saved backup order from the Box page, so a runout follows it as it does now and it stays set for later prints. When an order or the runout setting already continues from a loaded slot, the question names that slot and still gives the weights. The UIs work this out from the runout module's `backup_candidates`, as the Box page does.
+The plate question saves the choice with `VO_BOX_BACKUPS`, the slot's saved backup order from the Box page, so a runout follows it as it does now and it stays set for later prints. When an order or the runout setting already continues from a loaded slot, the question names that slot and still gives the weights. The slot that takes over is the first in `takes_over`, below, and the slots to choose from are the runout module's `backup_candidates`, as on the Box page.
 
 ### Whether the filament is enough
 
-The UIs work through the running print and the queue in order. Each copy takes its grams from its slot, then from the spools that would take over: the slot's backup order, or else what the runout setting picks, and any slot with the same filament, vendor, and color, which the check before a start uses. What is left goes to the next print, so two prints can't both count one spool. A spool without a known weight among them leaves the amount unknown, and then nothing is said. Both UIs run the same cases in their tests.
+Both UIs work this out, since they have the spools' weights and the files' metadata. Klipper isn't involved beyond saying which slots take over, as a warning never holds a print back.
+
+They work through the running print, with what it still needs, and then the queue in order. Each copy takes its grams from its slot, then from the slots a print goes on to by itself at a runout. Klipper reports those for each loaded slot as `takes_over` in the queue's status, in order, from the same rules a runout follows, which are the slot's backup order or else the runout setting. A slot that only holds the same filament doesn't count, because a print wouldn't go on to it. What is left goes to the next print, so two prints can't both count one spool. A spool without a known weight among them leaves the amount unknown, and then nothing is said.
+
+Each filament's grams come from `filament_weights` in the file's metadata, a weight for each tool. QIDI's metadata reader gives only the whole print's weight, so Valve Oil's patch to it adds them. Without them, the whole weight counts when one tool prints everything, and otherwise nothing is said.
+
+The rule is written once for each UI, and both run the cases in `ui/src/state/spool-needs.cases.json`. The VO screen reads the queue's wording from Valve Oil UI's messages (`queue.json`), so the warning and the question read the same on both.
 
 ### What counts as the same filament
 
-The filament, vendor, and color IDs saved for the slot must be the ones recorded, and the slot must have filament by the runout's own check (`loadable` and `inlet_filament`). Otherwise the first other slot with the same three takes its place, unless another of the print's tools uses it. A different color or brand always asks. The runout setting decides only what a print that is running does when its spool ends.
+The filament, vendor, and color IDs saved for the slot must be the ones recorded, and the slot must have filament by the runout's own check (`loadable` and `inlet_filament`) and not be marked Tangled. Otherwise the first other slot with the same three takes its place, unless another of the print's tools uses it. A different color or brand always asks. The runout setting decides only what a print that is running does when its spool ends.
 
 A tool left without a slot, or a file whose size or time changed since, also asks. So does Use QIDI Box turned on or off since, because print start would then take the filament from somewhere the operator didn't choose. Entries can be added that way, so a file can be queued before its spools are in. Choosing slots opens the print options for that entry.
 
@@ -87,9 +93,7 @@ The question names the first entry. If that one can't start, it says why and als
 
 The check runs again when a slot's saved filament or inlet changes, which costs nothing between changes. Its result is in the module's status, so both UIs mark the entry. A message is sent only when a spool ran out during a print, once for each entry, as an operator who ejects or edits a slot knows about it. It is a new event in `vo-services notify`. Services that already get pauses get it too.
 
-### Too little filament
-
-Both UIs work this out from the slot's spool, as they have the spool and the file's weight for each tool. What the running print still needs, and what entries ahead need from the same slot, comes off first. Without a spool or a weight nothing is said. Klipper isn't involved, since a warning never holds a print back.
+### The external spool
 
 The external spool is compared by its saved filament only, as nothing senses which spool it is.
 

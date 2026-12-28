@@ -681,7 +681,8 @@ class RunoutAutoContinueTests(checks.FlowTestCase):
         same = dict(slot0=(PLA_MATTE, BLACK), slot1=(PLA_MATTE, BLACK))
         queued = {"vo_print_queue": [{
             "id": "next", "file": "next.gcode", "size": 1, "mtime": 1, "copies": 1, "mesh_profile": None,
-            "polar_cooler": None, "tools": {0: {"slot": 1, "held": (PLA_MATTE, "1", str([BLACK]))}}}]}
+            "polar_cooler": None, "tools": {0: {"slot": 1, "held": (PLA_MATTE, "1", str([BLACK])),
+                                                  "filament": ("PLA", "PLA Matte", "QIDI", BLACK)}}}]}
         cases = {
             "another holds the same filament": (dict(same, slot2=(PLA_MATTE, BLACK)), {}, "slot2"),
             "a different color isn't as good": (dict(same, slot2=(PLA_MATTE, WHITE)), {}, "slot1"),

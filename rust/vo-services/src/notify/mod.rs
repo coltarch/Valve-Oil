@@ -231,7 +231,7 @@ impl Service {
             _ => return Err(wrong("Give the service's address.")),
         };
         destination.name = name;
-        destination.events = kinds.iter().map(|kind| kind.id().to_string()).chain(later).collect();
+        destination.pick(&kinds, later);
         destination.photo = photo && destination.takes_photo;
         let id = self
             .store

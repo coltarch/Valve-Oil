@@ -45,7 +45,8 @@ None.
 
 - `installer/klipper/extras/`: a new `print_queue.py`, the start shared with `print_schedule.py`, a schedule that hands over to the queue, and slot order in `box_runout_continue.py`.
 - `installer/system/vo_moonraker_fixes.py`: tells Klipper while a timelapse video or frame zip is being made.
+- Valve Oil's patch to QIDI's metadata reader (`metadata.py`): adds each filament's weight, which the short spool warning needs for a print with several filaments.
 - Valve Oil UI: the print dialog, Files, the Queue tab, Home, and the fake Moonraker.
-- VO screen: the print options, Home, the finished print, and a queue page.
+- VO screen: the print options, Home, the finished print, and a queue page, with the queue's wording read from Valve Oil UI's messages.
 - `vo-services notify`: one new event, and the finish message.
-- `docs/print-start.md`, `docs/valve-oil-ui.md`, `docs/vo-screen.md`, and `CHANGELOG.md`.
+- `docs/print-start.md`, `docs/valve-oil-ui.md`, `docs/vo-screen.md`, `docs/qidi-box.md`, `docs/notifications.md`, and `CHANGELOG.md`.

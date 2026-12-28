@@ -41,6 +41,10 @@ fn with<R>(language: Language, read: impl FnOnce(&Table) -> R) -> R {
         read(tables[language as usize].get_or_init(|| {
             let mut table = Table::new();
             flatten(serde_json::from_str(source(language)).unwrap_or_default(), "", &mut table);
+            if language == Language::Russian {
+                // This screen gives weights in Russian units, as `format::weight` does, and VO UI in "g".
+                table.values_mut().for_each(|text| *text = text.replace("}} g", "}} г"));
+            }
             table
         }))
     })
@@ -107,7 +111,9 @@ mod tests {
         assert_eq!(plural(en, "prints", 1, &[]), "1 print");
         assert_eq!(plural(en, "prints", 5, &[]), "5 prints");
         assert_eq!(text(en, "nothing.here", &[]), "nothing.here");
-        for language in [Language::Russian, Language::French, Language::Hungarian, Language::Chinese, Language::Japanese] {
+        for language in
+            [Language::Russian, Language::French, Language::Hungarian, Language::Chinese, Language::Japanese]
+        {
             for count in [0, 1, 2, 5, 11, 21, 22] {
                 let shown = plural(language, "prints", count, &[]);
                 assert!(shown.contains(&count.to_string()), "{language:?} {count}: {shown}");

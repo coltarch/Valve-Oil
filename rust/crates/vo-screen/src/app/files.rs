@@ -1,23 +1,25 @@
 //! What Files and the print setup ask of Moonraker and the file system, with the calls VO UI makes for them: the
 //! folder (`server.files.get_directory`), print history (`server.history.list`), each file's metadata
-//! (`server.files.metadata`, and `server.files.metascan` once for a file that doesn't name its tools), the bed mesh
-//! profiles, each tool's source, and Start print or Schedule. Metadata is asked for only for files on the screen (or every file
-//! of the folder while sorting by time, whose times are kept until each file changes), a few at a time and one at a
-//! time while a print runs; pictures are decoded one at a time and only for files on the screen, and a screen's worth
-//! more are kept for scrolling back. Leaving Files keeps the print history, the files' times, the metadata of the
+//! (`server.files.metadata`, and `server.files.metascan` once for a file that doesn't name its tools, or for the queue
+//! each one's weight), the bed mesh profiles, each tool's source, and Start print, Schedule, or Add to queue. Metadata
+//! is asked for only for files on the screen (or every file of the folder while sorting by time, whose times are kept
+//! until each file changes), a few at a time and one at a time while a print runs; pictures are decoded one at a time
+//! and only for files on the screen, and a screen's worth more are kept for scrolling back. Leaving Files keeps the print history, the files' times, the metadata of the
 //! files on the screen, and a small folder's listing; answers that come after are dropped.
 
 use super::{App, Event, Req};
 use crate::data::commands::{self, Call};
 use crate::data::files::{self, match_slots, parse_listing, PastPrint, Sort, HISTORY_JOBS, HISTORY_PAGE};
 use crate::data::job::FileMeta;
+use crate::data::print_queue;
 use crate::data::qbox;
+use crate::data::queue_text;
 use crate::data::schedule::{self, When};
 use crate::data::shares::on_share;
 use crate::gfx::image::Image;
-use crate::screens::files::{self as screen, FilesAction};
+use crate::screens::files::{self as screen, FilesAction, FilesTab};
 use crate::screens::print_setup::{self, Setup};
-use crate::screens::{scroll, Tab};
+use crate::screens::{queue, scroll, Tab};
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -48,6 +50,8 @@ pub enum FilesReq {
     Rescan(String),
     Profiles,
     Start(StartStep),
+    /// Add to queue, for the file.
+    Queue(String),
 }
 
 /// The steps of Start print, in the order VO UI sends them, or Schedule's one line.
@@ -146,11 +150,14 @@ impl App {
         if let Some(setup) = self.view.setup.as_mut() {
             setup.starting = false;
         }
+        if let Some(item) = self.view.queue.item.as_mut() {
+            item.forget();
+        }
     }
 
     /// Drops what Files held, when the operator leaves it. The print history stays, kept current by Moonraker's
     /// history notices, so the next visit doesn't read it again.
-    fn files_drop(&mut self) {
+    pub(super) fn files_drop(&mut self) {
         let shown: Vec<String> = self.files.visible.iter().map(|(p, _)| p.clone()).collect();
         self.state.files.leave(&shown, LISTING_KEPT);
         self.files.thumbs.clear();
@@ -165,6 +172,8 @@ impl App {
     /// After the rail changes screens.
     pub(super) fn files_tab(&mut self) {
         self.view.setup = None;
+        self.queue_flush(std::time::Instant::now());
+        self.view.queue = Default::default();
         self.view.files.sorting = false;
         if self.view.tab != Tab::Files {
             self.files_drop();
@@ -194,6 +203,7 @@ impl App {
             FilesAction::Tab(tab) => {
                 view.tab = tab;
                 view.scroll = 0.0;
+                self.view.queue.scroll = 0.0;
                 let path = screen::FilesView::tab_path(tab).to_string();
                 self.files_act(FilesAction::Folder(path))
             }
@@ -262,8 +272,17 @@ impl App {
                     setup.polar_cooler = Some(on);
                 }
             }
+            FilesAction::ToQueue => {
+                if let Some(setup) = self.view.setup.as_mut() {
+                    setup.queue = true;
+                    setup.later = None;
+                }
+            }
             FilesAction::Later(on) => {
                 let now = self.state.now;
+                if let Some(setup) = self.view.setup.as_mut() {
+                    setup.queue = false;
+                }
                 if let Some(setup) = self.view.setup.as_mut().filter(|s| s.later.is_some() != on) {
                     setup.later = on.then(|| When::next_hour(now));
                     // The date and time rows open under Start, at the column's end: scrolled to show them.
@@ -300,10 +319,22 @@ impl App {
     }
 
     /// Start print: each tool's source, the print's choices, then the print, each after the last succeeded. With
-    /// Later, Schedule: one line that the printer keeps, and sends all of them itself at the time.
+    /// Later, Schedule: one line that the printer keeps, and sends all of them itself at the time. With Queue, and while
+    /// a print runs, Add to queue: one change to the queue, which holds them until the print starts.
     fn start_print(&mut self) {
         let Some(setup) = self.view.setup.as_ref() else { return };
-        if !print_setup::info(&self.state, setup).can_start {
+        let info = print_setup::info(&self.state, setup);
+        if !info.can_start {
+            return;
+        }
+        if info.queues {
+            let file = setup.filename.clone();
+            let call = print_queue::add(&file, print_setup::queue_choices(&info, setup));
+            if let Some(setup) = self.view.setup.as_mut() {
+                setup.starting = true;
+                setup.error = None;
+            }
+            self.request(call.method, call.params, Req::Files(FilesReq::Queue(file)));
             return;
         }
         if let Some((script, at)) = print_setup::schedule_script(&self.state, setup) {
@@ -422,17 +453,26 @@ impl App {
                 }
                 let meta = FileMeta::parse(&path, &v);
                 let named = !meta.tools.is_empty();
+                let tools = files::file_tools(&meta);
+                // The short spool warning needs each filament's own weight, which older metadata leaves out.
+                let unweighed =
+                    screen::queue_offered(&self.state) && tools.0.len() > 1 && meta.filament_weights.is_empty();
+                let same = self.state.files.meta(&path).is_some_and(|before| files::file_tools(before) == tools);
+                if let Some(queued) = self.state.meta.get_mut(&path) {
+                    *queued = meta.clone();
+                }
                 self.state.files.meta.insert(path.clone(), Some(meta));
                 let has_box = qbox::box_count(&self.state.printer) > 0;
-                if let Some(setup) = self.view.setup.as_mut().filter(|s| s.filename == path) {
+                if let Some(setup) = self.view.setup.as_mut().filter(|s| s.filename == path && !same) {
                     // Matched again for what the file now says, as VO UI matches once per file's tools.
                     setup.matched = false;
                 }
                 // Moonraker's extractor runs as a process of its own: not while a print runs, and not for a file
-                // whose metadata says the extractor already looked for its tools.
+                // whose metadata says the extractor already looked for its tools. Once per file, whatever it finds.
                 let looked = v.get("referenced_tools").is_some();
                 let printing = self.state.printer.job_active();
-                if has_box && !named && !looked && !printing && self.files.rescanned.insert(path.clone()) {
+                let lacks = (!named && !looked) || unweighed;
+                if has_box && lacks && !printing && self.files.rescanned.insert(path.clone()) {
                     self.request(
                         "server.files.metascan",
                         json!({ "filename": path }),
@@ -448,6 +488,15 @@ impl App {
                 self.state.files.profiles = Some(profiles);
             }
             FilesReq::Start(_) => self.next_start_step(),
+            FilesReq::Queue(file) => {
+                let name = crate::data::format::display_name(&file);
+                let text = queue_text::text(self.state.language(), "added", &[("name", &name)]);
+                self.toast(crate::ui::toast::Toast::ok(text, std::time::Instant::now()));
+                // Back to where the operator came from, unless they left the options meanwhile.
+                if self.view.setup.as_ref().is_some_and(|s| s.filename == file && s.starting) {
+                    self.files_act(FilesAction::Back);
+                }
+            }
         }
     }
 
@@ -482,6 +531,15 @@ impl App {
                     setup.error = Some(message.to_string());
                 }
             }
+            FilesReq::Queue(file) => match self.view.setup.as_mut().filter(|s| s.filename == file) {
+                Some(setup) => {
+                    setup.starting = false;
+                    setup.error = Some(message.to_string());
+                    // The reason stands at the column's top.
+                    setup.scroll = 0.0;
+                }
+                None => self.toast(crate::ui::toast::Toast::error(message, std::time::Instant::now())),
+            },
         }
     }
 
@@ -596,7 +654,7 @@ impl App {
         );
     }
 
-    /// A finger dragging on Files or the print setup scrolls it.
+    /// A finger dragging on Prints, a queued print's page, or the print setup scrolls it.
     pub(super) fn files_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
         if self.view.tab != Tab::Files || self.view.dialog.is_some() {
             return;
@@ -605,6 +663,13 @@ impl App {
             Some(setup) if !setup.choosing_mesh => {
                 let max = setup.most.get();
                 Some((&mut setup.scroll, max))
+            }
+            None if self.view.queue.item.is_some() => {
+                self.view.queue.item.as_mut().map(|item| (&mut item.scroll, item.most.get()))
+            }
+            None if self.view.files.tab == FilesTab::Queue => {
+                let max = queue::max_scroll(&self.state);
+                Some((&mut self.view.queue.scroll, max))
             }
             None if !self.view.files.sorting => {
                 let n = screen::item_count(&self.state, &self.view.files);
@@ -631,6 +696,8 @@ impl App {
         self.share_fetch();
         let mut keep: Vec<(String, u32)> = Vec::new();
         let mut want: Vec<(String, u32)> = Vec::new();
+        self.hold_queue_choice();
+        let queued = queue::shown(&self.state, &self.view).map(|q| q.entry.file);
         if let Some(setup) = self.view.setup.clone() {
             keep.push((setup.filename.clone(), print_setup::THUMB));
             want.push((setup.filename.clone(), print_setup::THUMB));
@@ -649,12 +716,29 @@ impl App {
                     }
                 }
             }
+        } else if let Some(file) = queued {
+            keep.push((file.clone(), print_setup::THUMB));
+            want.push((file.clone(), print_setup::THUMB));
+            self.ask_queued(vec![file], print_setup::THUMB);
         } else {
             let listed = self.state.files.listing.as_ref().is_some_and(|l| l.path == self.view.files.path);
             let rested = self.files.listed_at.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
             let again = listed && self.files.relist && rested;
             if self.files.listing.is_none() && ((!listed && self.state.files.error.is_none()) || again) {
                 self.request_listing();
+            }
+            // Klipper has a queue no more, as after an older Valve Oil was put back.
+            let gone = self.view.files.tab == FilesTab::Queue && !screen::queue_offered(&self.state);
+            if gone && self.state.printer.ready() && !self.state.printer.unanswered {
+                self.view.files.tab = FilesTab::Files;
+            }
+            if self.view.files.tab == FilesTab::Queue {
+                let files = queue::visible_files(&self.state, &self.view.queue);
+                keep.extend(files.iter().map(|f| (f.clone(), screen::LIST_THUMB)));
+                want.extend(keep.iter().cloned());
+                self.ask_queued(files, screen::LIST_THUMB);
+                self.want_pictures(keep, want);
+                return;
             }
             if !self.files.history_read && !self.files.history {
                 self.files.history_read = true;
@@ -678,14 +762,36 @@ impl App {
                 want.push((p, size));
             }
         }
+        self.want_pictures(keep, want);
+    }
+
+    /// Queue stays chosen in the print options once a print or the bed's dry held back a start there.
+    fn hold_queue_choice(&mut self) {
+        let Some(setup) = self.view.setup.as_mut().filter(|s| !s.queue) else { return };
+        let busy = self.state.printer.job_active() || crate::data::bed_dry::drying(&self.state.printer);
+        if busy && screen::queue_offered(&self.state) {
+            setup.queue = true;
+            setup.later = None;
+        }
+    }
+
+    /// Asks the metadata of the queued files on the screen that the app doesn't keep, such as the scheduled print's.
+    fn ask_queued(&mut self, files: Vec<String>, size: u32) {
+        let unknown = files.into_iter().filter(|f| !self.state.meta.contains_key(f));
+        self.files.visible = unknown.map(|f| (f, size)).collect();
+        self.files_ask();
+        self.prune_meta();
+    }
+
+    /// Keeps the pictures in `keep`, and decodes those in `want` that aren't yet, one at a time.
+    fn want_pictures(&mut self, keep: Vec<(String, u32)>, want: Vec<(String, u32)>) {
         self.prune_thumbs(&keep);
-        // The pictures on the screen are decoded, one at a time.
         let root = self.roots.get("gcodes").cloned();
         self.files.thumbs = want
             .into_iter()
             .filter(|k| !self.state.files.thumbs.contains_key(k) && !self.files.failed.contains(k))
             .filter_map(|(path, size)| {
-                let meta = self.state.files.meta(&path)?;
+                let meta = self.state.files.meta(&path).or_else(|| self.state.meta.get(&path))?;
                 let thumb = meta.thumbnail_for(size)?;
                 Some((path.clone(), size, root.as_ref()?.join(meta.thumbnail_path(thumb))))
             })
@@ -715,7 +821,8 @@ impl App {
                 room -= 1;
             }
         }
-        if self.view.files.sort == Sort::Time && on_share(&self.view.files.path).is_none() {
+        let listed = self.view.files.tab != FilesTab::Queue && on_share(&self.view.files.path).is_none();
+        if self.view.files.sort == Sort::Time && listed {
             if let Some(listing) = listing {
                 while room > 0 && self.files.cursor < listing.files.len() {
                     let e = &listing.files[self.files.cursor];
@@ -1233,5 +1340,121 @@ mod tests {
             thumbs.contains_key(&("old19.gcode".to_string(), 64))
                 && !thumbs.contains_key(&("old0.gcode".to_string(), 64))
         );
+    }
+
+    /// The print options of `fixture`, on a printer with a queue.
+    fn options(fixture: &str) -> App {
+        let mut app = app();
+        let (state, view) = crate::fixture::load(&Path::new("tests/fixtures").join(fixture)).unwrap();
+        app.state = state;
+        app.view = view;
+        app
+    }
+
+    fn adding(app: &App) -> Vec<u64> {
+        app.pending.iter().filter(|(_, r)| matches!(r, Req::Files(FilesReq::Queue(_)))).map(|(id, _)| *id).collect()
+    }
+
+    #[test]
+    fn a_print_is_added_to_the_queue_while_another_runs() {
+        for from in [Tab::Files, Tab::Home] {
+            let mut app = options("queue-add.json");
+            app.view.setup.as_mut().unwrap().from = from;
+            app.act(Action::Files(FilesAction::Start));
+            app.act(Action::Files(FilesAction::Start));
+            assert!(waiting(&app).is_none(), "nothing starts");
+            let sent = adding(&app);
+            assert_eq!(sent.len(), 1, "a double tap adds it once");
+            answer(&mut app, sent[0], Ok(json!({"id": "d4"})));
+            assert!(app.view.setup.is_none());
+            assert_eq!(app.view.tab, from, "back to where the operator came from");
+            assert_eq!(app.view.toast.as_ref().unwrap().text, "wall_hook is in the queue");
+        }
+    }
+
+    #[test]
+    fn a_full_queue_says_so_in_the_print_options() {
+        let mut app = options("queue-add.json");
+        app.act(Action::Files(FilesAction::Start));
+        let id = adding(&app)[0];
+        answer(&mut app, id, Err((400, "The queue holds 50 prints.".into())));
+        let setup = app.view.setup.as_ref().unwrap();
+        assert_eq!((setup.starting, setup.error.as_deref()), (false, Some("The queue holds 50 prints.")));
+    }
+
+    #[test]
+    fn add_to_queue_never_turns_into_start_print_when_the_print_ends() {
+        let mut app = options("queue-add.json");
+        app.files_fetch();
+        app.state.printer.merge(&json!({"print_stats": {"state": "complete"}}));
+        app.files_fetch();
+        app.act(Action::Files(FilesAction::Start));
+        assert!(waiting(&app).is_none() && adding(&app).len() == 1);
+    }
+
+    #[test]
+    fn now_starts_as_before_on_a_printer_with_a_queue() {
+        let mut app = options("queue-add-choice.json");
+        app.act(Action::Files(FilesAction::Later(true)));
+        let setup = app.view.setup.as_ref().unwrap();
+        assert!(!setup.queue && setup.later.is_some());
+        app.act(Action::Files(FilesAction::ToQueue));
+        let setup = app.view.setup.as_ref().unwrap();
+        assert!(setup.queue && setup.later.is_none());
+        app.act(Action::Files(FilesAction::Later(false)));
+        app.act(Action::Files(FilesAction::Start));
+        assert!(matches!(waiting(&app), Some((_, StartStep::Slots(_)))) && adding(&app).is_empty());
+    }
+
+    #[test]
+    fn a_file_without_its_filaments_weights_is_scanned_once_for_the_queue() {
+        let mut app = options("queue-add-choice.json");
+        let rescans = |app: &App| app.pending.values().filter(|r| matches!(r, Req::Files(FilesReq::Rescan(_)))).count();
+        let several = json!({"used_extruders": [0, 1], "filament_type": "PLA;PETG", "filament_weight_total": 122});
+        app.files_reply(FilesReq::SetupMeta("one.gcode".into()), json!({"used_extruders": [0]}));
+        assert_eq!(rescans(&app), 0, "the whole weight is its only filament's");
+        app.files_reply(FilesReq::SetupMeta("several.gcode".into()), several.clone());
+        app.files_reply(FilesReq::Rescan("several.gcode".into()), several.clone());
+        assert_eq!(rescans(&app), 1);
+        app.state.printer.merge(&json!({"print_stats": {"state": "printing"}}));
+        app.files_reply(FilesReq::SetupMeta("other.gcode".into()), several.clone());
+        assert_eq!(rescans(&app), 1, "not while a print runs");
+        app.state.printer.merge(&json!({"print_stats": {"state": "standby"}}));
+        app.state.printer.status.remove("vo_print_queue");
+        app.files_reply(FilesReq::SetupMeta("third.gcode".into()), several);
+        assert_eq!(rescans(&app), 1, "nor on a printer without the queue");
+    }
+
+    #[test]
+    fn slots_chosen_meanwhile_stay_when_the_file_names_the_same_tools_again() {
+        let mut app = options("queue-add-choice.json");
+        app.act(Action::Files(FilesAction::Slot(0, 1)));
+        let meta = json!({"used_extruders": [0], "filament_type": "PLA", "filament_colors": ["#2B2F36"]});
+        app.files_reply(FilesReq::Rescan("cable_clip.gcode".into()), meta);
+        app.files_fetch();
+        assert_eq!(app.view.setup.as_ref().unwrap().mapping.get(&0), Some(&1));
+    }
+
+    #[test]
+    fn the_queue_asks_only_the_files_the_app_doesnt_keep() {
+        let mut app = options("queue.json");
+        app.state.files.meta.clear();
+        app.state.meta.remove("wall_hook.gcode");
+        app.files_fetch();
+        let asked: Vec<String> = asked_meta(&app).into_iter().map(|(_, path)| path).collect();
+        assert_eq!(asked, ["wall_hook.gcode"]);
+        assert!(!app.files.history, "the print history is for the files' results");
+    }
+
+    #[test]
+    fn the_queue_tab_goes_with_the_queue() {
+        let mut app = options("queue.json");
+        app.state.printer.status.remove("vo_print_queue");
+        app.state.printer.unanswered = true;
+        app.files_fetch();
+        assert_eq!(app.view.files.tab, FilesTab::Queue, "a restart says nothing yet");
+        app.state.printer.unanswered = false;
+        app.files_fetch();
+        assert_eq!(app.view.files.tab, FilesTab::Files);
     }
 }

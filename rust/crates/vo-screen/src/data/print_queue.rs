@@ -64,7 +64,8 @@ pub struct Filament {
 impl Filament {
     /// `filamentName`: "Polymaker PETG", or its type.
     pub fn label(&self) -> String {
-        let parts: Vec<&str> = [self.vendor.as_str(), self.name.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+        let parts: Vec<&str> =
+            [self.vendor.as_str(), self.name.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
         if parts.is_empty() {
             self.kind.clone()
         } else {
@@ -220,7 +221,7 @@ pub fn queue_needs<'a>(
         let meta = s.printer.text("print_stats", "filename").trim_start_matches('/');
         needs.push(Need { copies: 1, grams: running_grams(s, s.meta.get(meta).or_else(|| metas(meta))) });
     }
-    let mine = draft.map(|d| Need { copies: d.copies, grams: grams_by_slot(d.meta, &d.slots) });
+    let mine = draft.map(|d| Need { copies: d.copies, grams: grams_by_slot(d.meta, &sources(d.meta, &d.slots)) });
     let at = draft.map(|d| &d.at);
     let mut places: Vec<Option<&Queued>> = Vec::new();
     if at == Some(&Place::First) {
@@ -231,7 +232,10 @@ pub fn queue_needs<'a>(
         places.push(None);
     }
     needs.extend(places.iter().map(|place| match place {
-        Some(e) => Need { copies: e.copies, grams: grams_by_slot(metas(&e.file), &e.slots) },
+        Some(e) => {
+            let meta = metas(&e.file);
+            Need { copies: e.copies, grams: grams_by_slot(meta, &sources(meta, &e.slots)) }
+        }
         None => mine.clone().unwrap_or_default(),
     }));
     let spools = Spools { left: slot_grams(s), takes_over: queue.takes_over.clone() };
@@ -247,13 +251,20 @@ pub fn queue_needs<'a>(
     out
 }
 
+/// The slots a print takes its filament from. One queued without any prints from the external spool.
+fn sources(meta: Option<&FileMeta>, slots: &BTreeMap<u32, Option<usize>>) -> BTreeMap<u32, Option<usize>> {
+    match meta {
+        Some(meta) if slots.is_empty() => {
+            super::files::file_tools(meta).0.iter().map(|t| (t.tool, Some(EXTERNAL_SLOT))).collect()
+        }
+        _ => slots.clone(),
+    }
+}
+
 /// `useSlotGrams`: the grams left on each slot's spool, only where they're known.
 pub fn slot_grams(s: &State) -> BTreeMap<usize, f64> {
     let slots = s.slots().map(|slots| slots.spools).unwrap_or_default();
-    slots
-        .iter()
-        .filter_map(|(slot, id)| Some((*slot, s.slot_spools.get(id)?.remaining_weight?.max(0.0))))
-        .collect()
+    slots.iter().filter_map(|(slot, id)| Some((*slot, s.slot_spools.get(id)?.remaining_weight?.max(0.0)))).collect()
 }
 
 /// What the running print still takes from the slots its tools have now, which a runout changes.
@@ -265,11 +276,8 @@ fn running_grams(s: &State, meta: Option<&FileMeta>) -> BTreeMap<usize, Option<f
         .unwrap_or_default()
         .iter()
         .map(|t| {
-            let slot = if on_box {
-                qbox::slot_number(p.variable(&format!("value_t{}", t.tool)))
-            } else {
-                Some(EXTERNAL_SLOT)
-            };
+            let slot =
+                if on_box { qbox::slot_number(p.variable(&format!("value_t{}", t.tool))) } else { Some(EXTERNAL_SLOT) };
             (t.tool, slot)
         })
         .collect();
@@ -337,8 +345,7 @@ pub fn missing_text(s: &State, entry: &Queued, tool: u32, language: Language) ->
 /// "5 prints · 7 h 52 m", with the time where every file says it.
 pub fn totals_text<'a>(queue: &Queue, metas: impl Fn(&str) -> Option<&'a FileMeta>, language: Language) -> String {
     let prints: u64 = queue.entries.iter().map(|e| e.copies as u64).sum();
-    let time: Option<f64> =
-        queue.entries.iter().map(|e| Some(metas(&e.file)?.estimated_time? * e.copies as f64)).sum();
+    let time: Option<f64> = queue.entries.iter().map(|e| Some(metas(&e.file)?.estimated_time? * e.copies as f64)).sum();
     let prints = queue_text::plural(language, "prints", prints, &[]);
     match time {
         Some(time) if time > 0.0 => format!("{prints} · {}", format::duration(time, language)),
@@ -420,4 +427,32 @@ pub fn start_without_video() -> Call {
 
 pub fn stop_waiting() -> Call {
     Call::new(WAIT, json!({"action": "cancel"}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bodies `queueCommands` sends in VO UI's `state/print-queue.ts`.
+    #[test]
+    fn changes_are_vo_uis() {
+        let choices =
+            |slots: &[(u32, Option<usize>)]| Choices { slots: slots.iter().copied().collect(), ..Choices::default() };
+        let change = |call: Call| {
+            assert_eq!(call.method, "printer.vo_print_queue.change");
+            call.params
+        };
+        assert_eq!(
+            change(add("sub/a.gcode", choices(&[(0, Some(2)), (3, None)]))),
+            json!({"action": "add", "file": "sub/a.gcode", "slots": {"0": 2, "3": null}, "mesh_profile": null, "polar_cooler": null})
+        );
+        let kept = Choices { mesh: Some(String::new()), polar_cooler: Some(false), ..choices(&[(0, Some(16))]) };
+        assert_eq!(
+            change(edit("b2", kept)),
+            json!({"action": "edit", "id": "b2", "slots": {"0": 16}, "mesh_profile": "", "polar_cooler": 0})
+        );
+        assert_eq!(change(copies("b2", 4)), json!({"action": "edit", "id": "b2", "copies": 4}));
+        assert_eq!(change(move_to("b2", 0)), json!({"action": "move", "id": "b2", "to": 0}));
+        assert_eq!(change(remove("b2")), json!({"action": "remove", "id": "b2"}));
+    }
 }

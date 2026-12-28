@@ -19,28 +19,29 @@
 
 ## 3. Valve Oil UI
 
-- [ ] 3.1 Offer the queue in the print dialog, beside Now and Later when idle and alone during a print, and open the dialog for a queued print. Files adds several at once. Tests cover each state.
-- [ ] 3.2 Show this queue in the Queue tab, with its slots and what each entry needs, and remove the use of Moonraker's queue. The fake Moonraker serves the endpoint.
-- [ ] 3.3 Ask about the plate after a print and from Home, with running the last print again, skipping, the slots, the camera, the video's progress, and the printer's refusal. Tests cover an answer given on the other UI and a lost connection.
-- [ ] 3.4 Warn about a spool that may be too short when adding, in the queue, and in the question, with tests for the running print's share, prints ahead on the same slot, every copy, the spools that take over, and an unknown weight. The question offers a backup slot and names the one that takes over.
-- [ ] 3.5 Offer copies in the print dialog and Print more on Home during a print, with a test for each.
-- [ ] 3.6 Say on Home that a scheduled print will join the queue, in place of the notice that another print started first, with a test.
-- [ ] 3.7 Translate the new text in every language. The UI's translation check passes.
+- [x] 3.1 Offer the queue in the print dialog, beside Now and Later when idle and alone during a print, and open the dialog for a queued print. Files adds several at once. Tests cover each state.
+- [x] 3.2 Show this queue in the Queue tab, with its slots and what each entry needs, and remove the use of Moonraker's queue. The fake Moonraker serves the endpoint.
+- [x] 3.3 Ask about the plate after a print and from Home, with running the last print again, skipping, the slots, the camera, the video's progress, and the printer's refusal. Tests cover an answer given on the other UI and a lost connection.
+- [x] 3.4 Warn about a spool that may be too short when adding, in the queue, and in the question, with tests for the running print's share, prints ahead on the same slot, every copy, the spools that take over, and an unknown weight. The question offers a backup slot and names the one that takes over.
+- [x] 3.5 Offer copies in the print dialog and Print more on Home during a print, with a test for each.
+- [x] 3.6 Say on Home that a scheduled print will join the queue, in place of the notice that another print started first, with a test.
+- [x] 3.7 Translate the new text in every language. The UI's translation check passes.
+- [x] 3.8 Add each filament's weight, `filament_weights`, to the file metadata in Valve Oil's patch to QIDI's metadata reader. Tests cover G-code with one and several filaments, a multi-plate 3MF, and a file without weights.
 
 ## 4. VO screen
 
-- [ ] 4.1 Offer the queue in the print options, during a print too, with the sent change tested.
-- [ ] 4.2 Rename Files to Prints with the boat icon, make room for the tabs in the longest language, add the Queue tab, and add Home's next print, with fixtures at 800x480 and 480x272.
-- [ ] 4.3 Ask about the plate after a print and on the first touch of a sleeping screen, with fixtures for ready, running again, a missing filament with and without a print to skip to, a short spool, the video's progress, and a refusal.
-- [ ] 4.4 Warn about a short spool as Valve Oil UI does, from the same cases, with a page to choose the backup.
-- [ ] 4.5 The same on the VO screen's Home, with a fixture.
-- [ ] 4.6 Translate the new text and rebuild `vo-services`. `cargo test -p vo-screen` passes.
+- [x] 4.1 Offer the queue in the print options, during a print too, with the sent change tested.
+- [x] 4.2 Rename Files to Prints with the boat icon, make room for the tabs in the longest language, add the Queue tab, and add Home's next print, with fixtures at 800x480 and 480x272.
+- [x] 4.3 Ask about the plate after a print and on the first touch of a sleeping screen, with fixtures for ready, running again, a missing filament with and without a print to skip to, a short spool, the video's progress, and a refusal.
+- [x] 4.4 Warn about a short spool as Valve Oil UI does, from the same cases, with a page to choose the backup.
+- [x] 4.5 The same on the VO screen's Home, with a fixture.
+- [x] 4.6 Translate the new text and rebuild `vo-services`. `cargo test -p vo-screen` passes.
 
 ## 5. Notifications
 
-- [ ] 5.1 Add the event for a spool a queued print needs, on for services that get pauses, and the next print in the message that a print ended. Tests cover one message for each entry, a restart, an eject, and another slot with the same filament.
+- [x] 5.1 Add the event for a spool a queued print needs, on for services that get pauses, and the next print in the message that a print ended. Tests cover one message for each entry, a restart, an eject, and another slot with the same filament.
 
 ## 6. Docs and checks
 
-- [ ] 6.1 Write "Queue prints" in `docs/print-start.md`, update the Valve Oil UI, VO screen, and notification pages, and add the changelog lines. `scripts/check_docs.py` passes.
+- [x] 6.1 Write "Queue prints" in `docs/print-start.md`, update the Valve Oil UI, VO screen, QIDI Box, and notification pages, and add the changelog lines. `scripts/check_docs.py` passes.
 - [ ] 6.2 Run `python3 scripts/check_changed.py` with everything passing.

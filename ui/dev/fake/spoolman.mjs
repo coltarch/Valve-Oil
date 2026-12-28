@@ -261,6 +261,13 @@ export function install(fake) {
       return (libraryTags[tag] = librarySlots[key])
     })
   }
+  /** Weighs a slot's spool in the library at `grams` left, starting one where the slot has none. */
+  fake.slotSpool = (slot, grams) => {
+    if (place !== 'library') return
+    const key = `slot${slot}`
+    if (!librarySlots[key]) saveLibrary({ ...librarySlots, [key]: startSpool(key) })
+    library.answer('PATCH', `/v1/spool/${librarySlots[key]}`, '', { initial_weight: 1000, remaining_weight: grams })
+  }
   // A spool is in one slot at a time: giving it to a slot takes it off the others, whose labels are returned.
   function give(next, key, spool) {
     const moved = Object.keys(next).filter((k) => k !== key && next[k] === spool)

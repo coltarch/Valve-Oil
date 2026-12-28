@@ -6,7 +6,7 @@
 
 use super::frame::CONTENT;
 use super::print_flow::{objects, PrintAction, PrintView};
-use super::Action;
+use super::{plate, Action};
 use crate::data::box_model;
 use crate::data::format;
 use crate::data::job::{FileMeta, Job, JobState};
@@ -544,16 +544,25 @@ fn live_tile(ui: &mut Ui<Action>, r: Rect, k: &str, v: &str, unit: &str, sub: &s
     widgets::text_fit(ui, inner.x, y + 25.0, lh(13.0), sub, TextStyle::new(13.0, 400), ink_2, inner.w);
 }
 
-/// The mockups' `ColSpark`: one card per heater.
+/// The mockups' `ColSpark`: one card per heater, and the next queued print under them.
 pub fn heater_column(ui: &mut Ui<Action>, r: Rect, s: &State) {
     let list: Vec<Heater> = s.printer.heaters(false).into_iter().take(4).collect();
     if list.is_empty() {
         return;
     }
+    let queue = plate::waiting_prints(s);
+    let (r, gap) = match &queue {
+        Some(queue) => {
+            let (cards, strip) = r.split_bottom(plate::STRIP, 10.0);
+            plate::strip(ui, s, queue, strip);
+            (cards, 10.0)
+        }
+        None => (r, GAP),
+    };
     let n = list.len() as f32;
-    let h = (r.h - GAP * (n - 1.0)) / n;
+    let h = (r.h - gap * (n - 1.0)) / n;
     for (i, heater) in list.iter().enumerate() {
-        spark_row(ui, Rect::new(r.x, r.y + i as f32 * (h + GAP), r.w, h), s, heater);
+        spark_row(ui, Rect::new(r.x, r.y + i as f32 * (h + gap), r.w, h), s, heater);
     }
 }
 

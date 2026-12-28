@@ -265,8 +265,11 @@ impl App {
             PrintAction::SpoolPage(page) => self.view.print.recovery.page = page,
             PrintAction::Slip(at, page) => {
                 self.view.print.slip = Some((at, page));
+                // With prints queued, the build plate question follows, which needs the print that ended.
+                let asks = page == pf::SlipPage::Home && crate::screens::plate::waiting_prints(&self.state).is_some();
+                self.view.print.plate.asked |= asks;
                 // Home stands in for Done, so QIDI's cancel doesn't leave the file loaded behind it.
-                if page == pf::SlipPage::Home && pf::file_loaded(&Job::read(&self.state.printer)) {
+                if !asks && page == pf::SlipPage::Home && pf::file_loaded(&Job::read(&self.state.printer)) {
                     self.view.print.leave();
                     self.send(Call::gcode(cmd::RESET_FILE.to_string()));
                 }

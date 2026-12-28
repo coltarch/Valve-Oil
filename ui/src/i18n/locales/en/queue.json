@@ -42,7 +42,7 @@
   "more": {
     "open": "Print more",
     "title": "Print more of {{name}}",
-    "how_many": "How many more",
+    "number": "How many more",
     "confirm_one": "Print {{count}} more next",
     "confirm_other": "Print {{count}} more next"
   },
