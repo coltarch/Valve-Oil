@@ -165,7 +165,7 @@ impl App {
         let v = &mut self.view.print;
         let (Some(base), true) = (v.drag_from, v.page == Page::Objects) else { return };
         let (count, _) = objects::count(&self.state.printer);
-        self.dirty |= objects::LIST.drag(&mut v.list_top, base, from, to, count);
+        self.dirty |= objects::list_rows().drag(&mut v.list_top, base, from, to, count);
     }
 
     pub(super) fn leave_print_pages(&mut self) {
