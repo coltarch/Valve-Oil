@@ -8,7 +8,7 @@
 
 use super::control::{self, Sub};
 use super::dry;
-use super::frame::CONTENT;
+use super::frame::content;
 use super::other_queues;
 use super::plate::{self, PlateView};
 use super::preheat;
@@ -41,15 +41,18 @@ const STRIP_ROW: f32 = 58.0;
 const HEAT_TILE: f32 = 104.0;
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PlateView) {
-    let c = CONTENT;
+    let c = content();
     // Derived once a frame: the loaded card's buttons need the whole model, the rest its Box state.
     let model = crate::data::box_model::derive(s);
     let b = &model.base;
-    let (heaters_row, rest) = c.split_top(HEATER_ROW, GAP);
+    // A shorter screen (the Q2's) takes 12 from the heaters' sparklines and 8 from the fans strip, for the cards
+    // between them.
+    let short = ((480.0 - crate::gfx::geom::screen_height()) / 27.0).clamp(0.0, 1.0);
+    let (heaters_row, rest) = c.split_top(HEATER_ROW - 12.0 * short, GAP);
     let fans = crate::data::control::fans(&s.printer);
     let box_heat = b.climates.iter().any(|c| c.target.is_some_and(|t| t > 0.0));
     let middle = if !fans.is_empty() || box_heat {
-        let (middle, strip) = rest.split_bottom(STRIP_ROW, GAP);
+        let (middle, strip) = rest.split_bottom(STRIP_ROW - 8.0 * short, GAP);
         fans_strip(ui, strip, s, b, &fans);
         middle
     } else {
@@ -77,7 +80,7 @@ fn heaters(ui: &mut Ui<Action>, r: Rect, s: &State) {
         (ButtonKind::Primary, "Preheat", Icon::Flame, Action::Preheat(preheat::Act::Open))
     };
     // As wide as its label needs, as Russian's Преднагрев does.
-    let style = TextStyle::new(15.0, widgets::CONTROL);
+    let style = TextStyle::new(16.0, widgets::CONTROL);
     let w = HEAT_TILE.max((ui.measure(ui.tr(label), &style) + 24.0).ceil());
     let (r, tile) = r.split_right(w, GAP);
     if bed_dry::offered(&s.printer) {
@@ -107,20 +110,20 @@ fn tile_button(
     enabled: bool,
     size: f32,
 ) {
-    widgets::button(ui, tile, kind, Label::new(ui.tr(""), 15.0), action, enabled);
+    widgets::button(ui, tile, kind, Label::new(ui.tr(""), 16.0), action, enabled);
     let ink = match (kind, enabled) {
         (_, false) => ui.theme.ink_3,
         (ButtonKind::Primary, _) => ui.theme.on_accent,
         _ => ui.theme.ink,
     };
-    let style = TextStyle::new(15.0, widgets::CONTROL);
+    let style = TextStyle::new(16.0, widgets::CONTROL);
     let gap = if size > 22.0 { 6.0 } else { 2.0 };
-    let block = size + gap + lh(15.0);
+    let block = size + gap + lh(16.0);
     let top = tile.center_y() - block / 2.0;
     ui.push(Step::Icon { icon, x: tile.center_x() - size / 2.0, y: top, size, color: ink });
     let label = ui.fit(ui.tr(label), &style, tile.w - 12.0);
     let w = ui.measure(&label, &style);
-    widgets::text(ui, tile.center_x() - w / 2.0, top + size + gap, lh(15.0), &label, style, ink);
+    widgets::text(ui, tile.center_x() - w / 2.0, top + size + gap, lh(16.0), &label, style, ink);
 }
 
 /// The mockups' `IdleTile`.
@@ -139,9 +142,9 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
         ui,
         inner.x + 12.0,
         inner.y,
-        lh(14.0),
+        lh(15.0),
         &crate::data::printer::heater_label(&h.object, s.language()),
-        TextStyle::new(14.0, SEMIBOLD),
+        TextStyle::new(15.0, SEMIBOLD),
         ink_2,
     );
     let (right, right_color) =
@@ -149,10 +152,10 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     widgets::text_right(
         ui,
         inner.right(),
-        inner.y + (21.0 - lh(13.0)) / 2.0,
-        lh(13.0),
+        inner.y + (21.0 - lh(14.0)) / 2.0,
+        lh(14.0),
         &right,
-        TextStyle::new(13.0, 400),
+        TextStyle::new(14.0, 400),
         right_color,
     );
     // The reading and what it's doing, on one baseline.
@@ -176,7 +179,7 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
         None => String::new(),
     };
     let num = TextStyle::new(30.0, BOLD);
-    let small = TextStyle::new(13.0, 400);
+    let small = TextStyle::new(14.0, 400);
     // Beside the narrower tiles next to Preheat, the trend drops its word when it doesn't fit.
     let room = inner.w - ui.measure(&reading, &num) - 8.0;
     let doing = if ui.measure(&doing, &small) <= room {
@@ -190,7 +193,9 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     };
     widgets::text_runs(ui, inner.x, base, &[(&reading, num, ink, 0.0), (&doing, small, ink_2, 8.0)]);
     if let Some(log) = log {
-        widgets::spark(ui, Rect::new(inner.x, inner.bottom() - 28.0, inner.w, 28.0), log, color, None, 10.0);
+        // Under the reading's row, 28 tall on an 800x480 screen.
+        let top = inner.y + 21.0 + 6.0 + 30.84 + 6.0;
+        widgets::spark(ui, Rect::new(inner.x, top, inner.w, inner.bottom() - top), log, color, None, 10.0);
     }
 }
 
@@ -227,16 +232,16 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
     }
     // The label row is as tall as the pill.
     let (_, pill_h) = widgets::pill_size(ui, ui.tr("Completed"));
-    widgets::section_label(ui, info.x, info.y + (pill_h - lh(11.0)) / 2.0, ui.tr("Last print"));
+    widgets::section_label(ui, info.x, info.y + (pill_h - lh(12.5)) / 2.0, ui.tr("Last print"));
     let button = Rect::new(info.x, info.bottom() - 52.0, info.w, 52.0);
     let Some(job) = job else {
         widgets::text(
             ui,
             info.x,
             info.y + pill_h + 4.0,
-            lh(16.0),
+            lh(17.0),
             ui.tr("No prints yet"),
-            TextStyle::new(16.0, SEMIBOLD),
+            TextStyle::new(17.0, SEMIBOLD),
             ink_2,
         );
         return;
@@ -253,14 +258,14 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
     let (pw, _) = widgets::pill_size(ui, status);
     widgets::pill(ui, info.right() - pw, info.y, status, tone);
     let mut y = info.y + pill_h + 4.0;
-    let title_h = lh(20.0);
+    let title_h = lh(21.0);
     widgets::text_fit(
         ui,
         info.x,
         y,
         title_h,
         &format::display_name(&job.filename),
-        TextStyle::new(20.0, BOLD),
+        TextStyle::new(21.0, BOLD),
         ink,
         info.w,
     );
@@ -284,8 +289,8 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
             crate::data::i18n::Language::Japanese => format!("{lh:.2} mm"),
         });
     }
-    let lh14 = lh(14.0);
-    widgets::text_fit(ui, info.x, y, lh14, &facts.join(" · "), TextStyle::new(14.0, 400), ink_2, info.w);
+    let lh14 = lh(15.0);
+    widgets::text_fit(ui, info.x, y, lh14, &facts.join(" · "), TextStyle::new(15.0, 400), ink_2, info.w);
     y += lh14;
     if let Some(end) = job.end_time {
         widgets::text_fit(
@@ -294,13 +299,13 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
             y,
             lh14,
             &format::ago(end, s.now, s.language()),
-            TextStyle::new(14.0, 400),
+            TextStyle::new(15.0, 400),
             ink_3,
             info.w,
         );
     }
     if can_repeat(s, job) {
-        let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
+        let repeat = Label::new(ui.tr("Print again"), 17.0).icon(Icon::RotateCcw, 18.0);
         let action = Action::PrintAgain(job.filename.clone());
         widgets::button(ui, button, ButtonKind::Primary, repeat, action, s.printer.ready());
     }
@@ -321,11 +326,11 @@ fn dry_card(ui: &mut Ui<Action>, r: Rect, s: &State, run: &bed_dry::Running) {
     let (ink, accent_ink) = (t.ink, t.accent_ink);
     widgets::card(ui, r);
     let inner = r.inset(16.0);
-    let title_h = lh(20.0);
+    let title_h = lh(21.0);
     let icon_y = inner.y + (title_h - 22.0) / 2.0;
     ui.push(Step::Icon { icon: Icon::Droplets, x: inner.x, y: icon_y, size: 22.0, color: accent_ink });
     let title = ui.tr("Drying filament");
-    widgets::text_fit(ui, inner.x + 30.0, inner.y, title_h, title, TextStyle::new(20.0, BOLD), ink, inner.w - 30.0);
+    widgets::text_fit(ui, inner.x + 30.0, inner.y, title_h, title, TextStyle::new(21.0, BOLD), ink, inner.w - 30.0);
     let y = inner.y + title_h + 12.0;
     let col = (inner.w - 16.0) / 2.0;
     let temp = run.temperature.map_or("—".to_string(), |v| format!("{v:.0} °C"));
@@ -334,10 +339,10 @@ fn dry_card(ui: &mut Ui<Action>, r: Rect, s: &State, run: &bed_dry::Running) {
         let x = inner.x + i as f32 * (col + 16.0);
         widgets::section_label(ui, x, y, label);
         let style = TextStyle::new(24.0, BOLD);
-        widgets::text_fit(ui, x, y + lh(11.0) + 2.0, lh(24.0), &value, style, ink, col);
+        widgets::text_fit(ui, x, y + lh(12.5) + 2.0, lh(24.0), &value, style, ink, col);
     }
     let stop = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
-    let label = Label::new(s.language().select("Stop", "Остановить"), 16.0).icon(Icon::Square, 18.0);
+    let label = Label::new(s.language().select("Stop", "Остановить"), 17.0).icon(Icon::Square, 18.0);
     widgets::button(ui, stop, ButtonKind::Plain, label, Action::Dry(dry::Act::Stop), s.printer.ready());
 }
 
@@ -349,11 +354,11 @@ fn power_loss_card(ui: &mut Ui<Action>, r: Rect, s: &State, offer: &power_loss::
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let label = ui.tr("Print interrupted").to_uppercase();
-    widgets::text(ui, inner.x, inner.y, lh(11.0), &label, widgets::SECTION_LABEL, warn);
-    let mut y = inner.y + lh(11.0) + 6.0;
-    let title_h = lh(20.0);
+    widgets::text(ui, inner.x, inner.y, lh(12.5), &label, widgets::SECTION_LABEL, warn);
+    let mut y = inner.y + lh(12.5) + 6.0;
+    let title_h = lh(21.0);
     let name = format::display_name(&offer.filename);
-    widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(20.0, BOLD), ink, inner.w);
+    widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(21.0, BOLD), ink, inner.w);
     y += title_h;
     let stopped = match s.language() {
         crate::data::i18n::Language::Hungarian => format!("Leállt a(z) {}. rétegnél", offer.layer),
@@ -363,22 +368,22 @@ fn power_loss_card(ui: &mut Ui<Action>, r: Rect, s: &State, offer: &power_loss::
         crate::data::i18n::Language::Chinese => format!("停在第 {} 层", offer.layer),
         crate::data::i18n::Language::Japanese => format!("レイヤー {} で停止", offer.layer),
     };
-    widgets::text_fit(ui, inner.x, y, lh(14.0), &stopped, TextStyle::new(14.0, 400), ink_2, inner.w);
-    y += lh(14.0);
+    widgets::text_fit(ui, inner.x, y, lh(15.0), &stopped, TextStyle::new(15.0, 400), ink_2, inner.w);
+    y += lh(15.0);
     // Klipper refuses the resume while the toolhead's switch sees no filament: Resume is off until it's loaded.
     let missing = power_loss::filament_missing(s);
     if missing {
         let load = ui.tr("Load filament first");
-        widgets::text_fit(ui, inner.x, y, lh(14.0), load, TextStyle::new(14.0, SEMIBOLD), warn, inner.w);
+        widgets::text_fit(ui, inner.x, y, lh(15.0), load, TextStyle::new(15.0, SEMIBOLD), warn, inner.w);
     }
     let on = !s.power_loss.sending;
     let buttons = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     // Each label 12 px inside its button; the icons go when both labels don't fit with them, as in Russian.
     let pad = 24.0;
     let (resume, discard) = (ui.tr("Resume print"), ui.tr("Discard"));
-    let iconed = (Label::new(resume, 16.0).icon(Icon::Play, 18.0), Label::new(discard, 16.0).icon(Icon::X, 18.0));
+    let iconed = (Label::new(resume, 17.0).icon(Icon::Play, 18.0), Label::new(discard, 17.0).icon(Icon::X, 18.0));
     let fits = iconed.0.width(ui) + iconed.1.width(ui) + 2.0 * pad + 8.0 <= buttons.w;
-    let (resume, discard) = if fits { iconed } else { (Label::new(resume, 16.0), Label::new(discard, 16.0)) };
+    let (resume, discard) = if fits { iconed } else { (Label::new(resume, 17.0), Label::new(discard, 17.0)) };
     let first =
         ((buttons.w - 8.0) * 1.4 / 2.4).max(resume.width(ui) + pad).min(buttons.w - 8.0 - discard.width(ui) - pad);
     let (left, right) = buttons.split_left(first, 8.0);
@@ -395,19 +400,19 @@ fn scheduled_card(ui: &mut Ui<Action>, r: Rect, s: &State, scheduled: &schedule:
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let label = ui.tr("Scheduled print").to_uppercase();
-    widgets::text(ui, inner.x, inner.y, lh(11.0), &label, widgets::SECTION_LABEL, accent_ink);
-    let mut y = inner.y + lh(11.0) + 6.0;
-    let title_h = lh(20.0);
+    widgets::text(ui, inner.x, inner.y, lh(12.5), &label, widgets::SECTION_LABEL, accent_ink);
+    let mut y = inner.y + lh(12.5) + 6.0;
+    let title_h = lh(21.0);
     let name = format::display_name(&scheduled.file);
-    widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(20.0, BOLD), ink, inner.w);
+    widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(21.0, BOLD), ink, inner.w);
     y += title_h;
-    let style = TextStyle::new(14.0, 400);
+    let style = TextStyle::new(15.0, 400);
     for line in widgets::wrap(ui, &schedule::home_text(scheduled, s.twelve_hour, s.language()), &style, inner.w, 2) {
-        widgets::text(ui, inner.x, y, lh(14.0), &line, style, ink_2);
-        y += lh(14.0);
+        widgets::text(ui, inner.x, y, lh(15.0), &line, style, ink_2);
+        y += lh(15.0);
     }
     let button = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
-    let label = Label::new(ui.tr("Cancel schedule"), 16.0).icon(Icon::X, 18.0);
+    let label = Label::new(ui.tr("Cancel schedule"), 17.0).icon(Icon::X, 18.0);
     widgets::button(ui, button, ButtonKind::Plain, label, Action::Schedule(ScheduleAct::Cancel), s.printer.ready());
 }
 
@@ -418,23 +423,23 @@ fn schedule_notice_card(ui: &mut Ui<Action>, r: Rect, s: &State, notice: &schedu
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let label = ui.tr("Scheduled print").to_uppercase();
-    widgets::text(ui, inner.x, inner.y, lh(11.0), &label, widgets::SECTION_LABEL, warn);
-    let mut y = inner.y + lh(11.0) + 6.0;
+    widgets::text(ui, inner.x, inner.y, lh(12.5), &label, widgets::SECTION_LABEL, warn);
+    let mut y = inner.y + lh(12.5) + 6.0;
     let button = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
-    let title = TextStyle::new(16.0, BOLD);
+    let title = TextStyle::new(17.0, BOLD);
     let text = schedule::didnt_start_text(notice, s.twelve_hour, s.language());
     for line in widgets::wrap(ui, &text, &title, inner.w, 2) {
-        widgets::text(ui, inner.x, y, lh(16.0), &line, title, ink);
-        y += lh(16.0);
+        widgets::text(ui, inner.x, y, lh(17.0), &line, title, ink);
+        y += lh(17.0);
     }
     let reason = notice.reason_text(s.language());
-    let style = TextStyle::new(14.0, 400);
-    let room = ((button.y - 4.0 - y) / lh(14.0)).floor().max(1.0) as usize;
-    for line in widgets::wrap(ui, &reason, &style, inner.w, room) {
-        widgets::text(ui, inner.x, y, lh(14.0), &line, style, ink_2);
-        y += lh(14.0);
+    let (lines, style, line_h) =
+        widgets::wrap_in(ui, &reason, TextStyle::new(15.0, 400), inner.w, button.y - 4.0 - y, 1.5);
+    for line in lines {
+        widgets::text(ui, inner.x, y, line_h, &line, style, ink_2);
+        y += line_h;
     }
-    let label = Label::new(ui.tr("OK"), 16.0);
+    let label = Label::new(ui.tr("OK"), 17.0);
     widgets::button(ui, button, ButtonKind::Plain, label, Action::Schedule(ScheduleAct::Dismiss), s.printer.ready());
 }
 
@@ -482,7 +487,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     widgets::section_label(ui, inner.x, inner.y, ui.tr("Loaded"));
-    let row_y = inner.y + lh(11.0) + 6.0;
+    let row_y = inner.y + lh(12.5) + 6.0;
     let slot = b.loaded.and_then(|i| b.slot(i));
     // The spool, its name, and what's left open the loaded slot's spool page; the link says so. The printer's own
     // library shows only a spool it counts, and asks for nothing.
@@ -494,13 +499,13 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
             Some(sp) => s.spool_number(sp),
             None => ui.tr("No spool").to_string(),
         };
-        let style = TextStyle::new(13.0, SEMIBOLD);
+        let style = TextStyle::new(14.0, SEMIBOLD);
         let chevron = inner.right() - 16.0;
-        widgets::text_right(ui, chevron, inner.y + (lh(11.0) - lh(13.0)) / 2.0, lh(13.0), &text, style, t.accent_ink);
+        widgets::text_right(ui, chevron, inner.y + (lh(12.5) - lh(14.0)) / 2.0, lh(14.0), &text, style, t.accent_ink);
         ui.push(Step::Icon {
             icon: Icon::ChevronRight,
             x: chevron,
-            y: inner.y + (lh(11.0) - 16.0) / 2.0,
+            y: inner.y + (lh(12.5) - 16.0) / 2.0,
             size: 16.0,
             color: t.accent_ink,
         });
@@ -514,7 +519,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         Some(sl) => sl.name.clone().or_else(|| sl.kind.clone()).unwrap_or_else(|| ui.tr("Unknown filament").into()),
         None => ui.tr("Nothing loaded").into(),
     };
-    let name_style = TextStyle::new(16.0, BOLD);
+    let name_style = TextStyle::new(17.0, BOLD);
     let lines = widgets::wrap(ui, &name, &name_style, text_w, 2);
     let sub = slot.map(|sl| {
         let mut parts = Vec::new();
@@ -529,20 +534,23 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         }
         parts.join(" · ")
     });
-    let block_h = lines.len() as f32 * 20.0 + if sub.is_some() { lh(13.0) } else { 0.0 };
+    // On a shorter card (the Q2's), the name's lines, the gaps, and the buttons stand closer.
+    let compact = inner.h < 172.0;
+    let (name_h, gap, button_h) = if compact { (19.0, 4.0, 40.0) } else { (20.0, 6.0, 44.0) };
+    let block_h = lines.len() as f32 * name_h + if sub.is_some() { lh(14.0) } else { 0.0 };
     // The mockup's gaps are 8 with 4 more above the gauge; 6 keeps a two-line name and the gauge above Unload.
     let mut y = row_y + (54.0 - block_h).max(0.0) / 2.0;
     for line in &lines {
-        widgets::text(ui, text_x, y, 20.0, line, name_style, ink);
-        y += 20.0;
+        widgets::text(ui, text_x, y, name_h, line, name_style, ink);
+        y += name_h;
     }
     if let Some(sub) = &sub {
-        widgets::text_fit(ui, text_x, y, lh(13.0), sub, TextStyle::new(13.0, 400), ink_2, text_w);
+        widgets::text_fit(ui, text_x, y, lh(14.0), sub, TextStyle::new(14.0, 400), ink_2, text_w);
     }
-    let mut y = row_y + 54.0f32.max(block_h) + 6.0;
+    let mut y = row_y + 54.0f32.max(block_h) + gap;
     if let Some(i) = spool_link {
         // The spool page opens from the card above the buttons.
-        ui.hit(Rect::new(r.x, r.y, r.w, inner.bottom() - 44.0 - 4.0 - r.y), Action::Box(BoxAction::OpenSpool(i)));
+        ui.hit(Rect::new(r.x, r.y, r.w, inner.bottom() - button_h - 4.0 - r.y), Action::Box(BoxAction::OpenSpool(i)));
         if spool.is_none() {
             let row = Rect::new(inner.x, y, inner.w, 32.0);
             ui.push(Step::Box {
@@ -551,21 +559,21 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                 fill: crate::gfx::color::Color::TRANSPARENT,
                 ring: Some(crate::ui::step::Ring::inset(t.line_strong, 1.0)),
             });
-            let style = TextStyle::new(14.0, SEMIBOLD);
+            let style = TextStyle::new(15.0, SEMIBOLD);
             let label = ui.tr("Choose spool");
             let w = ui.measure(label, &style);
-            widgets::text(ui, row.center_x() - w / 2.0, row.center_y() - lh(14.0) / 2.0, lh(14.0), label, style, ink_2);
+            widgets::text(ui, row.center_x() - w / 2.0, row.center_y() - lh(15.0) / 2.0, lh(15.0), label, style, ink_2);
             y += 32.0 + 12.0;
         }
     }
     if let Some(spool) = spool {
         if spool.remaining_weight.is_none() && own {
             let text = count(spool, s.language());
-            widgets::text(ui, inner.x, y, lh(13.0), &text, TextStyle::new(13.0, BOLD), ink);
-            y += lh(13.0) + 12.0;
+            widgets::text(ui, inner.x, y, lh(14.0), &text, TextStyle::new(14.0, BOLD), ink);
+            y += lh(14.0) + 12.0;
         }
         if let Some(left) = spool.remaining_weight {
-            let lh = lh(13.0);
+            let lh = lh(14.0);
             widgets::text(
                 ui,
                 inner.x,
@@ -580,7 +588,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                     crate::data::i18n::Language::Chinese => format!("剩余 {}", format::weight(left, s.language())),
                     crate::data::i18n::Language::Japanese => format!("残り {}", format::weight(left, s.language())),
                 },
-                TextStyle::new(13.0, BOLD),
+                TextStyle::new(14.0, BOLD),
                 grams_ink(ui, spool, ink),
             );
             if let Some(total) = spool.initial_weight.filter(|w| *w > 0.0) {
@@ -598,7 +606,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
                         crate::data::i18n::Language::Chinese => format!("共 {}", format::weight(total, s.language())),
                         crate::data::i18n::Language::Japanese => format!("/ {}", format::weight(total, s.language())),
                     },
-                    TextStyle::new(13.0, 400),
+                    TextStyle::new(14.0, 400),
                     ink_3,
                 );
                 widgets::bar(ui, Rect::new(inner.x, y + lh + 4.0, inner.w, 8.0), (left / total) as f32);
@@ -609,7 +617,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     let _ = y;
     // Only what fits where the filament is, as the Box tab shows it: Unload and Eject at the toolhead. With nothing
     // loaded, the Box tab, where every slot loads; with no Box, the external spool's Load or Unload.
-    let row = Rect::new(inner.x, inner.bottom() - 44.0, inner.w, 44.0);
+    let row = Rect::new(inner.x, inner.bottom() - button_h, inner.w, button_h);
     let shown_slot = slot.map(|sl| sl.index).or((b.box_count == 0).then_some(EXTERNAL_SLOT));
     let mut buttons: Vec<(&str, Icon, BoxAction, bool)> = Vec::new();
     if let Some(sl) = shown_slot.and_then(|i| model.slot(i)) {
@@ -627,7 +635,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     }
     if buttons.is_empty() {
         if b.box_count > 0 {
-            let label = Label::new(ui.tr("Box"), 15.0).icon(Icon::Box, 17.0);
+            let label = Label::new(ui.tr("Box"), 16.0).icon(Icon::Box, 17.0);
             widgets::button(ui, row, ButtonKind::Plain, label, Action::Box(BoxAction::Open(None)), true);
         }
         return;
@@ -635,7 +643,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
     let n = buttons.len() as f32;
     let compact = s.language() != crate::data::i18n::Language::English && buttons.len() > 1;
     let available = row.w - 8.0 * (n - 1.0);
-    let style = TextStyle::new(15.0, widgets::CONTROL);
+    let style = TextStyle::new(16.0, widgets::CONTROL);
     let widths: Vec<f32> = buttons
         .iter()
         .map(|(label, _, _, _)| if compact { 0.0 } else { 17.0 + 7.0 } + ui.measure(ui.tr(label), &style))
@@ -647,7 +655,7 @@ fn loaded_card(ui: &mut Ui<Action>, r: Rect, s: &State, model: &crate::data::box
         let r = Rect::new(x, row.y, w, row.h);
         let icon = if model.sent.as_ref() == Some(&action) { Icon::LoaderCircle } else { icon };
         let label =
-            if compact { Label::new(ui.tr(label), 15.0) } else { Label::new(ui.tr(label), 15.0).icon(icon, 17.0) };
+            if compact { Label::new(ui.tr(label), 16.0) } else { Label::new(ui.tr(label), 16.0).icon(icon, 17.0) };
         widgets::button(ui, r, ButtonKind::Plain, label, Action::Slot(action), on);
         x = r.right() + 8.0;
     }
@@ -674,8 +682,8 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
     let heating: Vec<_> = b.climates.iter().filter(|c| c.target.is_some_and(|t| t > 0.0)).collect();
     let right;
     if let Some(first) = heating.first() {
-        let lh1 = 14.0 * 1.25;
-        let lh2 = 13.0 * 1.25;
+        let lh1 = 15.0 * 1.25;
+        let lh2 = 14.0 * 1.25;
         let top = mid - (lh1 + lh2) / 2.0;
         let left_of =
             |c: &crate::data::qbox::Climate| crate::data::box_model::heat_left(Some(c), s.now).filter(|l| *l > 0.0);
@@ -713,15 +721,15 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
         };
         let left = left.map_or(String::new(), |l| format!(" · {}", format::duration(l, s.language())));
         let runs = [
-            (what.as_str(), TextStyle::new(14.0, SEMIBOLD), accent_ink, 0.0),
-            (left.as_str(), TextStyle::new(14.0, SEMIBOLD), ink, 0.0),
+            (what.as_str(), TextStyle::new(15.0, SEMIBOLD), accent_ink, 0.0),
+            (left.as_str(), TextStyle::new(15.0, SEMIBOLD), ink, 0.0),
         ];
         let w1 = widgets::runs_width(ui, &runs);
-        let w2 = ui.measure(&second, &TextStyle::new(13.0, 400));
+        let w2 = ui.measure(&second, &TextStyle::new(14.0, 400));
         let w = w1.max(w2);
         let x = inner.right() - w;
-        widgets::text_runs(ui, x, baseline(top, lh1, 14.0), &runs);
-        widgets::text(ui, x, top + lh1, lh2, &second, TextStyle::new(13.0, 400), ink_2);
+        widgets::text_runs(ui, x, baseline(top, lh1, 15.0), &runs);
+        widgets::text(ui, x, top + lh1, lh2, &second, TextStyle::new(14.0, 400), ink_2);
         let icon_x = x - 10.0 - 18.0;
         ui.push(Step::Icon { icon: Icon::Flame, x: icon_x, y: mid - 9.0, size: 18.0, color: accent_ink });
         let divider = icon_x - 16.0;
@@ -743,13 +751,28 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
         return;
     }
     ui.hit(Rect::new(r.x, r.y, right + 16.0 - r.x, r.h), Action::ControlTab(Sub::Fans));
-    let mut x = inner.x + widgets::section_label(ui, inner.x, mid - lh(11.0) / 2.0, ui.tr("Fans")) + 16.0;
-    for fan in fans {
-        let pct = crate::data::control::fan_percent(&s.printer, &fan.object);
-        let name = ui.tr(fan_label(&fan.object));
-        let value = if pct > 0.0 { format!("{pct:.0}%") } else { ui.tr("Off").to_string() };
-        let (name_style, value_style) = (TextStyle::new(14.0, 400), TextStyle::new(15.0, BOLD));
-        let w = 17.0 + 8.0 + ui.measure(name, &name_style) + 8.0 + ui.measure(&value, &value_style);
+    let mut x = inner.x + widgets::section_label(ui, inner.x, mid - lh(12.5) / 2.0, ui.tr("Fans")) + 16.0;
+    let shown: Vec<(&str, String, f64)> = fans
+        .iter()
+        .map(|fan| {
+            let pct = crate::data::control::fan_percent(&s.printer, &fan.object);
+            let value = if pct > 0.0 { format!("{pct:.0}%") } else { ui.tr("Off").to_string() };
+            (ui.tr(fan_label(&fan.object)), value, pct)
+        })
+        .collect();
+    let width = |ui: &Ui<Action>, name: &str, value: &str, size: f32| {
+        17.0 + 8.0
+            + ui.measure(name, &TextStyle::new(size, 400))
+            + 8.0
+            + ui.measure(value, &TextStyle::new(size + 1.0, BOLD))
+    };
+    // At VO UI's sizes where every fan fits at them and not at the VO screen's.
+    let total =
+        |size: f32| shown.iter().map(|(name, value, _)| width(ui, name, value, size) + 16.0).sum::<f32>() - 16.0;
+    let size = if total(15.0) > right - x && total(14.0) <= right - x { 14.0 } else { 15.0 };
+    for (name, value, pct) in shown {
+        let (name_style, value_style) = (TextStyle::new(size, 400), TextStyle::new(size + 1.0, BOLD));
+        let w = width(ui, name, &value, size);
         if x + w > right {
             break;
         }
@@ -759,7 +782,7 @@ fn fans_strip(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxState, fans: &[cra
         widgets::text_runs(
             ui,
             tx,
-            baseline(mid - lh(15.0) / 2.0, lh(15.0), 15.0),
+            baseline(mid - lh(16.0) / 2.0, lh(16.0), size + 1.0),
             &[(name, name_style, ink_2, 0.0), (&value, value_style, if pct > 0.0 { ink } else { ink_3 }, 8.0)],
         );
         x += w + 16.0;

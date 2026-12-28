@@ -28,7 +28,6 @@ use crate::data::qbox::EXTERNAL_SLOT;
 use crate::data::start_stages::{self, Stage};
 use crate::data::state::State;
 use crate::gfx::color::Color;
-use crate::gfx::geom::Rect;
 use crate::ui::frame::Ui;
 use crate::ui::keypad::Key;
 use std::time::{Duration, Instant};
@@ -381,7 +380,7 @@ pub fn draw_screen(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job, 
 
 /// What's over the screen.
 pub fn overlay(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     match &view.overlay {
         Some(Overlay::Temps) => chart::draw(ui, s, view, screen),
         Some(Overlay::LeaveOut(name)) => objects::ask_dialog(ui, screen, name),
@@ -624,7 +623,7 @@ pub fn warm(ui: &mut Ui<Action>, s: &State) {
     runout::draw(ui, s, &view, &r);
     spool_choice::draw(ui, s, &view);
     finished::draw(ui, s, &job);
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     chart::draw(ui, s, &view, screen);
     chart::keypad(ui, s, screen, "extruder", "250", false);
 }

@@ -22,9 +22,10 @@ cargo run --release -p vo-services -- screen render crates/vo-screen/tests/fixtu
 ```
 
 `render` draws a state saved as JSON (see `src/fixture.rs` for what it holds) to a PNG at the panel's 800x480, to
-compare with the screen's mockup. `--panel 480x272` draws it on a 480x272 panel instead. Screens are laid out on 800x480
-whatever the panel; on 480x272 the renderer draws them at 9/16, 450x270, with 15 px margins left and right and 1 px
-above and below (`gfx::geom::Scale`), and other sizes are refused. `--repeat N` times a frame where nothing changed,
+compare with the screen's mockup. `--panel 480x272` draws it on a 480x272 panel instead. Screens are 800 CSS px wide
+on every panel and as tall as the panel's screen: 480 on 800x480, and 453 on 480x272, which the renderer draws at 0.6
+to fill the panel (`gfx::geom::Scale`). Other sizes are refused. A screen lays out in `frame::content()` and covers
+`frame::screen()`, which follow the panel's height, so it fits both without a layout of its own for either. `--repeat N` times a frame where nothing changed,
 `--whole N` a frame drawn whole, `--profile N` each kind of drawing step, `--bands N` each kind as the renderer draws
 it, a band at a time (both at 800x480 whatever the panel), and `--updates N` frames as a print's status changes them.
 Keep comparison output out of the repository.

@@ -42,6 +42,9 @@ impl Identity {
 pub struct Thumb {
     pub image: Rc<Image>,
     pub faded: Rc<Image>,
+    /// The two at [`crate::data::thumbs::SMALL`], for the print card on a shorter screen (the Q2's).
+    pub small: Rc<Image>,
+    pub small_faded: Rc<Image>,
     pub part: (f32, f32),
 }
 

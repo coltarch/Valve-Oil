@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 /// The size every screen draws a thumbnail at so far (Home's last print and the print card).
 pub const SIZE: usize = 150;
+/// The print card's picture on a shorter screen, where it has less than [`SIZE`] (the Q2's).
+pub const SMALL: usize = 120;
 /// Larger thumbnails are refused rather than decoded.
 const MAX_SIDE: u32 = 1024;
 const MAX_FILE: u64 = 4 * 1024 * 1024;
@@ -17,6 +19,8 @@ const MAX_FILE: u64 = 4 * 1024 * 1024;
 pub struct Decoded {
     pub image: Image,
     pub faded: Image,
+    pub small: Image,
+    pub small_faded: Image,
     pub part: (f32, f32),
 }
 
@@ -37,7 +41,7 @@ pub fn decode_file(path: &Path) -> Option<Decoded> {
     Some(decode(source))
 }
 
-/// The picture at [`SIZE`] and its faded copy (grayscale at 16%, as VO UI fades it), each laid over the inset color
+/// The picture at [`SIZE`] and [`SMALL`] and their faded copies (grayscale at 16%, as VO UI fades it), each laid over the inset color
 /// the screens always show them on so drawing them is a copy, and the rows the part covers.
 pub fn decode(source: Image) -> Decoded {
     let image = if source.width == SIZE && source.height == SIZE { source } else { source.resized(SIZE, SIZE) };
@@ -45,12 +49,20 @@ pub fn decode(source: Image) -> Decoded {
         image.opaque_rows().map_or((0.0, 1.0), |(top, bottom)| (top as f32 / SIZE as f32, bottom as f32 / SIZE as f32));
     let inset = crate::gfx::color::Theme::dark(None).inset;
     let faded = image.grayscale(0.16).over(inset);
-    Decoded { image: image.over(inset), faded, part }
+    let small = image.resized(SMALL, SMALL);
+    let small_faded = small.grayscale(0.16).over(inset);
+    Decoded { image: image.over(inset), faded, small: small.over(inset), small_faded, part }
 }
 
 impl From<Decoded> for Thumb {
     fn from(d: Decoded) -> Thumb {
-        Thumb { image: Rc::new(d.image), faded: Rc::new(d.faded), part: d.part }
+        Thumb {
+            image: Rc::new(d.image),
+            faded: Rc::new(d.faded),
+            small: Rc::new(d.small),
+            small_faded: Rc::new(d.small_faded),
+            part: d.part,
+        }
     }
 }
 

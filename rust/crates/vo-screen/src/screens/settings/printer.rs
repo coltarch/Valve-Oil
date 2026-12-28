@@ -24,7 +24,7 @@ use crate::data::state::State;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
-use crate::screens::frame::{CONTENT, RAIL};
+use crate::screens::frame::{content, RAIL};
 use crate::screens::scroll;
 use crate::screens::Action;
 use crate::ui::frame::Ui;
@@ -282,12 +282,12 @@ pub fn hour_label(s: &State, hour: u32) -> String {
 
 /// The width of an hour's button, as [`open_button`] draws it.
 fn hour_button_w(ui: &Ui<Action>, s: &State, hour: u32) -> f32 {
-    16.0 + ui.measure(&hour_label(s, hour), &TextStyle::new(16.0, CONTROL)) + 10.0 + 18.0 + 12.0
+    16.0 + ui.measure(&hour_label(s, hour), &TextStyle::new(17.0, CONTROL)) + 10.0 + 18.0 + 12.0
 }
 
 /// The width of the start and end hours with the word between them.
 fn hours_controls_w(ui: &Ui<Action>, s: &State, [start, end]: [u32; 2]) -> f32 {
-    let to = ui.measure(hours_to(ui.locale()), &TextStyle::new(16.0, 400));
+    let to = ui.measure(hours_to(ui.locale()), &TextStyle::new(17.0, 400));
     hour_button_w(ui, s, start) + 10.0 + to + 10.0 + hour_button_w(ui, s, end)
 }
 
@@ -297,12 +297,12 @@ fn hours_error(ui: &Ui<Action>, s: &State, hours: [u32; 2]) -> Vec<String> {
         return Vec::new();
     }
     let width = viewport().w - 32.0 - hours_controls_w(ui, s, hours) - GAP;
-    widgets::wrap(ui, ui.tr(QUIET_INVALID), &TextStyle::new(13.0, 400), width, 2)
+    widgets::wrap(ui, ui.tr(QUIET_INVALID), &TextStyle::new(14.0, 400), width, 2)
 }
 
 fn quiet_row_height(ui: &Ui<Action>, s: &State, row: QuietRow, hours: [u32; 2]) -> f32 {
     match row {
-        QuietRow::Hours => ROW.max(12.0 + lh(16.0) + hours_error(ui, s, hours).len() as f32 * lh(13.0)),
+        QuietRow::Hours => ROW.max(12.0 + lh(17.0) + hours_error(ui, s, hours).len() as f32 * lh(14.0)),
         _ => row_height(ui, viewport().w, quiet_title(row).1.map(|sub| ui.tr(sub)), ROW),
     }
 }
@@ -365,20 +365,20 @@ fn hours_row(ui: &mut Ui<Action>, s: &State, at: Rect, hours: [u32; 2], ready: b
     ui.push(Step::Box { r: Rect::new(at.x, at.y, at.w, 1.0), radius: 0.0, fill: line, ring: None });
     let inner = Rect::new(at.x, at.y + 1.0, at.w, at.h - 1.0).inset_xy(16.0, 6.0);
     let error = hours_error(ui, s, hours);
-    let mut y = inner.center_y() - (lh(16.0) + error.len() as f32 * lh(13.0)) / 2.0;
-    widgets::text(ui, inner.x, y, lh(16.0), hours_title(ui), TextStyle::new(16.0, SEMIBOLD), ink);
-    y += lh(16.0);
+    let mut y = inner.center_y() - (lh(17.0) + error.len() as f32 * lh(14.0)) / 2.0;
+    widgets::text(ui, inner.x, y, lh(17.0), hours_title(ui), TextStyle::new(17.0, SEMIBOLD), ink);
+    y += lh(17.0);
     for l in &error {
-        widgets::text(ui, inner.x, y, lh(13.0), l, TextStyle::new(13.0, 400), bad);
-        y += lh(13.0);
+        widgets::text(ui, inner.x, y, lh(14.0), l, TextStyle::new(14.0, 400), bad);
+        y += lh(14.0);
     }
     let cy = inner.center_y();
     let pick = |end| Action::Settings(Act::Choose(Some(Choose::QuietHour(end))));
     let end = open_button(ui, inner.right(), cy, &hour_label(s, hours[1]), pick(1), ready);
     let to = hours_to(ui.locale());
-    let style = TextStyle::new(16.0, 400);
+    let style = TextStyle::new(17.0, 400);
     let to_x = end.x - 10.0 - ui.measure(to, &style);
-    widgets::text(ui, to_x, cy - lh(16.0) / 2.0, lh(16.0), to, style, ink_2);
+    widgets::text(ui, to_x, cy - lh(17.0) / 2.0, lh(17.0), to, style, ink_2);
     open_button(ui, to_x - 10.0, cy, &hour_label(s, hours[0]), pick(0), ready);
 }
 
@@ -467,7 +467,7 @@ pub fn mesh_entry(grid: &Grid, k: &MeshKeypad) -> Option<f64> {
 
 /// The width of a row's X and Y values, with their letters and the gap between them.
 fn mesh_controls_w(ui: &Ui<Action>) -> f32 {
-    let letter = |l| ui.measure(l, &TextStyle::new(15.0, SEMIBOLD));
+    let letter = |l| ui.measure(l, &TextStyle::new(16.0, SEMIBOLD));
     letter("X") + letter("Y") + 2.0 * (MESH_AXIS_GAP + MESH_VALUE_W) + GAP
 }
 
@@ -478,7 +478,7 @@ fn mesh_row_height(ui: &Ui<Action>, grid: &Grid, f: Field) -> f32 {
 }
 
 fn mesh_note_height() -> f32 {
-    lh(13.0) + 24.0
+    lh(14.0) + 24.0
 }
 
 fn mesh_card_height(ui: &Ui<Action>, grid: &Grid) -> f32 {
@@ -493,7 +493,7 @@ fn mesh_card(ui: &mut Ui<Action>, grid: &Grid, y: f32, enabled: bool) -> f32 {
     widgets::card(ui, card);
     let t = ui.theme;
     let (ink_3, line) = (t.ink_3, t.line);
-    let letter_style = TextStyle::new(15.0, SEMIBOLD);
+    let letter_style = TextStyle::new(16.0, SEMIBOLD);
     let mut top = y;
     for (i, f) in Field::ALL.into_iter().enumerate() {
         let h = mesh_row_height(ui, grid, f);
@@ -506,17 +506,17 @@ fn mesh_card(ui: &mut Ui<Action>, grid: &Grid, y: f32, enabled: bool) -> f32 {
         let mut x = r.right() - mesh_controls_w(ui);
         for (axis, letter) in ["X", "Y"].into_iter().enumerate() {
             let lw = ui.measure(letter, &letter_style);
-            widgets::text(ui, x, r.center_y() - lh(15.0) / 2.0, lh(15.0), letter, letter_style, ink_3);
+            widgets::text(ui, x, r.center_y() - lh(16.0) / 2.0, lh(16.0), letter, letter_style, ink_3);
             x += lw + MESH_AXIS_GAP;
             let value = mesh_value(f, grid.value(f)[axis]);
             let b = Rect::new(x, r.center_y() - 22.0, MESH_VALUE_W, 44.0);
             let action = Action::Settings(Act::MeshOpen(f, axis));
-            widgets::button(ui, b, ButtonKind::Plain, Label::new(&value, 16.0), action, enabled);
+            widgets::button(ui, b, ButtonKind::Plain, Label::new(&value, 17.0), action, enabled);
             x += MESH_VALUE_W + GAP;
         }
         if reset {
             let label = mesh_reset_label(ui.locale(), f, grid.configured(f));
-            let label = Label::new(&label, 15.0).icon(Icon::RotateCcw, 16.0);
+            let label = Label::new(&label, 16.0).icon(Icon::RotateCcw, 16.0);
             let w = label.width(ui) + 32.0;
             let b = Rect::new(c.x + 16.0, upper.bottom() - 2.0, w, 40.0);
             widgets::button(ui, b, ButtonKind::Plain, label, Action::Settings(Act::MeshReset(f)), enabled);
@@ -525,7 +525,7 @@ fn mesh_card(ui: &mut Ui<Action>, grid: &Grid, y: f32, enabled: bool) -> f32 {
     }
     ui.push(Step::Box { r: Rect::new(c.x, top, c.w, 1.0), radius: 0.0, fill: line, ring: None });
     let note = ui.tr(MESH_RESTART);
-    widgets::text_fit(ui, c.x + 16.0, top + 12.0, lh(13.0), note, TextStyle::new(13.0, 400), ink_3, c.w - 32.0);
+    widgets::text_fit(ui, c.x + 16.0, top + 12.0, lh(14.0), note, TextStyle::new(14.0, 400), ink_3, c.w - 32.0);
     card.bottom()
 }
 
@@ -554,13 +554,13 @@ pub fn mesh_keypad(ui: &mut Ui<Action>, s: &State, k: Option<&MeshKeypad>) {
         can_set: mesh_entry(&grid, k).is_some(),
         off: false,
     };
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     keypad::keypad(ui, screen, &look, |key| Action::Settings(Act::MeshKey(key)));
 }
 
 fn control_row_height(ui: &Ui<Action>, width: f32, title: &'static str, controls: f32) -> f32 {
-    let needed = ui.measure(ui.tr(title), &TextStyle::new(16.0, SEMIBOLD)) + controls + GAP;
-    ROW + if needed > width - 32.0 { lh(16.0) + 6.0 } else { 0.0 }
+    let needed = ui.measure(ui.tr(title), &TextStyle::new(17.0, SEMIBOLD)) + controls + GAP;
+    ROW + if needed > width - 32.0 { lh(17.0) + 6.0 } else { 0.0 }
 }
 
 fn control_row(ui: &mut Ui<Action>, card: Rect, title: &'static str) -> Rect {
@@ -574,7 +574,7 @@ fn control_row(ui: &mut Ui<Action>, card: Rect, title: &'static str) -> Rect {
 
 /// Each choice's value and label, and the width of its button.
 fn choice_widths<T>(ui: &Ui<Action>, choices: &[(T, String)]) -> (Vec<f32>, f32) {
-    let widths: Vec<f32> = choices.iter().map(|(_, l)| 32.0 + ui.measure(l, &TextStyle::new(16.0, CONTROL))).collect();
+    let widths: Vec<f32> = choices.iter().map(|(_, l)| 32.0 + ui.measure(l, &TextStyle::new(17.0, CONTROL))).collect();
     let total = widths.iter().sum::<f32>() + 6.0 * (widths.len() - 1) as f32;
     (widths, total)
 }
@@ -602,7 +602,7 @@ fn choice_row<T: Copy + PartialEq>(
     for ((value, label), w) in choices.iter().zip(&widths) {
         let kind = if *value == chosen { ButtonKind::On } else { ButtonKind::Plain };
         let b = Rect::new(x, r.center_y() - 22.0, *w, 44.0);
-        widgets::button(ui, b, kind, Label::new(label, 16.0), Action::Settings(act(*value)), enabled);
+        widgets::button(ui, b, kind, Label::new(label, 17.0), Action::Settings(act(*value)), enabled);
         x += w + 6.0;
     }
     card.bottom()
@@ -655,8 +655,8 @@ fn chamber_aux_fan_choices(ui: &Ui<Action>) -> Vec<(u32, String)> {
 fn tune_widths(ui: &Ui<Action>, s: &State) -> (&'static str, f32, f32) {
     let chosen = tune(&s.printer);
     let name = TUNES.iter().find(|(id, _)| *id == chosen).map_or("", |(_, n)| *n);
-    let play_w = 32.0 + 16.0 + 8.0 + ui.measure(ui.tr("Play"), &TextStyle::new(16.0, CONTROL));
-    let tune_w = 56.0 + ui.measure(ui.tr(name), &TextStyle::new(16.0, CONTROL));
+    let play_w = 32.0 + 16.0 + 8.0 + ui.measure(ui.tr("Play"), &TextStyle::new(17.0, CONTROL));
+    let tune_w = 56.0 + ui.measure(ui.tr(name), &TextStyle::new(17.0, CONTROL));
     (name, play_w, tune_w)
 }
 
@@ -707,7 +707,7 @@ fn card_heights(ui: &Ui<Action>, s: &State, quiet: Option<[u32; 2]>) -> Vec<f32>
 
 /// The part of Settings → Printer that scrolls.
 pub fn viewport() -> Rect {
-    CONTENT
+    content()
 }
 
 /// How far Settings → Printer's rows overflow its viewport.
@@ -806,7 +806,7 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32, quiet: Option<[u32; 2]>) 
     if has_tune {
         let chosen = tune(&s.printer);
         let (name, play_w, _) = tune_widths(ui, s);
-        let play_label = Label::new(ui.tr("Play"), 16.0).icon(Icon::Play, 16.0);
+        let play_label = Label::new(ui.tr("Play"), 17.0).icon(Icon::Play, 16.0);
         let height = tune_row_height(ui, s);
         let card = Rect::new(c.x, y, c.w, height + if has_light { ROW } else { 0.0 });
         widgets::card(ui, card);
@@ -881,7 +881,7 @@ pub fn choices(ui: &mut Ui<Action>, s: &State, choose: Option<Choose>, quiet: Op
             chosen: *id == chosen,
         })
         .collect();
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     picker::picker(ui, screen, ui.tr("External spool load tune"), &list, Action::Settings(Act::Choose(None)));
 }
 
@@ -896,7 +896,7 @@ fn skew_picker(ui: &mut Ui<Action>, s: &State) {
             chosen: name == chosen,
         })
         .collect();
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     let cols = list.len().div_ceil(6).max(2);
     picker::grid(ui, screen, ui.tr(SKEW_TITLE), &list, cols, Action::Settings(Act::Choose(None)));
 }
@@ -911,7 +911,7 @@ fn quiet_hour_picker(ui: &mut Ui<Action>, s: &State, end: usize, quiet: Option<[
         .map(|(label, h)| Choice { label, action: Action::Settings(Act::QuietHour(end, h)), chosen: h == shown })
         .collect();
     let title = ui.tr(if end == 0 { "Start hour" } else { "End hour" });
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     picker::grid(ui, screen, title, &list, 6, Action::Settings(Act::Choose(None)));
 }
 
