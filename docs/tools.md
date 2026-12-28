@@ -218,9 +218,11 @@ Home the printer first, from the console. The card homes it for you. The strokes
 
 A stepper motor doesn't turn perfectly evenly. Within every 4 full steps (0.78 mm of belt on these printers) it runs a little ahead and a little behind, the same way each time. The toolhead picks that up as vibration at the motor's own frequencies, one cause of fine vertical lines on walls. Phase correction measures each X and Y motor's ripple with the toolhead accelerometer, then lands each step a few microseconds earlier or later to cancel it. Nothing is flashed, and the motors' current and drivers stay as they are. On the Plus 5, the Q2, and the Q2C, run [chopper tuning](#chopper-tuning) first, since phase correction is measured with the drivers' settings in place.
 
-It runs on [Valve Oil's Klipper](klipper.md) on the Plus 5, the Max 4, and the Q2. The Smart 5's motors have no driver it can use, so its Tune → Motion has no Phase correction, and the commands say why they can't run. On the Plus 5, with the correction on, motor vibration measured 89% lower on X and 83% lower on Y, and all toolhead vibration above 20 Hz 59% and 46% lower. In a test tower, walls printed at 40 mm/s came out clearly smoother with it on. At 80 mm/s and faster the difference was small.
+It runs on [Valve Oil's Klipper](klipper.md) on every supported printer. On the Plus 5, with the correction on, motor vibration measured 89% lower on X and 83% lower on Y, and all toolhead vibration above 20 Hz 59% and 46% lower. In a test tower, walls printed at 40 mm/s came out clearly smoother with it on. At 80 mm/s and faster the difference was small.
 
 **On the Max 4** phase correction removes the motors' second and fourth harmonics, at 2 and 4 times their electrical frequency. Their first harmonic changes each time the closed-loop drivers power on and as the printer warms, so a saved correction can't follow it, and it stays as it is. On the test Max 4 the second and fourth harmonics measured 90% lower on X and 82% lower on Y. How much motor vibration is left overall depends on each power-on's first harmonic. The Max 4 is corrected from the first home after Klipper starts, and again after each time the motors turn on.
+
+**On the Smart 5** motor vibration measured 77% lower on X and 85% lower on Y with the correction on, and all toolhead vibration above 20 Hz 23% and 26% lower. X at about 43 mm/s didn't clearly improve. Phase correction knows this printer's mainboard firmware `02.01.01.110`. If a QIDI update brings another one, the correction stays off, and the tool says so, until a Valve Oil release supports it.
 
 Run it from **Phase correction** in the list on Valve Oil UI's Tune → Motion screen, or from the console:
 
@@ -235,7 +237,7 @@ Run it from **Phase correction** in the list on Valve Oil UI's Tune → Motion s
 
 **A new calibration replaces the last one only where it measures better.** At the end, each motor is measured without correction, with the correction it had, and with the new one. Each of its frequencies keeps the one that vibrated least, so running it again can't make a good correction worse. A correction measured with other driver settings isn't compared, and the new one replaces it.
 
-Home the printer first, from the console. The card homes it for you. Calibration and verification move the toolhead fast along each motor's diagonal through the bed centre, so clear the whole bed. They're loud at the top speeds. Both are refused during a print. On the Plus 5 the strokes stay in front of Y310, clear of the waste chute, on the Max 4 in front of Y370, and on the Q2 in front of Y260.
+Home the printer first, from the console. The card homes it for you. Calibration and verification move the toolhead fast along each motor's diagonal through the bed centre, so clear the whole bed. They're loud at the top speeds. Both are refused during a print. On the Plus 5 the strokes stay in front of Y310, clear of the waste chute, on the Max 4 in front of Y370, on the Q2 in front of Y260, and on the Smart 5 in front of Y168.
 
 **What the card shows.** It lists each motor as corrected or not, with the reason, and switches the correction on and off. After Klipper starts and before X and Y are homed, it shows each motor's setting and says the steppers must be homed first. A report opens with each motor's headline reduction, the ripple before and after, and the vibration by speed. A verification also shows the change at each speed with its uncertainty, and the vibration over speed and frequency in 3D. **How it works** draws what the saved correction does to one motor, at a speed you pick.
 
@@ -244,7 +246,7 @@ Home the printer first, from the console. The card homes it for you. Calibration
 **When a motor isn't corrected:**
 
 - **Setup changed since calibration.** A motor's run current, microsteps, or driver settings differ from when it was calibrated. Calibrate again. It switches back on by itself if the settings go back.
-- **No angle.** The driver's position counter couldn't be read. Home the printer, and if it stays, restart Klipper. On the Max 4 the angle is read again after each home and each time the motors turn on.
+- **No angle.** The motor's position counter couldn't be read. Home the printer, and if it stays, restart Klipper. On the Max 4 the angle is read again after each home and each time the motors turn on.
 - **Steps lost.** The driver's counter no longer matches the steps Klipper sent, so the motor may have skipped. Home the printer. It's corrected again after the home.
 
 Homing and probing moves are never corrected, and nothing changes below about 2 mm/s.

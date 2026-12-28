@@ -121,6 +121,9 @@ class Mcu:
     def get_name(self):
         return "mcu"
 
+    def get_status(self, eventtime=None):
+        return {"mcu_version": "02.01.01.110"}
+
     def stats(self, eventtime):
         return False, "mcu: mcu_awake=0.001 bytes_write=%d bytes_read=10" % self.bytes_write
 
@@ -347,6 +350,8 @@ class Chip:
 
 
 class TestReactor(Reactor):
+    mutex = staticmethod(contextlib.nullcontext)
+
     def __init__(self, printer):
         super().__init__()
         self.printer = printer
@@ -482,6 +487,32 @@ class Process:
         return self.returncode
 
 
+class CucBoard:
+    """The Smart 5 mainboard's memory of its X and Y motors, as debug_read answers it. Each motor's count follows its
+    steps, negated on an inverted dir pin."""
+    bases = {"stepper_x": 0x200021dc, "stepper_y": 0x200020a8}
+
+    def __init__(self, printer):
+        self.printer = printer
+        self.current = {"stepper_x": 1.6, "stepper_y": 1.6}
+        self.scale = 8
+        self.slip = 0
+        self.lookup = 0x2d41
+
+    def send(self, args):
+        order, addr = args
+        assert order == 2
+        for stepper in (self.printer.x, self.printer.y):
+            offset = addr - self.bases[stepper.name]
+            if 0 <= offset < 0x134:
+                count = stepper.get_mcu_position() * (-1 if stepper.inverted else 1) + self.slip
+                words = {0x28: count & 0xffffffff, 0x2c: self.scale, 0x30: 0x20000044, 0x34: 0x20001044,
+                         0x3c: int.from_bytes(struct.pack("<f", self.current[stepper.name]), "little"),
+                         0x120: self.lookup}
+                return {"val": words[offset]}
+        raise AssertionError(hex(addr))
+
+
 # ------------------------------------------------------------------------------------------------ the printer
 class Config:
     error = CommandError
@@ -526,7 +557,7 @@ class EnableLine:
 
 class Printer:
     def __init__(self, *, klipper="valve-oil", drivers=True, saved=None, options=None, profile_for=None,
-                 closed_loop=False, prepare=None):
+                 closed_loop=False, cuc=False, prepare=None):
         self.config_dir = temp_path("vo-phase-correction-")
         self.events = []
         self.cl = None
@@ -566,7 +597,7 @@ class Printer:
             "resonance_tester": types.SimpleNamespace(accel_chip_names=[("xy", "lis2dw")],
                                                       probe_points=[(162., 162., 10.)]),
         }
-        if drivers and not closed_loop:
+        if drivers and not closed_loop and not cuc:
             for name, driver in self.drivers.items():
                 self.objects["tmc2240 " + name] = driver
         self.cl_drivers = {}
@@ -581,6 +612,12 @@ class Printer:
                 self.objects["closed_loop " + axis] = ClosedLoop(self.cl, driver)
                 self.enable_lines[stepper.name].driver = driver
                 driver.enable(True)
+        if cuc:
+            # The Smart 5, whose mainboard drives the coils itself.
+            self.cuc = CucBoard(self)
+            self.mcu.lookup_query_command = lambda msg, response: self.cuc
+            self.x._step_pin, self.y._step_pin = "GPIO2.23", "GPIO4.25"
+            self.objects["cuc x"] = self.objects["cuc y"] = object()
         if prepare is not None:
             prepare(self)
         if profile_for is not None:
@@ -694,6 +731,12 @@ def homing_move(*steppers):
 def calibrated(printer):
     """A profile calibrated with the printer's driver setup as it is."""
     return printer.fingerprints()
+
+
+def cuc_calibrated(printer, current=1.6):
+    return {s.name: {"step_dist": round(STEP_DIST, 9), "dir_inverted": s.inverted, "phases": 128,
+                     "driver": "qidi-cuc", "firmware": "02.01.01.110", "run_current": current, "microsteps": 32}
+            for s in (printer.x, printer.y)}
 
 
 def filter_angle(ps, pos):
@@ -814,7 +857,7 @@ class PhaseCorrectionTest(unittest.TestCase):
             printer.drivers["stepper_y"].unreadable = True
         cases = [
             ("QIDI's Klipper", {"klipper": "qidi"}, None, "needs Valve Oil's Klipper"),
-            ("no Trinamic drivers (Max 4, Smart 5)", {"drivers": False}, None, "no microstep counter"),
+            ("no driver it can use", {"drivers": False}, None, "no microstep counter"),
             ("print running", {}, printing, "while a print is running"),
             ("not homed", {}, homed_xy, "Home X, Y and Z"),
             ("unreadable counter", {}, unreadable, "stepper_y's microstep counter can't be read"),
@@ -840,6 +883,57 @@ class PhaseCorrectionTest(unittest.TestCase):
                     for command in ("VERIFY", "ENABLE", "DISABLE", "RESTORE", "STATUS"):
                         with self.assertRaisesRegex(CommandError, message):
                             printer.run(command)
+
+    def test_smart5_angle_is_the_mainboards_step_count(self) -> None:
+        printer = Printer(cuc=True, profile_for=cuc_calibrated, saved={"vo_phase_correction": 1})
+        self.assertEqual(printer.why(), {"stepper_x": "no angle", "stepper_y": "no angle"})
+        printer.home()
+        self.assertEqual(printer.why(), {"stepper_x": None, "stepper_y": None})
+        printer.toolhead.position = [31., 47., 5., 0.]
+        for stepper in (printer.x, printer.y):
+            pos = stepper.get_commanded_position() + stepper.offset
+            count = pos / STEP_DIST * (-1 if stepper.inverted else 1)
+            self.assertTrue(same_angle(filter_angle(stepper.filter, pos), 2 * math.pi * count / 128))
+
+    def test_smart5_homing_current_keeps_the_correction_and_another_run_current_ends_it(self) -> None:
+        printer = Printer(cuc=True, profile_for=cuc_calibrated, saved={"vo_phase_correction": 1})
+        printer.cuc.current = {"stepper_x": .5, "stepper_y": .5}
+        printer.home()
+        printer.cuc.current = {"stepper_x": 1.6, "stepper_y": 1.6}
+        self.assertEqual(printer.why(), {"stepper_x": None, "stepper_y": None})
+        printer.tick()
+        self.assertEqual(printer.why(), {"stepper_x": None, "stepper_y": None})
+        printer.cuc.current["stepper_y"] = 1.2
+        printer.tick()
+        self.assertEqual(printer.why(), {"stepper_x": None, "stepper_y": "setup changed"})
+
+    def test_smart5_refuses_a_mainboard_it_does_not_know(self) -> None:
+        def firmware(printer):
+            printer.mcu.get_status = lambda eventtime=None: {"mcu_version": "02.01.01.111"}
+
+        def layout(printer):
+            printer.cuc.lookup = 0x2d45
+
+        def microsteps(printer):
+            printer.cuc.scale = 16
+
+        def pin(printer):
+            printer.x._step_pin = "GPIO4.3"
+        for prepare, message in ((firmware, "runs firmware 02.01.01.111"), (layout, "isn't where"),
+                                 (microsteps, "32 microsteps"), (pin, "step pin")):
+            with self.subTest(prepare.__name__):
+                printer = Printer(cuc=True, prepare=prepare)
+                self.assertFalse(printer.status()["available"])
+                with self.assertRaisesRegex(CommandError, message):
+                    printer.run("CALIBRATE")
+                self.assertEqual(printer.toolhead.moves, [])
+
+    def test_smart5_mainboard_is_asked_nothing_without_valve_oils_klipper(self) -> None:
+        def silent(printer):
+            printer.mcu.get_status = printer.mcu.lookup_query_command = lambda *args: self.fail("asked the mainboard")
+        printer = Printer(cuc=True, klipper="qidi", prepare=silent)
+        self.assertFalse(printer.status()["available"])
+        self.assertIn("needs Valve Oil's Klipper", printer.status()["reason"])
 
     def test_move_outside_the_area_fails_the_session_before_it_is_queued(self) -> None:
         printer = Printer()
