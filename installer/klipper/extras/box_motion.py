@@ -1535,6 +1535,13 @@ QIDI_COMMANDS = (
 )
 # QIDI's own command that slicer G-code still sends during a print.
 GUARDED_QIDI_COMMANDS = ("EXTRUSION_AND_FLUSH",)
+# QIDI's own console commands that raise an unexpected error without a value
+# they need, or on USB Boxes. Each fails instead of shutting Klipper down, with
+# a print or without. test_qidi_commands.py sends every command QIDI registers.
+FAILING_QIDI_COMMANDS = (
+    "GET_BUFFER_HALL", "MCB_AUTO_START", "MCB_CONFIG", "START_HALL_LOG",
+    "TEST_0810", "TEST_HALL", "UPDATE_FILAMENT_INFORMATION",
+)
 # The print file's commands whose unexpected error pauses the print, since any
 # other failed command of the file ends it.
 PAUSE_ON_ERROR = ("BOX_PRINT_START", "T_MANAGER")
@@ -1596,12 +1603,14 @@ class Takeover:
             self.gcode.register_command(name, None)
             self.gcode.register_command(name, self._guarded(name, handler),
                                         desc=desc)
-        for name in GUARDED_QIDI_COMMANDS:
-            original = self.gcode.register_command(name, None)
-            if original is not None:
-                self.gcode.register_command(
-                    name, self._guarded(name, original),
-                    desc=self.gcode.gcode_help.get(name))
+        for names, guard in ((GUARDED_QIDI_COMMANDS, self._guarded),
+                             (FAILING_QIDI_COMMANDS, self._failing)):
+            for name in names:
+                original = self.gcode.register_command(name, None)
+                if original is not None:
+                    self.gcode.register_command(
+                        name, guard(name, original),
+                        desc=self.gcode.gcode_help.get(name))
         for trigger in TRIGGERS:
             if trigger in self.cuts:
                 self.cut_at[trigger] = getattr(self, "_cut_" + trigger)(
@@ -1613,6 +1622,23 @@ class Takeover:
                                    self.cut_at.items())) or "no triggers")
 
     # ------------------------------------------------------------- triggers
+    def _failing(self, name, handler):
+        """HANDLER of command NAME, whose unexpected errors end as a failed
+        command."""
+        def failing(gcmd):
+            try:
+                return handler(gcmd)
+            except self.printer.command_error:
+                raise
+            except Exception as e:
+                if self.printer.is_shutdown():
+                    raise
+                logging.exception("vo_box_motion: QIDI's %s raised an error",
+                                  name)
+                raise gcmd.error("%s failed on an error in QIDI's Box code: "
+                                 "%s." % (name, str(e).rstrip(".")))
+        return failing
+
     def _guarded(self, name, handler):
         """HANDLER of command NAME, whose unexpected errors during a print end
         as a failed command."""
