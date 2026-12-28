@@ -7,6 +7,7 @@ import { TEMP_POINTS, usePrinter, type TempSeries } from '../../state/printer'
 import { useStored } from '../../lib/browser'
 import { bucketPoints, chartRange, linePath, positiveSpan, timeTicks } from '../temp-chart-points'
 import { YGrid } from '../TempChart'
+import { MpcBadge } from '../control/MpcBadge'
 import { AxisText, pointerX } from '../chart'
 import { useResize } from '../../lib/resize'
 import { t } from '../../i18n'
@@ -112,7 +113,10 @@ function Legend({ series, groups, hidden, picked, onShow, onHide, onPick }: { se
         }}
       >
         <i aria-hidden />
-        <span className="nm">{x.label}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="nm">{x.label}</span>
+          <MpcBadge obj={x.obj} />
+        </span>
         <span className="num v">
           {temp != null ? `${temp.toFixed(1)}°` : '—'}
           {target ? <small>→ {Math.round(target)}°</small> : null}

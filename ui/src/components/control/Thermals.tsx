@@ -7,6 +7,7 @@ import { prettyName } from '../../lib/format'
 import { isActive, useJobActive, usePrinting } from '../../state/job'
 import { TargetStepper, startTarget } from './TargetStepper'
 import { advertisedMax, boxHeaterNumber, heaterGcode, heaterLabel, heaterParam, targetError, targetRange, type HeaterConfig } from './heaters'
+import { MpcBadge } from './MpcBadge'
 import { encodeGcodeParamValue, gcode } from './gcode'
 import { attempt } from '../toast'
 import { printer, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
@@ -107,6 +108,7 @@ function HeaterRow({ obj }: { obj: string }) {
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
           <span className="min-w-0 truncate font-semibold">{label}</span>
+          <MpcBadge obj={obj} />
           <span className={`num ml-auto text-[17px] font-bold ${target > 0 ? 'text-accent-ink' : ''}`}>
             {temp != null ? temp.toFixed(1) : '—'}
             <span className="text-[12px] text-ink-3">°C</span>

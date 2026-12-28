@@ -294,7 +294,7 @@ Any other value is ignored and `klippy.log` says so.
 
 The nozzle runs on PID, as QIDI ships it. Model predictive control (MPC) is an alternative that works out the power the nozzle needs from the part fan's speed and the filament being printed, instead of waiting for the temperature to move. It holds the temperature about as closely as PID with a much steadier heater, and a stray sensor reading doesn't swing the heater between off and full power. The nozzle stays on PID until you calibrate MPC and save.
 
-To switch to MPC, run `MPC_CALIBRATE HEATER=extruder TARGET=200` with the printer idle and nothing touching the nozzle, or choose **MPC_CALIBRATE** in the nozzle's menu in Valve Oil UI. Use a target close to what you print at. It cools a hot nozzle to 80 °C, heats it, and measures it at several part fan speeds, which takes 2 to 5 minutes. Then run `SAVE_CONFIG`. Calibrate again after changing the hotend, its heater, its silicone sock, or the part fan.
+To switch to MPC, run `MPC_CALIBRATE HEATER=extruder TARGET=200` with the printer idle and nothing touching the nozzle, or choose **MPC_CALIBRATE** in the nozzle's menu in Valve Oil UI. Use a target close to what you print at. It cools a hot nozzle to 80 °C, heats it, and measures it at several part fan speeds, which takes 2 to 5 minutes. Then run `SAVE_CONFIG`. **MPC** then shows beside the nozzle's name in Valve Oil UI's temperatures and under **Control → Temperatures** on the VO screen. Calibrate again after changing the hotend, its heater, its silicone sock, or the part fan.
 
 To go back to PID, run `PID_CALIBRATE HEATER=extruder TARGET=200` and then `SAVE_CONFIG`.
 

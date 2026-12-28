@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { usePrinter } from '../state/printer'
 import { heaterLabel } from './control/heaters'
+import { MpcBadge } from './control/MpcBadge'
 import { t } from '../i18n'
 import { ChartTip } from './ui'
 import { AxisText, pointerX } from './chart'
@@ -125,6 +126,7 @@ export function TempChart({ className = '' }: { className?: string }) {
               >
                 {swatch(x.slot, 14)}
                 <span className="text-ink-2">{x.label}</span>
+                <MpcBadge obj={x.obj} />
                 <span className="num font-semibold text-ink">{temp != null ? `${temp}°` : '—'}</span>
                 {target ? <span className="num text-ink-3">/{target}</span> : null}
               </button>
