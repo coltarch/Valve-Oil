@@ -24,6 +24,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::{CONTENT, RAIL};
+use crate::screens::measure_charts::facts;
 use crate::screens::{scroll, settings, Action};
 use crate::ui::frame::Ui;
 use crate::ui::keyboard::{self, Keys};
@@ -1074,6 +1075,17 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
         let ow = right
             - widgets::text_right(ui, right, top + lh(16.0), lh(13.0), of, TextStyle::new(13.0, REGULAR), t.ink_3);
         amount_w = amount_w.max(ow);
+    } else if own {
+        // What this printer measured of its filament. One in a slot says when it has no curve here.
+        let mut x = right;
+        for (i, (text, curve)) in facts(ui, s, sp.filament_id.as_deref(), slot.is_some()).iter().rev().enumerate() {
+            if i > 0 {
+                x = widgets::text_right(ui, x, top + lh(16.0), lh(13.0), " · ", TextStyle::new(13.0, REGULAR), t.ink_3);
+            }
+            let (weight, ink) = if *curve { (SEMIBOLD, t.accent_ink) } else { (REGULAR, t.ink_3) };
+            x = widgets::text_right(ui, x, top + lh(16.0), lh(13.0), text, TextStyle::new(13.0, weight), ink);
+        }
+        amount_w = amount_w.max(right - x);
     }
     let tx = r.x + 12.0 + 42.0 + 12.0;
     let tw = right - amount_w - 12.0 - tx;

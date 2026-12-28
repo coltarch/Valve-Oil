@@ -273,6 +273,59 @@ VO_SKEW_PROFILE OFF=1
 VO_SKEW_PROFILE REMOVE="Calilantern"
 ```
 
+## Pressure advance
+
+The printer can measure a filament's pressure advance itself, with nothing to print and compare. It extrudes the filament down the waste chute at a range of flows, measures the pressure in the hotend with the nozzle's load cell, and keeps the result for that filament. A single pressure advance value fits only one flow. The result covers all of them, so corners come out alike at every speed.
+
+1. Load the filament. For a slot or spool that says which filament it is, there's nothing else to choose.
+2. Open **Tune → Filament** in Valve Oil UI, or **Settings → Calibration → Filament** on the VO screen.
+3. Set **Nozzle** to the temperature you print the filament at, and choose **Measure** beside **Pressure advance**.
+
+It takes about 7 minutes and 2 g of filament. The bed stays cold, and a print left on it is not in the way.
+
+**Which pressure advance a print uses.** While a measured filament is loaded, the printer uses what it measured and ignores every pressure advance value in the print file. With any other filament it uses the print file's. It changes over by itself when the print changes filament. While it prints, the print's card on **Home** says **Measured PA**, or the print file's value such as **PA 0.032**. **Tune → Filament**, **Control**, and the print's **Tune** say it too. During a print, **Use the print file's** goes back to the file's values until the print is over. Slicer pressure advance tests always print with their own values.
+
+**The curve.** **Tune → Filament** draws how far ahead the printer pushes the filament at each flow, beside the straight line that one pressure advance value gives. During a print, **Tune** shows the pressure advance in use at that moment, which changes with the flow, and a dot on the curve at that flow.
+
+**Each printer has its own.** The result belongs to the printer that measured it, because the hotend and extruder change it. Spools and filaments say **PA curve** when this printer has one, and a filament in a slot says **No PA curve on this printer** when it doesn't.
+
+Measure a filament again after you change to another kind of nozzle or print it much hotter or cooler.
+
+**When it can't measure:**
+
+- **It needs Valve Oil's toolhead firmware.** The page shows only on a printer whose toolhead runs `open-valve-oil.7` or later. See [Firmware](firmware.md).
+- **The extruder slips or presses too hard.** The filament can't be pushed fast enough at that temperature. Check for a partly clogged nozzle, or measure hotter if you also print hotter.
+- **The force didn't repeat or didn't follow the extruder.** Look at the nozzle for a clump of filament that presses on something, clear it, and measure again.
+
+From the console:
+
+```gcode
+VO_PRESSURE_CURVE_CALIBRATE TEMP=245
+VO_PRESSURE_CURVE_REMOVE FILAMENT=QFA00
+SET_PRESSURE_CURVE ENABLE=0
+```
+
+## Max flow
+
+The printer can also measure the highest flow the hotend keeps up with for a filament. It extrudes the filament down the waste chute, holds each flow for 8 seconds, and goes 2 mm³/s higher until the force on the nozzle keeps climbing, the extruder slips, or the filament presses too hard. It keeps the highest flow that held for that filament.
+
+1. Load the filament and open **Tune → Filament** in Valve Oil UI, or **Settings → Calibration → Filament** on the VO screen.
+2. Set **Nozzle** to the temperature you print the filament at, and choose **Measure** beside **Max flow**.
+
+**Prints are held to it.** While a measured filament is loaded, any part of a print that would push more than its max flow slows down to it, in every print file. The nozzle takes the same path, and nothing gets faster. During a print, **Tune** shows the limit under **Max flow**, and says **Slowed to** while it slows the print. **Don't limit** lets that print go faster until it ends, and the next one is held to the limit again. Set the filament's max volumetric speed in your slicer to the result too, so that the slicer's print time is right. Slicer tests of pressure advance or max flow print at their own speeds.
+
+A result with **≥** ended because the filament pressed as hard as the printer allows, while the hotend still kept up. The real limit is higher, so prints aren't slowed to it. Printing hotter lets the printer measure further.
+
+Like the pressure advance, the result belongs to the filament and to the printer that measured it. **Remove**, on the filament under **Measured on this printer**, removes both.
+
+It takes about 5 minutes and 2 g of filament, and needs the same [toolhead firmware](firmware.md) as pressure advance. Measure again for another temperature or nozzle.
+
+From the console:
+
+```gcode
+VO_MAX_FLOW_CALIBRATE TEMP=245
+```
+
 ## Max 4 fans
 
 On the Max 4, the **Fans** card in Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings) has two settings that QIDI firmware updates and Valve Oil updates keep.

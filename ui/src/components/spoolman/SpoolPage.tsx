@@ -11,6 +11,8 @@ import { useKlippyReady } from '../../state/printer'
 import { qidiBoxSlotLabel, type QidiBoxSlot } from '../../state/box'
 import { brandedName, slotTitle } from '../box/filament-choices'
 import { t } from '../../i18n'
+import { MeasuredChips } from '../tune/MeasuredChips'
+import { useMeasuredHere } from '../tune/use-measured'
 import { ChooseSpool } from './SpoolList'
 import { Left } from './Left'
 import { SpoolIcon } from './SpoolIcon'
@@ -36,6 +38,7 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
   const [choosing, setChoosing] = useState(false)
   const [busy, whileBusy] = useBusy()
   const nameOf = usePrinterNames()
+  const here = useMeasuredHere()
   const now = slot ? held?.spool : opened
   const spool = !entry || now?.id === entry.spool.id ? now : entry.spool
   const fields = spool && weightFields(spool, entry ?? {})
@@ -94,6 +97,7 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
               </div>
               {spool && <div className="text-ink-3">{[spoolNumber(spool, nameOf), spool.filament.material].filter(Boolean).join(' · ')}</div>}
               <div className="num text-ink-2"><Left spool={spool}>{spoolCount(spool)}</Left>{spool?.remaining_weight != null && ` · ${spoolUsed(spool)}`}</div>
+              <div className="mt-1 flex flex-wrap gap-1 empty:hidden"><MeasuredChips here={here} filament={spool?.filament.external_id ?? slot?.filamentId} missing /></div>
             </div>
           </div>
           {spool && fields && (

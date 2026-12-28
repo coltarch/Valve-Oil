@@ -37,7 +37,8 @@
     "flow": "Flow {{pct}}%",
     "printing": "Printing",
     "slicer": "Slicer",
-    "print_again": "Print again"
+    "print_again": "Print again",
+    "measured_pa": "Measured PA"
   },
   "runout": {
     "title": "{{slot}} ran out",
@@ -170,6 +171,10 @@
     "title": "Tune",
     "z_step": "Z offset step",
     "flow": "Flow",
+    "flow_slowed": "Slowed to {{flow}} mm³/s",
+    "flow_let": "Don't limit",
+    "flow_hold": "Limit to {{flow}} mm³/s",
+    "flow_off": "No limit until this print ends",
     "z_offset": "Z offset",
     "aux_fan": "Aux fan",
     "exhaust_fan": "Exhaust fan",

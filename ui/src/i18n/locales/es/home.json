@@ -37,7 +37,8 @@
     "flow": "Flujo {{pct}}%",
     "printing": "Impresión",
     "slicer": "Slicer",
-    "print_again": "Imprimir de nuevo"
+    "print_again": "Imprimir de nuevo",
+    "measured_pa": "PA medido"
   },
   "runout": {
     "title": "{{slot}} se quedó sin filamento",
@@ -170,6 +171,10 @@
     "title": "Afinar",
     "z_step": "Paso de offset Z",
     "flow": "Flujo",
+    "flow_slowed": "Reducido a {{flow}} mm³/s",
+    "flow_let": "No limitar",
+    "flow_hold": "Limitar a {{flow}} mm³/s",
+    "flow_off": "Sin límite hasta que termine esta impresión",
     "z_offset": "Offset Z",
     "aux_fan": "Ventilador aux.",
     "exhaust_fan": "Ventilador de extracción",

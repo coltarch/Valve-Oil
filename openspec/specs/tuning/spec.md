@@ -3,7 +3,7 @@
 ## Purpose
 
 Calibrations that measure the printer and tune it: Shake&Tune, phase correction, the live accelerometer, resonance
-sweeps, and the Tune page.
+sweeps, a filament's pressure advance and max flow, and the Tune page.
 
 ## Requirements
 
@@ -819,3 +819,50 @@ During a corrected print, filament changes, pauses, parking, the cutter and the 
 #### Scenario: Part at the bed's edge
 - **WHEN** the correction would take a move at the bed's edge past the printer's travel
 - **THEN** the nozzle goes to the end of the travel, and the print doesn't stop
+
+### Requirement: A filament is measured at the waste chute
+On a printer whose toolhead firmware sends every load cell reading, Valve Oil UI and the VO screen SHALL each measure the loaded filament's pressure advance, and its max flow, at a nozzle temperature the operator chooses. The other printers SHALL NOT offer it.
+
+#### Scenario: Pressure advance measured
+- **WHEN** the operator measures the loaded filament and the force follows the extruder
+- **THEN** the pressure advance for each flow is saved for that filament, and both UIs draw it
+
+### Requirement: Measuring a filament is safe and leaves the printer as it was
+A measurement SHALL extrude only at the waste chute, home only X and Y, never move Z, leave the bed and chamber heaters alone, and stop raising the flow at the force limit on the nozzle. It SHALL be refused while a print runs or is paused, while filament dries on the bed, and when the printer doesn't know which filament is loaded.
+
+#### Scenario: Measurement stopped or failed
+- **WHEN** the operator stops a measurement, the extruder slips at low flows, or the load cell stops answering
+- **THEN** both UIs say why, an earlier result stays, and the nozzle heater is off with the speed limits, pressure advance, and G-code state as they were
+
+#### Scenario: The force limit ends a max flow measurement
+- **WHEN** the filament presses as hard as allowed while the hotend still keeps up
+- **THEN** the result is the highest flow that held, marked as at least that much
+
+### Requirement: What was measured belongs to a filament and a printer
+A result SHALL be used for every spool of its filament on the printer that measured it, and SHALL NOT be shared with paired printers. It SHALL outlast restarts and updates, follow its filament to a new ID, and never pass to another filament that takes the ID. Removing it SHALL remove both the pressure advance and the max flow.
+
+#### Scenario: The ID now belongs to another filament
+- **WHEN** a filament that was never measured has the ID a measured one had
+- **THEN** its prints use the print file's pressure advance and aren't slowed
+
+### Requirement: Prints use the loaded filament's measured pressure advance
+While a measured filament is loaded, the printer SHALL use its measured pressure advance at every flow and ignore the print file's values. It SHALL change over with the filament, before the print goes on. Both UIs SHALL say whether the measured or the print file's pressure advance is in use. The operator SHALL be able to go back to the print file's until the print is over.
+
+#### Scenario: Tool change to a filament that wasn't measured
+- **WHEN** a print changes from a measured filament to one that wasn't
+- **THEN** the print file's pressure advance is used from there on
+
+#### Scenario: Slicer's pressure advance test
+- **WHEN** a slicer's pressure advance test prints with a measured filament
+- **THEN** it prints with its own values
+
+### Requirement: Prints are held to the loaded filament's max flow
+While a filament whose measurement found its max flow is loaded, a printing move that would push more SHALL slow down to it, in any print file. Its path and acceleration SHALL NOT change, no move SHALL get faster, and moves that only extrude or retract SHALL NOT change. A result that is only a lower bound SHALL slow nothing, and neither SHALL any result during a measurement or a slicer's pressure advance or max flow test. Both UIs SHALL show the limit and when it slows the print.
+
+#### Scenario: Limit turned off for a print
+- **WHEN** the operator turns the limit off during a print
+- **THEN** the print goes at its own speed through pauses and filament changes until it ends, is cancelled, or Klipper restarts, or the operator turns the limit on again
+
+#### Scenario: Next print
+- **WHEN** a print starts after one that ran with the limit off
+- **THEN** it is held to the loaded filament's max flow

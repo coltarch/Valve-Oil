@@ -584,14 +584,19 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
     }
     // Bed screws, beside the step's button, between prints where the printer has a tool for them.
     let bed_screws = super::bed_screws::available(s) && !s.printer.job_active() && !busy(view);
+    let mut x = area.x;
     if bed_screws {
-        super::bed_screws::entry(ui, area.x, area.bottom() - 6.0);
+        x = super::bed_screws::entry(ui, x, area.bottom() - 6.0) + 10.0;
+    }
+    let filament = super::filament_measure::available(s) && !s.printer.job_active() && !busy(view);
+    if filament {
+        super::filament_measure::entry(ui, x, area.bottom() - 6.0);
     }
     if let Some(reason) = blocked(s, current).filter(|_| !busy(view) && current != Step::ZOffset) {
         widgets::text(
             ui,
             area.x,
-            area.bottom() - if bed_screws { 76.0 } else { 28.0 },
+            area.bottom() - if bed_screws || filament { 76.0 } else { 28.0 },
             16.0,
             ui.tr(reason),
             TextStyle::new(12.0, CONTROL),

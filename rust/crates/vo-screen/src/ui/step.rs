@@ -48,6 +48,8 @@ pub enum Step {
     Image { image: Rc<Image>, x: i32, y: i32, clip: Rect, radii: [f32; 4], opacity: f32 },
     /// A line through points, `width` wide, solid or dashed (on, off).
     Polyline { points: Rc<[(f32, f32)]>, color: Color, width: f32, dash: Option<(f32, f32)> },
+    /// The area under a line through points, each right of the one before, down to `floor`, fading towards it.
+    Fade { points: Rc<[(f32, f32)]>, floor: f32, color: Color },
     /// A circle, filled and/or stroked (color, width, dash).
     Circle { cx: f32, cy: f32, r: f32, fill: Option<Color>, stroke: Option<(Color, f32, Option<(f32, f32)>)> },
     /// A filament spool as VO UI's `SpoolGlyph` draws it.
@@ -180,6 +182,14 @@ impl Step {
                     hash_f32(*b, h);
                 }
             }
+            Step::Fade { points, floor, color } => {
+                for (x, y) in points.iter() {
+                    hash_f32(*x, h);
+                    hash_f32(*y, h);
+                }
+                hash_f32(*floor, h);
+                hash_color(color, h);
+            }
             Step::Circle { cx, cy, r, fill, stroke } => {
                 [*cx, *cy, *r].iter().for_each(|v| hash_f32(*v, h));
                 fill.hash(h);
@@ -250,6 +260,11 @@ impl Step {
                     return IRect::default();
                 }
                 Rect::new(x0, y0, x1 - x0, y1 - y0).inset(-width).outer().grow(1)
+            }
+            Step::Fade { points, floor, .. } => {
+                let (Some(first), Some(last)) = (points.first(), points.last()) else { return IRect::default() };
+                let top = points.iter().fold(*floor, |top, p| top.min(p.1));
+                Rect::new(first.0, top, last.0 - first.0, floor - top).outer()
             }
             Step::Circle { cx, cy, r, stroke, .. } => {
                 let w = stroke.map_or(0.0, |(_, w, _)| w);
@@ -402,6 +417,9 @@ impl Step {
                 width: stroke(*width),
                 dash: dash(*d),
             },
+            Step::Fade { points, floor, color } => {
+                Step::Fade { points: points.iter().map(point).collect(), floor: scale.y(*floor), color: *color }
+            }
             Step::Circle { cx, cy, r, fill, stroke: o } => {
                 Step::Circle { cx: scale.x(*cx), cy: scale.y(*cy), r: scale.len(*r), fill: *fill, stroke: outline(*o) }
             }
@@ -463,6 +481,7 @@ impl Step {
             Step::Image { image, x, y, clip, radii, opacity } => c.image(image, *x, *y, *clip, *radii, *opacity),
             // Sparklines move every few seconds, so a cached layer would mostly be drawn and thrown away.
             Step::Polyline { points, color, width, dash } => c.polyline(points, *width, *color, *dash),
+            Step::Fade { points, floor, color } => c.fade_under(points, *floor, *color),
             Step::Circle { cx, cy, r, fill, stroke } => c.circle(*cx, *cy, *r, *fill, *stroke),
             Step::Spool(s) => {
                 // Kept by its look and where it sits inside a pixel, not where it is: a scrolling column of spools
@@ -725,6 +744,7 @@ mod tests {
                 opacity: 1.0,
             },
             Step::Polyline { points: points.clone(), color: Color::WHITE, width: 2.0, dash: Some((4.0, 4.0)) },
+            Step::Fade { points: points.clone(), floor: 60.0, color: Color::WHITE },
             Step::Circle {
                 cx: 200.0,
                 cy: 100.0,

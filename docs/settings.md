@@ -102,6 +102,10 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_PHASE_CORRECTION_ENABLE`, `VO_PHASE_CORRECTION_DISABLE`, `VO_PHASE_CORRECTION_RESTORE`, `VO_PHASE_CORRECTION_STOP`, `VO_PHASE_CORRECTION_STATUS`](tools.md#phase-correction) | Switches phase correction on or off, goes back to the previous calibration, stops a measurement, or says whether each motor is corrected. |
 | [`SHAPER_CALIBRATE`, `TEST_RESONANCES` with `SWEEPING_PERIOD=`, `SWEEPING_ACCEL=`, `ACCEL_PER_HZ=`](tools.md#input-shaper-calibration) | Klipper's resonance test settings for one run. `SWEEPING_PERIOD=0` runs QIDI's test. |
 | [`VO_SKEW_PROFILE SAVE= [XY=] [XZ=] [YZ=]`, `VO_SKEW_PROFILE USE=`, `VO_SKEW_PROFILE OFF=1`, `VO_SKEW_PROFILE REMOVE=`](tools.md#skew-correction) | Saves a skew profile from a calculator's `SET_SKEW` lengths and chooses it, chooses a saved one, turns skew correction off, or removes a profile. |
+| [`VO_PRESSURE_CURVE_CALIBRATE TEMP=`](tools.md#pressure-advance) | Measures the loaded filament's pressure advance at a nozzle temperature and keeps it for that filament. |
+| [`VO_MAX_FLOW_CALIBRATE TEMP=`](tools.md#max-flow) | Measures the highest flow the hotend keeps up with for the loaded filament at a nozzle temperature. |
+| [`VO_MAX_FLOW_LIMIT ENABLE=`](tools.md#max-flow) | `0` lets the print that runs go over the loaded filament's max flow until it ends, and `1` holds it to the max flow again. |
+| [`VO_PRESSURE_CURVE_REMOVE FILAMENT=`](tools.md#pressure-advance) | Removes what was measured of a filament. |
 | [`SAVE_CONFIG RESTART=0`](tools.md#saving-without-a-restart) | Saves calibration results to `printer.cfg` without restarting Klipper. |
 | [`RELOAD_GCODE_MACROS`](tools.md#reloading-macros) | Puts macros you edited into use without restarting Klipper. Valve Oil's Klipper only. |
 

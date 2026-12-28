@@ -58,6 +58,8 @@
 //!
 //! Settings → Calibration → Bed screws goes in `view.bed_screws` (see `screens::bed_screws::from_fixture`), and its
 //! questions are `view.dialog` `bed_screws_check` and `bed_screws_by_hand`.
+//! Settings → Calibration → Filament goes in `view.filament_measure`, and its questions are `view.dialog`
+//! `measure_advance`, `measure_flow`, and `measure_remove`.
 //!
 //! The pairing service's state goes in `peers`, as it answers `state`, `false` or nothing for one that's stopped, and
 //! `view.peers` opens Settings → Network's Paired printers page (see `screens::peers::from_fixture`), with the items that
@@ -70,6 +72,7 @@ use crate::data::job::{FileMeta, PastJob};
 use crate::data::spool_library::{Place, SpoolPages, Waiting};
 use crate::data::state::{BoxSent, Spool, SpoolList, State, Thumb};
 use crate::data::thumbs;
+use crate::screens::filament_measure;
 use crate::screens::files::{FilesView, Layout};
 use crate::screens::print_flow::{Knob, Overlay, Page, PauseDraft, Pending, PrintView, SlipPage, Z_STEP};
 use crate::screens::print_setup::{self, Setup};
@@ -217,6 +220,13 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         Some("resume_print") => Some(Dialog::ResumePrint),
         Some("discard_print") => Some(Dialog::DiscardPrint),
         Some("dry_bed") => Some(Dialog::DryBed),
+        Some("measure_advance") => {
+            Some(Dialog::FilamentMeasure(filament_measure::Ask::Measure(filament_measure::Kind::Advance)))
+        }
+        Some("measure_flow") => {
+            Some(Dialog::FilamentMeasure(filament_measure::Ask::Measure(filament_measure::Kind::Flow)))
+        }
+        Some("measure_remove") => Some(Dialog::FilamentMeasure(filament_measure::Ask::Remove)),
         Some("bed_screws_check") => Some(Dialog::BedScrews(crate::screens::bed_screws::Ask::Check)),
         _ => None,
     };
