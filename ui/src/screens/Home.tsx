@@ -10,6 +10,7 @@ import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'
 import { RunoutContinue } from '../components/printing/RunoutContinue'
 import { PauseReason } from '../components/printing/PauseReason'
+import { MeasuringFilament } from '../components/printing/MeasuringFilament'
 import { StartStages } from '../components/printing/StartStages'
 import { StartSpoolChoice } from '../components/printing/StartSpoolChoice'
 import { DryRunning, Stat } from '../components/home-deck/BedDry'
@@ -208,6 +209,7 @@ export function JobCard({ queue = null }: { queue?: PrintQueue | null }) {
       </div>}
       {!finished ? (
         <>
+          <MeasuringFilament />
           {stages ? (
             <StartStages stages={stages} />
           ) : (

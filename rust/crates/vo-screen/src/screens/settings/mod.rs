@@ -329,6 +329,8 @@ pub enum Act {
     MeasureZOffset(bool),
     /// Pause print start when the Z offset can't be measured.
     MeasureZOffsetPause(bool),
+    /// Measure a filament the first time a print uses it.
+    MeasureNewFilaments(bool),
     /// Polar cooler attached.
     PolarCoolerAttached(bool),
     /// What a Box slot runout does.

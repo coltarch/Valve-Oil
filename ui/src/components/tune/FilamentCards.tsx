@@ -16,18 +16,9 @@ import { CurveChart, CurveSpark } from './CurveChart'
 import { paAt, sampleFlows } from './curve-math'
 import { ForceChart } from './ForceChart'
 import { HelpTip } from './HelpTip'
-import { MEASURE_STOP_METHOD, MEASURE_TEMP, measureCommand, measureStatus, removeMeasured, type Measured, type MeasuredFilament, type MeasureKind, type MeasureStage, type MeasureStatus } from './filament-measure'
+import { KIND_TEXT, MEASURE_STOP_METHOD, MEASURE_TEMP, measureCommand, measureStatus, removeMeasured, STAGE_TEXT, type Measured, type MeasuredFilament, type MeasureKind, type MeasureStatus } from './filament-measure'
 import { flowText } from './MeasuredChips'
 
-const STAGES: Record<MeasureStage, MessageKey> = {
-  homing: 'tune.full.homing',
-  heating: 'tune.filament.heating',
-  settling: 'tune.filament.settling',
-  measuring: 'tune.filament.measuring',
-  analyzing: 'tune.filament.analyzing',
-  finishing: 'tune.filament.finishing',
-}
-const TITLES: Record<MeasureKind, MessageKey> = { advance: 'tune.help.pressure_advance.title', flow: 'tune.help.max_flow.title' }
 const CONFIRMS: Record<MeasureKind, MessageKey> = { advance: 'tune.filament.confirm_advance', flow: 'tune.filament.confirm_flow' }
 const HELP = { advance: 'pressure_advance', flow: 'max_flow' } as const
 
@@ -89,7 +80,7 @@ function Running({ status }: { status: MeasureStatus }) {
       <div className="flex min-h-[52px] flex-wrap items-center gap-x-3.5 gap-y-1.5">
         <span className="flex min-w-[150px] flex-1 items-center gap-2.5">
           <Spinner size={18} />
-          <span className="shimmer min-w-0 text-[20px] font-bold tracking-tight">{t(STAGES[stage ?? 'measuring'])}</span>
+          <span className="shimmer min-w-0 text-[20px] font-bold tracking-tight">{t(STAGE_TEXT[stage ?? 'measuring'])}</span>
         </span>
         <NozzleTemp />
         <button className="btn btn-sm btn-danger" disabled={stopping} onClick={stop}>
@@ -108,7 +99,7 @@ function Running({ status }: { status: MeasureStatus }) {
 function Panel({ kind, status, pill, own, disabled, onStart, children }: { kind: MeasureKind; status: MeasureStatus; pill: ReactNode; own: Measured | null; disabled: boolean; onStart: (() => void) | null; children: ReactNode }) {
   const running = status.running && status.kind === kind
   return (
-    <Card className="flex flex-col" title={t(TITLES[kind])} help={<HelpTip topic={HELP[kind]} />} aside={!running && pill}>
+    <Card className="flex flex-col" title={t(KIND_TEXT[kind])} help={<HelpTip topic={HELP[kind]} />} aside={!running && pill}>
       <div className="flex flex-1 flex-col gap-3.5">
         {running ? <Running status={status} /> : children}
         {!running && (own || onStart) && (

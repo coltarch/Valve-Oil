@@ -246,25 +246,27 @@ pub fn status_line(s: &State) -> String {
     match job.state {
         JobState::Printing if p.status.contains_key("vo_start_stages") => {
             let stages = crate::data::start_stages::read(p).unwrap_or_default();
-            match stages.iter().find(|st| st.state == crate::data::start_stages::StageState::Now) {
-                Some(now) => match s.language() {
+            // Its own name, since a filament's would lose its capitals here.
+            let now = stages.iter().find(|st| st.state == crate::data::start_stages::StageState::Now);
+            match now.map(|now| crate::data::start_stages::label(&now.name, s.language())) {
+                Some(stage) => match s.language() {
                     crate::data::i18n::Language::Hungarian => {
-                        format!("Indítás · {}", now.label(s.language()).to_lowercase())
+                        format!("Indítás · {}", stage.to_lowercase())
                     }
                     crate::data::i18n::Language::English => {
-                        format!("Starting · {}", now.label(s.language()).to_lowercase())
+                        format!("Starting · {}", stage.to_lowercase())
                     }
                     crate::data::i18n::Language::French => {
-                        format!("Démarrage · {}", now.label(s.language()).to_lowercase())
+                        format!("Démarrage · {}", stage.to_lowercase())
                     }
                     crate::data::i18n::Language::Russian => {
-                        format!("Запуск · {}", now.label(s.language()).to_lowercase())
+                        format!("Запуск · {}", stage.to_lowercase())
                     }
                     crate::data::i18n::Language::Chinese => {
-                        format!("启动中 · {}", now.label(s.language()).to_lowercase())
+                        format!("启动中 · {}", stage.to_lowercase())
                     }
                     crate::data::i18n::Language::Japanese => {
-                        format!("開始中 · {}", now.label(s.language()).to_lowercase())
+                        format!("開始中 · {}", stage.to_lowercase())
                     }
                 },
                 None if !stages.is_empty() => crate::data::i18n::text(s.language(), "Starting").into(),
