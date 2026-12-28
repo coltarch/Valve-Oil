@@ -9,11 +9,17 @@
 #
 # A schedule holds the file, its start time, and the choices the print
 # dialog makes for one print: each tool's Box slot (16 is the external
-# spool), the bed mesh, and the polar cooler. At the start time it sends what
-# the dialog sends when Start is pressed, in one script: the slots' SAVE_VARIABLE
-# lines, VO_PRINT_CHOICE, and SDCARD_PRINT_FILE. vo_print_guard holds that
-# start to the rules every print start follows, so it doesn't start while the
-# installer runs, filament dries on the bed, or a probe offset reset waits.
+# spool), the bed mesh, and the polar cooler. At the start time it does what
+# Start in the dialog does: the slots' SAVE_VARIABLE lines, VO_PRINT_CHOICE, and
+# SDCARD_PRINT_FILE. vo_print_guard holds that start to the rules every print
+# start follows, so it doesn't start while the installer runs, filament dries on
+# the bed, or a probe offset reset waits.
+#
+# QIDI's virtual_sdcard opens every print from printer_data/.cache by its bare
+# name, never from gcodes. For Start, Moonraker empties .cache, copies the file
+# there, and names a 3MF's plate (moonraker_klippy_apis.py), so the schedule does
+# the same first. Without it the file isn't there, or an older one of that name
+# prints.
 #
 # There is one schedule at a time, and a new one replaces it. It is refused
 # while a print runs, is paused, or QIDI extracts a 3MF, and for a time that
@@ -38,7 +44,10 @@
 
 import logging
 import os
+import shutil
 import time
+import xml.etree.ElementTree
+import zipfile
 
 # How far ahead a print may be scheduled, seconds.
 MAX_AHEAD = 7 * 24 * 3600.
@@ -51,6 +60,9 @@ LONGEST_WAIT = 60.
 VARIABLE = "vo_print_schedule"
 NOTICE_VARIABLE = "vo_print_schedule_notice"
 EXTERNAL_SLOT = 16
+# Copied between pauses, as virtual_sdcard extracts a 3MF, so a slow write
+# doesn't hold up Klipper.
+COPY_SIZE = 256 * 1024
 RUNNING = ("printing", "paused", "extracting")
 # print_stats states a print leaves when it starts.
 IDLE = ("standby", "complete", "cancelled", "error")
@@ -64,6 +76,20 @@ def _quoted(value):
     """Always quoted, so Klipper reads a name such as 1e5 or one with spaces
     as the text it is (print-choice.ts)."""
     return '"%s"' % (value.replace("\\", "\\\\").replace('"', '\\"'),)
+
+
+def _plate(path):
+    """The plate a 3MF was sliced from, as Moonraker's start reads it."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            root = xml.etree.ElementTree.fromstring(
+                archive.read("Metadata/slice_info.config"))
+        for item in root.iter("metadata"):
+            if item.get("key") == "index":
+                return max(1, int(item.get("value", "1")))
+    except Exception as e:
+        logging.info("vo_print_schedule: no plate read from %s: %s", path, e)
+    return 1
 
 
 def _slots(text):
@@ -111,9 +137,10 @@ class PrintSchedule:
         self.print_stats = None
         self.schedule = None
         self.notice = None
-        # While the schedule's own start runs, and whether it started a print.
+        # While the schedule's own start runs.
         self.starting = False
-        self.started = False
+        # The file, size, and time of the copy the schedule last put in .cache.
+        self.copied = None
         self.last_error = ""
         # vo-actor: the scheduled start time, with no print running, paused,
         # or extracting since any print start drops the schedule; starts the
@@ -192,7 +219,6 @@ class PrintSchedule:
         if new not in ("printing", "extracting") or old not in IDLE:
             return
         if self.starting:
-            self.started = True
             return
         if self.notice is not None:
             self._set_notice(None)
@@ -205,6 +231,62 @@ class PrintSchedule:
                 "notice": self.notice}
 
     # ------------------------------------------------------------- start
+    def _source(self, schedule):
+        sdcard = self.printer.lookup_object("virtual_sdcard")
+        return os.path.join(sdcard.sdcard_dirname, schedule["file"])
+
+    def _fill_cache(self, source):
+        """Leave a copy of the file alone in .cache, where virtual_sdcard opens
+        it and QIDI's power-loss resume prints whichever file is first."""
+        cache = self.printer.lookup_object("virtual_sdcard").cache_dir
+        target = os.path.join(cache, os.path.basename(source))
+        if not os.path.isfile(source):
+            raise self.printer.command_error(
+                "No file named %s." % (self.schedule["file"],))
+        info = os.stat(source)
+        os.makedirs(cache, exist_ok=True)
+        copied = (source, info.st_size, info.st_mtime_ns)
+        if self.copied == copied \
+                and os.listdir(cache) == [os.path.basename(source)]:
+            # Copied for a start that was then refused.
+            cached = os.stat(target)
+            if (cached.st_size, cached.st_mtime_ns) == copied[1:]:
+                return
+        self.copied = None
+        for name in os.listdir(cache):
+            path = os.path.join(cache, name)
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+        if info.st_size >= shutil.disk_usage(cache).free:
+            raise self.printer.command_error(
+                "The printer's disk is too full to print this file.")
+        with open(source, "rb") as original, open(target, "wb") as copy:
+            while True:
+                data = original.read(COPY_SIZE)
+                if not data:
+                    break
+                copy.write(data)
+                self.reactor.pause(self.reactor.monotonic() + .001)
+        shutil.copystat(source, target)
+        self.copied = copied
+
+    def _start(self, schedule):
+        """Start the print, or raise why it can't. Nothing else starts one
+        while its file is copied, since the G-code lock is held. False when
+        the schedule or the printer changed while this waited for the lock."""
+        with self.gcode.get_mutex():
+            if self.schedule is not schedule or self._state() in RUNNING:
+                return False
+            self.starting = True
+            try:
+                self._fill_cache(self._source(schedule))
+                self.gcode.run_script_from_command(self._script(schedule))
+            finally:
+                self.starting = False
+        return True
+
     def _script(self, schedule):
         # QIDI's tool map, value_t<tool>, as the print dialog saves it.
         script = ["SAVE_VARIABLE VARIABLE=%s VALUE=\"'slot%d'\""
@@ -218,9 +300,11 @@ class PrintSchedule:
         if words:
             script.append("VO_PRINT_CHOICE FILE=%s %s" % (
                 _quoted(schedule["file"]), " ".join(words)))
-        script.append("SDCARD_PRINT_FILE FILENAME=%s"
-                      % _quoted(schedule["file"]))
-        return "\n".join(script), bool(words)
+        start = "SDCARD_PRINT_FILE FILENAME=%s" % _quoted(schedule["file"])
+        if schedule["file"].lower().endswith(".3mf"):
+            start += " PLATEINDEX=%d" % _plate(self._source(schedule))
+        script.append(start)
+        return "\n".join(script)
 
     def _check(self, eventtime):
         schedule = self.schedule
@@ -237,18 +321,17 @@ class PrintSchedule:
             return self.reactor.NEVER
         if self.printer.is_shutdown() or self._state() in RUNNING:
             return eventtime + RETRY
-        script, choice = self._script(schedule)
         logging.info("vo_print_schedule: starting %s", schedule["file"])
-        self.starting, self.started = True, False
         try:
-            self.gcode.run_script(script)
+            if not self._start(schedule):
+                return self.reactor.NOW if self.schedule else self.reactor.NEVER
         except Exception as e:
             error = str(e)
         else:
             error = ""
-        finally:
-            self.starting = False
-        if self.started or not error:
+        # A 3MF reads as extracting before it's opened, so only a print that
+        # still runs counts as started.
+        if not error or self._state() in RUNNING:
             if self.notice is not None:
                 self._set_notice(None)
             self._clear()
@@ -256,7 +339,8 @@ class PrintSchedule:
         logging.info("vo_print_schedule: %s didn't start: %s",
                      schedule["file"], error)
         self.last_error = error
-        if choice:
+        if schedule["mesh_profile"] is not None \
+                or schedule["polar_cooler"] is not None:
             try:
                 self.gcode.run_script("VO_PRINT_CHOICE CLEAR=1")
             except Exception:
