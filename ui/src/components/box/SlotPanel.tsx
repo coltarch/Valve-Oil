@@ -3,9 +3,10 @@
 // with Clear Tangled, and doesn't load until it's cleared. A slot on a Box left out until it has the Valve Oil Box
 // firmware shows no Load or tag buttons; the printer warning above every screen says why.
 // The external spool shows what the USB spool tag reader last did while one is plugged in. While spools are kept on the
-// printer, what's used from the slot's spool or left on it opens the spool's page.
+// printer, what's used from the slot's spool or left on it opens the spool's page. What this printer measured of the
+// filament shows with Clear.
 import { lazy, Suspense, useState } from 'react'
-import { ArrowDown, ArrowUp, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Flame, Nfc, Pencil, RefreshCw, Tag } from 'lucide-react'
 import { Spool } from '../Spool'
 import { Notice } from '../ui'
 import { SLOT_SPOOL } from './BoxUnits'
@@ -22,6 +23,9 @@ import { brandedName } from './filament-choices'
 import { SlotSpool } from '../spoolman/SlotSpool'
 import { useSlotSpool } from '../spoolman/library-store'
 import { useSlotLeft } from '../spoolman/slot-left'
+import { ClearMeasured } from '../tune/ClearMeasured'
+import { MeasuredChips } from '../tune/MeasuredChips'
+import { useMeasuredHere } from '../tune/use-measured'
 import { t } from '../../i18n'
 import { record } from '../../lib/json'
 
@@ -99,14 +103,14 @@ function TagReaderRow() {
   )
 }
 
-/** Load or Unload, Eject, and Cut, as fit where the slot's filament is, and In/Out. */
+/** Load or Unload, Eject, and Cut, as fit where the slot's filament is, and Pull back and Feed, which point as the filament path above does. */
 function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const a = slotActions(box, slot)
   const ready = usePrinter((s) => s.conn === 'open' && s.klippy === 'ready')
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
   const shown = shownButtons(box, slot)
   const loads = shown.load || shown.unload
-  const jogs = box.canJog && isBox
+  const jogs = box.canJog && isBox && box.printState !== 'printing'
   const row = loads || shown.eject || shown.cut || jogs
   return (
     <div className={a.rfidHint ? 'mt-1' : row ? 'mt-3.5' : ''}>
@@ -128,11 +132,11 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
           )}
           {jogs && (
             <span className="inline-flex">
-              <button className="btn btn-sm rounded-r-none! px-2!" disabled={!a.jog} onClick={() => send(boxCommands.jog(slot.index, JOG))} title={t('box.slot.jog_in_title', { mm: JOG })} aria-label={t('box.slot.jog_in_title', { mm: JOG })}>
-                <ArrowUp size={14} /> {t('box.slot.jog_in')}
+              <button className="btn btn-sm rounded-r-none! px-2!" disabled={!a.jog} onClick={() => send(boxCommands.jog(slot.index, -JOG))} title={t('box.slot.jog_out_title', { mm: JOG })} aria-label={t('box.slot.jog_out_title', { mm: JOG })}>
+                <ArrowLeft size={14} /> {t('box.slot.jog_out')}
               </button>
-              <button className="btn btn-sm ml-px rounded-l-none! px-2!" disabled={!a.jog} onClick={() => send(boxCommands.jog(slot.index, -JOG))} title={t('box.slot.jog_out_title', { mm: JOG })} aria-label={t('box.slot.jog_out_title', { mm: JOG })}>
-                <ArrowDown size={14} /> {t('box.slot.jog_out')}
+              <button className="btn btn-sm ml-px rounded-l-none! px-2!" disabled={!a.jog} onClick={() => send(boxCommands.jog(slot.index, JOG))} title={t('box.slot.jog_in_title', { mm: JOG })} aria-label={t('box.slot.jog_in_title', { mm: JOG })}>
+                {t('box.slot.jog_in')} <ArrowRight size={14} />
               </button>
             </span>
           )}
@@ -158,6 +162,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
   const { order, candidates, offered } = backupSource(status, slot.index)
   const backups = order.length ? `${t('box.backups.title')} · ${order.map(qidiBoxSlotLabel).join(' → ')}` : null
   const isBox = slot.index !== QIDI_BOX_EXTERNAL_SLOT
+  const here = useMeasuredHere()
   // The external spool while its filament isn't at the toolhead: an empty spool and its saved filament dimmed.
   const idle = externalIdle(box, slot)
   const name = slot.name ?? slot.type
@@ -209,6 +214,12 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
               {d.text}
             </span>
           ))}
+        </div>
+      )}
+      {slot.present && !idle && here.of(slot.filamentId) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <MeasuredChips here={here} filament={slot.filamentId} missing={false} />
+          <ClearMeasured here={here} filament={slot.filamentId} />
         </div>
       )}
       {!isBox && <TagReaderRow />}

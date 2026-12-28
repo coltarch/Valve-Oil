@@ -320,7 +320,7 @@ The printer can also measure the highest flow the hotend keeps up with for a fil
 
 A result with **≥** ended because the filament pressed as hard as the printer allows, while the hotend still kept up. The real limit is higher, so prints aren't slowed to it. Printing hotter lets the printer measure further.
 
-Like the pressure advance, the result belongs to the filament and to the printer that measured it. **Remove**, on the filament under **Measured on this printer**, removes both.
+Like the pressure advance, the result belongs to the filament and to the printer that measured it. **Remove**, on the filament under **Measured on this printer**, removes both. So does **Clear** on the Box card's slot or a spool's page in Valve Oil UI, and on a spool's page on the VO screen, for every spool of that filament.
 
 It takes about 5 minutes and 2 g of filament, and needs the same [toolhead firmware](firmware.md) as pressure advance. Measure again for another temperature or nozzle.
 
