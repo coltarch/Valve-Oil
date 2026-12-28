@@ -189,8 +189,19 @@ While a Box slot's filament is at the toolhead, its Box SHALL feed it whenever t
 - **WHEN** the Box firmware answers that it can't plan the push it was set up with
 - **THEN** `klippy.log` names the Box, the slot, and the push, and Valve Oil sets it up again with a slightly higher acceleration until the Box takes it
 
+### Requirement: Retracting by hand
+With a Box slot's filament at the toolhead and no print printing, a retract from Valve Oil UI or the VO screen SHALL pull the slot back as far as the extruder and at the same speed and acceleration, held to what both motors take. With no Box slot loaded, it SHALL retract the extruder alone. It SHALL move neither with the nozzle too cold to extrude.
+
+#### Scenario: Retract with a Box slot loaded
+- **WHEN** an operator retracts 50 mm with a Box slot loaded, between prints or while a print is paused
+- **THEN** the extruder and the slot's motor both pull the filament back 50 mm, together
+
+#### Scenario: Retract with the external spool loaded
+- **WHEN** an operator retracts with the external spool's filament at the toolhead
+- **THEN** only the extruder turns
+
 ### Requirement: A Box that can't feed
-When eight pushes in a row end with the buffer switch still asking, Valve Oil SHALL stop the feed until the buffer is full, a print starts or resumes, or a load. While printing with filament at the slot's inlet it SHALL pause the print as a tangled spool of the slot it fed with `QDE_004_013`. With the inlet clear, the tail has left the slot's drive, so it SHALL not pause and SHALL let the toolhead sensor take the runout. With no print running it SHALL only stop.
+When eight pushes in a row end with the buffer switch still asking, Valve Oil SHALL stop the feed until the buffer is full, a print starts or resumes, a load, or a retry. While printing with filament at the slot's inlet it SHALL pause the print as a tangled spool of the slot it fed with `QDE_004_013`. With the inlet clear, the tail has left the slot's drive, so it SHALL not pause and SHALL let the toolhead sensor take the runout. With no print running it SHALL only stop.
 
 #### Scenario: A tangled spool
 - **WHEN** a spool tangles and the Box can't pull filament from it, with filament at the slot's inlet
@@ -199,6 +210,11 @@ When eight pushes in a row end with the buffer switch still asking, Valve Oil SH
 #### Scenario: The tail leaves the slot's drive
 - **WHEN** the slot's inlet has cleared and eight pushes then leave the buffer asking
 - **THEN** the feed stops without a pause, and the print carries on with the tail in the tube until the toolhead sensor runs out
+
+#### Scenario: A spool caught with no print running
+- **WHEN** an operator extrudes from a loaded slot whose spool can't turn, between prints or while a print is paused
+- **THEN** after eight pushes the feed stops, and the console names the slot and says to check its spool and run `VO_BOX_FEED_RETRY`
+- **AND** `VO_BOX_FEED_RETRY` has the Box feed the slot again
 
 #### Scenario: Every push rejected
 - **WHEN** the Box still rejects the push after every correction

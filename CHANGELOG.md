@@ -37,7 +37,12 @@
 - The Smart 5 now notices when an X or Y motor loses steps, for example when the toolhead hits a curled part. Slips are written to `klippy.log`. Turn on **Step-loss monitor** under **Settings → Printer** in Valve Oil UI to pause the print when one happens, as on the Max 4. See [X/Y step-loss monitor](docs/tools.md#xy-step-loss-monitor).
 - An update now flashes the Smart 5's mainboard with Valve Oil's firmware, which the step-loss monitor needs. It happens by itself, with Klipper and the touchscreen stopped for about a minute, so keep the printer powered on. Uninstalling puts QIDI's firmware back. See [Mainboard firmware](docs/firmware.md#mainboard-firmware).
 - When a print pauses while it is starting, the VO screen now says why and has **Resume**. Before, it kept showing the start's steps while the printer beeped.
+- **Retract** in Valve Oil UI and on the VO screen now pulls a loaded QIDI Box slot back as far and as fast as the extruder. Before, only the extruder turned, and the filament had nowhere to go but the Box's buffer. See [Extruding and retracting by hand](docs/qidi-box.md#extruding-and-retracting-by-hand).
+- When the QIDI Box stops feeding the loaded slot while you extrude by hand, Valve Oil UI and the VO screen now say so, with **Try again**. Before, it stopped without a word.
 - When the Z offset can't be measured at print start, Valve Oil UI, the VO screen, and notifications now give the reason. Before, they sent you to the console for it.
+- **Clear** on the QIDI Box card's slot and on a spool's page forgets the pressure advance and max flow the printer measured of that filament, and so does **Clear** on a spool's page on the VO screen.
+- The buttons that move a QIDI Box slot's filament by hand in Valve Oil UI are now **Pull back**, toward the spool, and **Feed**, toward the toolhead. They were **Out** and **In**.
+- The VO screen can now move a QIDI Box slot's filament by hand. Select the slot on the Box tab and press **Jog**.
 - Text on the VO screen is now a size or two larger on every printer. On the Q2, the VO screen now fills the whole touchscreen, with no black bars at the sides. See [issue #815](https://github.com/thelegendtubaguy/valve-oil/issues/815).
 - Lines on the VO screen are now as thick where they are steep as where they are flat. The arrow for a clockwise turn on **Bed screws** no longer has a ragged end, and steep parts of charts no longer have gaps.
 

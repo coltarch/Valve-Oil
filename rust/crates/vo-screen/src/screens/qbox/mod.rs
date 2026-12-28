@@ -9,6 +9,7 @@
 mod backups;
 pub(crate) mod edit;
 mod heater;
+mod jog;
 pub mod library;
 pub(super) mod parts;
 mod slots;
@@ -55,6 +56,8 @@ pub enum Page {
     Heater(HeaterSetup),
     /// A slot's spool.
     Spool(spool::SpoolPage),
+    /// A slot's filament, moved by hand.
+    Jog(usize),
 }
 
 /// A page of choices the filament page's summary opens. Picking one returns to the summary.
@@ -90,7 +93,13 @@ pub enum BoxAction {
     Eject(usize),
     /// Clear a slot's Tangled mark.
     ClearTangled(usize),
+    /// Have the Box feed the loaded slot again.
+    FeedAgain,
     Cut,
+    /// The page that moves this slot's filament by hand.
+    OpenJog(usize),
+    /// Move the slot's filament this many mm, back toward the spool when negative.
+    Jog(usize, i32),
     ReadTag(usize),
     Retry,
     StopFlow,
@@ -241,7 +250,7 @@ pub fn left_out(b: &BoxModel, n: usize) -> Option<&model::LeftOut> {
 
 /// Draw scrolling pages under the rail and top bar.
 pub fn under_frame(v: &BoxView) -> bool {
-    matches!(v.page, Page::Edit(_) | Page::Spool(_) | Page::Backup(_))
+    matches!(v.page, Page::Edit(_) | Page::Spool(_) | Page::Backup(_) | Page::Jog(_))
 }
 
 /// The Box's pages, and the Spools tab, show the view's page.
@@ -260,6 +269,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
             let current = b.ready && backups::source(&s.printer, editor.source).as_ref() == Some(&editor.original);
             backups::draw(ui, &b, editor, current);
         }
+        Page::Jog(i) if b.slot(*i).is_some() => jog::draw(ui, s, &b, b.slot(*i).expect("checked")),
         _ => slots::draw(ui, s, &b, v),
     }
 }
@@ -363,6 +373,9 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             crate::data::i18n::Language::Russian => format!("Нагрев Box {}", h.number),
         }),
         Page::Backup(_) => Some(crate::data::i18n::text(language, "Backups").into()),
+        Page::Jog(i) => {
+            Some(format!("{} · {}", crate::data::qbox::slot_label(*i), crate::data::i18n::text(language, "Jog")))
+        }
     }
 }
 
@@ -473,6 +486,11 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
                 return vec![boxed(a, cmd::eject(&b, i))];
             }
         }
+        BoxAction::FeedAgain => {
+            if b.ready && b.feed_stopped.is_some() {
+                return vec![gcode(cmd::feed_again())];
+            }
+        }
         BoxAction::ClearTangled(i) => {
             if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).clear_tangled) {
                 return vec![gcode(cmd::clear_tangled(i))];
@@ -481,6 +499,17 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         BoxAction::Cut => {
             if b.can_cut && !b.mapping_locked && b.sent.is_none() {
                 return vec![boxed(a, cmd::cut())];
+            }
+        }
+        BoxAction::OpenJog(i) => {
+            if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).jog) {
+                v.selected = Some(i);
+                v.page = Page::Jog(i);
+            }
+        }
+        BoxAction::Jog(i, mm) => {
+            if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).jog) {
+                return vec![gcode(cmd::jog(i, mm))];
             }
         }
         BoxAction::ReadTag(i) => {
@@ -849,9 +878,11 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
                 own.choosing = v["choosing"].as_bool().unwrap_or(false);
                 own.opened = v["opened"].as_u64();
                 own.delete = v["delete"].as_u64();
+                own.clear = v["clear"].as_str().map(String::from);
             }
             view.page = Page::Spool(p);
         }
+        Some("jog") => view.page = Page::Jog(v["slot"].as_u64().unwrap_or(0) as usize),
         Some("heater") => {
             let n = v["box"].as_u64().unwrap_or(1) as usize;
             let mut h = HeaterSetup::open(s, &b, n);

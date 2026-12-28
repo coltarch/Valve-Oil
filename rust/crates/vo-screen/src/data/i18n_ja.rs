@@ -59,6 +59,15 @@ pub fn japanese(source: &str) -> &str {
         "Back Right" => "右奥",
         "Back up your configuration" => "設定をバックアップしてください",
         "Backups" => "バックアップ",
+        "Feed {mm} mm" => "{mm} mm 送る",
+        "Pull back {mm} mm" => "{mm} mm 戻す",
+        "Toward the spool" => "スプール側へ",
+        "Toward the toolhead" => "ツールヘッド側へ",
+        "Clear" => "消去",
+        "Jog" => "手動送り",
+        "Clear the measurements?" => "測定結果を消去しますか？",
+        "Prints with {name} go by the print file until you measure it again." => "もう一度測定するまで、{name} の印刷は印刷ファイルの値を使います。",
+        "PA curve and max flow" => "PA カーブと最大フロー",
         "Base" => "基準",
         "Bed" => "ベッド",
         "Bed is level" => "ベッドは水平です",
@@ -157,6 +166,12 @@ pub fn japanese(source: &str) -> &str {
         "Choose its spool" => "スプールを選択",
         "Choose spool" => "スプールを選択",
         "Cleaning the nozzle" => "ノズルを清掃中",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "スプールが回ることを確認して、Box の「もう一度試す」を押してください。"
+        }
+        "Check that its spool turns freely, then try again." => {
+            "スプールが回ることを確認して、もう一度試してください。"
+        }
         "Clear Tangled" => "絡まりを解除",
         "Clear filters" => "フィルターをクリア",
         "Clock" => "時計",

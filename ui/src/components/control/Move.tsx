@@ -5,6 +5,7 @@ import { ResetButton, NumberInput, Note, jog as jogAxis, send, sendHome, useHome
 import { useJobActive, usePrinting } from '../../state/job'
 import { extrudeGcode, gcode, moveGcode, zAdjustGcode, zEnds } from './gcode'
 import { FlowLimit, PressureCurve, usePressureCurve } from './PressureCurve'
+import { FeedStoppedNotice } from '../box/FeedStoppedNotice'
 import { useHasCommand, useKlippyReady, usePrinter, type PrinterState } from '../../state/printer'
 import { num } from '../../lib/json'
 import { createStore, patcher, useStore } from '../../lib/store'
@@ -33,6 +34,13 @@ const setPref = patcher(prefs)
 
 export function useClientMacro() {
   return usePrinter((s) => (s.objects.includes('gcode_macro _CLIENT_LINEAR_MOVE') ? '_CLIENT_LINEAR_MOVE' : null))
+}
+
+/** The Extrude and Retract buttons' command, for a length that is negative to retract. */
+export function useExtrudeGcode() {
+  const clientMacro = useClientMacro()
+  const boxRetracts = useHasCommand('VO_RETRACT')
+  return (amount: number, rate: number) => extrudeGcode(amount, rate, clientMacro, boxRetracts)
 }
 
 /** Whether any stepper is powered. Printers without stepper_enable status count as on. */
@@ -337,7 +345,7 @@ export function ExtruderCard() {
   const direction = usePrinter((s) => Math.sign((s.status.motion_report?.live_extruder_velocity as number | undefined) ?? 0))
   const printing = usePrinting()
   const klippyReady = useKlippyReady()
-  const clientMacro = useClientMacro()
+  const extrude = useExtrudeGcode()
   const { eLength, eSpeed } = usePrefs()
   const [details, setDetails] = useState(false)
   const ready = ext.can_extrude ?? ext.hot === true
@@ -378,13 +386,14 @@ export function ExtruderCard() {
             </Labeled>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button className="btn" disabled={!klippyReady || !ready || !valid} onClick={() => send(extrudeGcode(-eLength, eSpeed, clientMacro))}>
+            <button className="btn" disabled={!klippyReady || !ready || !valid} onClick={() => send(extrude(-eLength, eSpeed))}>
               <ArrowUp size={14} /> {t('control.extruder.retract')}
             </button>
-            <button className="btn btn-primary" disabled={!klippyReady || !ready || !valid} onClick={() => send(extrudeGcode(eLength, eSpeed, clientMacro))}>
+            <button className="btn btn-primary" disabled={!klippyReady || !ready || !valid} onClick={() => send(extrude(eLength, eSpeed))}>
               <ArrowDown size={14} /> {t('control.extruder.extrude')}
             </button>
           </div>
+          <FeedStoppedNotice className="mt-2.5" />
           {!ready && (
             <div className="mt-2">
               <Note tone="info">

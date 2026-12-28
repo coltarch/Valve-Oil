@@ -440,6 +440,15 @@ pub fn text(language: Language, source: &str) -> &str {
         "No networks found" => "Сети не найдены",
         "No Box" => "Нет Box",
         "Backups" => "Резерв",
+        "Feed {mm} mm" => "Подать на {mm} мм",
+        "Pull back {mm} mm" => "Вернуть на {mm} мм",
+        "Toward the spool" => "К катушке",
+        "Toward the toolhead" => "К головке",
+        "Clear" => "Удалить",
+        "Jog" => "Сдвиг",
+        "Clear the measurements?" => "Удалить измерения?",
+        "Prints with {name} go by the print file until you measure it again." => "Печать с {name} идёт по файлу печати, пока вы не измерите его снова.",
+        "PA curve and max flow" => "Кривая PA и макс. поток",
         "No matching spools" => "Нет подходящих катушек",
         "Reopen to refresh" => "Данные изменились. Откройте список заново",
         "Unavailable" => "Недоступно",
@@ -625,6 +634,12 @@ pub fn text(language: Language, source: &str) -> &str {
         "Unknown" => "Неизвестно",
         "At hub" => "У разветвителя",
         "Tangled" => "Запутано",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "Проверьте, что катушка свободно вращается, затем нажмите «Повторить» в разделе Box."
+        }
+        "Check that its spool turns freely, then try again." => {
+            "Проверьте, что катушка свободно вращается, и повторите."
+        }
         "Clear Tangled" => "Снять «Запутано»",
         "Free its filament, then clear Tangled." => "Освободите филамент, затем снимите «Запутано».",
         "Reading tag" => "Чтение метки",
@@ -1318,6 +1333,15 @@ fn hungarian(source: &str) -> &str {
         "No networks found" => "Nincs hálózat",
         "No Box" => "Nincs Box",
         "Backups" => "Tartalékok",
+        "Feed {mm} mm" => "Előre {mm} mm",
+        "Pull back {mm} mm" => "Vissza {mm} mm",
+        "Toward the spool" => "A tekercs felé",
+        "Toward the toolhead" => "A fej felé",
+        "Clear" => "Törlés",
+        "Jog" => "Léptetés",
+        "Clear the measurements?" => "Törlöd a méréseket?",
+        "Prints with {name} go by the print file until you measure it again." => "A(z) {name} nyomatai a nyomtatási fájl értékeit használják, amíg újra meg nem méred.",
+        "PA curve and max flow" => "PA-görbe és max. anyagáram",
         "No matching spools" => "Nincs megfelelő tekercs",
         "Reopen to refresh" => "Frissítéshez nyisd meg újra",
         "Unavailable" => "Nem érhető el",
@@ -1502,6 +1526,12 @@ fn hungarian(source: &str) -> &str {
         "Unknown" => "Ismeretlen",
         "At hub" => "Elosztónál",
         "Tangled" => "Összegabalyodott",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "Ellenőrizd, hogy a tekercse szabadon forog-e, majd koppints az Újra gombra a Boxnál."
+        }
+        "Check that its spool turns freely, then try again." => {
+            "Ellenőrizd, hogy a tekercse szabadon forog-e, majd próbáld újra."
+        }
         "Clear Tangled" => "Elakadás törlése",
         "Free its filament, then clear Tangled." => "Szabadítsd ki a szálat, majd töröld az elakadást.",
         "Reading tag" => "Címkeolvasás",

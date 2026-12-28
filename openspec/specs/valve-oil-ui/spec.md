@@ -223,6 +223,14 @@ VO UI's Box card SHALL show a Box slot's Unload and Eject while its filament is 
 - **THEN** the card shows Tangled, Eject, and Clear Tangled, and no Load
 - **AND** Clear Tangled clears the mark, and Load shows again
 
+### Requirement: A stopped Box feed shows with Try again
+While the Box has stopped feeding the loaded slot with no print running, VO UI's Box card and Control's Extruder card SHALL say which slot, what to check, and offer Try again, which has the Box feed it again. They SHALL stop showing it once the Box feeds the slot again, another slot is loaded, or a print starts.
+
+#### Scenario: The spool is caught while extruding by hand
+- **WHEN** an operator extrudes from a loaded slot whose spool can't turn
+- **THEN** the cards say the Box stopped feeding that slot and to check that its spool turns freely
+- **AND** Try again has the Box feed the slot, and the notice goes
+
 ### Requirement: A pressed Box button waits for the printer
 From the press of Load, Unload, Eject, Cut, Retry, or Stop, VO UI's Box and External spool cards and the VO screen SHALL mark the button and say they're waiting for the printer, and SHALL send no other Box command except Stop. The wait SHALL last until the printer runs the command, finishes it, or refuses it, however long that takes, and SHALL end when Moonraker or Klipper is lost.
 

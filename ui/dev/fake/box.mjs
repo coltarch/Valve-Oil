@@ -176,6 +176,19 @@ export function install(fake) {
     pushConsole(slot ? `// Box motion for slot ${p.SLOT} saved.` : '// Box motion saved for all slots.')
     return true
   })
+  // VO_RETRACT pulls the loaded slot back with the extruder. `VO_BOX_FEED_STOPPED` stops the loaded slot's feed as an
+  // empty buffer does with no print running, and VO_BOX_FEED_RETRY starts it again.
+  fake.commands({ VO_RETRACT: 'Retract the filament at the toolhead', VO_BOX_FEED_RETRY: 'Feed the loaded Box slot again' })
+  fake.gcode((C, p) => {
+    if (C === 'VO_RETRACT') pushConsole(`// Retracted ${p.LENGTH} mm.`)
+    else if (C === 'VO_BOX_FEED_RETRY') set('vo_box_motion', { feed_stopped: null })
+    else if (C === 'VO_BOX_FEED_STOPPED') {
+      const slot = /^slot(\d+)$/.exec(st().save_variables.variables.slot_sync)
+      if (!slot) throw rpcError('VO_BOX_FEED_STOPPED: no Box slot is loaded.')
+      set('vo_box_motion', { feed_stopped: Number(slot[1]) })
+    } else return false
+    return true
+  })
   // VO_BOX_SLOT_EJECT SLOT=<n>: backs a slot the print doesn't use out of its inlet in 3 seconds, while printing.
   fake.gcode((C, p) => {
     if (C !== 'VO_BOX_SLOT_EJECT') return false

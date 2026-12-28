@@ -59,6 +59,15 @@ pub fn chinese(source: &str) -> &str {
         "Back Right" => "右后",
         "Back up your configuration" => "备份你的配置",
         "Backups" => "备用料盘",
+        "Feed {mm} mm" => "送入 {mm} mm",
+        "Pull back {mm} mm" => "退回 {mm} mm",
+        "Toward the spool" => "朝向料盘",
+        "Toward the toolhead" => "朝向工具头",
+        "Clear" => "清除",
+        "Jog" => "点动",
+        "Clear the measurements?" => "清除测量结果？",
+        "Prints with {name} go by the print file until you measure it again." => "在你重新测量之前，使用 {name} 的打印按打印文件的值进行。",
+        "PA curve and max flow" => "PA 曲线和最大流量",
         "Base" => "基准",
         "Bed" => "热床",
         "Bed is level" => "热床已调平",
@@ -157,6 +166,12 @@ pub fn chinese(source: &str) -> &str {
         "Choose its spool" => "选择它的料盘",
         "Choose spool" => "选择料盘",
         "Cleaning the nozzle" => "清洁喷嘴",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "请确认料盘能自由转动，然后在 Box 页面点按“重试”。"
+        }
+        "Check that its spool turns freely, then try again." => {
+            "请确认料盘能自由转动，然后重试。"
+        }
         "Clear Tangled" => "清除缠绕",
         "Clear filters" => "清除筛选条件",
         "Clock" => "时钟",
