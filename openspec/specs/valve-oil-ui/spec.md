@@ -743,6 +743,28 @@ Home SHALL keep the job and applicable filament controls reachable outside tab g
 ### Requirement: The filament library on the Filaments page
 VO UI's Filaments page SHALL open on every printer, with or without a Box, and SHALL list the filament library with each entry's origin: Valve Oil's, edited, or the operator's own. It SHALL edit every value of an entry, including Box and bed drying, add and delete the operator's own entries, and reset an edited entry. Deleting an entry a saved slot or the external spool uses SHALL be refused, naming them.
 
+The page SHALL group the entries by material and SHALL filter them by search, material, brand, color, and what they are or where they are, such as in a slot or with a spool. Since the library has no colors, an entry's colors SHALL be those of the operator's spools of it and of the slots holding it.
+
+#### Scenario: Finding a filament
+- **WHEN** an operator picks two brands and a material
+- **THEN** the page lists that material's entries of either brand, says how many there are, and shows each pick with a way to take it off
+
+#### Scenario: Options that find nothing
+- **WHEN** no entry the other filters leave has a filter's option
+- **THEN** that option isn't offered, unless it is picked, and the others show how many entries they would find
+
+#### Scenario: Finding a filament by color
+- **WHEN** an operator picks red
+- **THEN** the page lists the entries with a red spool or in a slot with red filament
+
+#### Scenario: Filaments at hand come first
+- **WHEN** the page lists a material's entries
+- **THEN** those in a slot come first, then those with a spool, then the rest by brand
+
+#### Scenario: Colors without the printer's spools
+- **WHEN** spools are kept on a Spoolman server or nowhere
+- **THEN** only the slots give the entries colors
+
 #### Scenario: Edited entry
 - **WHEN** an operator opens an entry they edited
 - **THEN** the page shows each value that differs from Valve Oil's beside Valve Oil's, and offers Reset

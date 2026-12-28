@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Card, Segmented } from '../components/ui'
 import { FilamentLibrary } from '../components/box/filaments/FilamentsRegions'
+import { useFilamentEditing } from '../components/box/filaments/editing'
 import { useSpoolsKept } from '../components/spoolman/library-store'
 import { SpoolList } from '../components/spoolman/SpoolList'
 import { SpoolPage } from '../components/spoolman/SpoolPage'
@@ -13,23 +14,29 @@ import { t } from '../i18n'
 export function FilamentsScreen() {
   const [sub] = useSubPath()
   const kept = useSpoolsKept()
+  const editing = useFilamentEditing()
   const tab = kept && sub === 'spools' ? 'spools' : 'library'
   const definition = regionPage({
     route: 'filaments',
     title: t('app.nav.library'),
-    actions: kept && (
-      <Segmented
-        value={tab}
-        label={t('box.filaments.sections')}
-        options={[
-          { value: 'spools', label: t('printers.share.spools'), href: href('filaments', 'spools') },
-          { value: 'library', label: t('box.filaments.title'), href: href('filaments') },
-        ]}
-      />
+    actions: (
+      <>
+        {kept && (
+          <Segmented
+            value={tab}
+            label={t('box.filaments.sections')}
+            options={[
+              { value: 'spools', label: t('printers.share.spools'), href: href('filaments', 'spools') },
+              { value: 'library', label: t('box.filaments.title'), href: href('filaments') },
+            ]}
+          />
+        )}
+        {tab === 'library' && editing.buttons}
+      </>
     ),
     regions: {
       spools: () => <Spools />,
-      library: () => <FilamentLibrary />,
+      library: () => <FilamentLibrary editing={editing} />,
     },
     grid: stack([tab]),
   })

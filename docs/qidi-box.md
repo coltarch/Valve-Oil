@@ -311,6 +311,12 @@ Valve Oil keeps its own filament library on the printer. Every filament list you
 
 Edit it in Valve Oil UI under **Library → Filaments**, with or without a Box. The disc button on the Box card opens it too. Each filament has its brand, name, type, nozzle temperatures, Box heating limit, Box drying temperature and time, bed drying temperature and time, chamber temperature, and whether it's a support material.
 
+The page lists the filaments by material. In each, the ones in a slot come first, then the ones you have a spool of. Narrow the list with the search and these filters:
+
+- **Material** and **Brand** can have several picks each, such as PLA and PETG.
+- **Color** goes by the spools you have and the filament in your slots, since a filament in the library has no color of its own. If you keep your spools [on a Spoolman server](spoolman.md#where-spools-are-kept), it goes by the slots alone.
+- **Show** picks the filaments you have a spool of, the ones in a slot, your own and edited ones, or the fiber-filled, support, or flexible ones, or those that heat the Box.
+
 - **Valve Oil's filaments** are QIDI's list plus the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). A Valve Oil update can change them, adding QIDI's changes in each QIDI firmware Valve Oil brings your printer to.
 - **Edited** filaments are Valve Oil's filaments you changed. Updates keep your values. The page shows each value that differs from Valve Oil's, says when Valve Oil's has changed since you edited it, and has **Reset** to go back to Valve Oil's.
 - **Your own** filaments are the ones you add. Updates never change them. A new filament gets an ID starting `QFJ`, `QFK`, or `QFM`, which Valve Oil's filaments never use.

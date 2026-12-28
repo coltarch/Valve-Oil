@@ -239,10 +239,27 @@
     "import_button": "Importálás",
     "export": "Exportálás",
     "search_label": "Filament keresése",
-    "yours": "Saját",
+    "filter": {
+      "show": "Megjelenítés",
+      "color_hint": "A meglévő tekercseid színei",
+      "count_one": "{{count}} filament",
+      "count_other": "{{count}} filament",
+      "found": "{{found}} / {{total}}",
+      "show_count_one": "{{count}} filament megjelenítése",
+      "show_count_other": "{{count}} filament megjelenítése",
+      "remove": "Szűrő eltávolítása: {{name}}"
+    },
+    "show": {
+      "spool": "Van belőle tekercs",
+      "slot": "Betöltve",
+      "yours": "Saját",
+      "fiber": "Szálerősített",
+      "support": "Támasz",
+      "flexible": "Rugalmas",
+      "heats_box": "Fűti a Boxot"
+    },
+    "your_spools": "Tekercseid",
     "no_match": "Nincs megfelelő filament.",
-    "no_heating": "Nincs fűtés",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C, {{hours}} ó",
     "origin": {
       "edited": "Szerkesztve",

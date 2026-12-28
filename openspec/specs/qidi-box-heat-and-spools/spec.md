@@ -1065,6 +1065,7 @@ The library SHALL take at most 100 bytes of storage for each spool, averaged ove
 - **WHEN** Valve Oil UI or the VO screen shows the slots
 - **THEN** it reads only the slots' and the external spool's own spools
 - **AND** the list of spools is read a page at a time, only while it is open, and searched and sorted on the printer
+- **AND** the Filaments page reads only the colors the spools of each filament have, put together on the printer
 
 #### Scenario: Printing
 - **WHEN** a print uses the library's spools

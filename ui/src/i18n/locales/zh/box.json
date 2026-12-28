@@ -239,10 +239,25 @@
     "import_button": "导入",
     "export": "导出",
     "search_label": "搜索耗材",
-    "yours": "你的",
+    "filter": {
+      "show": "显示",
+      "color_hint": "你现有料盘的颜色",
+      "count_other": "{{count}} 种耗材",
+      "found": "{{found}} / {{total}}",
+      "show_count_other": "显示 {{count}} 种耗材",
+      "remove": "取消按{{name}}筛选"
+    },
+    "show": {
+      "spool": "有料盘",
+      "slot": "在槽位中",
+      "yours": "你的",
+      "fiber": "含纤维",
+      "support": "支撑",
+      "flexible": "柔性",
+      "heats_box": "Box 加热"
+    },
+    "your_spools": "你的料盘",
     "no_match": "没有匹配的耗材。",
-    "no_heating": "不加热",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C，{{hours}} 小时",
     "origin": {
       "edited": "已编辑",

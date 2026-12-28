@@ -86,6 +86,11 @@ export function spoolLibrary(count, changed) {
       if (path === '/v1/info') return ok({ version: 'fake' })
       if (path === '/v1/spool' && method === 'GET') return ok(page(new URLSearchParams(query)))
       if (path === '/v1/material') return ok([...new Set([...spools.values()].map((s) => s.filament.material).filter(Boolean))].sort())
+      if (path === '/v1/color') {
+        const colors = {}
+        for (const { filament: f, loose } of [...spools.values()].sort((a, b) => (b.last ?? 0) - (a.last ?? 0))) if (f.library && !loose) colors[f.library] = [...new Set([...(colors[f.library] ?? []), ...f.colors])].slice(0, 64)
+        return ok(colors)
+      }
       const id = Number(/^\/v1\/spool\/(\d+)$/.exec(path)?.[1])
       const s = spools.get(id)
       if (!s) return refuse(404, id ? `No spool ${id}.` : 'Not Found')
