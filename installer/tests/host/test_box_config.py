@@ -347,6 +347,36 @@ class BoxConfigTests(unittest.TestCase):
         printer.run()
         self.assertEqual((printer.box_cfg.read_text(), printer.restarts), (edited, 1))
 
+    def test_an_edited_q2_box_cfg_gets_the_feed_section_and_keeps_its_edits(self):
+        # Its Box didn't load a slot after an update, since Valve Oil's feed needs [box_autofeed] and the monitor left
+        # an edited file alone (issue #1000).
+        printer = Printer("")
+        printer.plug("AAA")
+        for edit in (lambda text: text.replace("fan_0: 35", "fan_0: 45").replace("fan_1: 35", "fan_1: 45"),
+                     lambda text: text.replace("[box_extras]", "[box_extras]  # mine"),
+                     lambda text: text + "[include my_box.cfg]\n"):
+            stock = [MONITOR.generate([printer.box("AAA")], layout)
+                     for layout in (MONITOR.Q2_EXTRAS_TEMPLATE, MONITOR.EXTRAS_TEMPLATE)]
+            before, after = (edit(text) for text in stock)
+            with self.subTest(before=before):
+                printer.box_cfg.write_text(before, encoding="utf-8")
+                restarts = printer.restarts
+                printer.run()
+                self.assertEqual((printer.box_cfg.read_text(), printer.restarts), (after, restarts + 1))
+                # Once.
+                printer.run()
+                self.assertEqual((printer.box_cfg.read_text(), printer.restarts), (after, restarts + 1))
+        # [box_autofeed] stops Klipper with a Box on QIDI's Q2 firmware, and another buffer pin is the operator's.
+        for text in (MONITOR.generate([printer.named("QIDI_BOX_V2_1.1.3", "AAA")], MONITOR.Q2_EXTRAS_TEMPLATE)
+                     + "[include my_box.cfg]\n",
+                     MONITOR.generate([printer.box("AAA")], MONITOR.Q2_EXTRAS_TEMPLATE).replace(
+                         "buffer_pin : ^mcu_box1:PB0", "buffer_pin : ^!mcu_box1:PB3")):
+            with self.subTest(text=text):
+                printer.box_cfg.write_text(text, encoding="utf-8")
+                restarts = printer.restarts
+                printer.run()
+                self.assertEqual((printer.box_cfg.read_text(), printer.restarts), (text, restarts))
+
     def test_a_box_keeps_its_number_when_its_firmware_changes_its_usb_name(self):
         # Flashing a Q2's Boxes from QIDI's 02.03.01.13 to the Valve Oil build renames them on USB (QIDI_BOX_V2_1.1.3
         # to QIDI_BOX_V2_1.2.1) while their serial numbers stay. Numbering the new names afresh would hand Box 1's slots

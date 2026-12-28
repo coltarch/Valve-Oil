@@ -190,9 +190,9 @@ class LoadFlows:
         state = getattr(self._slots().get(slot), "r_endstop_state", None)
         return None if state is None else not state
 
-    def _usable(self, slot):
-        feed = self.box.feed
-        return feed is not None and feed.usable(slot)
+    def _refusal(self, slot):
+        """Why SLOT's Box can't load it, or None."""
+        return self.box.feed.refusal(slot)
 
     def _respond(self, message):
         logging.info("vo_box_motion: %s", message)
@@ -461,10 +461,11 @@ class LoadFlows:
         if slot not in self._slots():
             return engine.fail("%s is on no connected QIDI Box." % (label,),
                                LOAD_FAILED)
-        if not self._usable(slot):
+        refusal = self._refusal(slot)
+        if refusal is not None:
             return engine.fail(
-                "%s's Box isn't on the Valve Oil Box firmware, so it can't "
-                "load. Update the Box firmware." % (label,), LOAD_FAILED)
+                "%s can't load, since %s. %s"
+                % (label, refusal, self.box.feed.remedy(slot)), LOAD_FAILED)
         engine.wait_moves()
         if not self._inlet(slot):
             return engine.fail(
@@ -1053,11 +1054,12 @@ class LoadFlows:
                                  "QIDI Box." % (action.lower(),
                                                 self._label(slot)))
             # Its filament can still come out, so unloads and ejects run.
-            if action == engine.LOAD and not self._usable(slot):
+            refusal = self._refusal(slot) if action == engine.LOAD else None
+            if refusal is not None:
                 raise gcmd.error(
-                    "Box load of %s not run: its Box isn't on the Valve Oil "
-                    "Box firmware. Update the Box firmware to use it."
-                    % (self._label(slot),))
+                    "Box load of %s not run: %s. %s"
+                    % (self._label(slot), refusal,
+                       self.box.feed.remedy(slot)))
         if action == engine.EJECT and engine.print_state() == "printing":
             engine.fail("%s isn't ejected while a print is printing."
                         % (self._label(slot),), EJECT_PRINTING)

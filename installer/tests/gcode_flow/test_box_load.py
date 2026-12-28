@@ -9,6 +9,7 @@ import math
 import sys
 from unittest import mock
 
+from installer.runtime import box_config
 from installer.tests.gcode_flow import checks
 from installer.tests.gcode_flow.box_hardware import HOME_OVERSHOOT, QIDI_FIRMWARE, Path
 from installer.tests.gcode_flow.hardware import NEVER
@@ -29,13 +30,20 @@ DIFF_MV, DIFF_MV_FLOOR = .1, .07
 EXTERNAL = "slot16"
 
 
-def build(printer_id, variables=None, filament=(), **overrides):
+def build(printer_id, variables=None, filament=(), box_cfg=None, **overrides):
     """A printer between prints with one Box and nothing loaded, the hub and toolhead clear, and FILAMENT's
-    (slot, tip) pairs placed."""
+    (slot, tip) pairs placed; BOX_CFG gives its box.cfg from the one QIDI's Q2 app writes."""
     setup = dict(boxes=1, enable_box=1, tools={0: "slot0", 1: "slot1"}, loaded_slot=EXTERNAL, current_tool=-1,
                  hub=None, inlets=frozenset())
     setup.update(overrides)
-    printer = FlowPrinter(printer_id, box=BoxSetup(**setup), variables=variables, filament_detected=False)
+    box_setup = BoxSetup(**setup)
+    if box_cfg is not None:
+        def write_config(config_root):
+            BoxSetup.write_config(box_setup, config_root, qidi_q2=True)
+            path = config_root / "box.cfg"
+            path.write_text(box_cfg(path.read_text(encoding="utf-8")), encoding="utf-8")
+        box_setup.write_config = write_config
+    printer = FlowPrinter(printer_id, box=box_setup, variables=variables, filament_detected=False)
     printer.idle()
     for slot, tip in filament:
         printer.vendor.hardware.place(slot, tip)
@@ -125,6 +133,25 @@ class LoadTests(checks.FlowTestCase):
                 self.assertNotIn("diff_mv", printer.variables())
                 checks.assert_purges_only_at_the_chute(self, printer, 0, len(printer.toolhead.moves))
                 checks.assert_no_errors(self, printer)
+
+    def test_a_q2_with_an_edited_box_cfg_loads_once_the_box_monitor_has_been_over_it(self):
+        """A Q2 refused every load after an update and blamed the Box's firmware. Its box.cfg was in QIDI's layout with
+        the fan temperatures changed, so it never got [box_autofeed] (issue #1000)."""
+        def edited(text):
+            return text.replace("fan_0: 35", "fan_0: 45").replace("fan_1: 35", "fan_1: 45")
+
+        printer = build("q2", filament=[("slot0", AT_INLET)], box_cfg=edited)
+        self.assertIn("Box load of 1A not run: box.cfg has no working [box_autofeed]",
+                      flow(printer, "LOAD_FILAMENT_CONTROL SLOT=0"))
+        self.assertEqual((tip(printer, "slot0"), printer.toolhead.moves), (AT_INLET, []))
+        self.assertIn("box_feed_missing", [warning["id"] for warning in box(printer).feed.printer_warnings()])
+
+        printer = build("q2", filament=[("slot0", AT_INLET)],
+                        box_cfg=lambda text: box_config.monitor().with_feed(edited(text)))
+        self.assertIsNone(flow(printer, "LOAD_FILAMENT_CONTROL SLOT=0"))
+        self.assert_loaded(printer, "slot0")
+        self.assertEqual(box(printer).feed.printer_warnings(), [])
+        checks.assert_no_errors(self, printer)
 
     def test_a_stalled_load_is_cleared_by_qidis_recovery_at_each_step(self):
         for printer_id in PRINTERS:
