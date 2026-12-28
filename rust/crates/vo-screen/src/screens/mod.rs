@@ -2,7 +2,7 @@
 //! come back as [`Action`]s, which the app carries out.
 //!
 //! To add a screen: give it a [`Tab`] or a [`Dialog`], a module with a `draw(ui, state, look, view)` that lays out in
-//! [`frame::CONTENT`] with the widgets in [`crate::ui::widgets`], the [`Action`]s its controls send, and a case in
+//! [`frame::content()`] with the widgets in [`crate::ui::widgets`], the [`Action`]s its controls send, and a case in
 //! [`build`]. The commands an action sends live in [`crate::app`], next to the Moonraker calls VO UI makes for them.
 
 pub mod bed_screws;
@@ -493,7 +493,7 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     if !matches!(flow, Some(print_flow::Screen::Start(_))) {
         print_flow::start::forget();
     }
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     match view.dialog {
         Some(Dialog::Estop) => {
             let (question, keep, stop) =
@@ -502,8 +502,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 &mut ui,
                 screen,
                 question,
-                Label::new(keep, 16.0),
-                (Label::new(stop, 16.0).icon(crate::gfx::icons::Icon::OctagonX, 20.0), ButtonKind::Danger),
+                Label::new(keep, 17.0),
+                (Label::new(stop, 17.0).icon(crate::gfx::icons::Icon::OctagonX, 20.0), ButtonKind::Danger),
                 Action::Dismiss,
                 Action::StopNow,
             )
@@ -514,8 +514,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 &mut ui,
                 screen,
                 question,
-                Label::new(keep, 16.0),
-                (Label::new(cancel, 16.0).icon(crate::gfx::icons::Icon::X, 20.0), ButtonKind::Danger),
+                Label::new(keep, 17.0),
+                (Label::new(cancel, 17.0).icon(crate::gfx::icons::Icon::X, 20.0), ButtonKind::Danger),
                 Action::Dismiss,
                 Action::CancelNow,
             )
@@ -528,8 +528,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 screen,
                 question,
                 detail,
-                Label::new(back, 16.0),
-                (Label::new(start, 16.0), ButtonKind::Primary),
+                Label::new(back, 17.0),
+                (Label::new(start, 17.0), ButtonKind::Primary),
                 Action::Dismiss,
                 Action::Calibration(calibration::Act::ConfirmRun),
             )
@@ -545,8 +545,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 screen,
                 question,
                 detail,
-                Label::new(back, 16.0),
-                (Label::new(start, 16.0), ButtonKind::Primary),
+                Label::new(back, 17.0),
+                (Label::new(start, 17.0), ButtonKind::Primary),
                 Action::Dismiss,
                 Action::BedScrews(confirm),
             )
@@ -563,8 +563,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 screen,
                 &question,
                 &detail,
-                Label::new(back, 16.0),
-                (Label::new(confirm, 16.0), kind),
+                Label::new(back, 17.0),
+                (Label::new(confirm, 17.0), kind),
                 Action::Dismiss,
                 Action::FilamentMeasure(filament_measure::Act::Confirm(ask)),
             )
@@ -575,15 +575,15 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             let check = ui.tr(RESUME_CHECK);
             // The icon goes when the label wouldn't keep 16 px each side in its half of the card (`width` holds 12 of
             // them), as in Russian.
-            let iconed = Label::new(resume, 16.0).icon(crate::gfx::icons::Icon::Play, 20.0);
+            let iconed = Label::new(resume, 17.0).icon(crate::gfx::icons::Icon::Play, 20.0);
             let half = (440.0 - 40.0 - 12.0) / 2.0;
-            let resume_label = if iconed.width(&ui) + 8.0 <= half { iconed } else { Label::new(resume, 16.0) };
+            let resume_label = if iconed.width(&ui) + 8.0 <= half { iconed } else { Label::new(resume, 17.0) };
             widgets::confirm_body(
                 &mut ui,
                 screen,
                 question,
                 check,
-                Label::new(back, 16.0),
+                Label::new(back, 17.0),
                 (resume_label, ButtonKind::Primary),
                 Action::Dismiss,
                 Action::PowerLoss(home::PowerLossAct::Resume),
@@ -595,8 +595,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 &mut ui,
                 screen,
                 question,
-                Label::new(back, 16.0),
-                (Label::new(discard, 16.0).icon(crate::gfx::icons::Icon::X, 20.0), ButtonKind::Danger),
+                Label::new(back, 17.0),
+                (Label::new(discard, 17.0).icon(crate::gfx::icons::Icon::X, 20.0), ButtonKind::Danger),
                 Action::Dismiss,
                 Action::PowerLoss(home::PowerLossAct::Discard),
             )
@@ -608,8 +608,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 &mut ui,
                 screen,
                 question,
-                Label::new(back, 16.0),
-                (Label::new(start, 16.0), ButtonKind::Primary),
+                Label::new(back, 17.0),
+                (Label::new(start, 17.0), ButtonKind::Primary),
                 Action::Dismiss,
                 Action::Dry(dry::Act::Confirm),
             )
@@ -631,7 +631,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     }
     if let Some(toast) = &view.toast {
         // Over everything but the rail and the top bar, as VO UI's toasts are over its dialogs.
-        let area = Rect::new(frame::RAIL, frame::BAR, 800.0 - frame::RAIL, 480.0 - frame::BAR);
+        let area =
+            Rect::new(frame::RAIL, frame::BAR, 800.0 - frame::RAIL, crate::gfx::geom::screen_height() - frame::BAR);
         crate::ui::toast::toast(&mut ui, area, toast, Action::DismissToast);
     }
     // Over everything, the frame and toasts too, until Klipper says it was acknowledged.

@@ -5,7 +5,7 @@ mod drawing;
 mod motion;
 pub use motion::Motion;
 
-use super::frame::CONTENT;
+use super::frame::content;
 use super::Action;
 use crate::data::commands::Call;
 use crate::data::state::State;
@@ -409,7 +409,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
     let phase = has_phase(s);
     let chopper = has_chopper(s);
     let extra = u8::from(phase) + u8::from(chopper);
-    let area = CONTENT;
+    let area = content();
     // While input shaper sweeps or the mesh probes, the page shows the measurement in place of the steps.
     if let Some(step) = view.running().filter(|&step| match step {
         Step::InputShaper => true,
@@ -480,7 +480,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
             format!("{}. {}", index + 1, ui.tr(title))
         };
         let top = (height - 36.0) / 2.0;
-        widgets::text(ui, r.x + 14.0, r.y + top, 20.0, &title, TextStyle::new(16.0, BOLD), ui.theme.ink);
+        widgets::text(ui, r.x + 14.0, r.y + top, 20.0, &title, TextStyle::new(17.0, BOLD), ui.theme.ink);
         let color = if status == "Done" {
             ui.theme.good
         } else if row == current {
@@ -492,7 +492,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
             Some(live) if row == Step::Chopper => live.as_str(),
             _ => ui.tr(status),
         };
-        widgets::text(ui, r.x + 14.0, r.y + top + 21.0, 16.0, text, TextStyle::new(13.0, CONTROL), color);
+        widgets::text(ui, r.x + 14.0, r.y + top + 21.0, 16.0, text, TextStyle::new(14.0, CONTROL), color);
         // Optional chopper tuning keeps its own button on its row, since it is never the step the page offers next.
         let optional = row == Step::Chopper && row != current && !chopper_active(s);
         if row != current && (status == "Done" || optional) && can_run(s, view, row) {
@@ -506,7 +506,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
                 ui,
                 Rect::new(r.right() - 216.0, r.y + (height - 44.0) / 2.0, 210.0, 44.0),
                 ButtonKind::Plain,
-                Label::new(ui.tr(label), 14.0),
+                Label::new(ui.tr(label), 15.0),
                 action(Act::Again(row)),
                 true,
             );
@@ -554,7 +554,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
     } else {
         detail
     };
-    let style = TextStyle::new(13.0, CONTROL);
+    let style = TextStyle::new(14.0, CONTROL);
     for (index, line) in widgets::wrap(ui, &detail, &style, area.w, 4).iter().enumerate() {
         widgets::text(ui, area.x, y + index as f32 * 18.0, 18.0, line, style, ui.theme.ink_2);
     }
@@ -577,7 +577,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
             ui,
             Rect::new(area.right() - 260.0, area.bottom() - 54.0, 260.0, 48.0),
             ButtonKind::Primary,
-            Label::new(ui.tr(button), 15.0),
+            Label::new(ui.tr(button), 16.0),
             action(act),
             true,
         );
@@ -599,7 +599,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &CalibrationView, motion: &Mot
             area.bottom() - if bed_screws || filament { 76.0 } else { 28.0 },
             16.0,
             ui.tr(reason),
-            TextStyle::new(12.0, CONTROL),
+            TextStyle::new(13.5, CONTROL),
             ui.theme.warn,
         );
     }

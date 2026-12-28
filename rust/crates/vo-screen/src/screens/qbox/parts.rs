@@ -12,10 +12,13 @@ use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL};
 
 /// Keep the entire row available for the slot controls.
+/// The tag hint's size over a slot panel's buttons.
+pub const HINT: f32 = 14.0;
+
 pub fn rfid_hint(ui: &mut Ui<Action>, b: &BoxModel, row: Rect) {
-    let h = lh(13.0);
+    let h = lh(HINT);
     let hint = model::rfid_hint(b, ui.locale());
-    widgets::text(ui, row.x, row.y - 8.0 - h, h, &hint, TextStyle::new(13.0, CONTROL), ui.theme.ink_2);
+    widgets::text(ui, row.x, row.y - 8.0 - h, h, &hint, TextStyle::new(HINT, CONTROL), ui.theme.ink_2);
 }
 
 /// VO UI's `Spool` for a slot, `size` across and centred at (cx, cy): the filament's color and windings, the loaded

@@ -253,11 +253,11 @@ The VO screen SHALL run with lower priority than the print-critical services, of
 - **THEN** the panel shows the result within 20 ms
 
 ### Requirement: The VO screen looks like VO UI
-The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner radii, and components, and the same layout for a thing both show. Each screen SHALL fit and stay readable and tappable on every supported printer's panel, including the smaller glass of the Plus 5 and Smart 5. Settings → Screen SHALL show Language as a full-width row below Brightness. Lists SHALL scroll by touch without a scrollbar. Only the visible part of a control SHALL respond to taps.
+The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner radii, and components, and the same layout for a thing both show. Its text SHALL be a size or two larger than VO UI's. Each screen SHALL fill the panel and stay readable and tappable on every supported printer's panel. Settings → Screen SHALL show Language as a full-width row below Brightness. Lists SHALL scroll by touch without a scrollbar. Only the visible part of a control SHALL respond to taps.
 
 #### Scenario: The same thing in both UIs
 - **WHEN** an operator looks at a Box slot, a heater, or the print card on the VO screen and in VO UI
-- **THEN** both show it with the same colors, type, and layout
+- **THEN** both show it with the same colors, type, and layout, the VO screen's text a size or two larger
 
 #### Scenario: Following a finger
 - **WHEN** an operator drags a list on a panel that tells when it refreshes
@@ -266,6 +266,14 @@ The VO screen SHALL use VO UI's dark theme: its colors, type, spacing, corner ra
 #### Scenario: Smaller glass
 - **WHEN** the VO screen runs on a Smart 5
 - **THEN** every screen fits its panel, its text is readable, and its buttons are large enough to tap with a finger
+
+#### Scenario: The Q2's panel
+- **WHEN** the VO screen runs on a Q2
+- **THEN** every screen fills the panel with no bars at its sides, shows what it shows on an 800x480 panel, and a tap lands on the control under the finger
+
+#### Scenario: A long translation
+- **WHEN** a label in the operator's language is too long for its space at the larger size
+- **THEN** the label shows whole at VO UI's size
 
 #### Scenario: Long Box lists
 - **WHEN** an operator swipes through spools, brands, filaments or backups

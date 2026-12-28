@@ -377,7 +377,7 @@ pub fn bar_action(s: &State, v: &BoxView) -> Option<Action> {
 }
 
 const SWITCH_LABEL: &str = "Use QIDI Box";
-const SWITCH_STYLE: TextStyle = TextStyle::new(15.0, SEMIBOLD);
+const SWITCH_STYLE: TextStyle = TextStyle::new(16.0, SEMIBOLD);
 
 /// Use QIDI Box in the top bar, (on, changeable), shown with a Box attached. It can't be changed while Klipper isn't
 /// ready or a print is running or paused, as VO UI's Box card.
@@ -401,7 +401,7 @@ pub fn draw_switch(ui: &mut Ui<Action>, right: f32, mid: f32, on: bool, enabled:
     let w = switch_width(ui);
     let x = right - w;
     let ink = if enabled { ui.theme.ink } else { ui.theme.ink_3 };
-    widgets::text(ui, x, mid - lh(15.0) / 2.0, lh(15.0), ui.tr(SWITCH_LABEL), SWITCH_STYLE, ink);
+    widgets::text(ui, x, mid - lh(16.0) / 2.0, lh(16.0), ui.tr(SWITCH_LABEL), SWITCH_STYLE, ink);
     let target = Rect::new(x - 8.0, mid - 22.0, w + 16.0, 44.0);
     let tx = right - toggle::WIDTH;
     toggle::toggle(ui, tx, mid - toggle::HEIGHT / 2.0, on, target, BoxAction::UseBox(!on).into(), enabled);
