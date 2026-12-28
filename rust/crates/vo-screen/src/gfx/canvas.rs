@@ -379,36 +379,6 @@ fn shade_row(
     }
 }
 
-/// Coverage of a line through points that only move right, as a sparkline's do, column by column: in each pixel
-/// column the line is a vertical run as thick as the stroke across its slope, covering each pixel by how much of it
-/// the run overlaps. One square root a column instead of one a pixel.
-fn sweep_columns(points: &[(f32, f32)], half: f32, area: IRect, cov: &mut [f32]) {
-    let mut seg = 0;
-    for px in area.x..area.right() {
-        let x = px as f32 + 0.5;
-        if x < points[0].0 - half || x > points[points.len() - 1].0 + half {
-            continue;
-        }
-        while seg + 2 < points.len() && points[seg + 1].0 < x {
-            seg += 1;
-        }
-        let ((ax, ay), (bx, by)) = (points[seg], points[seg + 1]);
-        let slope = (by - ay) / (bx - ax);
-        let y = ay + (x.clamp(ax, bx) - ax) * slope;
-        // A run as thick as the stroke measured across the line, and at least the segment's rise in this column.
-        let thick = half * (1.0 + slope * slope).sqrt().min(4.0);
-        let rise = (slope.abs() / 2.0).min(4.0);
-        let (top, bottom) = (y - thick - rise, y + thick + rise);
-        for py in (top.floor() as i32).max(area.y)..(bottom.ceil() as i32).min(area.bottom()) {
-            let c = (bottom.min(py as f32 + 1.0) - top.max(py as f32)).clamp(0.0, 1.0);
-            let slot = &mut cov[((py - area.y) * area.w + px - area.x) as usize];
-            if c > *slot {
-                *slot = c;
-            }
-        }
-    }
-}
-
 /// How far off the screen's origin a polygon is worked out, either way. Past it, no panel shows it.
 const POLYGON_REACH: f32 = 4096.0;
 
@@ -609,11 +579,6 @@ impl<'a> Canvas<'a> {
         }
         let icons = self.icons;
         let mut cov = coverage(icons, (area.w * area.h) as usize);
-        if dash.is_none() && points.windows(2).all(|p| p[1].0 > p[0].0) {
-            sweep_columns(points, half, area, &mut cov);
-            self.blend_coverage(area, &cov, color);
-            return;
-        }
         let (inner, outer) = ((half - 0.5).max(0.0), half + 0.5);
         let mut along = 0.0;
         for pair in points.windows(2) {
@@ -627,7 +592,14 @@ impl<'a> Canvas<'a> {
             for py in seg.y..seg.bottom() {
                 let y = py as f32 + 0.5;
                 let line = &mut cov[((py - area.y) * area.w) as usize..][..area.w as usize];
-                for px in seg.x..seg.right() {
+                // Only where the row passes near the segment, a pixel more each way: a steep line's box is mostly empty.
+                let (mut from, mut to) = (seg.x, seg.right());
+                if dy != 0.0 {
+                    let (middle, near) = (ax + (y - ay) * dx / dy, outer * len / dy.abs());
+                    (from, to) =
+                        (from.max((middle - near).floor() as i32 - 1), to.min((middle + near).ceil() as i32 + 1));
+                }
+                for px in from..to {
                     let x = px as f32 + 0.5;
                     let t = (((x - ax) * dx + (y - ay) * dy) * inv).clamp(0.0, 1.0);
                     let (qx, qy) = (ax + t * dx - x, ay + t * dy - y);
@@ -1211,6 +1183,41 @@ mod tests {
                 let want = counts.iter().filter(|n| **n == 1).count() as f32 / 1024.0;
                 let got = px.to_le_bytes()[0] as f32 / 255.0;
                 assert!((want - got).abs() <= 0.04, "{points:?} at {x}, {y}: {got}, not {want}");
+            }
+        }
+    }
+
+    /// A solid line covers each pixel by the distance from its centre to the line, whichever way the line runs and
+    /// however steep it is.
+    #[test]
+    fn lines_are_as_thick_at_any_slope() {
+        let region = IRect::new(0, 0, 90, 90);
+        let arc = |way: f32| -> Vec<(f32, f32)> {
+            (0..=12).map(|i| i as f32 * way * 0.13).map(|a| (45.0 + 32.0 * a.sin(), 45.0 - 32.0 * a.cos())).collect()
+        };
+        let mut lines = vec![arc(1.0), arc(-1.0), vec![(10.0, 70.0), (14.0, 12.0), (19.5, 66.0), (60.0, 61.0)]];
+        for slope in [0.0, 0.3, 1.0, 2.7, 11.0, 60.0] {
+            let run = 60.0 / (1.0f32 + slope * slope).sqrt();
+            lines.push(vec![(12.3, 12.2), (12.3 + run, 12.2 + run * slope)]);
+        }
+        lines.push(vec![(30.4, 10.0), (30.4, 70.0)]);
+        for points in &lines {
+            for width in [1.0f32, 2.0, 3.0, 6.0] {
+                let got = draw(region, |c| {
+                    c.clear(Color::BLACK);
+                    c.polyline(points, width, Color::WHITE, None);
+                });
+                for (i, px) in got.iter().enumerate() {
+                    let (x, y) = ((i % 90) as f32 + 0.5, (i / 90) as f32 + 0.5);
+                    let away = points.windows(2).map(|p| {
+                        let ((ax, ay), (dx, dy)) = (p[0], (p[1].0 - p[0].0, p[1].1 - p[0].1));
+                        let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                        (ax + t * dx - x).hypot(ay + t * dy - y)
+                    });
+                    let want = (width / 2.0 + 0.5 - away.fold(f32::MAX, f32::min)).clamp(0.0, 1.0);
+                    let got = px.to_le_bytes()[0] as f32 / 255.0;
+                    assert!((want - got).abs() <= 0.01, "{points:?}, {width} wide, at {x}, {y}: {got}, not {want}");
+                }
             }
         }
     }
