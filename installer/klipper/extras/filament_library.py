@@ -254,11 +254,22 @@ class FilamentLibrary:
             return
         self.given = data
         self.serving_qidi = True
+        self._show_slots_again()
 
     def _restore_qidi(self):
         self.database.material_data, self.database._id_to_name_map = self.qidi
         self.given = None
         self.serving_qidi = False
+        self._show_slots_again()
+
+    def _show_slots_again(self):
+        """QIDI's Box status keeps each slot's filament as it looked it up
+        until the slot's saved values change, so a slot holding an edited
+        filament would keep showing the old one."""
+        shown = getattr(self.printer.lookup_object("box_extras", None),
+                        "_filament_info_cache", None)
+        if isinstance(shown, dict):
+            shown.clear()
 
     # Events.
     def _ready(self):

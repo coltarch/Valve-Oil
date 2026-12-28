@@ -41,6 +41,7 @@ The scheduler isn't called again while it runs, so G-code it sends doesn't reach
 from __future__ import annotations
 
 import configparser
+import itertools
 import math
 import threading
 import types
@@ -506,22 +507,51 @@ class Buttons:
     def __init__(self, config):
         self.handlers = {}
         self.mcu_buttons = {}
+        self.inverted = set()
 
     def register_debounce_button(self, pin, callback, config):
         self.handlers[config.get_name()] = callback
 
     def register_buttons(self, pins, callback):
+        inverted, pins = "!" in pins[0], [pin.strip().lstrip("^~!").strip() for pin in pins]
         mcu_name, _, pin = pins[0].partition(":")
         mcu = self.mcu_buttons.setdefault(mcu_name, types.SimpleNamespace(callbacks=[], pins=[]))
         if pins[0] in mcu.pins:
             raise configparser.Error("pin %s used multiple times in config" % (pin,))
         mcu.callbacks.append((1 << len(mcu.pins), len(mcu.pins), callback))
         mcu.pins.append(pins[0])
+        if inverted:
+            self.inverted.add(pins[0])
 
-    def press(self, pin, state, eventtime):
-        """The button on PIN changes to STATE: its callback runs as a reactor callback runs it."""
+    def press(self, pin, level, eventtime):
+        """PIN goes to LEVEL: its button's callback runs as a reactor callback runs it."""
         mcu = self.mcu_buttons[pin.partition(":")[0]]
-        handling(mcu.callbacks[mcu.pins.index(pin)][2], eventtime, state)
+        handling(mcu.callbacks[mcu.pins.index(pin)][2], eventtime, level ^ (pin in self.inverted))
+
+
+class IrqButtons(Buttons):
+    """Klipper's buttons_irq, which reads the Box's buffer switch. A module can ask for the button's state (query)."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.printer = config.get_printer()
+
+    def register_buttons(self, pins, callback, debounce_us, share=True):
+        super().register_buttons(pins, callback)
+        pin = pins[0].strip().lstrip("^~!").strip()
+        reactor = self.printer.get_reactor()
+        button = self.mcu_buttons[pin.partition(":")[0]]
+        button.query = lambda: reactor.register_callback(
+            lambda eventtime: self.press(pin, self.printer.vendor.hardware.level(pin), eventtime))
+        return button
+
+
+def press_button(printer, pin, level, eventtime):
+    """PIN goes to LEVEL for every module that reads its button."""
+    for name in ("buttons", "buttons_irq"):
+        buttons = printer.lookup_object(name, None)
+        if buttons is not None and any(pin in mcu.pins for mcu in buttons.mcu_buttons.values()):
+            buttons.press(pin, level, eventtime)
 
 
 class Trapq:
@@ -571,6 +601,8 @@ class StepGeneration:
         self.sent = 0.
         self.count = 0
         self.trapq_append_calls = 0
+        # Called with the queue and the start of each move queued, whose first step Klipper switches its motors on for.
+        self.on_move = lambda trapq, start: None
 
     # chelper's ffi
     def gc(self, obj, free):
@@ -579,7 +611,14 @@ class StepGeneration:
     def free(self, obj):
         pass
 
-    trapq_free = free
+    trapq_free = extruder_stepper_free = free
+
+    def extruder_stepper_alloc(self):
+        self.count += 1
+        return "qidi-sk-%d" % self.count
+
+    def extruder_set_pressure_advance(self, sk, *args):
+        pass
 
     def trapq_alloc(self):
         self.count += 1
@@ -591,7 +630,10 @@ class StepGeneration:
 
     def trapq_append(self, trapq, start, accel_t, cruise_t, decel_t, pos_x, pos_y, pos_z, axis_x, axis_y, axis_z,
                      start_v, cruise_v, accel):
-        trapq.moves.append(TrapqMove(start, accel_t, cruise_t, decel_t, axis_x, start_v, cruise_v, accel))
+        move = TrapqMove(start, accel_t, cruise_t, decel_t, axis_x, start_v, cruise_v, accel)
+        trapq.moves.append(move)
+        if move.distance:
+            self.on_move(trapq, start)
 
     def trapq_finalize_moves(self, trapq, free_time, clear_history_time):
         pass
@@ -601,6 +643,12 @@ class StepGeneration:
         return self.trapq_alloc()
 
     def track_trapq(self, trapq, compat=False):
+        pass
+
+    def check_step_generation_scan_windows(self):
+        pass
+
+    def register_flush_callback(self, callback, can_add_trapq=False):
         pass
 
     def lookup_trapq_append(self):
@@ -790,6 +838,16 @@ class Heaters:
         gcode.register_mux_command("SET_HEATER_TEMPERATURE", "HEATER", short, self._set_heater_command(heater))
         return heater
 
+    def setup_heater(self, config, gcode_id=None):
+        """A QIDI Box's heater, which Klipper's box_config builds."""
+        return self.add_heater(config, config.get_name().split()[-1], "box")
+
+    def setup_sensor(self, config):
+        return ReadingSensor(self.printer)
+
+    def register_sensor(self, config, sensor, gcode_id=None):
+        self.add_sensor(config.get_name(), sensor)
+
     def add_sensor(self, full_name, sensor):
         self.sensors[full_name] = sensor
         if full_name not in self.available_sensors:
@@ -867,7 +925,8 @@ class Extruder:
         gcode.register_command("M104", self.cmd_M104)
         gcode.register_command("M109", _waits_unreached)
         gcode.register_mux_command("ACTIVATE_EXTRUDER", "EXTRUDER", self.name, lambda gcmd: None)
-        gcode.register_command("SET_PRESSURE_ADVANCE", self.cmd_SET_PRESSURE_ADVANCE)
+        for name in (None, self.name):
+            gcode.register_mux_command("SET_PRESSURE_ADVANCE", "EXTRUDER", name, self.cmd_SET_PRESSURE_ADVANCE)
         gcode.register_mux_command("SET_EXTRUDER_ROTATION_DISTANCE", "EXTRUDER", self.name, lambda gcmd: None)
         gcode.register_mux_command("SYNC_EXTRUDER_MOTION", "EXTRUDER", self.name, lambda gcmd: None)
 
@@ -1345,6 +1404,9 @@ class StepperEnable:
     def get_status(self, eventtime):
         return {"steppers": dict(self.enabled)}
 
+    def get_steppers(self):
+        return list(self.enabled) + list(self.slot_lines)
+
     def lookup_enable(self, name):
         if name in self.slot_lines:
             return self.slot_lines[name]
@@ -1362,6 +1424,17 @@ class StepperEnable:
         for line in self.slot_lines.values():
             if line.geared():
                 line.motor_enable(print_time)
+
+
+class PinChange(tuple):
+    """(state, when) of an enable pin's change, which knows the order it was sent in."""
+
+    _sent = itertools.count()
+
+    def __new__(cls, state, when):
+        self = super().__new__(cls, (state, when))
+        self.order = (when, next(cls._sent))
+        return self
 
 
 class _EnableLine:
@@ -1384,13 +1457,13 @@ class _EnableLine:
             return
         self.enabled = True
         earliest = max(self.reactor.monotonic(), self.events[-1][1] if self.events else 0.) + self.MARGIN
-        self.events.append(("on", min(print_time, max(print_time - self.DELAY, earliest))))
+        self.events.append(PinChange("on", min(print_time, max(print_time - self.DELAY, earliest))))
 
     def motor_disable(self, print_time):
         if not self.enabled:
             return
         self.enabled = False
-        self.events.append(("off", print_time))
+        self.events.append(PinChange("off", print_time))
 
 
 class _ExtruderLine:
@@ -1513,6 +1586,23 @@ class TemperatureSensor:
 
     def get_status(self, eventtime):
         return {"temperature": self.temperature}
+
+
+class ReadingSensor:
+    """A thermistor for Klipper's temperature_sensor, which reads the room's temperature once Klipper is ready."""
+
+    def __init__(self, printer):
+        self.printer = printer
+
+    def setup_minmax(self, min_temp, max_temp):
+        pass
+
+    def setup_callback(self, callback):
+        reactor = self.printer.get_reactor()
+        self.printer.register_event_handler("klippy:ready", lambda: callback(reactor.monotonic(), AMBIENT))
+
+    def get_report_time_delta(self):
+        return .3
 
 
 class StatusOnly:

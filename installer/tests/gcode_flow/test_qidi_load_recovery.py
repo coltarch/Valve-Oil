@@ -1,19 +1,26 @@
-"""QIDI's own Box load recovery, replayed on each printer through its stand-in (BoxStepper.extruder_load_single_func
-in gcode_flow/qidi.py), which holds the evidence. Valve Oil's load runs the same recovery on every printer from the
-positions in each printer profile, so these tests pin what QIDI's builds do and that the profiles keep QIDI's
-positions and strokes (the Q2's second retry position is Valve Oil's own)."""
+"""QIDI's own Box load recovery (box_stepper.so's extruder_load_single_func), on each printer with QIDI's stock software.
+Valve Oil's load runs the same recovery on every printer from the positions in each printer profile, so these tests pin
+what QIDI's builds do and that the profiles keep QIDI's positions and strokes (the Q2's second retry position is Valve
+Oil's own)."""
+import math
 import re
 
 from installer.tests.gcode_flow import checks
-from installer.tests.gcode_flow.printer import FlowPrinter
-from installer.tests.gcode_flow.qidi import EMPTY_SLOT, BoxSetup
-from installer.tests.helpers import REPO_ROOT
+from installer.tests.gcode_flow.box_hardware import INSERT_TIP
+from installer.tests.gcode_flow.hardware import NEVER
+from installer.tests.gcode_flow.qidi import EMPTY_SLOT, BoxSetup, write_saved_variables
+from installer.tests.gcode_flow.test_box_inserts import uninstalled_printer
+from installer.tests.helpers import REPO_ROOT, temp_path
 
 PRINTERS = ("max4", "plus5", "smart5", "q2")
 # Where each build's recovery pushes the slot again: each retry position, then where its shake ends.
 PUSHES = {"max4": [(30, 30), (390, 30), (30, 190)], "plus5": [(30, 30), (315, 30), (30, 160)],
           "smart5": [(3, 3), (150, 3), (3, 90)], "q2": [(0, 17), (0, 135)]}
+CHUTES = {"max4": (135., 403.), "plus5": (77., 338.), "smart5": (100., 199.), "q2": (85., 287.5)}
 RETRY_STEPS = ("first_retry", "second_retry")
+# How far past the toolhead sensor a slipping load grips the nozzle, mm: after the first check's 140 mm, within the
+# second's.
+GRIPS_LATE = 200.
 
 
 def profile(printer_id) -> dict:
@@ -23,32 +30,54 @@ def profile(printer_id) -> dict:
 
 
 class QidiLoadRecoveryTests(checks.FlowTestCase):
-    def load(self, printer_id, failure, recovers_at=None, variables=None):
-        """QIDI's load of slot 1 into an empty toolhead, from the chute with the nozzle hot."""
-        box = BoxSetup(boxes=1, enable_box=1, tools={0: "slot0", 1: "slot1"}, loaded_slot=EMPTY_SLOT, hub=None,
-                       load_failure=failure, load_recovers_at=recovers_at)
-        printer = FlowPrinter(printer_id, box=box, variables=variables)
-        printer.idle(at=(*checks.chute(printer), 20.))
-        printer.set_filament_detected(False)
+    def load(self, printer_id, stuck=False, frees_at=None, grip=None, variables=None):
+        """QIDI's load of slot 1 into an empty toolhead, from the chute with the nozzle hot. STUCK filament stops just
+        before the toolhead sensor, until the push of the step FREES_AT. GRIP is how far past the sensor its load cell
+        first feels the filament, by default at the nozzle."""
+        box = BoxSetup(boxes=1, enable_box=1, tools={0: "slot0", 1: "slot1"}, loaded_slot=EMPTY_SLOT, hub=None)
+        saved = temp_path("vo-qidi-load-") / "saved_variables.cfg"
+        write_saved_variables(saved, box, variables or {})
+        printer = uninstalled_printer(printer_id, box, saved)
+        hardware = printer.vendor.hardware
+        self.chute = CHUTES[printer_id]
+        printer.idle(at=(*self.chute, 20.))
         printer.command("M109 S220")
         printer.toolhead.moves.clear()
-        stepper = printer.vendor.stepper("slot1")
-        geared = []
-        sync = stepper.extruder_stepper.sync_to_extruder
+        if stuck:
+            hardware.place("slot1", INSERT_TIP, jam=hardware.path("slot1").toolhead - 1.)
+        if grip is not None:
+            hardware.load_cell.respond_after = None if grip == "never" else grip
+        steps = (*RETRY_STEPS[:len(PUSHES[printer_id]) - 1], "last_push")
+        self.pushes = []
+        home_start = hardware.toolhead.home_start
 
-        def sync_to_extruder(name):
-            geared.append((len(printer.toolhead.moves), bool(name)))
-            sync(name)
-        stepper.extruder_stepper.sync_to_extruder = sync_to_extruder
-        result = []
+        def push(*args, **kwargs):
+            at = tuple(round(axis, 3) for axis in printer.toolhead.get_position()[:2])
+            if at != self.chute:
+                self.pushes.append(at)
+                if frees_at is not None and len(self.pushes) > steps.index(frees_at):
+                    hardware.filaments["slot1"].jam = None
+            return home_start(*args, **kwargs)
+        hardware.toolhead.home_start = push
+        stepper, result = printer.vendor.steppers["slot1"], []
         printer.gcode.register_command("TEST_QIDI_LOAD",
                                        lambda gcmd: result.append(stepper.extruder_load_single_func()))
         printer.command("TEST_QIDI_LOAD")
-        return printer, result[0], geared
+        return printer, result[0]
+
+    def geared(self, printer):
+        """(from, until) the slot's motor followed the extruder."""
+        extruder = printer.lookup_object("extruder").get_trapq()
+        return [(start, end) for trapq, start, end in printer.vendor.hardware.steppers["slot1"]._queues
+                if trapq is extruder]
 
     @staticmethod
-    def extruded(printer, start=0, end=None):
-        return [move for move in printer.toolhead.moves[start:end] if move.end[3] - move.start[3] > 0]
+    def extruded(printer, start=0., end=NEVER):
+        return [move for move in printer.toolhead.moves
+                if move.end[3] - move.start[3] > 0 and start < move.print_time <= end + 1e-6]
+
+    def assert_at_chute(self, xy):
+        self.assertLessEqual(math.dist(xy, self.chute), checks.CHUTE_REACH)
 
     def assert_strokes(self, printer_id, moves):
         """The shake's extruding strokes run along Y at the profile's box_shake_x and along X at its box_shake_y,
@@ -66,21 +95,21 @@ class QidiLoadRecoveryTests(checks.FlowTestCase):
         where it fails are what the profiles and Valve Oil's recovery are held to."""
         for printer_id in PRINTERS:
             with self.subTest(printer=printer_id):
-                printer, loaded, geared = self.load(printer_id, "QDE_004_006")
+                printer, loaded = self.load(printer_id, stuck=True)
                 self.assertFalse(loaded)
                 self.assertEqual(printer.vendor.codes, ["QDE_004_006"])
-                self.assertEqual([xy for _, xy, _ in printer.vendor.load_pushes], PUSHES[printer_id])
+                self.assertEqual(self.pushes, PUSHES[printer_id])
                 p = profile(printer_id)
                 self.assertEqual(PUSHES[printer_id][0], (p["box_retry_first_x"], p["box_retry_first_y"]))
                 if printer_id != "q2":
                     self.assertEqual(PUSHES[printer_id][1], (p["box_retry_second_x"], p["box_retry_second_y"]))
                 # 6.5 mm on each fast stroke and 1 mm slowly after it, with the slot geared to the extruder.
-                (on, _), (off, _) = geared
+                (on, off), = self.geared(printer)
                 shake = self.extruded(printer, on, off)
                 self.assertEqual(round(sum(move.end[3] - move.start[3] for move in shake), 3), 30.)
                 self.assertEqual(self.extruded(printer), shake)
                 self.assert_strokes(printer_id, [move for move in shake if move.end[3] - move.start[3] == 6.5])
-                self.assertTrue(checks.at_chute(printer, printer.toolhead.moves[-1].end[:2]))
+                self.assert_at_chute(printer.toolhead.moves[-1].end[:2])
                 variables = printer.variables()
                 self.assertEqual((variables["slot1"], variables["load_retry_num"]), (-2, 1))
                 self.assertNotIn("diff_mv", variables)
@@ -93,12 +122,10 @@ class QidiLoadRecoveryTests(checks.FlowTestCase):
             steps = (*RETRY_STEPS[:len(PUSHES[printer_id]) - 1], "last_push")
             for index, step in enumerate(steps):
                 with self.subTest(printer=printer_id, step=step):
-                    printer, loaded, _ = self.load(printer_id, "QDE_004_006", step)
+                    printer, loaded = self.load(printer_id, stuck=True, frees_at=step)
                     self.assertTrue(loaded)
                     self.assertEqual(printer.vendor.codes, [])
-                    pushes = printer.vendor.load_pushes
-                    self.assertEqual([xy for _, xy, _ in pushes], PUSHES[printer_id][:index + 1])
-                    self.assertEqual([trips for _, _, trips in pushes], [False] * index + [True])
+                    self.assertEqual(self.pushes, PUSHES[printer_id][:index + 1])
                     shaken = sum(move.end[3] - move.start[3] for move in self.extruded(printer)
                                  if move.start[:2] != move.end[:2])
                     self.assertEqual(shaken, 26. if step == "last_push" else 0.)
@@ -111,7 +138,7 @@ class QidiLoadRecoveryTests(checks.FlowTestCase):
         to 0.07 (design D5's load-cell threshold). The Q2's build has no check and takes the load as it is."""
         for printer_id in PRINTERS:
             with self.subTest(printer=printer_id):
-                printer, loaded, geared = self.load(printer_id, "QDE_004_024")
+                printer, loaded = self.load(printer_id, grip="never")
                 variables = printer.variables()
                 if printer_id == "q2":
                     self.assertTrue(loaded)
@@ -123,7 +150,7 @@ class QidiLoadRecoveryTests(checks.FlowTestCase):
                 self.assertAlmostEqual(variables["diff_mv"], .09)
                 self.assertEqual((variables["slot1"], variables["load_retry_num"]), (-2, 10000))
                 # 140 mm, the 12 mm shake, and 140 mm geared; then 30 mm and 50 mm at the chute ungeared.
-                (on, _), (off, _) = geared
+                (on, off), = self.geared(printer)
                 amounts = [move.end[3] - move.start[3] for move in self.extruded(printer, on, off)]
                 self.assertEqual(sum(amounts), 292.)
                 shake = [move for move in self.extruded(printer, on, off) if move.start[:2] != move.end[:2]]
@@ -131,15 +158,16 @@ class QidiLoadRecoveryTests(checks.FlowTestCase):
                 self.assert_strokes(printer_id, shake)
                 after = self.extruded(printer, off)
                 self.assertEqual([move.end[3] - move.start[3] for move in after], [30., 50.])
-                self.assertTrue(all(checks.at_chute(printer, move.end[:2]) for move in after))
-                self.assertEqual(printer.vendor.load_pushes, [])
+                for move in after:
+                    self.assert_at_chute(move.end[:2])
+                self.assertEqual(self.pushes, [])
                 checks.assert_rear_moves_around_the_chute(self, printer)
 
     def test_a_load_cell_that_responds_after_the_shake_loads_with_the_threshold_lowered(self):
         """The lowered threshold stays saved after the load passes, so the next load's check is easier to pass."""
         for printer_id in ("max4", "plus5", "smart5"):
             with self.subTest(printer=printer_id):
-                printer, loaded, _ = self.load(printer_id, "QDE_004_024", "second_check")
+                printer, loaded = self.load(printer_id, grip=GRIPS_LATE)
                 self.assertTrue(loaded)
                 self.assertEqual(printer.vendor.codes, [])
                 variables = printer.variables()
@@ -152,5 +180,5 @@ class QidiLoadRecoveryTests(checks.FlowTestCase):
         for printer_id in ("max4", "plus5", "smart5"):
             for saved, lowered in ((.2, .19), (.08, .07), (.075, .07), (.07, .07), (.05, .07)):
                 with self.subTest(printer=printer_id, saved=saved):
-                    printer, _, _ = self.load(printer_id, "QDE_004_024", variables={"diff_mv": saved})
+                    printer, _ = self.load(printer_id, grip="never", variables={"diff_mv": saved})
                     self.assertAlmostEqual(printer.variables()["diff_mv"], lowered)

@@ -170,9 +170,10 @@ class PrintStartAsksTests(ToolWithoutSlotCase):
         self.assertFalse(printer.status("gcode_macro _VO_START_LOAD_RETRY")["pending"])
 
     def test_only_a_slot_with_the_files_material_or_none_set_is_taken(self):
-        """1A holds PLA and 1B PETG; 1C and 1D have no material set, so the operator decides on those."""
-        variables = {"filament_slot0": 7, "color_slot0": 1, "vendor_slot0": 1,
-                     "filament_slot1": 39, "color_slot1": 1, "vendor_slot1": 1}
+        """1A holds PLA and 1B PETG; QIDI's list doesn't have the filaments in 1C and 1D, so the operator decides on
+        those."""
+        variables = {"filament_slot0": "QFA00", "filament_slot1": "QFG00", "filament_slot2": "QFJ00",
+                     "filament_slot3": "QFJ01"}
         printer = self.started(variables=variables)
         self.assertEqual(self.runout(printer)["choices"], [0, 2, 3])
         for slot in (1, 4, 16):
@@ -297,7 +298,7 @@ class BoxErrorsDuringAPrintTests(ToolWithoutSlotCase):
     ERRORS = (configparser.Error("Unknown config object 'box_stepper slot4'"), KeyError("slot4"),
               AttributeError("'NoneType' object has no attribute 'do_move'"), TypeError("bad operand"),
               ValueError("invalid literal for int()"), IndexError("list index out of range"))
-    PAUSED = ("TRY_RESUME_PRINT", "LOAD_FILAMENT_CONTROL SLOT=0", "UNLOAD_FILAMENT_CONTROL SLOT=3",
+    PAUSED = ("TRY_RESUME_PRINT", "RESUME_PRINT_1", "LOAD_FILAMENT_CONTROL SLOT=0", "UNLOAD_FILAMENT_CONTROL SLOT=3",
               "EJECT_FILAMENT_CONTROL SLOT=3", "FLOW_RETRY", "FLOW_STOP", "EXTRUSION_AND_FLUSH HOTEND=220",
               "CLEAR_TOOLCHANGE_STATE", "T_MANAGER T=1")
 

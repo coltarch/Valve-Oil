@@ -10,14 +10,11 @@ What it stands for, and the evidence:
 - QIDI's box_stepper adds each slot's motor to its inlet endstop and to the shared hub and toolhead endstops, so a
   Box home stops every slot when it triggers and resets every slot's step clock when it ends (harness-recovered,
   openspec/observations/qidi-box/hardware-and-protocols.md, "Who steps a slot"). The names b_endstop and e_endstop
-  (box_extras.so) and r_endstop (box_stepper.so) are from the modules' decoded string tables. How QIDI's objects
-  hold them isn't recorded, and here each is the MCU_endstop itself.
+  (box_extras.so) and r_endstop (box_stepper.so) are from the modules' decoded string tables.
 - The Box MCU's auto-feed commands and their parameters are in hardware-and-protocols.md ("MCU command formats").
   On the Valve Oil Box firmware, mcb_config_stepper and mcb_auto_start stop a running feed first and put the slot's
   step clock back (firmware/box-rfid/rearm.c), and mcb_auto_abort also stops a feed in its last 10 ms
   (firmware/box-rfid/feed.c). The feed itself is installer/tests/klipper_fakes.py's model of the Box's auto-feed.
-  QIDI's box_autofeed stand-in still drives that model directly, as it always has, without going through the
-  command queue.
 - Each Box MCU reports its firmware version in Klipper's mcu status (mcu_version), the Valve Oil Box firmware's
   unless BoxSetup.box_firmware names another (firmware/BOX_FIRMWARE.md).
 - The buffer switch reads 0 while the buffer asks for filament, and QIDI's limit_a_event relays a reading equal to
@@ -27,14 +24,16 @@ What it stands for, and the evidence:
   The hub is 845 mm from the toolhead sensor, as measured on a Plus 5 (runtime, 2026-11-11), which QIDI's load
   reaches on every printer. Nothing else is measured. Field logs put the inlet sensor 0.85 to 1.2 m from the hub, and
   it's 1000 mm here. The drive gear is 30 mm before the inlet sensor, and the gears, cutter, and nozzle 5, 40, and
-  100 mm past the toolhead sensor, as the harness that ran QIDI's real Box modules modelled them. A test sets its own path where a length matters.
+  100 mm past the toolhead sensor, as a harness off this repository modelled them. A test sets its own path where a
+  length matters.
 
 How filament moves:
 - A slot's filament is one tip position along its path (Filament.tip), in mm from the inlet sensor toward the
   toolhead. Each sensor sees filament once the tip reaches it.
 - The slot's motor moves the tip while the tip is past the drive gear, and only while its enable pin is on and the
   motor isn't stopped by an endstop trigger. Klipper switches the pin, and so does the Box's auto-feed without telling
-  Klipper (BoxMcu.pins, hardware-and-protocols.md "Slot motor enable pins"); the last change wins. Pulled back past the drive gear, the filament drops out of it.
+  Klipper (BoxMcu.pins, hardware-and-protocols.md "Slot motor enable pins"); the last change wins. Pulled back past
+  the drive gear, the filament drops out of it.
 - The motor can't push the tip into the extruder's gears. Once the tip is in the gears, or while the slot is geared
   to the extruder (box_stepper's extruder_stepper synced to it), the extruder moves the tip and the motor's own moves
   only take up slack. Out of the extruder's gears, a geared slot's filament moves only while its motor is on.
@@ -50,9 +49,9 @@ The model is the only record of where filament is. BoxSetup places it as each sl
 with filament at its inlet gets its tip 20 mm past the inlet sensor, or BoxSetup.inlet_ends' length past it, or
 there for good with None. A slot saved 1 (parked) sits the park length behind the hub, and the
 slot at the hub sits at the hub until the toolhead sensor is set to detect filament, which takes it on to the nozzle.
-QIDI's stand-ins and the tests set vendor.inlets, vendor.hub_slot, and the toolhead sensor
-(printer.set_filament_detected), and each moves the filament to match (want_inlet, want_hub, want_toolhead), since
-QIDI's own Box moves are only timed. The sensors' callbacks follow the model's crossings.
+After that the motors and the extruder move it, for QIDI's code as for Valve Oil's. A test puts it somewhere else with
+vendor.inlets, vendor.hub_slot, and the toolhead sensor (printer.set_filament_detected), and each moves the filament to
+match (want_inlet, want_hub, want_toolhead). The sensors' callbacks follow the model's crossings.
 """
 from __future__ import annotations
 
@@ -63,7 +62,7 @@ from types import SimpleNamespace
 
 from installer.tests.gcode_flow import hardware
 from installer.tests.gcode_flow.hardware import NEVER, HarnessGap
-from installer.tests.klipper_fakes import FEED_RESTORE
+from installer.tests.klipper_fakes import FEED_RESTORE, _FeedDevice
 
 # Every slot motor (config/box.cfg [box_config]): rotation_distance 13.6, 16 microsteps, 200 full steps a turn.
 STEP_DIST = 13.6 / (200 * 16)
@@ -81,13 +80,14 @@ CLEAR = 1.
 PARK_LENGTH = 260.
 # Where an inserted tip ends up, mm past the inlet sensor.
 INSERT_TIP = 20.
+# How far a slot's filament goes on after the hub sensor changes, at most, mm. QIDI's box_extras looks at the sensor
+# every 10 ms and has the endstop read the change 10 ms later.
+HOME_OVERSHOOT = 3.
 # The longest a homing move waits between looks at the filament, in seconds of the clock.
 HOMING_LOOKAHEAD = 1.
 # The version the Valve Oil Box firmware reports (firmware/BOX_FIRMWARE.md), and QIDI's own Box firmware's.
 VALVE_OIL_FIRMWARE = "02.03.01.21-valve-oil.5"
 QIDI_FIRMWARE = "02.03.01.21"
-# What the buffer switch reads while the buffer asks for filament: box_autofeed's limit_polarity on every printer.
-BUFFER_ASKS = 0
 FILAMENT_SENSOR = "filament_switch_sensor filament_switch_sensor"
 # The macro every cut on every printer runs to press the cutter (installer/klipper/macros/cold_cut.cfg).
 CUTTER_STRIKE = "_VO_CUTTER_STRIKE_MOTION"
@@ -195,21 +195,26 @@ def _windows(lo, hi, on, off):
 class SlotStepper:
     """Klipper's MCU_stepper of a slot motor. QIDI's box_stepper gives it a motion queue of its own; a Valve Oil module
     may hand it another, and every queue it was on is kept in trapqs. It moves only on the queue it's on, while its
-    enable pin is on, and not from an endstop trigger until Klipper's note_homing_end, which also resets its step clock on its Box (QIDI's box_autofeed stand-in)."""
+    enable pin is on, and not from an endstop trigger until Klipper's note_homing_end, which also resets its step clock
+    on its Box."""
 
     def __init__(self, box, slot, mcu):
         self.box, self.printer = box, box.printer
         self.name, self.mcu = slot, mcu
         self.oid = mcu.create_oid()
         self.step_dist = STEP_DIST
-        self.sk = "qidi-sk"
-        self._start_on(hardware.Trapq("qidi-" + slot))
+        self.sk = None
+        self._start_on(None)
 
     def _start_on(self, trapq):
+        # mm of filament a step moves, whatever Klipper's rotation distance says.
+        self.gearing = self.step_dist
+        # [from, step distance] for each time it changed.
+        self._step_dists = [[-NEVER, self.step_dist]]
         self.trapq = trapq
-        self.trapqs = [self.trapq]
+        self.trapqs = [trapq] if trapq is not None else []
         # [queue, from, until] for each queue it was on.
-        self._queues = [[self.trapq, -NEVER, NEVER]]
+        self._queues = [[trapq, -NEVER, NEVER]] if trapq is not None else []
         # [from, until] for each stop by an endstop trigger.
         self._halts: list = []
         self._cmd_offset = 0.
@@ -230,7 +235,16 @@ class SlotStepper:
         return self.step_dist
 
     def get_rotation_distance(self):
-        return 13.6, 200 * 16
+        return self.step_dist * 200 * 16, 200 * 16
+
+    def set_rotation_distance(self, rotation_dist):
+        """Klipper's: steps from here on are for ROTATION_DIST a turn, with the motor's position in mm kept. The gear
+        is as it was, so the filament moves by the steps, 13.6 mm a turn."""
+        mcu_pos = self.get_mcu_position()
+        position = self.get_commanded_position()
+        self.step_dist = rotation_dist / (200 * 16)
+        self._step_dists.append([self._sent(), self.step_dist])
+        self._cmd_offset = position - mcu_pos * self.step_dist
 
     def units_in_radians(self):
         return False
@@ -262,23 +276,24 @@ class SlotStepper:
         return old
 
     def set_position(self, coord):
-        self._cmd_offset = coord[0] - self.travel(self._sent())
+        self._cmd_offset = coord[0] - self.travel(self._sent()) / self.gearing * self.step_dist
 
     def get_commanded_position(self):
-        return self.travel(self._sent()) + self._cmd_offset
+        return self.travel(self._sent()) / self.gearing * self.step_dist + self._cmd_offset
 
     def calc_position_from_coord(self, coord):
         return coord[0]
 
     def get_mcu_position(self, cmd_pos=None):
-        moved = self.travel(self._sent()) if cmd_pos is None else cmd_pos - self._cmd_offset
-        return _round(moved / self.step_dist)
+        if cmd_pos is None:
+            return _round(self.travel(self._sent()) / self.gearing)
+        return _round((cmd_pos - self._cmd_offset) / self.step_dist)
 
     def mcu_to_commanded_position(self, mcu_pos):
         return mcu_pos * self.step_dist + self._cmd_offset
 
     def get_past_mcu_position(self, print_time):
-        return _round(self.travel(print_time) / self.step_dist)
+        return _round(self.travel(print_time) / self.gearing)
 
     def note_homing_end(self):
         now = self.box.reactor.monotonic()
@@ -288,9 +303,17 @@ class SlotStepper:
             for move in self.trapq.moves if self.trapq is not None else ():
                 move.cut_at = min(move.cut_at, max(now, move.start))
         self.resets.append(now)
-        autofeed = self.printer.lookup_object("box_autofeed", None)
-        if autofeed is not None:
-            autofeed.reset_step_clock(self.name)
+        self.box.feeds.reset(self.name)
+
+    # What Klipper's v0.14 leaves for callers from before it, as QIDI's box_stepper is
+    def generate_steps(self, flush_time):
+        pass
+
+    def setup_itersolve(self, alloc_func, *params):
+        pass
+
+    def get_dir_inverted(self):
+        return False, False
 
     # The hardware
     def halt(self, when):
@@ -304,7 +327,7 @@ class SlotStepper:
         line = self.printer.lookup_object("stepper_enable").slot_lines.get(self.name)
         changes = (line.events if line is not None else []) + self.mcu.pins.get(self.name, [])
         windows, since = [], None
-        for state, when in sorted(changes, key=lambda change: change[1]):
+        for state, when in sorted(changes, key=lambda change: change.order):
             if state == "on" and since is None:
                 since = when
             elif state == "off" and since is not None:
@@ -327,7 +350,10 @@ class SlotStepper:
                 if hi <= lo:
                     continue
                 for a, b in _windows(lo, hi, enabled, self._halts):
-                    total += move.travel(b) - move.travel(a)
+                    for (since_dist, dist), (until_dist, _) in zip(self._step_dists, self._step_dists[1:] + [[NEVER, 0]]):
+                        c, d = max(a, since_dist), min(b, until_dist)
+                        if d > c:
+                            total += (move.travel(d) - move.travel(c)) * self.gearing / dist
         return total
 
     def travel(self, until):
@@ -384,13 +410,11 @@ class Endstop:
 
     The hub's and the toolhead's aren't wired to their sensors. They read a pin the host drives, 0 from Klipper's start,
     and box_extras' b_endstop_timer and e_endstop_timer copy the sensor to it while they run, which QIDI's flows start
-    before a home and stop after it (harness, 2026-12-22, all four builds, and a Plus 5's unload that never stopped).
-    `relay` is that timer. QIDI's copies every 10 ms, and here the pin follows the sensor at once while it runs."""
+    before a home and stop after it."""
 
     def __init__(self, box, mcu, name, sensor, slot=None):
         self.box, self.mcu, self.name, self.sensor, self.slot = box, mcu, name, sensor, slot
         self.pin = 0
-        self.relay = None if sensor == "inlet" else box.reactor.register_timer(self._copy)
         self.steppers: list = []
         self.homes: list[tuple] = []
         self._homing = None
@@ -420,11 +444,21 @@ class Endstop:
         completion = reactor.completion()
         self._homing = {"triggered": bool(triggered), "completion": completion, "start": print_time,
                         "trigger_time": None}
-        if self.query_endstop(print_time) == int(bool(triggered)) or self.box.homing_fault(self) is not None:
+        if self.box.homing_fault(self) is not None:
             # A fault: the Box MCU stops answering, and Klipper ends the home with its motors stopped.
             self._trigger(max(print_time, reactor.monotonic()))
+        elif print_time > reactor.monotonic():
+            # The MCU first reads the pin at PRINT_TIME.
+            homing = self._homing
+            reactor.register_callback(lambda eventtime: self._first_read(homing, eventtime), print_time)
+        else:
+            self._first_read(self._homing, reactor.monotonic())
         reactor.update_timer(self.box.ticker, reactor.NOW)
         return completion
+
+    def _first_read(self, homing, when):
+        if homing is self._homing and self.homing and self.query_endstop(when) == int(homing["triggered"]):
+            self._trigger(when)
 
     def home_wait(self, home_end_time):
         homing, reactor = self._homing, self.box.reactor
@@ -446,15 +480,12 @@ class Endstop:
         return homing["trigger_time"] or 0.
 
     def query_endstop(self, print_time):
-        return int(not self.box.detects(self.sensor, self.slot)) if self.relay is None else self.pin
+        return int(not self.box.detects(self.sensor, self.slot)) if self.sensor == "inlet" else self.pin
 
-    def _copy(self, eventtime):
-        self._write(int(not self.box.detects(self.sensor, self.slot)), eventtime)
-        return eventtime + 3600.
-
-    def _write(self, value, when):
+    def drive(self, value, when):
+        """The pin of the hub's or the toolhead's endstop changes at WHEN."""
         self.pin = value
-        if self.homing and value == int(self._homing["triggered"]):
+        if self.homing and when >= self._homing["start"] and value == int(self._homing["triggered"]):
             self._trigger(when)
 
     # The hardware
@@ -464,8 +495,8 @@ class Endstop:
 
     def note(self, state, when):
         """The sensor changes to detecting filament (STATE true) or not at WHEN."""
-        if self.relay is None or self.relay.waketime < NEVER:
-            self._write(int(not state), when)
+        if self.sensor == "inlet":
+            self.drive(int(not state), when)
 
     def _trigger(self, when):
         self._homing["trigger_time"] = when
@@ -475,51 +506,75 @@ class Endstop:
 
 
 class _Command:
-    """A command looked up on a Box MCU: send() hands it to the Box."""
+    """A command looked up on an MCU: send() hands it to the board, and a query's send() returns its answer."""
 
-    def __init__(self, mcu, name, fields):
-        self.mcu, self.name, self.fields = mcu, name, fields
+    def __init__(self, mcu, msgformat):
+        self.mcu = mcu
+        self.name, *fields = msgformat.split()
+        self.fields = [item.split("=")[0] for item in fields]
 
     def send(self, data=(), minclock=0, reqclock=0):
-        self.mcu.receive(self.name, dict(zip(self.fields, data)))
+        return self.mcu.receive(self.name, dict(zip(self.fields, data)))
+
+    send_wait_ack = send
 
 
-# The Box commands the stand-in runs, by name, from QIDI's 02.03.01.21 data dictionary.
+# Box firmware 02.03.01.21's auto-feed commands, from its data dictionary.
 FEED_COMMANDS = ("mcb_config", "mcb_config_stepper", "mcb_query", "mcb_auto_start", "mcb_auto_abort", "set_limit_a")
 
 
-class BoxMcu:
-    """One USB Box's MCU: its name, oids, clock, the commands sent to it (sent, as McuCommand), and its auto-feed,
-    klipper_fakes' model of the Box's feed device, which QIDI's box_autofeed stand-in holds for it. The commands in
-    FEED_COMMANDS run as on the Valve Oil Box firmware; any other raises a HarnessGap. The Box answers with MCB_STATE
-    when a feed starts, MCB_DONE (with limit_state, the buffer signal it ended on) when one ends, and MCB_ABORT when an
-    aborted one has stopped, to whatever register_response registered for them.
+# The Box MCU's card reader commands, QIDI's and the Valve Oil Box firmware's.
+CARD_READER_COMMANDS = ("fm17550_read_card", "fm17550_read_card_cb", "fm17550_select", "fm17550_transceive")
 
-    pins has the changes auto-feed itself makes to each slot's enable pin, as _EnableLine.events: on when a feed starts,
-    and off when auto-feed is armed, when a feed ends or an aborted one has stopped, and on every abort. It switches the
-    slot it was last armed on, and doesn't tell Klipper."""
 
-    def __init__(self, box, name, version=VALVE_OIL_FIRMWARE):
-        self.box, self.name, self.version = box, name, version
+class Pin:
+    """An output, PWM, or ADC pin Klipper set up on a board, which keeps what it was last set to."""
+
+    def __init__(self, mcu, params, on_change=None):
+        self.mcu, self.invert, self.on_change = mcu, params["invert"], on_change
+        self.value = 0.
+
+    def get_mcu(self):
+        return self.mcu
+
+    def setup_max_duration(self, max_duration):
+        pass
+
+    def setup_cycle_time(self, cycle_time, hardware_pwm=False):
+        pass
+
+    def setup_start_value(self, start_value, shutdown_value):
+        self.value = start_value
+
+    def set_digital(self, print_time, value):
+        self.value = value
+        if self.on_change is not None:
+            self.on_change(int(bool(value) != bool(self.invert)), print_time)
+
+    def set_pwm(self, print_time, value, cycle_time=None):
+        self.value = value
+
+
+class Board:
+    """A board as Klipper's MCU: its name, oids, clock, pins, and the commands sent to it."""
+
+    def __init__(self, printer, name):
+        self.printer, self.name = printer, name
+        self.reactor = printer.get_reactor()
         self.sent: list[McuCommand] = []
         self.config_cmds: list[str] = []
-        self.feed = None
-        self.pins: dict[str, list] = {}
-        self._armed_slot = None
         self._next_oid = 0
         self._config_callbacks: list = []
         self._responses: dict = {}
-        self._timer = None
 
-    # Klipper's MCU
     def get_name(self):
         return self.name
 
     def get_printer(self):
-        return self.box.printer
+        return self.printer
 
     def get_status(self, eventtime=None):
-        return {"mcu_version": self.version}
+        return {}
 
     def create_oid(self):
         self._next_oid += 1
@@ -547,34 +602,92 @@ class BoxMcu:
     def seconds_to_clock(self, seconds):
         return int(seconds * BOX_CLOCK)
 
+    def get_query_slot(self, oid):
+        return 0
+
+    def min_schedule_time(self):
+        return .1
+
+    def max_nominal_duration(self):
+        return 3.
+
+    def get_enumerations(self):
+        return {"spi_bus": {"spi1": 0}, "i2c_bus": {"i2c3": 0}}
+
+    def get_constants(self):
+        return {}
+
     def is_fileoutput(self):
         return False
 
     def lookup_command(self, msgformat, cq=None):
-        name, *fields = msgformat.split()
-        if name not in FEED_COMMANDS:
-            raise HarnessGap("the Box MCU command %s has no stand-in" % (name,))
-        return _Command(self, name, [item.split("=")[0] for item in fields])
+        return _Command(self, msgformat)
 
     try_lookup_command = lookup_command
 
     def lookup_query_command(self, msgformat, respformat, oid=None, cq=None, is_async=False):
-        raise HarnessGap("the Box MCU query %s has no stand-in" % (msgformat.split()[0],))
+        return _Command(self, msgformat)
 
     def register_response(self, callback, name, oid=None):
         self._responses[(name, oid)] = callback
 
-    # The Box
+    def setup_pin(self, pin_type, pin_params):
+        return Pin(self, pin_params)
+
+    # The board
     def connect(self):
         for callback in self._config_callbacks:
             callback()
 
     def receive(self, name, params):
-        reactor = self.box.reactor
-        self.sent.append(McuCommand(self.name, name, dict(params), reactor.monotonic(),
-                                    tuple(getattr(self.box.printer, "stack", ()))))
+        self.sent.append(McuCommand(self.name, name, dict(params), self.reactor.monotonic(),
+                                    tuple(getattr(self.printer, "stack", ()))))
+
+
+class BoxMcu(Board):
+    """One USB Box's MCU: its sensors' endstops, its card reader, and its auto-feed, which runs QIDI's and Valve Oil's
+    commands as on the Valve Oil Box firmware (klipper_fakes' model of the Box's feed device). The Box answers with
+    MCB_STATE when a feed starts, MCB_DONE (with limit_state, the buffer signal it ended on) when one ends, and
+    MCB_ABORT when an aborted one has stopped, to whatever register_response registered for them.
+
+    pins has the changes auto-feed itself makes to each slot's enable pin, as _EnableLine.events: on when a feed starts,
+    and off when auto-feed is armed, when a feed ends or an aborted one has stopped, and on every abort. It switches the
+    slot it was last armed on, and doesn't tell Klipper."""
+
+    def __init__(self, box, name, version=VALVE_OIL_FIRMWARE):
+        super().__init__(box.printer, name)
+        self.box, self.version = box, version
+        self.feed = None
+        self.pins: dict[str, list] = {}
+        self._armed_slot = None
+        self._timer = None
+
+    def get_status(self, eventtime=None):
+        return {"mcu_version": self.version}
+
+    def add_config_cmd(self, cmd, is_init=False, on_restart=False):
+        super().add_config_cmd(cmd, is_init, on_restart)
+        if cmd.startswith("mcb_config "):
+            self._attach_feed(_FeedDevice(self.box.feeds, int(cmd.split("oid=")[1].split()[0])))
+
+    def setup_pin(self, pin_type, pin_params):
+        pin = "%s:%s" % (self.name, pin_params["pin"])
+        if pin_type == "endstop":
+            return self.box.endstop(self, pin)
+        driven = self.box.shared_endstop(pin)
+        return Pin(self, pin_params, None if driven is None else lambda value, when: self.box.reactor.register_callback(
+            lambda eventtime: driven.drive(value, eventtime), when))
+
+    # The Box
+    def receive(self, name, params):
+        super().receive(name, params)
+        if name in CARD_READER_COMMANDS:
+            # No tag at the reader.
+            return {"oid": params.get("oid", 0), "status": 0, "data": b""}
+        if name not in FEED_COMMANDS:
+            raise HarnessGap("the Box MCU's %s isn't modelled" % (name,))
         if name in ("mcb_config", "mcb_query"):
-            return
+            return None
         feed = self.feed
         if feed is None:
             raise HarnessGap("%s has no auto-feed; box.cfg lists no [box_autofeed]" % (self.name,))
@@ -597,6 +710,7 @@ class BoxMcu:
         elif name == "set_limit_a":
             feed.set_limit(params["state"])
         self._schedule()
+        return None
 
     def _stop_feed(self):
         """The Valve Oil Box firmware's mcb_stop_feed (rearm.c): a feed stepping, in its last 10 ms, or aborting stops,
@@ -612,9 +726,9 @@ class BoxMcu:
         """Auto-feed switches the enable pin of the slot it was last armed on."""
         if self._armed_slot is not None:
             self.pins.setdefault(self._armed_slot, []).append(
-                (state, self.box.reactor.monotonic() if when is None else when))
+                hardware.PinChange(state, self.box.reactor.monotonic() if when is None else when))
 
-    def attach_feed(self, feed):
+    def _attach_feed(self, feed):
         """Run FEED, klipper_fakes' feed device, on its own time, and answer as it changes."""
         self.feed = feed
         reactor = self.box.reactor
@@ -682,6 +796,18 @@ class BoxMcu:
         self.box.reactor.register_callback(lambda eventtime: callback(params), when)
 
 
+class Feeds:
+    """What every Box's auto-feed has done: how many feeds began, and how far each slot's step clock on its Box is
+    ahead of Klipper's, in seconds."""
+
+    def __init__(self, reactor):
+        self.reactor, self.offsets, self.feeds = reactor, {}, 0
+
+    def reset(self, slot):
+        """Klipper's note_homing_end for a slot's stepper."""
+        self.offsets[slot] = 0.
+
+
 class LoadCell:
     """[probe_air]'s load cell. It responds while the extruder pushes filament whose tip is respond_after mm or more past
     the toolhead sensor, by default at the nozzle, or never with respond_after None. read_mv() is its reading:
@@ -699,7 +825,8 @@ class LoadCell:
     def __init__(self, box):
         self.box = box
         self.respond_after = Path().nozzle - Path().toolhead
-        self.response_mv = 1.
+        # QIDI's check drops a reading 1 mV or more off its baseline.
+        self.response_mv = .5
         self.oid = 0
         self.query_cs1237_end_cmd = self
         self.queries = 0
@@ -750,12 +877,14 @@ class Inlets(MutableSet):
     def add(self, slot):
         if slot in self.box.steppers:
             self.box.want_inlet(slot, True)
+            self.box.settle()
         else:
             self.unplaced.add(slot)
 
     def discard(self, slot):
         if slot in self.box.steppers:
             self.box.want_inlet(slot, False)
+            self.box.settle()
         else:
             self.unplaced.discard(slot)
 
@@ -764,7 +893,7 @@ class Inlets(MutableSet):
 
 
 class BoxHardware:
-    """The Box hardware of one printer, built with QIDI's Box stand-ins (qidi.Vendor.hardware).
+    """The Box hardware of one printer, which QIDI's modules drive (qidi.Vendor.hardware).
 
     For a test:
     - place(slot, tip, jam=, held=) puts a slot's filament tip at a point along its path (a Path attribute name, such
@@ -779,9 +908,10 @@ class BoxHardware:
     - steppers[slot].moves, sent through commands(name), and each Endstop's homes read back what was done.
     """
 
-    def __init__(self, printer, vendor):
+    def __init__(self, printer, vendor, config):
         self.printer, self.vendor = printer, vendor
         self.reactor = printer.get_reactor()
+        self.feeds = Feeds(self.reactor)
         self.mcus: list[BoxMcu] = []
         self.steppers: dict[str, SlotStepper] = {}
         self.inlets: dict[str, Endstop] = {}
@@ -794,54 +924,70 @@ class BoxHardware:
         self.tail = False
         self.extruder = None
         self.load_cell = LoadCell(self)
-        self.buffer_pin = None
+        self.buffer_asks = False
+        self._read_pins(config)
+        printer.step_generation.on_move = self._moving
         # Keeps the clock from passing a homing move's trigger while something waits for the move to end.
         self.ticker = self.reactor.register_timer(self._tick)
         self.reactor.listeners.append(self._clock_moved)
         printer.register_event_handler("klippy:connect", self._connect)
 
-    # Built with QIDI's stand-ins
-    def add_box(self, index, version=VALVE_OIL_FIRMWARE):
-        mcu = BoxMcu(self, "mcu_box%d" % (index + 1,), version)
+    # The boards, which QIDI's modules set up
+    def _read_pins(self, config):
+        """Which of the Box boards' pins is which sensor, from box.cfg."""
+        def pin(section, option):
+            value = config.getsection(section).get(option, None, note_valid=False) if config.has_section(section) else None
+            return value.strip().lstrip("^~!").strip() if value else None
+        self.inlet_pins = {}
+        for section in config.get_prefix_sections("box_config "):
+            index = int(section.get_name().split()[-1][3:])
+            for number in range(4):
+                self.inlet_pins["slot%d" % (index * 4 + number,)] = pin(section.get_name(), "runout_pin_%d" % (number,))
+        self.hub_button = pin("box_extras", "b_button_pin")
+        self.buffer_pin = pin("box_autofeed", "limit_pin") or pin("box_extras", "buffer_pin")
+        self._shared = {pin("box_extras", "b_endstop_pin"): "hub", pin("box_extras", "e_endstop_pin"): "toolhead"}
+
+    def _moving(self, trapq, start):
+        """Klipper switches on each motor on TRAPQ for the first step of a move, unless it has it on already."""
+        lines = self.printer.lookup_object("stepper_enable").slot_lines
+        for slot, stepper in self.steppers.items():
+            if stepper.trapq is trapq:
+                lines[slot].motor_enable(start)
+
+    def add_box(self, name, version=VALVE_OIL_FIRMWARE):
+        mcu = BoxMcu(self, name, version)
         self.mcus.append(mcu)
         return mcu
 
     def add_slot(self, slot, mcu):
         stepper = self.steppers[slot] = SlotStepper(self, slot, mcu)
-        self.inlets[slot] = Endstop(self, mcu, "r_endstop", "inlet", slot)
-        self.inlets[slot].add_stepper(stepper)
-        for endstop in (self.hub, self.toolhead):
-            if endstop is not None:
-                endstop.add_stepper(stepper)
         self.vendor.inlets.unplaced.discard(slot)
         self.place_setup(slot)
         return stepper
 
-    def add_shared_endstops(self):
-        """The hub and toolhead endstops on the last Box, with every slot's motor added to both."""
-        self.hub = Endstop(self, None, "b_endstop", "hub")
-        self.toolhead = Endstop(self, None, "e_endstop", "toolhead")
-        for stepper in self.steppers.values():
-            self.hub.add_stepper(stepper)
-            self.toolhead.add_stepper(stepper)
-        return self.hub, self.toolhead
+    def shared_endstop(self, pin):
+        """The hub's or the toolhead's endstop, by its pin, which every slot's motor stops on; None for another pin."""
+        sensor = self._shared.get(pin)
+        return getattr(self, sensor) if sensor is not None else None
 
-    def attach_autofeed(self, autofeed, buttons):
-        """QIDI's box_autofeed stand-in: the buffer switch is a button on the last Box whose callback, QIDI's
-        limit_a_event, relays it to the Box as asking when it reads BUFFER_ASKS; and each Box's feed runs on its MCU."""
-        self.buffer_pin = "%s:PB0" % (self.mcus[-1].get_name(),)
-        autofeed.limit_a_event = lambda eventtime, state: autofeed.buffer(int(state) == BUFFER_ASKS)
-        buttons.register_buttons([self.buffer_pin], autofeed.limit_a_event)
-        for mcu, feed in autofeed._devices.items():
-            mcu.attach_feed(feed)
+    def endstop(self, mcu, pin):
+        """The endstop QIDI's modules set up on a Box pin."""
+        sensor = self._shared.get(pin)
+        if sensor is not None:
+            if getattr(self, sensor) is None:
+                setattr(self, sensor, Endstop(self, mcu, "b_endstop" if sensor == "hub" else "e_endstop", sensor))
+            return getattr(self, sensor)
+        slot = next((slot for slot, inlet in self.inlet_pins.items() if inlet == pin), None)
+        if slot is None:
+            raise HarnessGap("an endstop on %s, which box.cfg gives no Box sensor" % (pin,))
+        self.inlets[slot] = Endstop(self, mcu, "r_endstop", "inlet", slot)
+        return self.inlets[slot]
 
     def _connect(self):
         probe = self.printer.lookup_object("probe_air", None)
         if probe is not None:
             probe.load_cell = self.load_cell
             probe.mcu_probe = type("McuProbe", (), {"_sensor_helper": self.load_cell})()
-        for mcu in self.mcus:
-            mcu.connect()
         if self.mcus:
             extruder = self.printer.lookup_object("extruder")
             self.extruder = ExtruderMotor(self, extruder)
@@ -878,9 +1024,10 @@ class BoxHardware:
     def path(self, slot):
         return self.paths.get(slot, self.default_path)
 
-    def place(self, slot, tip, jam=None, held=None):
-        """Put SLOT's filament tip at TIP (a Path point's name or mm from the inlet sensor), or take it away with None,
-        as the printer is found; no sensor callback runs."""
+    def place(self, slot, tip, jam=None, held=None, found=True):
+        """Put SLOT's filament tip at TIP (a Path point's name or mm from the inlet sensor), or take it away with None.
+        With FOUND the printer was found so, and QIDI's modules have what its sensors read, with no callback run now.
+        Without, each sensor's button sees it change."""
         if slot not in self.steppers:
             raise HarnessGap("no Box slot %s" % (slot,))
         before = self._snapshot()
@@ -889,8 +1036,9 @@ class BoxHardware:
         else:
             self.filaments[slot] = Filament(slot, 0., jam, held)
             self._set_tip(slot, tip)
-        self._noted(before)
-        self.vendor._hub_pressed = self.detects("hub")
+        self._noted(before, found)
+        if found:
+            self.vendor.found(slot)
         sensor = self.printer.lookup_object(FILAMENT_SENSOR, None)
         if sensor is not None:
             sensor.runout_helper.filament_present = self.detects("toolhead")
@@ -904,7 +1052,7 @@ class BoxHardware:
         if sensor is not None:
             sensor.runout_helper.filament_present = self.detects("toolhead")
 
-    # Where QIDI's stand-ins and the tests' own state changes put the filament
+    # Where the tests' own state changes put the filament
     def place_setup(self, slot):
         """Place SLOT's filament as BoxSetup has the printer found, when its motor is configured."""
         setup = self.vendor.setup
@@ -1051,8 +1199,8 @@ class BoxHardware:
         states.update({("inlet", slot): self.detects("inlet", slot) for slot in self.inlets})
         return states
 
-    def _noted(self, before):
-        """Endstops see what a placement changed."""
+    def _noted(self, before, found=False):
+        """Endstops see what a placement changed, and unless the printer was FOUND so, the inlets' buttons do."""
         now = self.reactor.monotonic()
         for (sensor, slot), state in before.items():
             after = self.detects(sensor, slot)
@@ -1060,27 +1208,49 @@ class BoxHardware:
                 endstop = self.inlets.get(slot) if sensor == "inlet" else getattr(self, sensor)
                 if endstop is not None:
                     endstop.note(after, now)
+                if sensor == "inlet" and not found:
+                    self.reactor.register_callback(
+                        lambda eventtime, slot=slot, after=after: self.vendor.press_inlet(slot, after), now)
 
     # For a test
-    def insert(self, slot, tip=INSERT_TIP):
-        """An operator pushes filament into SLOT's inlet, its tip TIP mm past the inlet sensor."""
-        self.place(slot, tip)
-        self.vendor.insert(slot)
-        self._settle()
+    def insert(self, slot, tip=INSERT_TIP, jam=None):
+        """An operator pushes filament into SLOT's inlet, its tip TIP mm past the inlet sensor, to snag at JAM."""
+        self.place(slot, tip, jam, found=False)
+        self.settle()
 
     def remove(self, slot):
         """An operator pulls SLOT's filament out of its inlet."""
         self.vendor.pull(slot)
         self.filaments.pop(slot, None)
-        self._settle()
+        self.settle()
 
     def set_buffer(self, *, asking):
-        """The buffer switch asks for filament (reads BUFFER_ASKS), or stops asking."""
+        """The buffer switch asks for filament, or stops asking."""
         if self.buffer_pin is None:
             raise HarnessGap("box.cfg lists no [box_autofeed], whose limit_pin is the buffer switch")
-        reading = BUFFER_ASKS if asking else 1 - BUFFER_ASKS
-        self.printer.lookup_object("buttons").press(self.buffer_pin, reading, self.reactor.monotonic())
-        self._settle()
+        self.buffer_asks = asking
+        hardware.press_button(self.printer, self.buffer_pin, self.level(self.buffer_pin), self.reactor.monotonic())
+        self.settle()
+
+    def level(self, pin):
+        """What a Box sensor's button pin reads: high with no filament at the inlet or the hub, and high while the buffer
+        asks for filament, which QIDI's box_autofeed reads inverted."""
+        if pin == self.buffer_pin:
+            return int(self.buffer_asks)
+        if pin == self.hub_button:
+            return int(not self.detects("hub"))
+        return int(not self.detects("inlet", next(slot for slot, inlet in self.inlet_pins.items() if inlet == pin)))
+
+    def report_buttons(self):
+        """Each Box MCU reports its buttons as soon as it's configured. Klipper takes each as 0 until then, so only
+        those that read 1 run their callbacks."""
+        now = self.reactor.monotonic()
+        buttons = self.printer.lookup_object("buttons")
+        for pin in [self.hub_button, *self.inlet_pins.values(), self.buffer_pin]:
+            for mcu in buttons.mcu_buttons.values():
+                if pin in mcu.pins and self.level(pin) ^ (pin in buttons.inverted):
+                    buttons.press(pin, self.level(pin), now)
+        self.vendor._hub_pressed = self.detects("hub")
 
     def commands(self, name=None):
         """Every command sent to a Box MCU, in order, or those named NAME."""
@@ -1133,7 +1303,7 @@ class BoxHardware:
                 return True
         return False
 
-    def _settle(self):
+    def settle(self):
         if self.reactor.at_top_level():
             self.reactor.advance(self.reactor.monotonic())
 
