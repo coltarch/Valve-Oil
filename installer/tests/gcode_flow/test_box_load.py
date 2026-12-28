@@ -1,4 +1,4 @@
-"""Box loads, unloads, and ejects through vo_box_motion's load part (box_motion_load.py) on the Box hardware stand-ins,
+"""Box loads, unloads, and ejects through vo_box_motion's load part (box_motion_load.py) on the simulated Box hardware,
 on every printer: the load to the hub, the toolhead sensor, and the load cell, with QIDI's recovery at each step
 (design D5); the unload with its pulls, hub clear, and park; caught and stranded filament; and the eject. The Q2C runs
 the Q2's profile."""
@@ -10,7 +10,7 @@ import sys
 from unittest import mock
 
 from installer.tests.gcode_flow import checks
-from installer.tests.gcode_flow.box_hardware import QIDI_FIRMWARE, Path
+from installer.tests.gcode_flow.box_hardware import HOME_OVERSHOOT, QIDI_FIRMWARE, Path
 from installer.tests.gcode_flow.hardware import NEVER
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup
@@ -225,7 +225,7 @@ class UnloadTests(checks.FlowTestCase):
                         self.assertIsNone(flow(printer, "UNLOAD_FILAMENT_CONTROL SLOT=0"))
                     logging.disable(logging.WARNING)
                     park = values(printer, "slot0")["park_length"] if park is None else park
-                    self.assertAlmostEqual(tip(printer, "slot0"), Path().hub - park, places=1)
+                    self.assertAlmostEqual(tip(printer, "slot0"), Path().hub - park, delta=HOME_OVERSHOOT)
                     variables = printer.variables()
                     self.assertEqual((variables["slot0"], variables["last_load_slot"], variables["slot_sync"]),
                                      (1, EXTERNAL, "slot-1"))
@@ -248,8 +248,11 @@ class UnloadTests(checks.FlowTestCase):
         self.assertEqual((motor.get_trapq(), motor.get_stepper_kinematics()), (extruder.get_trapq(), "extruder-sk"))
         self.assertAlmostEqual(motor.get_commanded_position(), extruder.last_position)
         self.assertEqual(printer.toolhead.get_position()[3], extruder.last_position)
-        slot = printer.vendor.steppers["slot0"].stepper
-        self.assertEqual((slot.get_trapq().name, slot.get_stepper_kinematics()), ("qidi-slot0", "qidi-sk"))
+        qidi = printer.vendor.steppers["slot0"]
+        slot = qidi.stepper
+        # Klipper gives a slot's motor no queue until QIDI moves it.
+        self.assertIn(slot.get_trapq(), (None, qidi.trapq))
+        self.assertEqual(slot.get_stepper_kinematics(), qidi.extruder_stepper.sk_extruder)
         self.assertTrue(self.runout(printer).sensor_enabled)
 
     def test_the_pull_stops_as_the_toolhead_clears_and_the_hub_pull_back_follows(self):
@@ -292,7 +295,7 @@ class UnloadTests(checks.FlowTestCase):
                     self.assertIn("lost the Box", flow(printer, "UNLOAD_FILAMENT_CONTROL SLOT=0"))
                 self.expect_errors("lost the Box", "the pull fails partway")
                 self.assert_motors_handed_back(printer)
-                self.assertFalse(printer.vendor.steppers["slot0"].enabled)
+                self.assertFalse(printer.vendor.powered("slot0"))
                 self.assertEqual(box(printer).motion.moving(), [])
                 self.assertLess(printer.vendor.hardware.extruder.travel(NEVER), -1.)
                 self.assertEqual(printer.variables()["last_load_slot"], "slot0")
@@ -307,7 +310,7 @@ class UnloadTests(checks.FlowTestCase):
                 pull, = box(printer).motion.trapq.moves
                 self.assertAlmostEqual(-pull.travel(NEVER), values(printer, "slot0")["unload_extruder_length"] + 50.)
                 self.assert_motors_handed_back(printer)
-                self.assertFalse(printer.vendor.steppers["slot0"].enabled)
+                self.assertFalse(printer.vendor.powered("slot0"))
                 self.assertIn("Something is holding the filament", error)
                 self.assertEqual((task(printer)["current_step"], task(printer)["is_paused"]), ("BOX_UNLOAD", True))
                 self.assertFalse(box(printer).motion.geared(0))
@@ -507,7 +510,7 @@ class HotendTests(checks.FlowTestCase):
                 self.assertIsNone(flow(printer, "LOAD_FILAMENT_CONTROL SLOT=0"))
                 self.assertIsNone(flow(printer, "UNLOAD_FILAMENT_CONTROL SLOT=0 COLD=0"))
                 self.assertEqual(max(printer.toolhead.extruder.heater.targets), 240.)
-                told = [line for line in printer.responses.lines if "QFZ99" in line]
+                told = [line for line in printer.responses.lines if "QFZ99" in line and "WARNING" not in line]
                 self.assertEqual(len(told), 1)
                 self.assertIn("1A's saved filament ID 'QFZ99' is not in the filament library", told[0])
 

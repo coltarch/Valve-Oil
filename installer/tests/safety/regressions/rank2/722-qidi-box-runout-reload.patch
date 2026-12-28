@@ -7,7 +7,7 @@
 diff --git a/installer/klipper/extras/box_motion.py b/installer/klipper/extras/box_motion.py
 --- a/installer/klipper/extras/box_motion.py
 +++ b/installer/klipper/extras/box_motion.py
-@@ -1283,6 +1283,8 @@
+@@ -1591,6 +1591,8 @@
              handlers.append(handler)
  
      def take_over(self):
@@ -15,4 +15,4 @@ diff --git a/installer/klipper/extras/box_motion.py b/installer/klipper/extras/b
 +        self.cuts.pop(HUB_SENSOR)
          for name, (handler, desc) in sorted(self.commands.items()):
              self.gcode.register_command(name, None)
-             self.gcode.register_command(name, handler, desc=desc)
+             self.gcode.register_command(name, self._guarded(name, handler),

@@ -992,9 +992,9 @@ def toolhead_timing(toolhead):
 # ------------------------------------------------------------------- flows
 # Design D4. A Box flow is a list of QIDI's step names, each run by a Valve
 # Oil method, with QIDI's flow ids: TaskQueueManager.FLOW_MAP on 01.01.07.01
-# (harness, 2026-10-28; installer/tests/gcode_flow/qidi.py). Every printer
-# runs these same flows, the Smart 5 included, whose QIDI flows lack
-# EXT_BITE.
+# (installer/tests/klipper/test_box_motion_engine.py checks them against
+# each printer's QIDI module). Every printer runs these same flows, the
+# Smart 5 included, whose QIDI flows lack EXT_BITE.
 FLOW_MAP = {
     0: (),
     1: ("BOX_HEAT", "BOX_LOAD", "BOX_WIPE"),

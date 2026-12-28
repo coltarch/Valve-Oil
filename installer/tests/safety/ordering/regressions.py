@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import shlex
 import subprocess
-import sys
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from installer.tests.helpers import REPO_ROOT
+from scripts import printer_python
 
 PATCHES = REPO_ROOT / "installer/tests/safety/regressions/rank2"
 NOT_EXPRESSIBLE = {
@@ -75,14 +75,16 @@ def run(names=None, log=print) -> int:
 
 
 def check(regression) -> tuple[bool, str]:
-    folder = Path(tempfile.mkdtemp(prefix="vo-regression-"))
+    # In build/, as Docker on a Mac mounts only the home folder.
+    (REPO_ROOT / "build").mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="vo-regression-", dir=REPO_ROOT / "build"))
     worktree = folder / "tree"
     try:
         subprocess.run(["git", "worktree", "add", "--detach", "--quiet", str(worktree), "HEAD"], cwd=REPO_ROOT,
                        check=True, capture_output=True)
         subprocess.run(["git", "apply", str(regression.path)], cwd=worktree, check=True, capture_output=True)
-        result = subprocess.run([sys.executable, "-m", "installer.tests.safety.ordering", *regression.args,
-                                 "--expect", regression.property], cwd=worktree, capture_output=True, text=True)
+        result = subprocess.run(printer_python.command(["-m", "installer.tests.safety.ordering", *regression.args,
+                                                        "--expect", regression.property], worktree), cwd=worktree, capture_output=True, text=True)
         return result.returncode == 0, result.stdout + result.stderr
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(worktree)], cwd=REPO_ROOT, capture_output=True)
