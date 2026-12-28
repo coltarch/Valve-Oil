@@ -343,7 +343,7 @@ pub fn french(source: &str) -> &str {
         "Measure Z offset before each print" => "Mesurer l’offset Z avant chaque impression",
         "Pause if the Z offset can't be measured" => "Mettre en pause si l’offset Z ne peut pas être mesuré",
         "The Z offset couldn't be measured" => "L’offset Z n’a pas pu être mesuré",
-        "The console says why. Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over." => "La console dit pourquoi. Reprendre imprime avec l’offset Z enregistré, vérifiez-le d’abord. Pour mesurer à nouveau, annulez et relancez.",
+        "Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over." => "Reprendre imprime avec l’offset Z enregistré, vérifiez-le d’abord. Pour mesurer à nouveau, annulez et relancez.",
         "Measuring motor ripple…" => "Mesure de l’ondulation des moteurs…",
         "Measuring resonance…" => "Mesure des résonances…",
         "Measuring the Z offset" => "Mesure de l’offset Z",

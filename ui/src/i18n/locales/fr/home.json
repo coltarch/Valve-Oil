@@ -89,7 +89,7 @@
     },
     "z_offset": {
       "title": "L’offset Z n’a pas pu être mesuré",
-      "body": "La console dit pourquoi. Reprendre imprime avec l’offset Z enregistré, vérifiez-le d’abord. Pour mesurer à nouveau, annulez et relancez."
+      "body": "Reprendre imprime avec l’offset Z enregistré, vérifiez-le d’abord. Pour mesurer à nouveau, annulez et relancez."
     },
     "paused_by_print": {
       "title": "L’impression s’est mise en pause",
