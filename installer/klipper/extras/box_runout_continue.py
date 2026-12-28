@@ -524,6 +524,32 @@ class BoxRunoutContinue:
             bool(known) and self.filament(
                 n, eventtime, resolved)[1:] != ran_out[1:], n in queued))
 
+    def takes_over(self, slot, eventtime):
+        """The Box slots a print that starts on `slot` goes on to by itself,
+        one runout after another, as pick() would choose them."""
+        resolved = self._resolved(eventtime)
+        available = self.available_types(eventtime)
+        orders, mode = self.orders(), self.mode()
+        chain, ran, order = [], slot, None
+        while True:
+            kind, _, _, color = self.filament(ran, eventtime, resolved)
+            order = orders.get(str(ran)) if order is None else order
+            if order is None and mode == "pause" or not kind:
+                return chain
+            left = [n for n in (self._match_first(ran, eventtime, resolved)
+                                if order is None else order)
+                    if n != slot and n not in chain
+                    and same_type(available.get(n), kind)
+                    and (order is not None or mode == "type" or color
+                         and self.filament(n, eventtime, resolved)[3]
+                         == color)]
+            if not left:
+                return chain
+            ran = left[0]
+            chain.append(ran)
+            if order is not None:
+                order = order[order.index(ran) + 1:]
+
     def orders(self):
         saved = self.variables().get(BACKUPS, {})
         if not isinstance(saved, dict):
@@ -566,9 +592,13 @@ class BoxRunoutContinue:
                 and not self._paused() and self.continuing is None
                 and self.box_count() > 0)
 
-    def available_types(self, eventtime):
+    def moving(self, eventtime):
+        """The Box slots whose filament moves, or is about to."""
         spare = self._status("vo_box_spare_slots", eventtime)
-        busy = set(spare.get("moving", ())) | set(spare.get("queued", ()))
+        return set(spare.get("moving", ())) | set(spare.get("queued", ()))
+
+    def available_types(self, eventtime):
+        busy = self.moving(eventtime)
         resolved = self._resolved(eventtime)
         tangled = self.tangled()
         types = {}

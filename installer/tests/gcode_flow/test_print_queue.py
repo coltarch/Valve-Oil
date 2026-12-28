@@ -141,6 +141,36 @@ class PrintQueueTests(checks.FlowTestCase):
                 self.start(printer, id=one)
                 self.assertEqual(self.printed(printer), ["one"])
 
+    def test_the_status_says_which_slots_take_over(self):
+        """The UIs count these slots' spools, so they are the ones a runout then goes on to."""
+        everything = frozenset({"slot0", "slot1", "slot2", "slot3"})
+        cases = (
+            ({"vo_box_runout": "pause"}, {"0": [], "1": [], "2": [], "3": []}),
+            # 1D holds the same black as 1B, so it comes before 1A's white.
+            ({"vo_box_runout": "type"}, {"0": [1, 3], "1": [3, 0], "2": [], "3": [1, 0]}),
+            ({"vo_box_runout": "type_color"}, {"0": [], "1": [3], "2": [], "3": [1]}),
+            # A saved order comes before the setting, and the print pauses at its end.
+            ({"vo_box_runout": "type", "vo_box_backups": {"1": [0]}}, {"0": [1], "1": [0], "2": [], "3": [1, 0]}),
+        )
+        for variables, expected in cases:
+            with self.subTest(variables=variables):
+                printer = self.printer("max4", variables, inlets=everything)
+                self.assertEqual(self.queue(printer)["takes_over"], expected)
+                continues = printer.lookup_object("vo_box_runout_continue")
+                now = printer.reactor.monotonic()
+                self.assertEqual({slot: continues.pick(int(slot), None, now)[0] for slot in expected},
+                                 {slot: (chain or [None])[0] for slot, chain in expected.items()})
+
+    def test_a_missing_filament_still_has_its_name(self):
+        printer = self.printer("max4")
+        self.change(printer, "add", file="one.gcode", slots={"0": 1, "1": None})
+        printer.vendor.pull("slot1")
+        printer.reactor.advance(printer.reactor.monotonic() + 1.)
+        entry = self.queue(printer)["entries"][0]
+        self.assertEqual(entry["missing"], ["0", "1"])
+        self.assertEqual((entry["filaments"]["0"]["type"], entry["filaments"]["0"]["color"].lstrip("#")), ("PLA", BLACK))
+        self.assertEqual(entry["filaments"]["1"], {"type": "", "name": "", "vendor": "", "color": ""})
+
     def test_the_external_spool_is_compared_by_its_saved_filament(self):
         """Nothing on the printer sees which spool feeds it, so only the filament saved for it can say it changed."""
         printer = self.printer("max4", filaments(slot16=(PLA_BASIC, WHITE)))

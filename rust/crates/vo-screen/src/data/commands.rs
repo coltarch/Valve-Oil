@@ -15,7 +15,7 @@ pub struct Call {
 }
 
 impl Call {
-    fn new(method: &'static str, params: Value) -> Call {
+    pub(super) fn new(method: &'static str, params: Value) -> Call {
         Call { method, params }
     }
 

@@ -9,18 +9,13 @@ import { deleteItem, fetchMeta, thumbnailUrl, type FileMeta } from '../state/fil
 import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourceSlots, sourcesOk, type PrintSources } from '../state/print-sources'
 import { PRINT_SCHEDULE_OBJECT, dateInputValue, defaultScheduleAt, printScheduleCommand, scheduleAt, scheduleAtOk, scheduleDateRange, timeInputValue } from '../state/print-schedule'
-import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxFileMetadata } from '../qidi/qidi-box'
+import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor } from '../qidi/qidi-box'
+import { boxMetadata } from '../state/file-tools'
 import { displayName, fmtSize, fmtDuration, fmtAgo, fmtDayTime } from '../lib/format'
 import { useBusy, useTicking } from '../lib/browser'
 import { useBedDryHome, useJobActive, usePrintSchedule } from '../state/job'
 import { t } from '../i18n'
 import { isRecord } from '../lib/json'
-
-// Upstream Moonraker reports filament_type as one ';'-separated string; the Box matcher wants one entry per filament.
-function boxMetadata(meta: FileMeta): QidiBoxFileMetadata {
-  const split = (v: unknown) => (typeof v === 'string' ? v.split(';').map((x) => x.trim()) : Array.isArray(v) ? v.map(String) : undefined)
-  return { ...(meta as QidiBoxFileMetadata), filament_type: split(meta.filament_type) }
-}
 
 // Files already rescanned for the filaments they use, so a file Moonraker still can't read is rescanned once.
 const rescanned = new Set<string>()

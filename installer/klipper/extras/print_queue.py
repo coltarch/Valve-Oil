@@ -57,12 +57,15 @@
 # filament comes from, so that asks too.
 #
 # The status reports the entries in order. Each has the slots it would start
-# from now, `missing`, the tools without their filament, and `problem`:
+# from now, `filaments`, what each held when it was queued, `missing`, the
+# tools without their filament, and `problem`:
 # "file_missing", "file_changed", "box_on" or "box_off" (Use QIDI Box is now),
 # or "". `next` is the first that can start. `last` is the recorded print in
 # the same form, or None. `saving` is how far the timelapse is in percent, or
 # None, `waiting` the id and file of the print that waits for it, or None, and
-# `error` why that print then didn't start.
+# `error` why that print then didn't start. `takes_over` has, for each slot
+# with filament, the slots a print goes on to by itself when it runs out, in
+# order, for the UIs to work out whether the filament is enough.
 
 import importlib.util
 import logging
@@ -95,6 +98,8 @@ PROBLEMS = {
 }
 # What QIDI saves for each slot's filament.
 FILAMENT_KEYS = ("filament", "vendor", "color")
+# A slot's filament for showing: its type, name, vendor, and color.
+NO_FILAMENT = ("", "", "", "")
 
 
 def _load(name):
@@ -120,7 +125,9 @@ def _saved_entry(value):
     """A saved entry, or None when it isn't one."""
     try:
         tools = {tool: {"slot": held["slot"],
-                        "held": tuple(str(part) for part in held["held"])}
+                        "held": tuple(str(part) for part in held["held"]),
+                        "filament": tuple(
+                            str(part) for part in held["filament"])}
                  for tool, held in value["tools"].items()}
         entry = {"id": value["id"], "file": value["file"],
                  "size": value["size"], "mtime": value["mtime"],
@@ -139,6 +146,7 @@ def _saved_entry(value):
                        and (held["slot"] is None
                             or _is_int(held["slot"], 0, EXTERNAL_SLOT))
                        and len(held["held"]) == len(FILAMENT_KEYS)
+                       and len(held["filament"]) == len(NO_FILAMENT)
                        for tool, held in tools.items()):
         return None
     return entry
@@ -172,7 +180,8 @@ class PrintQueue:
         self.files_read = None
         # The last status, and what it was worked out from.
         self.status_key = None
-        self.status = {"entries": [], "next": None, "last": None}
+        self.status = {"entries": [], "next": None, "last": None,
+                       "takes_over": {}}
         webhooks = self.printer.lookup_object("webhooks")
         webhooks.register_endpoint("vo_print_queue/change",
                                    self._handle_change)
@@ -271,6 +280,17 @@ class PrintQueue:
         return tuple(str(variables.get("%s_slot%d" % (key, slot), ""))
                      for key in FILAMENT_KEYS)
 
+    def _tool(self, slot):
+        """What an entry keeps for a tool that prints from `slot`, None for
+        one still to be chosen."""
+        if slot is None:
+            return {"slot": None, "held": ("",) * len(FILAMENT_KEYS),
+                    "filament": NO_FILAMENT}
+        box = self.printer.lookup_object("vo_box_runout_continue", None)
+        return {"slot": slot, "held": self._held(slot),
+                "filament": NO_FILAMENT if box is None else tuple(
+                    box.filament(slot, self.reactor.monotonic()))}
+
     def _loaded(self):
         """{slot: its filament's IDs} for the Box slots with filament."""
         box = self.printer.lookup_object("vo_box_runout_continue", None)
@@ -326,7 +346,10 @@ class PrintQueue:
         # again only when the queue, a file, or a slot's filament changed. The
         # list and the last print are replaced on each change, so `is` tells a
         # new one.
-        key = (loaded, self._held(EXTERNAL_SLOT), self.files, self._box_on())
+        box = self.printer.lookup_object("vo_box_runout_continue", None)
+        key = (loaded, self._held(EXTERNAL_SLOT), self.files, self._box_on(),
+               None if box is None else (
+                   box.mode(), box.orders(), box.moving(eventtime)))
         if self.status_key is None or self.status_key[0] is not self.entries \
                 or self.status_key[1] is not self.last \
                 or self.status_key[2] != key:
@@ -339,6 +362,10 @@ class PrintQueue:
                            "next": ready[0] if ready else None,
                            "last": self._entry_status(self.last, loaded)
                            if self.last else None}
+            # Last, since a runout looks at the queue's slots above.
+            self.status["takes_over"] = {} if box is None else {
+                str(slot): box.takes_over(slot, eventtime)
+                for slot in sorted(loaded)}
         waiting = self.waiting
         return dict(self.status, error=self.error, saving=(
             self.saving[0] if self._saving(eventtime) else None),
@@ -352,8 +379,9 @@ class PrintQueue:
                 "slots": {str(tool): now.get(tool, saved["slot"])
                           for tool, saved in entry["tools"].items()},
                 "missing": [str(tool) for tool in missing],
-                "held": {str(tool): list(saved["held"])
-                         for tool, saved in entry["tools"].items()},
+                "filaments": {str(tool): dict(zip(
+                    ("type", "name", "vendor", "color"), saved["filament"]))
+                              for tool, saved in entry["tools"].items()},
                 "problem": self._problem(entry, self.files.get(entry["file"])),
                 "mesh_profile": entry["mesh_profile"],
                 "polar_cooler": entry["polar_cooler"]}
@@ -398,7 +426,7 @@ class PrintQueue:
                 # external spool, or asks for its slot.
                 if slot >= box.box_count() * 4:
                     slot = EXTERNAL_SLOT
-                tools[tool] = {"slot": slot, "held": self._held(slot)}
+                tools[tool] = self._tool(slot)
         self.started = {
             "id": LAST, "file": filename, "size": stamp[0],
             "mtime": stamp[1], "copies": 1, "tools": tools,
@@ -443,7 +471,7 @@ class PrintQueue:
     def _note_slot(self, tool, slot):
         if self.started is None or tool not in self.started["tools"]:
             return
-        held = {"slot": slot, "held": self._held(slot)}
+        held = self._tool(slot)
         self.started["tools"][tool] = held
         if self.last is not None and tool in self.last["tools"]:
             tools = dict(self.last["tools"])
@@ -464,8 +492,7 @@ class PrintQueue:
         size, mtime = self._stamp(filename) or (0, 0)
         return {"id": os.urandom(4).hex(), "file": filename, "size": size,
                 "mtime": mtime, "copies": 1,
-                "tools": {tool: {"slot": slot, "held": ("",) * len(
-                    FILAMENT_KEYS) if slot is None else self._held(slot)}
+                "tools": {tool: self._tool(slot)
                           for tool, slot in slots.items()},
                 "mesh_profile": mesh, "polar_cooler": polar}
 
@@ -507,9 +534,7 @@ class PrintQueue:
             if not str(tool).isdigit() or int(tool) >= MAX_TOOLS \
                     or not (slot is None or _is_int(slot, 0, EXTERNAL_SLOT)):
                 raise error("slots names a slot for each tool.")
-            tools[int(tool)] = {
-                "slot": slot, "held": ("",) * len(FILAMENT_KEYS)
-                if slot is None else self._held(slot)}
+            tools[int(tool)] = self._tool(slot)
         # Chosen for the file as it is now.
         stamp = self._stamp(entry["file"])
         if stamp is None:

@@ -17,12 +17,14 @@ pub mod home;
 pub mod klipper;
 pub mod measure_charts;
 pub mod peers;
+pub mod plate;
 pub mod preheat;
 pub mod print_flow;
 pub mod print_setup;
 pub mod printing;
 pub mod probe_notice;
 pub mod qbox;
+pub mod queue;
 pub mod saver;
 pub(crate) mod scroll;
 pub mod settings;
@@ -165,6 +167,10 @@ pub enum Action {
     PowerLoss(home::PowerLossAct),
     /// Home's scheduled print and the notice of one that didn't start.
     Schedule(home::ScheduleAct),
+    /// The queue, and what opens it.
+    Queue(queue::QueueAct),
+    /// The build plate question.
+    Plate(plate::PlateAct),
 }
 
 /// The theme and the rail's logo for the printer's identity. Rebuilt when the identity changes.
