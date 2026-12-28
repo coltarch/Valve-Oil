@@ -88,6 +88,7 @@ pub enum Icon {
     WifiZero,
     X,
     TriangleAlert,
+    Undo2,
     /// VO UI's own Write spool tag icon (`WriteTagIcon`): the NFC waves with a pen.
     WriteTag,
 }
@@ -312,6 +313,7 @@ const DATA: &[(Icon, &str)] = &[
         Icon::TriangleAlert,
         r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#,
     ),
+    (Icon::Undo2, r#"<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>"#),
 ];
 
 impl Icon {

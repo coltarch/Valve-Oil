@@ -8,15 +8,19 @@
 //! printer holds and starts itself (Valve Oil's VO_PRINT_SCHEDULE). Start's Queue adds the print to the queue with them,
 //! also with a filament that has no slot yet (mockup `queue-add`). While a print runs or is paused, or the bed dries,
 //! that is all there is to do, and the button says so.
+//!
+//! For a print queued on a paired printer (mockup `queue-here`, [`Setup::other`]), whose file isn't here yet, everything
+//! shown comes from that printer's queue. It can only be printed now, since the start button says that the plate is clear.
 
 use super::files::FilesAction;
 use super::frame::CONTENT;
-use super::{scroll, Action, Tab};
+use super::{plate, scroll, Action, Tab};
 use crate::data::files::{
     choice_defaults, file_tools, match_slots, slicer_name, slots_for_tool, FileTool, PrintChoice,
 };
 use crate::data::format;
 use crate::data::job::FileMeta;
+use crate::data::other_queues::{self, From, OtherPrint};
 use crate::data::print_queue::{self, Choices, Draft, Place};
 use crate::data::qbox::{self, BoxState, Slot, EXTERNAL_SLOT};
 use crate::data::queue_text;
@@ -25,6 +29,7 @@ use crate::data::state::State;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
+use crate::gfx::image::Image;
 use crate::gfx::text::TextStyle;
 use crate::ui::frame::Ui;
 use crate::ui::picker::{self, Choice};
@@ -33,6 +38,7 @@ use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, SEMIBOLD};
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// The size the file's picture is decoded at.
 pub const THUMB: u32 = 140;
@@ -79,6 +85,8 @@ pub struct Setup {
     pub most: Cell<f32>,
     /// Where the back arrow returns to: Files, or Home for Print again.
     pub from: Tab,
+    /// The print is queued on a paired printer, and is taken from there.
+    pub other: Option<Rc<From>>,
 }
 
 impl Setup {
@@ -112,13 +120,15 @@ pub struct Info<'a> {
     pub can_start: bool,
 }
 
-pub fn info<'a>(s: &'a State, setup: &Setup) -> Info<'a> {
-    let meta = s.files.meta(&setup.filename);
+pub fn info<'a>(s: &'a State, setup: &'a Setup) -> Info<'a> {
+    // Another file can have its name here.
+    let other = setup.other.as_deref().map(|from| &from.print);
+    let meta = other.map_or_else(|| s.files.meta(&setup.filename), |print| Some(&print.meta));
     let qbox = qbox::derive(&s.printer);
     let has_box = qbox.box_count > 0;
     let use_box = qbox::box_enabled(&s.printer);
     let external = has_box && use_box && external_chosen(setup);
-    let tools = meta.map(file_tools);
+    let tools = other.map(|print| (print.tools(), true)).or_else(|| meta.map(file_tools));
     let defaults = choice_defaults(&s.printer);
     let chosen = PrintChoice {
         mesh: setup.mesh.clone().unwrap_or_else(|| defaults.mesh.clone()),
@@ -139,10 +149,11 @@ pub fn info<'a>(s: &'a State, setup: &Setup) -> Info<'a> {
     let ready = s.connected && s.printer.ready();
     let drying = crate::data::bed_dry::drying(&s.printer);
     let time_ok = setup.later.is_none_or(|w| w.allowed(s.now));
-    let has_queue = super::files::queue_offered(s);
+    let has_queue = other.is_none() && super::files::queue_offered(s);
     let queues = has_queue && (setup.queue || busy || drying);
     let startable = queues || (!busy && !drying && mapping_ok && time_ok);
-    let can_start = ready && startable && !setup.starting && meta.is_some();
+    let can_start =
+        ready && startable && !setup.starting && meta.is_some() && (other.is_none() || other_queues::free(s));
     Info {
         meta,
         qbox,
@@ -182,6 +193,14 @@ fn draft_slots(i: &Info, setup: &Setup) -> BTreeMap<u32, Option<usize>> {
 /// What Add to queue sends with the file.
 pub fn queue_choices(i: &Info, setup: &Setup) -> Choices {
     Choices::new(draft_slots(i, setup), &i.chosen, &i.defaults)
+}
+
+/// What taking another printer's print sends: a slot for every tool, the external spool's with Use QIDI Box off.
+pub fn take_choices(i: &Info, setup: &Setup) -> Choices {
+    let on_box = i.has_box && i.use_box;
+    let slot = |tool: u32| if on_box { setup.mapping.get(&tool).copied() } else { Some(EXTERNAL_SLOT) };
+    let tools = i.tools.iter().flat_map(|(tools, _)| tools);
+    Choices::new(tools.map(|t| (t.tool, slot(t.tool))).collect(), &i.chosen, &i.defaults)
 }
 
 /// The warnings for spools that may be too short, after the prints ahead of it when it's queued.
@@ -322,7 +341,13 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
     widgets::card(ui, r);
     let inner = r.inset(12.0);
     let pic = Rect::new(inner.x, inner.y, inner.w, 150.0);
-    picture(ui, s, &setup.filename, pic);
+    match &setup.other {
+        Some(from) => {
+            let key = (from.printer.clone(), from.print.id.clone(), THUMB);
+            image(ui, s.others.pictures.get(&key), pic)
+        }
+        None => picture(ui, s, &setup.filename, pic),
+    }
     let m = i.meta;
     let dash = || "—".to_string();
     let stats = [
@@ -349,8 +374,25 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
         ),
         (ui.tr("Slicer"), m.and_then(|m| m.slicer.as_deref()).map(slicer_name).unwrap_or_else(dash)),
     ];
-    file_stats(ui, inner.x, pic.bottom() + 8.0, inner.w, &stats);
     let start = Rect::new(inner.x, inner.bottom() - 56.0, inner.w, 56.0);
+    if let Some(from) = &setup.other {
+        let y = file_stats(ui, inner.x, pic.bottom() + 12.0, inner.w, &stats[..2]) + 12.0;
+        let (ink_2, style) = (t.ink_2, TextStyle::new(14.0, 400));
+        ui.push(Step::Icon {
+            icon: Icon::Printer,
+            x: inner.x,
+            y: y + (lh(14.0) - 16.0) / 2.0,
+            size: 16.0,
+            color: ink_2,
+        });
+        let text = queue_text::text(s.language(), "other.from", &[("name", &from.name)]);
+        widgets::text_fit(ui, inner.x + 23.0, y, lh(14.0), &text, style, ink_2, inner.w - 23.0);
+        let words = queue_text::text(s.language(), "other.clear_print", &[]);
+        let icon = if setup.starting { Icon::LoaderCircle } else { Icon::Play };
+        let action = act(FilesAction::Start);
+        return plate::answer(ui, start, ButtonKind::Primary, (icon, 20.0), &words, 17.0, action, i.can_start);
+    }
+    file_stats(ui, inner.x, pic.bottom() + 8.0, inner.w, &stats);
     if i.queues {
         let add = queue_text::text(s.language(), "add", &[]);
         // The icon goes, and then the text gets smaller, when the label wouldn't keep its padding, as in Russian.
@@ -399,9 +441,14 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
 
 /// A file's picture on its well.
 pub(super) fn picture(ui: &mut Ui<Action>, s: &State, file: &str, pic: Rect) {
+    image(ui, s.files.thumb(file, THUMB), pic);
+}
+
+/// A picture on its well, or an icon without one.
+fn image(ui: &mut Ui<Action>, image: Option<&Rc<Image>>, pic: Rect) {
     let (inset, ink_3) = (ui.theme.inset, ui.theme.ink_3);
     ui.push(Step::Box { r: pic, radius: 12.0, fill: inset, ring: None });
-    match s.files.thumb(file, THUMB) {
+    match image {
         Some(img) => {
             let (x, y) =
                 ((pic.center_x() - img.width as f32 / 2.0).round(), (pic.center_y() - img.height as f32 / 2.0).round());
@@ -424,8 +471,8 @@ pub(super) fn picture(ui: &mut Ui<Action>, s: &State, file: &str, pic: Rect) {
     }
 }
 
-/// The slicer's numbers under the picture, two in a row, each under its label.
-pub(super) fn file_stats(ui: &mut Ui<Action>, x: f32, top: f32, w: f32, stats: &[(&str, String)]) {
+/// The slicer's numbers under the picture, two in a row, each under its label. Returns where they end.
+pub(super) fn file_stats(ui: &mut Ui<Action>, x: f32, top: f32, w: f32, stats: &[(&str, String)]) -> f32 {
     let ink = ui.theme.ink;
     let col_w = (w - 8.0) / 2.0;
     let stat_h = lh(11.0) + 18.0 * 1.25;
@@ -439,6 +486,7 @@ pub(super) fn file_stats(ui: &mut Ui<Action>, x: f32, top: f32, w: f32, stats: &
         let size = sizes.into_iter().find(fits).unwrap_or(14.0);
         widgets::text_fit(ui, x, y + lh(11.0), 18.0 * 1.25, v, TextStyle::new(size, BOLD), ink, col_w);
     }
+    top + stats.len().div_ceil(2) as f32 * (stat_h + 6.0) - 6.0
 }
 
 /// How a note reads: an error, a warning, or something to know.
@@ -486,6 +534,7 @@ fn right_column(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
             qbox: &i.qbox,
             use_box: i.use_box,
             offers_external: false,
+            other: setup.other.as_deref().map(|from| &from.print),
             enabled: !setup.starting,
             title: Some(ui.tr("Filament source")),
             notes: source_notes(s, i),
@@ -501,6 +550,9 @@ fn right_column(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
     let card_h = OPTION_ROW * if polar.is_some() { 2.0 } else { 1.0 };
     options_card(ui, s, setup, i, Rect::new(r.x, y, r.w, card_h));
     y += card_h + GAP;
+    if setup.other.is_some() {
+        return y - GAP - (r.y - scroll);
+    }
     // Later is offered where Start print is, which the bed's dry hides, and so does a print on a printer with a queue.
     if !i.drying && !(i.busy && i.has_queue) {
         y += start_card(ui, s, setup, i.has_queue, Rect::new(r.x, y, r.w, 0.0)) + GAP;
@@ -542,6 +594,8 @@ pub(super) struct SourceCard<'a> {
     pub use_box: bool,
     /// With Use QIDI Box off, the external spool can be chosen, for a print queued with Box slots.
     pub offers_external: bool,
+    /// Another printer's print, which has its slots in an order of its own.
+    pub other: Option<&'a OtherPrint>,
     pub enabled: bool,
     pub title: Option<&'a str>,
     pub notes: Vec<(String, Tone)>,
@@ -565,7 +619,11 @@ pub(super) fn box_card(ui: &mut Ui<Action>, s: &State, card: &SourceCard, r: Rec
     for tool in card.tools {
         let label = format!("T{} · {}", tool.tool, if tool.kind.is_empty() { "?" } else { &tool.kind });
         let color = tool.color;
-        let offered = if card.use_box { slots_for_tool(tool, &card.qbox.slots) } else { Vec::new() };
+        let offered = match card.other {
+            _ if !card.use_box => Vec::new(),
+            Some(print) => print.slots(tool, &card.qbox.slots),
+            None => slots_for_tool(tool, &card.qbox.slots),
+        };
         let options: Vec<Slot> = offered.into_iter().cloned().collect();
         let chosen = card.mapping.get(&tool.tool).copied();
         let tool_n = tool.tool;
@@ -1196,6 +1254,33 @@ mod tests {
         assert_eq!((choices.mesh, choices.polar_cooler), (None, Some(true)), "only what differs from the printer's");
         s.printer.merge(&json!({"print_stats": {"state": "standby"}}));
         assert!(!info(&s, &setup).can_start);
+    }
+
+    #[test]
+    fn another_printers_print_needs_every_slot_and_can_only_start_now() {
+        use crate::gfx::color::Theme;
+        use crate::gfx::text::Fonts;
+        let (fonts, theme) = (Fonts::new(), Theme::dark(None));
+        let (mut s, setup) = queue_fixture("print-here.json");
+        // Another file here has its name.
+        s.files.meta.insert(setup.filename.clone(), None);
+        assert!(info(&s, &setup).can_start);
+        let mut ui: Ui<Action> = Ui::new(&fonts, &theme, None);
+        draw(&mut ui, &s, &setup);
+        let hits: Vec<Action> = ui.finish().hits.into_iter().map(|(_, a)| a).collect();
+        let when = |a: &Action| matches!(a, Action::Files(FilesAction::Later(_) | FilesAction::ToQueue));
+        assert!(hits.contains(&act(FilesAction::Start)) && !hits.iter().any(when), "{hits:?}");
+        let slots: Vec<&Action> = hits.iter().filter(|a| matches!(a, Action::Files(FilesAction::Slot(..)))).collect();
+        assert_eq!(slots[0], &act(FilesAction::Slot(0, 3)), "the same filament comes first");
+        s.printer.merge(&json!({"print_stats": {"state": "printing"}}));
+        let i = info(&s, &setup);
+        assert!(!i.can_start && !i.queues);
+
+        let (s, mut setup) = queue_fixture("print-here-no-slot.json");
+        assert_eq!(setup.mapping, BTreeMap::from([(1, 2)]));
+        assert!(!info(&s, &setup).can_start);
+        setup.mapping.insert(0, 0);
+        assert!(info(&s, &setup).can_start);
     }
 
     #[test]

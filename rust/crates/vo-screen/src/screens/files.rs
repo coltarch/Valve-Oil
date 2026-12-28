@@ -1,9 +1,9 @@
 //! Prints (mockups `files-grid`, `files-list`, and `files-folders`): the gcodes root a folder at a time, as a grid of
 //! slicer pictures or a list, switched in the corner and opening on the grid. The top bar has tabs, as Control has:
 //! Files, the files at the top of the gcodes root; Folders, the folders in it; Queue, the prints waiting for the build
-//! plate (`screens::queue`), on a printer that keeps them; Share, the network share's files and folders, shown only
-//! while one is set up and the printer has nothing under way; and USB, the drive's, shown only while a drive is in
-//! (QIDI mounts it as the `USB` folder). Sort and the grid/list switch sit at
+//! plate (`screens::queue`), on a printer that keeps them; History, the past prints (`screens::history`); Share, the
+//! network share's files and folders, shown only while one is set up and the printer has nothing under way; and USB, the
+//! drive's, shown only while a drive is in (QIDI mounts it as the `USB` folder). Sort and the grid/list switch sit at
 //! the bar's right. Inside a folder the bar has a back button and the folder's path in place of the tabs. Each file
 //! shows its picture, filament, the slicer's time, and its last result, and one on the share its size and date. Touching
 //! a file opens the print setup, and one on the share is copied to the printer first.
@@ -45,8 +45,9 @@ const SEG_W: f32 = 3.0 + 42.0 + 3.0 + 42.0 + 3.0;
 const SORT_W: f32 = 46.0;
 /// The gap between the tabs, Sort, and the switch.
 const BAR_GAP: f32 = 8.0;
-/// The least padding either side of a tab's word.
+/// The least padding either side of a tab's word, and the least beside one button in the switch's place.
 const TAB_PAD_LEAST: f32 = 6.0;
+const TAB_PAD_TIGHT: f32 = 4.0;
 /// The folder QIDI mounts a USB drive as.
 pub const USB: &str = "USB";
 
@@ -65,6 +66,8 @@ pub enum FilesTab {
     Folders,
     /// The prints waiting for the build plate (`screens::queue`).
     Queue,
+    /// The past prints (`screens::history`).
+    History,
     Usb,
     Share,
 }
@@ -89,7 +92,7 @@ impl FilesView {
         match tab {
             FilesTab::Usb => USB,
             FilesTab::Share => shares::ROOT,
-            FilesTab::Files | FilesTab::Folders | FilesTab::Queue => "",
+            FilesTab::Files | FilesTab::Folders | FilesTab::Queue | FilesTab::History => "",
         }
     }
 
@@ -442,42 +445,63 @@ fn copy_progress(ui: &mut Ui<Action>, s: &State, copy: &Copy) {
 /// switch at the right of `area`, the bar's title area.
 pub fn title(ui: &mut Ui<Action>, s: &State, view: &FilesView, area: Rect) {
     let mid = area.center_y();
-    let switch = Rect::new(area.right() - SEG_W, mid - 22.0, SEG_W, 44.0);
+    let queue = queue_text::text(s.language(), "title", &[]);
+    let mut names = vec![(ui.tr("Files"), FilesTab::Files), (ui.tr("Folders"), FilesTab::Folders)];
+    if queue_offered(s) {
+        names.push((queue.as_str(), FilesTab::Queue));
+    }
+    names.push((ui.tr("History"), FilesTab::History));
+    if share_offered(s) {
+        names.push((ui.tr("Share"), FilesTab::Share));
+    }
+    if usb_present(s, view) {
+        names.push((ui.tr("USB"), FilesTab::Usb));
+    }
+    let tabs = |size| -> Vec<Segment<Action>> {
+        let tab = |&(text, t): &(_, FilesTab)| Segment {
+            label: Label::new(text, size),
+            on: view.tab == t,
+            action: act(FilesAction::Tab(t)),
+            enabled: true,
+        };
+        names.iter().map(tab).collect()
+    };
+    // Every tab leaves Sort and the switch their room, so the tabs stay where they are from one to the next. Where the
+    // words are long or Stop shows, they stand closer, and are smaller. Where that isn't enough, as in Hungarian
+    // and in French during a print, one button takes the switch's place.
+    let room = |switch_w: f32| area.w - switch_w - BAR_GAP - SORT_W - BAR_GAP;
+    let fits = |ui: &Ui<Action>, size, switch_w| segments::width(ui, &tabs(size), TAB_PAD_LEAST) <= room(switch_w);
+    let (size, switch_w) = match () {
+        _ if !view.at_top() || fits(ui, 15.0, SEG_W) => (15.0, SEG_W),
+        _ if fits(ui, 13.0, SEG_W) => (13.0, SEG_W),
+        _ => (13.0, SORT_W),
+    };
+    let switch = Rect::new(area.right() - switch_w, mid - 22.0, switch_w, 44.0);
     let sort = Rect::new(switch.x - BAR_GAP - SORT_W, mid - 21.0, SORT_W, 42.0);
-    // While a file is copied from the share, nothing is listed to sort. The queue has its own order.
-    let listed = view.tab != FilesTab::Queue && (view.tab != FilesTab::Share || s.share.copying().is_none());
+    // While a file is copied from the share, nothing is listed to sort. The queue and the history have their own order.
+    let listed = match view.tab {
+        FilesTab::Queue | FilesTab::History => false,
+        FilesTab::Share => s.share.copying().is_none(),
+        FilesTab::Files | FilesTab::Folders | FilesTab::Usb => true,
+    };
     if listed {
-        segments_switch(ui, switch, view.layout);
+        if switch_w == SEG_W {
+            segments_switch(ui, switch, view.layout);
+        } else {
+            let (other, icon) = match view.layout {
+                Layout::Grid => (Layout::List, Icon::List),
+                Layout::List => (Layout::Grid, Icon::LayoutGrid),
+            };
+            let label = Label::new("", 15.0).icon(icon, 19.0);
+            let r = Rect::new(switch.x, sort.y, SORT_W, sort.h);
+            widgets::button(ui, r, ButtonKind::Plain, label, act(FilesAction::Layout(other)), true);
+        }
         let label = Label::new("", 15.0).icon(Icon::ArrowDownWideNarrow, 19.0);
         widgets::button(ui, sort, ButtonKind::Plain, label, act(FilesAction::SortMenu), true);
     }
     let right = if listed { sort.x } else { area.right() };
     if view.at_top() {
-        let queue = queue_text::text(s.language(), "title", &[]);
-        let mut names = vec![(ui.tr("Files"), FilesTab::Files), (ui.tr("Folders"), FilesTab::Folders)];
-        if queue_offered(s) {
-            names.push((queue.as_str(), FilesTab::Queue));
-        }
-        if share_offered(s) {
-            names.push((ui.tr("Share"), FilesTab::Share));
-        }
-        if usb_present(s, view) {
-            names.push((ui.tr("USB"), FilesTab::Usb));
-        }
-        let tabs = |size| -> Vec<Segment<Action>> {
-            let tab = |&(text, t): &(_, FilesTab)| Segment {
-                label: Label::new(text, size),
-                on: view.tab == t,
-                action: act(FilesAction::Tab(t)),
-                enabled: true,
-            };
-            names.iter().map(tab).collect()
-        };
-        // Every tab leaves Sort and the switch their room, so the tabs stay where they are from one to the next. Where
-        // the words are long or Stop shows, they stand closer, and are smaller before any is cut off.
-        let room = sort.x - BAR_GAP - area.x;
-        let size = if segments::width(ui, &tabs(15.0), TAB_PAD_LEAST) <= room { 15.0 } else { 13.0 };
-        let pad = segments::pad_for(ui, &tabs(size), room, TAB_PAD_LEAST, 16.0);
+        let pad = segments::pad_for(ui, &tabs(size), room(switch_w), TAB_PAD_TIGHT, 16.0);
         segments::segments(ui, area.x, mid - 22.0, 38.0, pad, tabs(size));
     } else {
         let back = Rect::new(area.x, mid - 19.0, 44.0, 38.0);
@@ -603,7 +627,7 @@ fn facts_line(ui: &mut Ui<Action>, x: f32, top: f32, width: f32, color: Option<C
 }
 
 /// The picture in `pic`, centered, or an icon where there is none.
-fn picture(
+pub(super) fn picture(
     ui: &mut Ui<Action>,
     s: &State,
     pic: Rect,
@@ -910,7 +934,9 @@ mod tests {
                 let tabs: Vec<Rect> =
                     hits.iter().filter(|(_, a)| matches!(a, Action::Files(FilesAction::Tab(_)))).map(|h| h.0).collect();
                 // The tab shown has no touch target, and Share is there only while the printer is free.
-                assert_eq!(tabs.len(), if state == "standby" { 4 } else { 3 }, "{language:?} {state}");
+                assert_eq!(tabs.len(), if state == "standby" { 5 } else { 4 }, "{language:?} {state}");
+                let other = act(FilesAction::Layout(Layout::Grid));
+                assert!(hits.iter().any(|(r, a)| *a == other && r.x > sort.x), "the other layout is a touch away");
                 let last = tabs.iter().map(|r| r.right()).fold(0.0, f32::max);
                 assert!(last + 3.0 + BAR_GAP <= sort.x + 0.1, "{language:?} {state}: {last} and {}", sort.x);
             }
@@ -928,5 +954,14 @@ mod tests {
         let view = FilesView { tab: FilesTab::Queue, ..FilesView::default() };
         assert!(!bar(&s, &view).iter().any(|h| h.1 == act(FilesAction::SortMenu)), "the queue has its own order");
         assert_eq!(item_count(&s, &view), 0);
+    }
+
+    #[test]
+    fn the_history_has_a_tab_on_every_printer() {
+        let s = state(3);
+        assert!(bar(&s, &FilesView::default()).iter().any(|h| h.1 == act(FilesAction::Tab(FilesTab::History))));
+        let view = FilesView { tab: FilesTab::History, ..FilesView::default() };
+        assert!(!bar(&s, &view).iter().any(|h| h.1 == act(FilesAction::SortMenu)), "it's newest first");
+        assert_eq!(item_count(&s, &view), 0, "the folder's files aren't under it");
     }
 }
