@@ -40,8 +40,8 @@ class ScheduledPrintTests(checks.FlowTestCase):
                                                            "</config>" % plate)
             archive.writestr("Metadata/plate_%d.gcode" % plate, text)
 
-    def schedule(self, printer, name, wait=61.):
-        printer.operator('VO_PRINT_SCHEDULE FILE="%s" AT=%f' % (name, printer.reactor.monotonic() + 60.))
+    def schedule(self, printer, name, wait=61., choice=""):
+        printer.operator('VO_PRINT_SCHEDULE FILE="%s" AT=%f%s' % (name, printer.reactor.monotonic() + 60., choice))
         printer.reactor.advance(printer.reactor.monotonic() + wait)
 
     def assert_printed(self, printer, name, text):
@@ -109,10 +109,12 @@ class ScheduledPrintTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("print_stats")["state"], "complete")
 
                 (self.gcodes / "cube.gcode.3mf").write_text("not a 3MF")
-                self.schedule(printer, "cube.gcode.3mf", wait=60. + 11 * 60.)
+                self.schedule(printer, "cube.gcode.3mf", wait=60. + 11 * 60., choice=' MESH_PROFILE=""')
                 status = printer.status("vo_print_schedule")
                 self.assertEqual((status["file"], status["notice"]["reason"]), ("", "failed"))
                 self.assertIn("not a zip file", status["notice"]["message"])
+                # Its mesh isn't left for the next print.
+                self.assertIsNone(printer.status("vo_print_choice")["mesh_profile"])
 
 
 if __name__ == "__main__":

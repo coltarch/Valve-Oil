@@ -212,10 +212,12 @@ class PrintQueueTests(checks.FlowTestCase):
         for printer_id in PRINTERS:
             with self.subTest(printer=printer_id):
                 printer = self.printer(printer_id)
-                one = self.change(printer, "add", file="one.gcode", slots={"0": 0}, copies=3)
+                one = self.change(printer, "add", file="one.gcode", slots={"0": 0}, copies=3, mesh_profile="")
                 (printer.root / ".vo_firmware_update_pending.json").write_text("{}")
                 with self.assertRaises(Exception):
                     self.start(printer, id=one)
+                # Its mesh isn't left for the next print.
+                self.assertIsNone(printer.status("vo_print_choice")["mesh_profile"])
                 with self.assertRaises(Exception):
                     self.start(printer, file="two.gcode", slots={"0": 0}, copies=4)
                 self.assertEqual(self.printed(printer), [])
