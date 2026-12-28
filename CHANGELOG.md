@@ -35,6 +35,9 @@
 - A new phase correction calibration now replaces the last one only where it measures better. It takes about 15 minutes instead of 12, since it compares the two at the end. Before, a calibration that came out worse still replaced a good one. See [Phase correction](docs/tools.md#phase-correction).
 - When a print pauses while it is starting, the VO screen now says why and has **Resume**. Before, it kept showing the start's steps while the printer beeped.
 - When the Z offset can't be measured at print start, Valve Oil UI, the VO screen, and notifications now give the reason. Before, they sent you to the console for it.
+- **Clear** on the QIDI Box card's slot and on a spool's page forgets the pressure advance and max flow the printer measured of that filament, and so does **Clear** on a spool's page on the VO screen.
+- The buttons that move a QIDI Box slot's filament by hand in Valve Oil UI are now **Pull back**, toward the spool, and **Feed**, toward the toolhead. They were **Out** and **In**.
+- The VO screen can now move a QIDI Box slot's filament by hand. Select the slot on the Box tab and press **Jog**.
 - Text on the VO screen is now a size or two larger on every printer. On the Q2, the VO screen now fills the whole touchscreen, with no black bars at the sides. See [issue #815](https://github.com/thelegendtubaguy/valve-oil/issues/815).
 - Lines on the VO screen are now as thick where they are steep as where they are flat. The arrow for a clockwise turn on **Bed screws** no longer has a ragged end, and steep parts of charts no longer have gaps.
 

@@ -869,6 +869,17 @@ A result SHALL be used for every spool of its filament on the printer that measu
 - **WHEN** a filament that was never measured has the ID a measured one had
 - **THEN** its prints use the print file's pressure advance and aren't slowed
 
+### Requirement: Measurements are cleared where the spool is
+Valve Oil UI SHALL show what this printer measured of a filament, with Clear, on the selected slot's panel and on a spool's page, and the VO screen SHALL offer Clear on a spool's page. Clear SHALL ask first, name the filament, and remove its pressure advance and max flow together. It SHALL show only once something was measured and while nothing prints, runs, or measures.
+
+#### Scenario: Clearing from a slot
+- **WHEN** the operator clears the measurements of the filament in 1C and confirms
+- **THEN** both results are gone for every spool of that filament on this printer, and prints use the print file's values
+
+#### Scenario: While a print runs
+- **WHEN** a print is printing or paused
+- **THEN** neither UI offers Clear
+
 ### Requirement: Prints use the loaded filament's measured pressure advance
 While a measured filament is loaded, the printer SHALL use its measured pressure advance at every flow and ignore the print file's values. It SHALL change over with the filament, before the print goes on. Both UIs SHALL say whether the measured or the print file's pressure advance is in use. The operator SHALL be able to go back to the print file's until the print is over.
 

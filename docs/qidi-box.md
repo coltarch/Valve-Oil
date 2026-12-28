@@ -302,13 +302,13 @@ After a load's purge, and after an unload that heated the nozzle, the nozzle is 
 VO_BOX_SLOT_JOG SLOT=1 DISTANCE=-10
 ```
 
-The Box card in Valve Oil UI and in Fluidd has **In** and **Out** buttons that jog the selected slot 10 mm.
+The Box card in Valve Oil UI has **Pull back** and **Feed** buttons that jog the selected slot 10 mm, toward the spool or toward the toolhead. In Fluidd they are **Out** and **In**. On the VO screen, select the slot on the Box tab and press **Jog**.
 
 `DISTANCE` is in mm, positive toward the toolhead, up to 1500 either way. `SPEED` is optional, 20 mm/s by default, up to 100. Slots are numbered from 0, so 1B is slot 1.
 
 - The slot moves whatever its sensors read. The extruder doesn't turn, so jogging filament that's in the extruder pushes or pulls against its gears.
 - A jog is refused while printing or while the Box is moving filament. It works while a print is paused and while a failed Box step waits, for example to free filament after [an unload stops](#filament-caught-at-the-toolhead).
-- Jogging out past the slot's inlet sensor takes the filament out of the feeder, and jogging in won't grab it again. Push it back into the inlet by hand and the Box loads it as newly inserted filament.
+- Pulling back past the slot's inlet sensor takes the filament out of the feeder, and feeding won't grab it again. Push it back into the inlet by hand and the Box loads it as newly inserted filament.
 
 ## Setting a slot's filament
 
@@ -522,7 +522,7 @@ The unload now stops once the extruder has pulled 50 mm more than [`UNLOAD_EXTRU
 - During a print, **Resume** tries the tool change again.
 - Otherwise, **Retry** (`FLOW_RETRY`) repeats the unload, or **Stop** (`FLOW_STOP`) ends it.
 
-The slot can be [jogged](#moving-a-slot-by-hand) meanwhile, for example `VO_BOX_SLOT_JOG SLOT=2 DISTANCE=-20` to pull 1C back, or **Out** on the Box card.
+The slot can be [jogged](#moving-a-slot-by-hand) meanwhile, for example `VO_BOX_SLOT_JOG SLOT=2 DISTANCE=-20` to pull 1C back, or **Pull back** on the Box card or the VO screen's **Jog** page.
 
 ### Filament changes inside a cancelled part
 
