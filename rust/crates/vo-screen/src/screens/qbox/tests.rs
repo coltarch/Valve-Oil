@@ -1631,6 +1631,63 @@ fn a_tangled_slot_offers_clear_tangled_instead_of_load() {
     assert!(!texts(&s, &v).iter().any(|t| t == "Tangled" || t == "Clear Tangled"));
 }
 
+#[test]
+fn a_slot_the_box_stopped_feeding_offers_try_again() {
+    let (mut s, mut v) = load("box-slot-feed-stopped.json");
+    let shown = texts(&s, &v).join(" ");
+    assert!(shown.contains("The Box stopped feeding 1B."), "{shown}");
+    assert!(targets(&s, &v).contains(&BoxAction::FeedAgain.into()));
+    assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::FeedAgain)), vec!["VO_BOX_FEED_RETRY"]);
+    // Another slot's panel doesn't have it.
+    act(&mut v, &mut s, BoxAction::Select(0));
+    assert!(!targets(&s, &v).contains(&BoxAction::FeedAgain.into()));
+    act(&mut v, &mut s, BoxAction::Select(1));
+    s.printer.merge(&json!({"vo_box_motion": {"feed_stopped": null}}));
+    assert!(!targets(&s, &v).contains(&BoxAction::FeedAgain.into()));
+    assert!(act(&mut v, &mut s, BoxAction::FeedAgain).is_empty());
+}
+
+#[test]
+fn a_slots_warning_shows_in_full_on_every_panel() {
+    use crate::data::i18n::{text, Language};
+    use crate::gfx::geom::Scale;
+    for (fixture, hint) in [
+        ("box-slot-feed-stopped.json", "Check that its spool turns freely, then try again."),
+        ("box-slot-tangled.json", "Free its filament, then clear Tangled."),
+    ] {
+        for scale in [Scale::of_800x480(), Scale::of_480x272()] {
+            let height = scale.h;
+            let renderer = crate::ui::frame::Renderer::with_scale(scale);
+            for language in [
+                Language::English,
+                Language::Russian,
+                Language::Hungarian,
+                Language::Chinese,
+                Language::Japanese,
+                Language::French,
+            ] {
+                let (mut s, v) = load(fixture);
+                s.system.prefs.language = language;
+                let look = Look { theme: Theme::dark(None), logo: None, mark: None, big_mark: None };
+                let shown: String = build(&s, &look, &v, &renderer.fonts, None)
+                    .items
+                    .iter()
+                    .filter_map(|i| match &i.step {
+                        crate::ui::step::Step::Text { text, .. } => Some(text.as_ref()),
+                        _ => None,
+                    })
+                    .collect::<Vec<&str>>()
+                    .concat();
+                let bare = |s: &str| s.replace(' ', "");
+                assert!(
+                    bare(&shown).contains(&bare(text(language, hint))),
+                    "{fixture} {language:?} at {height}: {shown}"
+                );
+            }
+        }
+    }
+}
+
 /// Whether a frame draws a picture, which on these Box pages is only the Valve Tag mark.
 fn images(s: &State, v: &View) -> usize {
     let fonts = Fonts::new();

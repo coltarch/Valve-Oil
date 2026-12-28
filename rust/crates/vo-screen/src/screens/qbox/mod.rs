@@ -90,6 +90,8 @@ pub enum BoxAction {
     Eject(usize),
     /// Clear a slot's Tangled mark.
     ClearTangled(usize),
+    /// Have the Box feed the loaded slot again.
+    FeedAgain,
     Cut,
     ReadTag(usize),
     Retry,
@@ -471,6 +473,11 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
         BoxAction::Eject(i) => {
             if slot_of(i).is_some_and(|sl| model::slot_actions(&b, &sl).eject) {
                 return vec![boxed(a, cmd::eject(&b, i))];
+            }
+        }
+        BoxAction::FeedAgain => {
+            if b.ready && b.feed_stopped.is_some() {
+                return vec![gcode(cmd::feed_again())];
             }
         }
         BoxAction::ClearTangled(i) => {

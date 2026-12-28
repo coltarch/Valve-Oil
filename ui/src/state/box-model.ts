@@ -271,6 +271,9 @@ function stepText(s: QidiBoxStepText, failed: boolean): string {
 
 // ---- actions: the commands the Fluidd fork sends ----
 
+/** The loaded Box slot whose feed stopped with no print running, until VO_BOX_FEED_RETRY or a full buffer. */
+export const feedStoppedSlot = (st: PrinterState['status']) => num(record(st.vo_box_motion).feed_stopped)
+
 export type SlotActions = { load: boolean; unload: boolean; eject: boolean; rfid: boolean; rfidHint: string | null; edit: boolean; writeTag: boolean; jog: boolean; cut: boolean; hint: string | null; tangled: boolean; leftOut: boolean }
 
 /**
@@ -598,6 +601,7 @@ export const boxCommands = {
   jog: (slot: number, mm: number) => gcode`VO_BOX_SLOT_JOG SLOT=${slot} DISTANCE=${mm}`,
   retry: () => 'FLOW_RETRY',
   clearTangled: (slot: number) => gcode`VO_BOX_TANGLE_CLEAR SLOT=${slot}`,
+  feedAgain: () => 'VO_BOX_FEED_RETRY',
   stop: () => 'FLOW_STOP',
   mapTool: (tool: number, slot: number) => gcode`SAVE_VARIABLE VARIABLE=value_t${tool} VALUE="'slot${slot}'"`,
   // QIDI's SET_ENABLE_INIT_READ_RFID only saves its variable, so that stays a direct save.

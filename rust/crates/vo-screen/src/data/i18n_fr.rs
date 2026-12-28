@@ -137,6 +137,12 @@ pub fn french(source: &str) -> &str {
         "Choose its spool" => "Choisir sa bobine",
         "Choose spool" => "Choisir la bobine",
         "Cleaning the nozzle" => "Nettoyage de la buse",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "Vérifiez que sa bobine tourne librement, puis touchez Réessayer sous Box."
+        }
+        "Check that its spool turns freely, then try again." => {
+            "Vérifiez que sa bobine tourne librement, puis réessayez."
+        }
         "Clear Tangled" => "Effacer Emmêlé",
         "Clear filters" => "Effacer les filtres",
         "Clock" => "Horloge",

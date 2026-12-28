@@ -28,6 +28,10 @@
     "nozzle_reading": "{{temp}} / {{target}} °C",
     "nozzle_reading_no_target": "{{temp}} °C"
   },
+  "feed_stopped": {
+    "title": "Box 已停止为 {{slot}} 送料",
+    "hint": "请确认料盘能自由转动，然后重试。"
+  },
   "step": {
     "heat": "正在加热喷嘴",
     "heat_failed": "加热喷嘴失败",

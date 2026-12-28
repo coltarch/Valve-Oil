@@ -5,9 +5,9 @@ import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronRight, Chevr
 import { Card, MenuButton, Stepper, confirm } from '../ui'
 import { NumberInput, Slider, homing, jog as jogAxis, send, sendHome, useHomedAxes, usePercent, useZOffset } from '../control/common'
 import { useBedDryHome, useJobActive, usePrinting } from '../../state/job'
-import { extrudeGcode, gcode, moveGcode } from '../control/gcode'
+import { gcode, moveGcode } from '../control/gcode'
 import { FlowLimit, PressureAdvanceNow, PressureCurve, usePressureCurve } from '../control/PressureCurve'
-import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useSteppersOn, useToolItems, useZEnds, useZOffsetControls, useZUp, type ZEnd } from '../control/Move'
+import { Z_SPEED, Z_STEPS, axisSpeed, useClientMacro, useExtrudeGcode, useSteppersOn, useToolItems, useZEnds, useZOffsetControls, useZUp, type ZEnd } from '../control/Move'
 import { BoxTools } from '../box/BoxTools'
 import { printer, useHasCommand, useKlippyReady, usePrinter } from '../../state/printer'
 import { useUiSetting } from '../settings/fluidd'
@@ -285,7 +285,7 @@ function ExtrudeSummary() {
 
 function ExtrudeBody() {
   const printing = usePrinting()
-  const clientMacro = useClientMacro()
+  const extrude = useExtrudeGcode()
   const { ready, min } = useExtruder()
   const [savedLen, saveLen] = useStored<string>('vo-th-elen', '10')
   const len = Number(savedLen) || 10
@@ -296,7 +296,7 @@ function ExtrudeBody() {
     <div className="th-extrude-fold grid min-w-0 grid-cols-1 gap-2.5">
       <BoxTools />
       <div className="th-extrude">
-        <button className="btn" disabled={off} onClick={() => send(extrudeGcode(-len, speed, clientMacro))} title={t('home.toolhead.retract_title', { length: len })}>
+        <button className="btn" disabled={off} onClick={() => send(extrude(-len, speed))} title={t('home.toolhead.retract_title', { length: len })}>
           <ArrowUp size={14} /> {t('control.extruder.retract')}
         </button>
         <div className="seg" role="group" aria-label={t('control.extruder.length')}>
@@ -306,7 +306,7 @@ function ExtrudeBody() {
             </button>
           ))}
         </div>
-        <button className="btn" disabled={off} onClick={() => send(extrudeGcode(len, speed, clientMacro))} title={t('home.toolhead.extrude_title', { length: len })}>
+        <button className="btn" disabled={off} onClick={() => send(extrude(len, speed))} title={t('home.toolhead.extrude_title', { length: len })}>
           {t('control.extruder.extrude')} <ArrowDown size={14} />
         </button>
       </div>

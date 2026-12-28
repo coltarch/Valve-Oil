@@ -1897,7 +1897,8 @@ class BoxMotion:
         busy = (flow is None or flow.paused) and (
             self.motion.queue.busy() or self.inserts.busy())
         return dict(cache[1], task=self.task, busy=busy,
-                    tool_change=self.engine.tool_change)
+                    tool_change=self.engine.tool_change,
+                    feed_stopped=self.feed.stuck)
 
     @property
     def task(self):

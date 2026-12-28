@@ -28,6 +28,10 @@
     "nozzle_reading": "{{temp}} / {{target}} °C",
     "nozzle_reading_no_target": "{{temp}} °C"
   },
+  "feed_stopped": {
+    "title": "La Box n’alimente plus {{slot}}",
+    "hint": "Vérifiez que sa bobine tourne librement, puis réessayez."
+  },
   "step": {
     "heat": "Chauffe de la buse",
     "heat_failed": "Échec de la chauffe de la buse",

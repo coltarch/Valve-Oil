@@ -303,6 +303,8 @@ pub struct App {
     touched: bool,
     /// The file Klipper's job names, to notice when it changes.
     job_file: String,
+    /// The Box slot whose feed was stopped at the last status, so a toast says it once.
+    feed_stopped: Option<usize>,
     /// Files whose metadata Moonraker refused, and when: asked again after [`META_RETRY`], or sooner when Moonraker
     /// says the file changed, the job's file changes, or Moonraker reconnects.
     meta_refused: HashMap<String, Instant>,
@@ -388,6 +390,7 @@ impl App {
             pictures_for: None,
             touched: false,
             job_file: String::new(),
+            feed_stopped: None,
             meta_refused: HashMap::new(),
             started,
             listing: false,
@@ -1982,6 +1985,16 @@ impl App {
             self.state.box_sent = None;
         }
         let now = Instant::now();
+        // The Box page shows it until it feeds again. The toast is for whoever extrudes from another page.
+        let stopped = crate::data::box_model::feed_stopped(printer);
+        if stopped != self.feed_stopped {
+            self.feed_stopped = stopped;
+            if let Some(slot) = stopped {
+                let fix = "Check that its spool turns freely, then tap Try again under Box.";
+                let text = crate::data::box_model::feed_stopped_text(slot, fix, self.state.language());
+                self.toast(Toast::error(text, now));
+            }
+        }
         if self.state.place.is_some() {
             if self.slot_spool_wants() != self.slot_spool_ids {
                 self.read_slot_spools(false);
@@ -2247,6 +2260,28 @@ mod tests {
 
     fn box_flow(app: &mut App, task: Value) {
         app.notify("notify_status_update", json!([{"vo_box_motion": {"task": task}}]));
+    }
+
+    #[test]
+    fn a_stopped_box_feed_is_said_once_on_any_page() {
+        let mut app = app();
+        let (state, view) = crate::fixture::load(Path::new("tests/fixtures/control-move.json")).unwrap();
+        app.state = state;
+        app.view = view;
+        let status = |app: &mut App, slot: Value| {
+            app.notify("notify_status_update", json!([{"vo_box_motion": {"feed_stopped": slot}}]));
+        };
+        status(&mut app, json!(null));
+        assert!(app.view.toast.is_none());
+        status(&mut app, json!(1));
+        let said = "The Box stopped feeding 1B. Check that its spool turns freely, then tap Try again under Box.";
+        assert_eq!(app.view.toast.as_ref().map(|t| t.text.as_str()), Some(said));
+        app.act(Action::DismissToast);
+        status(&mut app, json!(1));
+        assert!(app.view.toast.is_none(), "not again while it stays stopped");
+        status(&mut app, json!(null));
+        status(&mut app, json!(1));
+        assert!(app.view.toast.is_some(), "it stopped again");
     }
 
     #[test]

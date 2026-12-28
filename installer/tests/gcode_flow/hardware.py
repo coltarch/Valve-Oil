@@ -923,6 +923,12 @@ class Extruder:
         self.name = config.get_name()
         self.heater = heaters.add_heater(config, "extruder", "extruder")
         self.max_e_dist = config.getfloat("max_extrude_only_distance", 50.)
+        # Klipper's defaults: the toolhead's limits, by how much filament the widest line takes a mm.
+        limits = config.getsection("printer")
+        area = math.pi * (config.getfloat("filament_diameter", 1.75) / 2.) ** 2
+        ratio = 4. * config.getfloat("nozzle_diameter", .4) ** 2 / area
+        self.max_e_velocity = config.getfloat("max_extrude_only_velocity", limits.getfloat("max_velocity") * ratio)
+        self.max_e_accel = config.getfloat("max_extrude_only_accel", limits.getfloat("max_accel") * ratio)
         self.pressure_advance = config.getfloat("pressure_advance", 0.)
         self.pressure_advance_smooth_time = config.getfloat("pressure_advance_smooth_time", .04)
         # Klipper's ExtruderStepper, given its motor by the Box hardware (box_hardware.ExtruderMotor).

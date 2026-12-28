@@ -28,6 +28,10 @@
     "nozzle_reading": "{{temp}} / {{target}} °C",
     "nozzle_reading_no_target": "{{temp}} °C"
   },
+  "feed_stopped": {
+    "title": "Box が {{slot}} の送りを停止しました",
+    "hint": "スプールが回ることを確認して、もう一度試してください。"
+  },
   "step": {
     "heat": "ノズルを加熱中",
     "heat_failed": "ノズルの加熱に失敗しました",
