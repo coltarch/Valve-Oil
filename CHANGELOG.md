@@ -7,6 +7,7 @@
 - A QIDI Box slot and the external spool no longer say **Loading and unloading are unavailable while printing.** in Valve Oil UI and on the VO screen.
 - A print scheduled for later now starts. On every printer it only started when the file was the last one printed, and stopped with `Unable to open file` or `3MF processing error: [Errno 2] No such file or directory`. When the last print had the same file name, such as before you sliced it again, the schedule printed that older file. A scheduled `.gcode.3mf` that can't start is now tried again for 10 minutes, and then Home says why. See [issue #977](https://github.com/thelegendtubaguy/valve-oil/issues/977).
 - A QIDI Box heater now turns off while the Box can't read its temperature sensor, and heats again at the next good reading. Before, the Box counted as 0 °C and heated at full power, for up to 10 minutes if it was still warming up. If the sensor stays unreadable, the heat still ends with `Heater heater_box1 not heating at expected rate`.
+- A new spool put in the QIDI Box slot that ran out is now pulled in. Before, when the print paused for the runout or was cancelled there, the slot ignored the new filament until you used **Read RFID** or loaded it.
 - `klippy.log` no longer gets a `BlockingIOError` traceback a while after Klipper starts. It looked like a crash and was harmless.
 
 ## 26.12.27.1
