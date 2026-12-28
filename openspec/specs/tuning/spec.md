@@ -98,14 +98,15 @@ Motion SHALL hold no connection to the live stream while a print is printing or 
 - **THEN** Motion holds no connection until the operator presses Resume, which streams again
 
 ### Requirement: Phase correction is available where it can work
-Phase correction SHALL be available only under Valve Oil's Klipper, with a configured accelerometer, on printers whose X and Y motors have one of two kinds of driver:
+Phase correction SHALL be available only under Valve Oil's Klipper, with a configured accelerometer, on printers whose X and Y motors are driven in one of three ways:
 - Trinamic drivers with a readable microstep counter.
-- The Max 4's closed-loop drivers on a firmware, work mode and step filter whose angle read is known.
+- The Max 4's closed-loop drivers, in a setup whose angle read is known.
+- The Smart 5's mainboard, on a firmware and microsteps whose angle read is known.
 
 Elsewhere, its commands SHALL refuse without motion, and its status SHALL name the reason.
 
 #### Scenario: Printer that can't use it
-- **WHEN** the printer runs QIDI's Klipper, or its X or Y motor has neither kind of driver (Smart 5), or a Max 4 closed-loop driver reports another firmware, work mode or step filter
+- **WHEN** the printer runs QIDI's Klipper, or its X or Y motor is driven in none of these ways, or a Max 4 closed-loop driver reports another firmware, work mode or step filter, or the Smart 5's mainboard another firmware or microsteps
 - **THEN** every phase correction command fails before any motion with a message naming the reason
 - **AND** the status reports phase correction as unavailable with that reason
 
@@ -156,7 +157,7 @@ Calibration and verification strokes, and the moves to and from them, SHALL stay
 - **AND** the correction's on/off state is what it was before
 
 ### Requirement: The correction applies only with a matching setup and a known angle
-At startup and whenever the printer stands still, a motor SHALL be corrected only when its driver setup matches the profile's and its electrical angle is read from its driver at a standstill: the microstep counter on Trinamic drivers, the encoder and position error on closed-loop drivers. A mismatch SHALL switch that motor's correction off with a message, and a later match SHALL switch it back on. A driver resting between microsteps SHALL be corrected at its measured angle.
+At startup and whenever the printer stands still, a motor SHALL be corrected only when its driver setup matches the profile's and its electrical angle was read at a standstill: the microstep counter on Trinamic drivers, the encoder and position error on closed-loop drivers, the step count on the Smart 5's mainboard. A mismatch SHALL switch that motor's correction off with a message, and a later match SHALL switch it back on.
 
 #### Scenario: Driver setup changed after calibration
 - **WHEN** a motor's run current, microsteps, chopper, work mode or step filter differ from the profile's
@@ -185,6 +186,10 @@ At startup and whenever the printer stands still, a motor SHALL be corrected onl
 - **WHEN** the counter read where an endstop stopped the motor is up to a microstep off the steps sent, and the first read after the motor moves again follows the steps
 - **THEN** the motor stays corrected, at the angle from the read after the move
 - **AND** if the printer homes and then probes before standing idle, that read is taken at a standstill before the probing move
+
+#### Scenario: Smart 5 mainboard restarts
+- **WHEN** the Smart 5's mainboard restarts, and its step count with it
+- **THEN** its motors are corrected from the first home after, with the saved profile and no new measurement
 
 #### Scenario: Closed-loop driver re-seeds its angle
 - **WHEN** a closed-loop motor is disabled and enabled, homed, its position error is reset, or Klipper starts
@@ -230,7 +235,7 @@ While calibrating or verifying, Klipper's process SHALL hold no accelerometer sa
 - **THEN** Klipper's memory doesn't grow with the samples recorded, and its main loop isn't held by the analysis
 
 ### Requirement: Phase correction in Valve Oil UI
-Tune → Motion SHALL list Phase correction as a tool when it is configured and the printer's X and Y motors have one of the two kinds of driver it can use. Selected, it SHALL show each motor's correction state and why a motor isn't corrected, switch the correction on and off, start calibration and verification after a confirmation naming the moves and duration, stop a running measurement, and restore the previous profile. Its actions SHALL be disabled while the printer prints or is busy.
+Tune → Motion SHALL list Phase correction as a tool when it is configured and the printer's X and Y motors are driven in one of the three ways it can use. Selected, it SHALL show each motor's correction state and why a motor isn't corrected, switch the correction on and off, start calibration and verification after a confirmation naming the moves and duration, stop a running measurement, and restore the previous profile. Its actions SHALL be disabled while the printer prints or is busy.
 
 #### Scenario: Operator calibrates from Motion
 - **WHEN** the operator starts a calibration from Phase correction and confirms
@@ -242,7 +247,7 @@ Tune → Motion SHALL list Phase correction as a tool when it is configured and 
 - **THEN** Phase correction shows the reason and offers no action
 
 #### Scenario: Printer without drivers it can use
-- **WHEN** the printer's X or Y motor has neither kind of driver (Smart 5)
+- **WHEN** the printer's X or Y motor is driven in none of these ways
 - **THEN** Tune → Motion doesn't list Phase correction
 
 ### Requirement: Past phase correction reports
