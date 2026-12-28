@@ -39,7 +39,7 @@ LARGE = 64 << 20
 CHUNK = bytes(1 << 16)
 
 
-def nginx_conf(folder: Path, site: str, *, moonraker: int = 1, peers: int = 1, listen: int = 1) -> Path:
+def nginx_conf(folder: Path, site: str, *, moonraker: int = 1, peers: int = 1, listen: int) -> Path:
     """nginx's own configuration around a printer's site, with what QIDI's conf.d gives it."""
     for old, new in (("listen 80;", f"listen 127.0.0.1:{listen};"), ("listen 10088;", ""), ("/home/qidi/", f"{folder}/"),
                      ("/var/log/nginx/", f"{folder}/"), (f"127.0.0.1:{peers_service.LISTEN_PORT}/", f"127.0.0.1:{peers}/")):
@@ -427,6 +427,7 @@ class SiteTests(unittest.TestCase):
         """The Q2's site differs from the other printers' in its root. An update over an earlier block makes the same
         site as an install does."""
         q2 = STOCK.replace("root /home/qidi/fluidd;", "root /home/mks/fluidd;")
+        listen, = free_ports(1)
         for valve_oil_ui in (False, True):
             installed = remote_screen.patch_nginx_site(STOCK, valve_oil_ui=valve_oil_ui)
             block = remote_screen.NGINX_BLOCK.replace("\n", "\r\n")
@@ -438,7 +439,8 @@ class SiteTests(unittest.TestCase):
                         tempfile.TemporaryDirectory(prefix="vo-nginx-") as folder:
                     patched = remote_screen.patch_nginx_site(site, valve_oil_ui=valve_oil_ui)
                     self.assertEqual(patched, installed)
-                    conf = nginx_conf(Path(folder), patched)
+                    # nginx's check opens the port too, which needs root below 1024.
+                    conf = nginx_conf(Path(folder), patched, listen=listen)
                     result = subprocess.run([NGINX, "-t", "-p", folder, "-c", str(conf)], capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
 
