@@ -418,7 +418,7 @@ pub fn message_box(ui: &mut Ui<Action>, r: Rect, message: &str, error: bool) {
 pub struct PauseReason {
     pub title: &'static str,
     pub body: String,
-    /// The Box's last error, after a Box step failed.
+    /// The Box's last error after a Box step failed, or why the Z offset wasn't measured.
     pub error: Option<String>,
 }
 
@@ -479,7 +479,7 @@ pub fn pause_reason(s: &State) -> Option<PauseReason> {
             crate::data::i18n::text(s.language(), "The Z offset couldn't be measured"),
             crate::data::i18n::text(
                 s.language(),
-                "The console says why. Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over.",
+                "Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over.",
             )
             .into(),
         ),
@@ -493,10 +493,11 @@ pub fn pause_reason(s: &State) -> Option<PauseReason> {
         ),
         _ => return None,
     };
-    Some(PauseReason { title, body, error: None })
+    let error = pause.get("error").and_then(Value::as_str).filter(|e| !e.is_empty()).map(String::from);
+    Some(PauseReason { title, body, error })
 }
 
-/// The pause card in the warning color: the reason, what to do, and the Box's error, centred in `r`.
+/// The pause card in the warning color: the reason, what to do, and the printer's error, centred in `r`.
 fn pause_card(ui: &mut Ui<Action>, r: Rect, reason: &PauseReason) {
     let t = ui.theme;
     ui.push(Step::Box { r, radius: 8.0, fill: t.warn_tint, ring: None });
@@ -710,8 +711,11 @@ mod tests {
         }
         s.printer.merge(&json!({"vo_load_alert": {"pause": {"reason": "external_runout", "step": "", "since": 1.0}}}));
         assert_eq!(pause_reason(&s).unwrap().title, "The external spool ran out");
-        s.printer.merge(&json!({"vo_load_alert": {"pause": {"reason": "z_offset", "step": "", "since": 1.0}}}));
-        assert_eq!(pause_reason(&s).unwrap().title, "The Z offset couldn't be measured");
+        s.printer.merge(&json!({"vo_load_alert": {"pause": {"reason": "z_offset", "step": "",
+            "error": "The test line is uneven.", "since": 1.0}}}));
+        let r = pause_reason(&s).unwrap();
+        assert_eq!(r.title, "The Z offset couldn't be measured");
+        assert_eq!(r.error.as_deref(), Some("The test line is uneven."));
         s.console = vec!["!! Code:QDE_004_006; Message:Extruder loading failure.".into()];
         s.printer.merge(&json!({"vo_load_alert": {"pause": {"reason": "box_step", "step": "EXT_CUT", "since": 1.0}}}));
         let r = pause_reason(&s).unwrap();

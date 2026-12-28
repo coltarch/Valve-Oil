@@ -133,7 +133,7 @@ pub fn japanese(source: &str) -> &str {
         "Measure Z offset before each print" => "印刷のたびに Z オフセットを測定",
         "Pause if the Z offset can't be measured" => "Z オフセットを測定できないときは一時停止",
         "The Z offset couldn't be measured" => "Z オフセットを測定できませんでした",
-        "The console says why. Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over." => "理由はコンソールに表示されます。再開すると保存済みの Z オフセットで印刷するため、先に確認してください。測定し直すには、キャンセルしてもう一度開始します。",
+        "Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over." => "再開すると保存済みの Z オフセットで印刷するため、先に確認してください。測定し直すには、キャンセルしてもう一度開始します。",
         "Measuring the Z offset" => "Z オフセットを測定中",
         "Measuring {name}" => "{name}を測定中",
         "Measuring the filament" => "フィラメントを測定中",
