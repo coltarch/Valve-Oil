@@ -1,7 +1,7 @@
 //! Drawing steps: a frame is the list of these, in paint order. Each knows the pixels it can touch and, for flat
 //! boxes, the area it paints in one color, which is what lets a change be redrawn without redrawing its card.
 
-use crate::gfx::canvas::{rrect_path, Canvas, Wedge};
+use crate::gfx::canvas::{Canvas, Wedge};
 use crate::gfx::color::Color;
 use crate::gfx::geom::{IRect, Rect, Scale};
 use crate::gfx::icons::Icon;
@@ -500,8 +500,8 @@ impl Step {
                 c.layer(h.finish(), bounds, |c| draw_spool(c, &at))
             }
             Step::Polygon { points, fill, stroke } => {
-                if let (Some(fill), Some(path)) = (fill, polygon_path(points)) {
-                    c.fill_path(&path, *fill, tiny_skia::FillRule::EvenOdd);
+                if let Some(fill) = fill {
+                    c.polygon(points, *fill);
                 }
                 if let Some((color, width, dash)) = stroke {
                     let mut closed: Vec<(f32, f32)> = points.to_vec();
@@ -622,22 +622,6 @@ impl Item {
     }
 }
 
-fn polygon_path(points: &[(f32, f32)]) -> Option<tiny_skia::Path> {
-    let (first, rest) = points.split_first()?;
-    let mut pb = tiny_skia::PathBuilder::new();
-    pb.move_to(first.0, first.1);
-    for (x, y) in rest {
-        pb.line_to(*x, *y);
-    }
-    pb.close();
-    pb.finish()
-}
-
-/// A rounded rectangle path, re-exported for widgets that draw their own shapes.
-pub fn rounded(r: Rect, radius: f32) -> Option<tiny_skia::Path> {
-    rrect_path(r, [radius; 4])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -755,6 +739,64 @@ mod tests {
             Step::Spool(spool(1.0)),
             Step::Polygon { points, fill: Some(Color::WHITE), stroke: Some((Color::BLACK, 1.5, None)) },
         ]
+    }
+
+    /// `step` moved right by `dx` and down by `dy`, a picture by whole pixels.
+    fn moved(mut step: Step, dx: f32, dy: f32) -> Step {
+        let along = |points: &Rc<[(f32, f32)]>| points.iter().map(|&(x, y)| (x + dx, y + dy)).collect();
+        match &mut step {
+            Step::Box { r, .. } => (r.x, r.y) = (r.x + dx, r.y + dy),
+            Step::Text { x, baseline: y, .. } | Step::Icon { x, y, .. } => (*x, *y) = (*x + dx, *y + dy),
+            Step::Image { x, y, clip, .. } => {
+                (*x, *y) = (*x + dx as i32, *y + dy as i32);
+                (clip.x, clip.y) = (clip.x + dx, clip.y + dy);
+            }
+            Step::Polyline { points, .. } | Step::Polygon { points, .. } => *points = along(points),
+            Step::Fade { points, floor, .. } => (*points, *floor) = (along(points), *floor + dy),
+            Step::Circle { cx, cy, .. } => (*cx, *cy) = (*cx + dx, *cy + dy),
+            Step::Spool(s) => (s.cx, s.cy) = (s.cx + dx, s.cy + dy),
+            Step::ShelfSpool(s) => (s.cx, s.cy) = (s.cx + dx as i32, s.cy + dy as i32),
+        }
+        step
+    }
+
+    /// Wherever a step sits inside a pixel, a part of it gives the pixels drawing it whole does. The renderer draws only
+    /// what changed, and that in bands, so a step is cut at other places in a partial redraw than in a full one.
+    #[test]
+    fn every_kind_draws_the_same_cut_anywhere() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f32 / (1u64 << 53) as f32
+        };
+        let (fonts, icons) = (Fonts::new(), crate::gfx::icons::Icons::default());
+        let draw = |step: &Step, region: IRect| {
+            let mut buf = vec![0u32; (region.w * region.h) as usize];
+            let mut c = Canvas::new(&mut buf, region, &fonts, &icons);
+            c.clear(Color::hex(0x0b0f15));
+            step.draw(&mut c);
+            buf
+        };
+        for case in 0..400 {
+            let (dx, dy) = (next() * 400.0, next() * 250.0);
+            for step in every_kind() {
+                let step = moved(step, dx, dy);
+                let whole_area = step.bounds(&fonts).grow(2);
+                let whole = draw(&step, whole_area);
+                let mut within = |start: i32, len: i32| start + (next() * len as f32) as i32;
+                let (x, y) = (within(whole_area.x, whole_area.w - 1), within(whole_area.y, whole_area.h - 1));
+                let (w, h) = (within(1, whole_area.right() - x), within(1, whole_area.bottom() - y));
+                let part_area = IRect::new(x, y, w, h).intersect(&whole_area);
+                let part = draw(&step, part_area);
+                for (row, line) in part.chunks_exact(part_area.w as usize).enumerate() {
+                    let from = (part_area.y - whole_area.y) as usize + row;
+                    let from = from * whole_area.w as usize + (part_area.x - whole_area.x) as usize;
+                    assert!(whole[from..][..line.len()] == *line, "case {case}: {step:?} cut to {part_area:?}");
+                }
+            }
+        }
     }
 
     /// At 800x480 `scaled` gives back the step as recorded.
