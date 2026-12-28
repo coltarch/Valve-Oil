@@ -54,7 +54,7 @@
 #   the first that fails,
 #   except the slots vo_box_rfid leaves out (their last two reads found no
 #   tag and their filament hasn't left the inlet since) and slots on a Box
-#   not on the Valve Oil Box firmware;
+#   that has no feed or isn't on the Valve Oil Box firmware;
 # - the run to the hub after an insert, and RELOAD_ALL's, with
 #   auto_read_rfid 1.
 #
@@ -261,7 +261,7 @@ class InsertMotion:
         if spare is None or not self.box.feed.usable(slot):
             logging.info("vo_box_motion: %s not grabbed: %s", label,
                          "vo_box_spare_slots isn't loaded" if spare is None
-                         else "its Box isn't on the Valve Oil Box firmware")
+                         else self.box.feed.refusal(slot))
             return False
         if not spare.queue_grab(slot):
             return False
@@ -293,8 +293,9 @@ class InsertMotion:
         """Why SLOT can't run to the hub now, or None."""
         if slot not in self._slots():
             return "it isn't a QIDI Box slot"
-        if not self.box.feed.usable(slot):
-            return "its Box isn't on the Valve Oil Box firmware"
+        refusal = self.box.feed.refusal(slot)
+        if refusal is not None:
+            return refusal
         state = self.engine.print_state()
         if state in PRINTING:
             return "a print is %s" % (state,)

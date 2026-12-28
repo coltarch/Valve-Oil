@@ -763,8 +763,8 @@ class BoxRunoutContinue:
         return None if button is None else button == 0
 
     def loadable(self, number):
-        """Whether vo_box_motion loads the slot: not one whose Box isn't on
-        the Valve Oil Box firmware."""
+        """Whether vo_box_motion loads the slot: not one whose Box has no
+        feed or isn't on the Valve Oil Box firmware."""
         feed = getattr(self.printer.lookup_object("vo_box_motion", None),
                        "feed", None)
         return feed is None or feed.usable(number)
@@ -993,9 +993,9 @@ class BoxRunoutContinue:
             raise gcmd.error("VO_RUNOUT_CONTINUE: slot %d isn't on a"
                              " connected Box." % (number,))
         if not self.loadable(number):
-            raise gcmd.error("VO_RUNOUT_CONTINUE: %s's Box isn't on the Valve"
-                             " Oil Box firmware, so its slots can't load."
-                             % (label,))
+            raise gcmd.error("VO_RUNOUT_CONTINUE: %s can't load, since %s."
+                             % (label, self.printer.lookup_object(
+                                 "vo_box_motion").feed.refusal(number)))
         if not self.inlet_filament(number):
             raise gcmd.error("VO_RUNOUT_CONTINUE: %s has no filament at its"
                              " inlet. Load a spool into it first." % (label,))
