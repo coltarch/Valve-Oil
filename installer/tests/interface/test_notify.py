@@ -530,8 +530,9 @@ class NotifyCase:
         self.start()
         self.assertEqual(self.shown()[0]["events"], ["attention", "finished"])
         # Off on the others too, which hold it as any event they don't know, also after an edit there.
-        value = self.changes()[THEIRS]["value"]
-        self.give({"id": THEIRS, "value": {**value, "events": ["attention", "failed", *value["events"][2:]]}})
+        ours = self.changes()[THEIRS]
+        self.give({"id": THEIRS, "order": ours["order"] + 1, "value": {
+            **ours["value"], "events": ["attention", "failed", *ours["value"]["events"][2:]]}})
         self.assertEqual(self.shown()[0]["events"], ["attention", "failed"])
 
     def test_a_print_lost_to_a_power_cut_is_told_when_klipper_is_back(self) -> None:
