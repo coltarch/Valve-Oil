@@ -37,7 +37,9 @@
 #   are vo_box_motion_load's steps, run with no temperature, so the nozzle
 #   stays at the print's. A step that fails or raises pauses the print with
 #   the flow paused on that step, unless Klipper has shut down, and RESUME
-#   runs the change again from the sensors.
+#   runs the change again from the sensors. With vo_measure_new_filaments on,
+#   vo_pressure_curve then measures a filament the print loads for the first
+#   time.
 #   Once the motors have gone off during the print, as after the operator's
 #   PRINT_END, a change that would move filament raises instead, which ends the
 #   print's leftover G-code, since a pause's park would home Z onto the part
@@ -535,6 +537,8 @@ class PrintFlows:
         try:
             with through_parts, self._sensor_off(), self._part_fan_kept():
                 done = self._change(target)
+                if done:
+                    self._measure_new(tool, previous)
         except self.printer.command_error as e:
             if self.printer.is_shutdown() or self.position_lost():
                 raise
@@ -550,6 +554,13 @@ class PrintFlows:
         self._failed("T%d" % (tool,), error, ". The print is paused, and "
                      "RESUME tries the tool change again.")
         self._pause_print()
+
+    def _measure_new(self, tool, previous):
+        """Measure a filament the print loads for the first time, at the
+        chute before the slicer's flush, with vo_measure_new_filaments on."""
+        curve = self.printer.lookup_object("vo_pressure_curve", None)
+        if curve is not None and self.engine.from_print_file():
+            curve.measure_new(tool, previous)
 
     def _pause_for_a_slot(self, gcmd, tool):
         """The print file's change to a tool with no Box slot: go to the

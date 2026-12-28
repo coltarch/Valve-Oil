@@ -14,6 +14,8 @@ export type VoSettingContext = {
   box: boolean
   /** vo_bed_mesh_grid can set the bed mesh's area and probe points. */
   meshGrid?: boolean
+  /** The toolhead can measure a filament's pressure advance and max flow. */
+  measuresFilament?: boolean
 }
 
 type Base = {
@@ -85,6 +87,7 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_bed_mesh_probe_count', group: 'print', kind: 'grid', option: 'probe_count', default: null, restart: true, bare: true, when: (c) => !!c.meshGrid, doc: 'print-start.md#bed-mesh-area-and-probe-points' },
   { name: 'vo_measure_z_offset', group: 'print', kind: 'switch', default: false, when: has('vo_measure_z_offset'), doc: 'print-start.md#measure-the-z-offset-before-each-print' },
   { name: 'vo_measure_z_offset_pause', group: 'print', kind: 'switch', default: true, bare: true, needs: 'vo_measure_z_offset', when: has('vo_measure_z_offset'), doc: 'print-start.md#measure-the-z-offset-before-each-print' },
+  { name: 'vo_measure_new_filaments', group: 'print', kind: 'switch', default: false, when: (c) => !!c.measuresFilament, doc: 'tools.md#measure-new-filaments-during-prints' },
   { name: 'vo_polar_cooler_attached', group: 'print', kind: 'switch', default: true, when: has('output_pin polar_cooler'), doc: 'print-start.md#polar-cooler' },
   { name: 'vo_keep_loaded_between_prints', group: 'print', kind: 'switch', default: true, bare: true, when: (c) => c.box, doc: 'print-start.md#end-of-print-filament' },
 

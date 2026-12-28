@@ -497,6 +497,7 @@ fn print_view(v: &Value) -> PrintView {
         z_step: v["z_step"].as_u64().map_or(Z_STEP, |i| i as usize),
         pending,
         list_top: v["list_top"].as_u64().unwrap_or(0) as usize,
+        skipping: v["skipping"] == true,
         ..PrintView::default()
     }
 }
