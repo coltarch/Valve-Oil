@@ -97,27 +97,27 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, r: Rect) -> bool {
     ui.push(Step::Box { r: Rect::new(inner.x, r.center_y(), inner.w, 1.0), radius: 0.0, fill: line, ring: None });
 
     let button_w = 140.0;
-    let small = TextStyle::new(13.0, 400);
-    let title = TextStyle::new(17.0, BOLD);
+    let small = TextStyle::new(14.0, 400);
+    let title = TextStyle::new(19.0, BOLD);
     let x = inner.x + HOME_BOX + 12.0;
     let room = inner.right() - button_w - 12.0 - x;
     let button = |row: Rect| Rect::new(row.right() - button_w, row.center_y() - 24.0, button_w, 48.0);
     let well = |row: Rect| Rect::new(row.x, row.center_y() - HOME_BOX / 2.0, HOME_BOX, HOME_BOX);
     // Three lines around the row's middle: a label, the name, and what's known of it.
-    let lines = |row: Rect| row.center_y() - (lh(13.0) + lh(17.0) + lh(13.0)) / 2.0;
+    let lines = |row: Rect| row.center_y() - (lh(14.0) + lh(19.0) + lh(14.0)) / 2.0;
 
     let y = lines(top);
-    let label = lh(13.0);
-    widgets::section_label(ui, x, y + (label - lh(11.0)) / 2.0, ui.tr("Last print"));
+    let label = lh(14.0);
+    widgets::section_label(ui, x, y + (label - lh(12.5)) / 2.0, ui.tr("Last print"));
     match &s.last_job {
         Some(job) => {
             plate::picture(ui, s, well(top), &job.filename, HOME_PICTURE);
             let again = super::home::can_repeat(s, job);
             let room = if again { room } else { inner.right() - x };
-            widgets::text_fit(ui, x, y + label, lh(17.0), &format::display_name(&job.filename), title, ink, room);
+            widgets::text_fit(ui, x, y + label, lh(19.0), &format::display_name(&job.filename), title, ink, room);
             if let Some(end) = job.end_time {
                 let ago = format::ago(end, s.now, language);
-                widgets::text_fit(ui, x, y + label + lh(17.0), lh(13.0), &ago, small, ink_3, room);
+                widgets::text_fit(ui, x, y + label + lh(19.0), lh(14.0), &ago, small, ink_3, room);
             }
             if again {
                 let action = Action::PrintAgain(job.filename.clone());
@@ -129,7 +129,7 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, r: Rect) -> bool {
         None => {
             ui.push(Step::Box { r: well(top), radius: 12.0, fill: inset, ring: None });
             let none = ui.tr("No prints yet");
-            widgets::text_fit(ui, x, y + label, lh(17.0), none, TextStyle::new(16.0, SEMIBOLD), ink_2, room);
+            widgets::text_fit(ui, x, y + label, lh(19.0), none, TextStyle::new(17.0, SEMIBOLD), ink_2, room);
         }
     }
 
@@ -138,7 +138,7 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, r: Rect) -> bool {
     let key = (printer.printer.id.clone(), print.id.clone(), HOME_PICTURE);
     plate::image_in(ui, well(bottom), s.others.pictures.get(&key));
     let waiting = queue_text::text(language, "other.waiting", &[("name", &printer.printer.name)]);
-    let style = TextStyle::new(13.0, SEMIBOLD);
+    let style = TextStyle::new(14.0, SEMIBOLD);
     // The card has one print, and the queue has them all.
     let more = prints.len() > 1 || offered(s).len() > 1;
     if more {
@@ -157,12 +157,12 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, r: Rect) -> bool {
         widgets::text_fit(ui, x, y, label, &waiting, style, ink_2, room);
     }
     let copies = if print.copies > 1 { format!("×{}", print.copies) } else { String::new() };
-    let count = TextStyle::new(14.0, BOLD);
+    let count = TextStyle::new(15.0, BOLD);
     let taken = if copies.is_empty() { 0.0 } else { ui.measure(&copies, &count) + 8.0 };
     let name = ui.fit(&format::display_name(&print.file), &title, room - taken);
     let runs = [(name.as_str(), title, ink, 0.0), (copies.as_str(), count, ink_3, 8.0)];
-    widgets::text_runs(ui, x, baseline(y + label, lh(17.0), 17.0), &runs);
-    widgets::text_fit(ui, x, y + label + lh(17.0), lh(13.0), &facts(print, language), small, ink_2, room);
+    widgets::text_runs(ui, x, baseline(y + label, lh(19.0), 19.0), &runs);
+    widgets::text_fit(ui, x, y + label + lh(19.0), lh(14.0), &facts(print, language), small, ink_2, room);
     let here = queue_text::text(language, "other.print_here", &[]);
     let action = Action::Queue(QueueAct::PrintHere(printer.printer.id.clone(), print.id.clone()));
     plate::answer(ui, button(bottom), ButtonKind::Primary, (Icon::Play, 17.0), &here, 15.0, action, true);
@@ -185,23 +185,23 @@ pub fn take_shown<'a>(s: &'a State, view: &View) -> Option<&'a Take> {
 pub fn draw_take(ui: &mut Ui<Action>, take: &Take, sending: bool) {
     let t = ui.theme;
     let language = ui.locale();
-    widgets::dim(ui, blank_tag::AREA);
-    ui.hit(blank_tag::AREA, PeersAct::Covered.into());
+    widgets::dim(ui, blank_tag::area());
+    ui.hit(blank_tag::area(), PeersAct::Covered.into());
     let failed = take.stage == Stage::Failed;
     let (w, pad, button_h) = (460.0, 20.0, 54.0);
-    let title_style = TextStyle::new(20.0, BOLD);
+    let title_style = TextStyle::new(21.0, BOLD);
     let (icon, color) = if failed { (Icon::CircleAlert, t.bad) } else { (Icon::LoaderCircle, t.accent_ink) };
     let title = widgets::wrap(ui, &take.title(language), &title_style, w - 2.0 * pad - 36.0, 2);
-    let body = TextStyle::new(16.0, 400);
+    let body = TextStyle::new(17.0, 400);
     let why = if failed { widgets::wrap(ui, &take.why(language), &body, w - 2.0 * pad, 5) } else { Vec::new() };
     // The bar's row, or the reason. The start itself takes a moment and can't be stopped.
     let copies = matches!(take.stage, Stage::Asking | Stage::Copying);
-    let middle = if copies { lh(16.0) + 16.0 } else { why.len() as f32 * lh(16.0) + if failed { 16.0 } else { 0.0 } };
+    let middle = if copies { lh(17.0) + 16.0 } else { why.len() as f32 * lh(17.0) + if failed { 16.0 } else { 0.0 } };
     let button = take.stage != Stage::Starting;
-    let line = 20.0 * 1.3;
+    let line = 21.0 * 1.3;
     let title_h = title.len() as f32 * line;
     let h = 2.0 * pad + title_h + middle + if button { 16.0 + button_h } else { 0.0 };
-    let r = blank_tag::AREA.center(w, h);
+    let r = blank_tag::area().center(w, h);
     widgets::card(ui, r);
     let inner = r.inset(pad);
     ui.push(Step::Icon { icon, x: inner.x, y: inner.y + (line - 24.0) / 2.0, size: 24.0, color });
@@ -210,21 +210,21 @@ pub fn draw_take(ui: &mut Ui<Action>, take: &Take, sending: bool) {
     }
     let mut y = inner.y + title_h + 16.0;
     if copies {
-        let style = TextStyle::new(16.0, BOLD);
+        let style = TextStyle::new(17.0, BOLD);
         let percent = format!("{}%", take.percent);
         let percent_w = ui.measure("100%", &style);
-        widgets::text_right(ui, inner.right(), y, lh(16.0), &percent, style, t.ink);
-        let bar = Rect::new(inner.x, y + lh(16.0) / 2.0 - 5.0, inner.w - percent_w - 12.0, 10.0);
+        widgets::text_right(ui, inner.right(), y, lh(17.0), &percent, style, t.ink);
+        let bar = Rect::new(inner.x, y + lh(17.0) / 2.0 - 5.0, inner.w - percent_w - 12.0, 10.0);
         widgets::bar(ui, bar, take.percent as f32 / 100.0);
     }
     for text in &why {
-        widgets::text(ui, inner.x, y, lh(16.0), text, body, t.ink_2);
-        y += lh(16.0);
+        widgets::text(ui, inner.x, y, lh(17.0), text, body, t.ink_2);
+        y += lh(17.0);
     }
     if button {
         let at = Rect::new(inner.x, inner.bottom() - button_h, inner.w, button_h);
         let (text, act) = if failed { ("Close", QueueAct::CloseTake) } else { ("Cancel", QueueAct::StopTake) };
-        let label = Label::new(ui.tr(text), 16.0);
+        let label = Label::new(ui.tr(text), 17.0);
         let label = if failed { label } else { label.icon(Icon::X, 19.0) };
         widgets::button(ui, at, ButtonKind::Plain, label, Action::Queue(act), !sending);
     }

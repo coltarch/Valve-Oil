@@ -13,7 +13,7 @@
 //! shown comes from that printer's queue. It can only be printed now, since the start button says that the plate is clear.
 
 use super::files::FilesAction;
-use super::frame::CONTENT;
+use super::frame::content;
 use super::{plate, scroll, Action, Tab};
 use crate::data::files::{
     choice_defaults, file_tools, match_slots, slicer_name, slots_for_tool, FileTool, PrintChoice,
@@ -278,7 +278,7 @@ fn act(a: FilesAction) -> Action {
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
     let i = info(s, setup);
-    let (left, right) = CONTENT.split_left(LEFT_W, GAP);
+    let (left, right) = content().split_left(LEFT_W, GAP);
     left_card(ui, s, setup, &i, left);
     // Drawn once where it's scrolled to, which a drag keeps within the column; only when the column has since got
     // shorter is it drawn again, scrolled back to its end.
@@ -330,7 +330,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, setup: &Setup) {
                 chosen: *value == i.chosen.mesh,
             })
             .collect();
-        picker::picker(ui, Rect::new(0.0, 0.0, 800.0, 480.0), ui.tr("Bed mesh"), &choices, act(FilesAction::CloseMenu));
+        picker::picker(ui, crate::screens::frame::screen(), ui.tr("Bed mesh"), &choices, act(FilesAction::CloseMenu));
     }
 }
 
@@ -377,16 +377,16 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
     let start = Rect::new(inner.x, inner.bottom() - 56.0, inner.w, 56.0);
     if let Some(from) = &setup.other {
         let y = file_stats(ui, inner.x, pic.bottom() + 12.0, inner.w, &stats[..2]) + 12.0;
-        let (ink_2, style) = (t.ink_2, TextStyle::new(14.0, 400));
+        let (ink_2, style) = (t.ink_2, TextStyle::new(15.0, 400));
         ui.push(Step::Icon {
             icon: Icon::Printer,
             x: inner.x,
-            y: y + (lh(14.0) - 16.0) / 2.0,
+            y: y + (lh(15.0) - 16.0) / 2.0,
             size: 16.0,
             color: ink_2,
         });
         let text = queue_text::text(s.language(), "other.from", &[("name", &from.name)]);
-        widgets::text_fit(ui, inner.x + 23.0, y, lh(14.0), &text, style, ink_2, inner.w - 23.0);
+        widgets::text_fit(ui, inner.x + 23.0, y, lh(15.0), &text, style, ink_2, inner.w - 23.0);
         let words = queue_text::text(s.language(), "other.clear_print", &[]);
         let icon = if setup.starting { Icon::LoaderCircle } else { Icon::Play };
         let action = act(FilesAction::Start);
@@ -396,31 +396,31 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
     if i.queues {
         let add = queue_text::text(s.language(), "add", &[]);
         // The icon goes, and then the text gets smaller, when the label wouldn't keep its padding, as in Russian.
-        let iconed = Label::new(&add, 17.0).icon(Icon::ListPlus, 20.0);
-        let labels = [iconed, Label::new(&add, 17.0), Label::new(&add, 15.0)];
-        let label = labels.into_iter().find(|l| l.width(ui) <= start.w).unwrap_or(Label::new(&add, 14.0));
+        let iconed = Label::new(&add, 19.0).icon(Icon::ListPlus, 20.0);
+        let labels = [iconed, Label::new(&add, 19.0), Label::new(&add, 16.0)];
+        let label = labels.into_iter().find(|l| l.width(ui) <= start.w).unwrap_or(Label::new(&add, 15.0));
         widgets::button(ui, start, ButtonKind::Primary, label, act(FilesAction::Start), i.can_start);
         return;
     }
     if i.busy {
-        let style = TextStyle::new(13.0, SEMIBOLD);
+        let style = TextStyle::new(14.0, SEMIBOLD);
         let lines =
             widgets::wrap(ui, ui.tr("A print is running. Start this one after it finishes."), &style, inner.w, 3);
-        let mut y = start.y - 8.0 - lines.len() as f32 * lh(13.0);
+        let mut y = start.y - 8.0 - lines.len() as f32 * lh(14.0);
         for line in lines {
-            widgets::text(ui, inner.x, y, lh(13.0), &line, style, warn);
-            y += lh(13.0);
+            widgets::text(ui, inner.x, y, lh(14.0), &line, style, warn);
+            y += lh(14.0);
         }
     }
     // While the bed dries Start is hidden, and the line in its place says why.
     if i.drying {
-        let style = TextStyle::new(13.0, SEMIBOLD);
+        let style = TextStyle::new(14.0, SEMIBOLD);
         let lines =
             widgets::wrap(ui, ui.tr("Filament is drying on the bed. Stop the dry to print."), &style, inner.w, 3);
-        let mut y = start.bottom() - lines.len() as f32 * lh(13.0);
+        let mut y = start.bottom() - lines.len() as f32 * lh(14.0);
         for line in lines {
-            widgets::text(ui, inner.x, y, lh(13.0), &line, style, warn);
-            y += lh(13.0);
+            widgets::text(ui, inner.x, y, lh(14.0), &line, style, warn);
+            y += lh(14.0);
         }
         return;
     }
@@ -433,7 +433,7 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
         ui,
         start,
         ButtonKind::Primary,
-        Label::new(label, 17.0).icon(Icon::Play, 20.0),
+        Label::new(label, 19.0).icon(Icon::Play, 20.0),
         act(FilesAction::Start),
         i.can_start,
     );
@@ -475,7 +475,7 @@ fn image(ui: &mut Ui<Action>, image: Option<&Rc<Image>>, pic: Rect) {
 pub(super) fn file_stats(ui: &mut Ui<Action>, x: f32, top: f32, w: f32, stats: &[(&str, String)]) -> f32 {
     let ink = ui.theme.ink;
     let col_w = (w - 8.0) / 2.0;
-    let stat_h = lh(11.0) + 18.0 * 1.25;
+    let stat_h = lh(12.5) + 19.0 * 1.25;
     for (n, (k, v)) in stats.iter().enumerate() {
         let x = x + (n % 2) as f32 * (col_w + 8.0);
         let y = top + (n / 2) as f32 * (stat_h + 6.0);
@@ -484,7 +484,7 @@ pub(super) fn file_stats(ui: &mut Ui<Action>, x: f32, top: f32, w: f32, stats: &
         let sizes = [18.0, 16.0, 15.0];
         let fits = |size: &f32| ui.measure(v, &TextStyle::new(*size, BOLD)) <= col_w;
         let size = sizes.into_iter().find(fits).unwrap_or(14.0);
-        widgets::text_fit(ui, x, y + lh(11.0), 18.0 * 1.25, v, TextStyle::new(size, BOLD), ink, col_w);
+        widgets::text_fit(ui, x, y + lh(12.5), 19.0 * 1.25, v, TextStyle::new(size, BOLD), ink, col_w);
     }
     top + stats.len().div_ceil(2) as f32 * (stat_h + 6.0) - 6.0
 }
@@ -506,16 +506,16 @@ pub(super) fn note(ui: &mut Ui<Action>, x: f32, y: f32, w: f32, text: &str, tone
         Tone::Info => (t.inset, Icon::Info, t.info),
     };
     let ink = t.ink;
-    let style = TextStyle::new(13.0, 400);
+    let style = TextStyle::new(14.0, 400);
     let lines = widgets::wrap(ui, text, &style, w - 24.0 - 16.0 - 8.0, 4);
-    let h = 8.0 + lines.len() as f32 * lh(13.0) + 8.0;
+    let h = 8.0 + lines.len() as f32 * lh(14.0) + 8.0;
     if draw {
         ui.push(Step::Box { r: Rect::new(x, y, w, h), radius: 8.0, fill, ring: None });
-        ui.push(Step::Icon { icon, x: x + 12.0, y: y + 8.0 + (lh(13.0) - 16.0) / 2.0, size: 16.0, color: icon_color });
+        ui.push(Step::Icon { icon, x: x + 12.0, y: y + 8.0 + (lh(14.0) - 16.0) / 2.0, size: 16.0, color: icon_color });
         let mut ly = y + 8.0;
         for line in lines {
-            widgets::text(ui, x + 12.0 + 16.0 + 8.0, ly, lh(13.0), &line, style, ink);
-            ly += lh(13.0);
+            widgets::text(ui, x + 12.0 + 16.0 + 8.0, ly, lh(14.0), &line, style, ink);
+            ly += lh(14.0);
         }
     }
     h
@@ -562,8 +562,8 @@ fn right_column(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
         }
     }
     let ink_3 = ui.theme.ink_3;
-    widgets::text_fit(ui, r.x + 4.0, y, lh(13.0), ui.tr(FOOTNOTE), TextStyle::new(13.0, 400), ink_3, r.w - 8.0);
-    y += lh(13.0);
+    widgets::text_fit(ui, r.x + 4.0, y, lh(14.0), ui.tr(FOOTNOTE), TextStyle::new(14.0, 400), ink_3, r.w - 8.0);
+    y += lh(14.0);
     y - (r.y - scroll)
 }
 
@@ -638,10 +638,10 @@ pub(super) fn box_card(ui: &mut Ui<Action>, s: &State, card: &SourceCard, r: Rec
                     widgets::text(
                         ui,
                         inner_x + LABEL_W + 8.0,
-                        y + (28.0 - lh(14.0)) / 2.0,
-                        lh(14.0),
+                        y + (28.0 - lh(15.0)) / 2.0,
+                        lh(15.0),
                         ui.tr("External spool"),
-                        TextStyle::new(14.0, 400),
+                        TextStyle::new(15.0, 400),
                         ink_3,
                     );
                 }),
@@ -697,12 +697,12 @@ pub(super) fn box_card(ui: &mut Ui<Action>, s: &State, card: &SourceCard, r: Rec
                             }
                         };
                         let r = cell(1);
-                        let style = TextStyle::new(13.0, 400);
+                        let style = TextStyle::new(14.0, 400);
                         let lines = widgets::wrap(ui, &msg, &style, r.w, 2);
-                        let mut ly = r.center_y() - lines.len() as f32 * lh(13.0) / 2.0;
+                        let mut ly = r.center_y() - lines.len() as f32 * lh(14.0) / 2.0;
                         for line in lines {
-                            widgets::text(ui, r.x, ly, lh(13.0), &line, style, ink_3);
-                            ly += lh(13.0);
+                            widgets::text(ui, r.x, ly, lh(14.0), &line, style, ink_3);
+                            ly += lh(14.0);
                         }
                     }
                 }),
@@ -721,10 +721,10 @@ pub(super) fn box_card(ui: &mut Ui<Action>, s: &State, card: &SourceCard, r: Rec
                 widgets::text_fit(
                     ui,
                     inner_x + 18.0,
-                    cy - lh(14.0) / 2.0,
-                    lh(14.0),
+                    cy - lh(15.0) / 2.0,
+                    lh(15.0),
                     &label,
-                    TextStyle::new(14.0, SEMIBOLD),
+                    TextStyle::new(15.0, SEMIBOLD),
                     ink,
                     LABEL_W - 18.0,
                 );
@@ -748,8 +748,8 @@ pub(super) fn box_card(ui: &mut Ui<Action>, s: &State, card: &SourceCard, r: Rec
     widgets::card(ui, Rect::new(r.x, r.y, r.w, h));
     let top = r.y + 12.0;
     if let Some(title) = card.title {
-        let y = top + (TOGGLE_ROW - lh(16.0)) / 2.0;
-        widgets::text(ui, inner_x, y, lh(16.0), title, TextStyle::new(16.0, BOLD), ink);
+        let y = top + (TOGGLE_ROW - lh(17.0)) / 2.0;
+        widgets::text(ui, inner_x, y, lh(17.0), title, TextStyle::new(17.0, BOLD), ink);
     }
     let mut y = top + head;
     for (rh, row) in &rows {
@@ -792,17 +792,17 @@ fn external_choice(
 fn slot_choice(ui: &mut Ui<Action>, r: Rect, slot: &Slot, left: Option<f32>, on: bool, action: Action, enabled: bool) {
     let t = ui.theme;
     let kind = if on { ButtonKind::On } else { ButtonKind::Plain };
-    widgets::button(ui, r, kind, Label::new(ui.tr(""), 15.0), action, enabled);
+    widgets::button(ui, r, kind, Label::new(ui.tr(""), 16.0), action, enabled);
     let fade = |c: Color| if enabled { c } else { c.with_alpha(0.45) };
     let (label_ink, name_ink) = (fade(if on { t.accent_ink } else { t.ink }), fade(t.ink_2));
     widgets::spool_left(ui, (r.x + 10.0 + 18.0, r.center_y()), 30.0, slot.color, slot.present, false, left);
     let tx = r.x + 10.0 + 36.0 + 8.0;
     // The mockup's names run into the right padding a little before they're cut.
     let tw = r.right() - 4.0 - tx;
-    let top = r.center_y() - (15.0 * 1.25 + 12.0 * 1.25) / 2.0;
-    widgets::text_fit(ui, tx, top, 15.0 * 1.25, &slot.label, TextStyle::new(15.0, BOLD), label_ink, tw);
+    let top = r.center_y() - (16.0 * 1.25 + 13.5 * 1.25) / 2.0;
+    widgets::text_fit(ui, tx, top, 16.0 * 1.25, &slot.label, TextStyle::new(16.0, BOLD), label_ink, tw);
     let name = slot.name.clone().or_else(|| slot.kind.clone()).unwrap_or_default();
-    widgets::text_fit(ui, tx, top + 15.0 * 1.25, 12.0 * 1.25, &name, TextStyle::new(12.0, 400), name_ink, tw);
+    widgets::text_fit(ui, tx, top + 16.0 * 1.25, 13.5 * 1.25, &name, TextStyle::new(13.5, 400), name_ink, tw);
 }
 
 /// The bed mesh and the polar cooler.
@@ -815,10 +815,10 @@ fn options_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
     widgets::text(
         ui,
         x,
-        r.y + (OPTION_ROW - lh(16.0)) / 2.0,
-        lh(16.0),
+        r.y + (OPTION_ROW - lh(17.0)) / 2.0,
+        lh(17.0),
         ui.tr("Bed mesh"),
-        TextStyle::new(16.0, BOLD),
+        TextStyle::new(17.0, BOLD),
         ink,
     );
     let profiles = s.files.profiles.as_deref().unwrap_or(&[]);
@@ -843,8 +843,8 @@ fn options_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
             crate::data::i18n::Language::Japanese => format!("{} を読み込む（未保存）", i.chosen.mesh),
         }
     };
-    let style = TextStyle::new(15.0, CONTROL);
-    let label_room = right - x - ui.measure(ui.tr("Bed mesh"), &TextStyle::new(16.0, BOLD)) - 12.0;
+    let style = TextStyle::new(16.0, CONTROL);
+    let label_room = right - x - ui.measure(ui.tr("Bed mesh"), &TextStyle::new(17.0, BOLD)) - 12.0;
     let w = (12.0 + ui.measure(&mesh_label, &style) + 7.0 + 18.0 + 12.0).clamp(240.0, label_room);
     let b = Rect::new(right - w, r.y + (OPTION_ROW - 48.0) / 2.0, w, 48.0);
     let action = act(FilesAction::MeshMenu);
@@ -852,7 +852,7 @@ fn options_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
     let fill = if enabled && ui.is_pressed(&action) { hover } else { inset };
     ui.push(Step::Box { r: b, radius: 10.0, fill, ring: Some(Ring::outset(line_strong, 1.0)) });
     let text = ui.fit(&mesh_label, &style, b.w - 12.0 - 7.0 - 18.0 - 12.0);
-    widgets::text(ui, b.x + 12.0, b.center_y() - lh(15.0) / 2.0, lh(15.0), &text, style, ink);
+    widgets::text(ui, b.x + 12.0, b.center_y() - lh(16.0) / 2.0, lh(16.0), &text, style, ink);
     ui.push(Step::Icon {
         icon: Icon::ChevronDown,
         x: b.right() - 12.0 - 18.0,
@@ -871,10 +871,10 @@ fn options_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect
         widgets::text(
             ui,
             x,
-            body_y + (body_h - lh(16.0)) / 2.0,
-            lh(16.0),
+            body_y + (body_h - lh(17.0)) / 2.0,
+            lh(17.0),
             ui.tr("Polar cooler"),
-            TextStyle::new(16.0, BOLD),
+            TextStyle::new(17.0, BOLD),
             ink,
         );
         let ty = body_y + (body_h - TOGGLE_ROW) / 2.0;
@@ -893,7 +893,7 @@ fn start_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, has_queue: bool, r:
     let right = r.right() - 12.0;
     let enabled = !setup.starting;
     let label = |ui: &mut Ui<Action>, y: f32, text: &str| {
-        widgets::text(ui, x, y + (OPTION_ROW - lh(16.0)) / 2.0, lh(16.0), text, TextStyle::new(16.0, BOLD), ink);
+        widgets::text(ui, x, y + (OPTION_ROW - lh(17.0)) / 2.0, lh(17.0), text, TextStyle::new(17.0, BOLD), ink);
     };
     let start = s.language().select("Start", "Запуск");
     label(ui, r.y, start);
@@ -906,13 +906,13 @@ fn start_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, has_queue: bool, r:
     choices.extend(queue.as_deref().map(|queue| (queue, queued, FilesAction::ToQueue)));
     // Each as wide as its word needs, and at least 96 while there's room beside the row's label, which French's words
     // leave little of.
-    let taken = ui.measure(start, &TextStyle::new(16.0, BOLD)) + 12.0;
+    let taken = ui.measure(start, &TextStyle::new(17.0, BOLD)) + 12.0;
     let width = |ui: &Ui<Action>, text: &str, (size, least): (f32, f32)| Label::new(text, size).width(ui).max(least);
     let fits = |look: &(f32, f32)| {
         let all: f32 = choices.iter().map(|(text, ..)| width(ui, text, *look) + 8.0).sum();
         all - 8.0 + taken <= right - x
     };
-    let look = [(15.0, 96.0), (15.0, 0.0), (14.0, 0.0)].into_iter().find(fits).unwrap_or((13.0, 0.0));
+    let look = [(16.0, 96.0), (16.0, 0.0), (15.0, 0.0)].into_iter().find(fits).unwrap_or((14.0, 0.0));
     // From the right, the last choice first.
     let mut edge = right;
     for (text, on, action) in choices.into_iter().rev() {
@@ -982,15 +982,15 @@ fn stepper(
     let plus = Rect::new(right - STEP_BUTTON, top, STEP_BUTTON, STEP_BUTTON);
     let field = Rect::new(plus.x - 6.0 - field_w, top, field_w, STEP_BUTTON);
     let minus = Rect::new(field.x - 6.0 - STEP_BUTTON, top, STEP_BUTTON, STEP_BUTTON);
-    let icon = |i| Label::new("", 20.0).icon(i, 20.0);
+    let icon = |i| Label::new("", 21.0).icon(i, 20.0);
     widgets::button(ui, minus, ButtonKind::Plain, icon(Icon::Minus), down.0, down.1);
     let t = ui.theme;
     let (inset, ink) = (t.inset, t.ink);
     ui.push(Step::Box { r: field, radius: 10.0, fill: inset, ring: None });
-    let style = TextStyle::new(16.0, BOLD);
+    let style = TextStyle::new(17.0, BOLD);
     let text = ui.fit(value, &style, field_w - 12.0);
     let w = ui.measure(&text, &style);
-    widgets::text(ui, field.center_x() - w / 2.0, cy - lh(16.0) / 2.0, lh(16.0), &text, style, ink);
+    widgets::text(ui, field.center_x() - w / 2.0, cy - lh(17.0) / 2.0, lh(17.0), &text, style, ink);
     widgets::button(ui, plus, ButtonKind::Plain, icon(Icon::Plus), up.0, up.1);
     minus.x
 }

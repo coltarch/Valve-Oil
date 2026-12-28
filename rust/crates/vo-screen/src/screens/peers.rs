@@ -20,7 +20,7 @@ use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
-use crate::screens::frame::CONTENT;
+use crate::screens::frame::content;
 use crate::ui::frame::Ui;
 use crate::ui::segments::{self, Segment};
 use crate::ui::step::{Ring, Step};
@@ -157,8 +157,8 @@ impl Shown {
     /// What it keeps touches from reaching.
     pub fn area(self) -> Rect {
         match self {
-            Shown::Card | Shown::Offer => blank_tag::AREA,
-            Shown::Strip => STRIP,
+            Shown::Card | Shown::Offer => blank_tag::area(),
+            Shown::Strip => strip_area(),
         }
     }
 }
@@ -330,10 +330,10 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let t = ui.theme;
     let language = ui.locale();
     let name = &pairing.printer.name;
-    widgets::dim(ui, blank_tag::AREA);
-    ui.hit(blank_tag::AREA, Act::Covered.into());
-    widgets::card(ui, CONTENT);
-    let inner = CONTENT.inset(PAD);
+    widgets::dim(ui, blank_tag::area());
+    ui.hit(blank_tag::area(), Act::Covered.into());
+    widgets::card(ui, content());
+    let inner = content().inset(PAD);
     let (left, buttons) = inner.split_bottom(BUTTON_H, 12.0);
 
     // The digits take the height the text leaves.
@@ -342,8 +342,8 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let title = widgets::wrap(ui, &title, &title_style, left.w, 2);
     let details = pairing.printer.details();
     let group = peers.whole_group(pairing);
-    let text_style = TextStyle::new(15.0, REGULAR);
-    let small = TextStyle::new(13.0, REGULAR);
+    let text_style = TextStyle::new(16.0, REGULAR);
+    let small = TextStyle::new(14.0, REGULAR);
     let sharing = sharing(pairing, language).map(|text| widgets::wrap(ui, &text, &text_style, left.w, 4));
     let sharing = sharing.unwrap_or_default();
     let compare = widgets::wrap(ui, &compare(name, pairing.asked, language), &text_style, left.w, 3);
@@ -351,7 +351,7 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let control = widgets::wrap(ui, control, &text_style, left.w, 3);
     let all =
         if group.len() > 2 { widgets::wrap(ui, &all_paired(&group, language), &small, left.w, 6) } else { Vec::new() };
-    let head_h = title.len() as f32 * TITLE_LINE + lh(13.0);
+    let head_h = title.len() as f32 * TITLE_LINE + lh(14.0);
     let paragraphs = [
         (&compare, text_style, TEXT_LINE, t.ink),
         (&control, text_style, TEXT_LINE, t.ink),
@@ -365,13 +365,13 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
         widgets::text(ui, left.x, y, TITLE_LINE, line, title_style, t.ink);
         y += TITLE_LINE;
     }
-    widgets::text_fit(ui, left.x, y, lh(13.0), &details, small, t.ink_3, left.w);
+    widgets::text_fit(ui, left.x, y, lh(14.0), &details, small, t.ink_3, left.w);
 
     let room = Rect::new(left.x, left.y - 4.0 + head_h, left.w, left.h + 4.0 - head_h - tail_h);
     if pairing.digits.is_empty() {
-        let style = TextStyle::new(17.0, SEMIBOLD);
+        let style = TextStyle::new(19.0, SEMIBOLD);
         let waiting = waiting_for(name, language);
-        widgets::text_fit(ui, room.x, room.center_y() - lh(17.0) / 2.0, lh(17.0), &waiting, style, t.ink_2, room.w);
+        widgets::text_fit(ui, room.x, room.center_y() - lh(19.0) / 2.0, lh(19.0), &waiting, style, t.ink_2, room.w);
     } else {
         let digits = pairing.shown_digits();
         let mut size = room.h.clamp(40.0, DIGITS).floor();
@@ -401,15 +401,15 @@ fn card(ui: &mut Ui<Action>, peers: &Peers, pairing: &Pairing, sending: bool) {
     let (accept, decline, cancel) = (accept(language), ui.tr("Decline"), ui.tr("Cancel"));
     if pairing.asked {
         let accept =
-            (ButtonKind::Primary, Label::new(accept, 16.0), Act::Accept(pairing.digits.clone()).into(), !sending);
-        let mut row = vec![(ButtonKind::Plain, Label::new(decline, 16.0), Act::Decline.into(), !sending)];
+            (ButtonKind::Primary, Label::new(accept, 17.0), Act::Accept(pairing.digits.clone()).into(), !sending);
+        let mut row = vec![(ButtonKind::Plain, Label::new(decline, 17.0), Act::Decline.into(), !sending)];
         // Accepted only with the digits in view.
         if !pairing.digits.is_empty() {
             row.push(accept);
         }
         widgets::button_row(ui, buttons, 12.0, &row);
     } else {
-        widgets::button(ui, buttons, ButtonKind::Plain, Label::new(cancel, 16.0), Act::Cancel.into(), !sending);
+        widgets::button(ui, buttons, ButtonKind::Plain, Label::new(cancel, 17.0), Act::Cancel.into(), !sending);
     }
 }
 
@@ -418,35 +418,37 @@ const TEXT_LINE: f32 = 20.0;
 const SMALL_LINE: f32 = 17.0;
 
 /// Where the request sits during a print: over the job's name, clear of the temperatures beside it and of the buttons.
-const STRIP: Rect = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w - super::printing::COLUMN - super::printing::GAP, 68.0);
+fn strip_area() -> Rect {
+    Rect::new(content().x, content().y, content().w - super::printing::COLUMN - super::printing::GAP, 68.0)
+}
 
 fn strip(ui: &mut Ui<Action>, pairing: &Pairing) {
     let t = ui.theme;
-    ui.push(Step::Box { r: STRIP, radius: 14.0, fill: t.surface, ring: Some(Ring::inset(t.accent, 1.5)) });
-    ui.hit(STRIP, Act::Covered.into());
-    let inner = STRIP.inset_xy(14.0, 0.0);
+    ui.push(Step::Box { r: strip_area(), radius: 14.0, fill: t.surface, ring: Some(Ring::inset(t.accent, 1.5)) });
+    ui.hit(strip_area(), Act::Covered.into());
+    let inner = strip_area().inset_xy(14.0, 0.0);
     let cy = inner.center_y();
     let x_button = Rect::new(inner.right() - 48.0, cy - 24.0, 48.0, 48.0);
-    widgets::button(ui, x_button, ButtonKind::Plain, Label::new("", 16.0).icon(Icon::X, 20.0), Act::Aside.into(), true);
+    widgets::button(ui, x_button, ButtonKind::Plain, Label::new("", 17.0).icon(Icon::X, 20.0), Act::Aside.into(), true);
     let open = ui.tr("Open");
-    let w = 32.0 + ui.measure(open, &TextStyle::new(16.0, CONTROL));
+    let w = 32.0 + ui.measure(open, &TextStyle::new(17.0, CONTROL));
     let open_at = Rect::new(x_button.x - 8.0 - w, cy - 24.0, w, 48.0);
-    widgets::button(ui, open_at, ButtonKind::Primary, Label::new(open, 16.0), Act::Open.into(), true);
+    widgets::button(ui, open_at, ButtonKind::Primary, Label::new(open, 17.0), Act::Open.into(), true);
     // The question over its digits.
     let (title, digits) = (question(&pairing.printer.name, ui.locale()), pairing.shown_digits());
     let digits_h = if digits.is_empty() { 0.0 } else { 32.0 };
-    let y = cy - (lh(15.0) + digits_h) / 2.0;
+    let y = cy - (lh(16.0) + digits_h) / 2.0;
     widgets::text_fit(
         ui,
         inner.x,
         y,
-        lh(15.0),
+        lh(16.0),
         &title,
-        TextStyle::new(15.0, SEMIBOLD),
+        TextStyle::new(16.0, SEMIBOLD),
         t.ink,
         open_at.x - 14.0 - inner.x,
     );
-    widgets::text(ui, inner.x, y + lh(15.0), 32.0, &digits, TextStyle::new(28.0, BOLD), t.accent_ink);
+    widgets::text(ui, inner.x, y + lh(16.0), 32.0, &digits, TextStyle::new(28.0, BOLD), t.accent_ink);
 }
 
 const OFFER: &str = "Pair the printers to share filaments, spools, presets, and updates.";
@@ -463,31 +465,31 @@ fn offer(ui: &mut Ui<Action>, peers: &Peers) {
         Language::Chinese => format!("{name} 在你的网络中"),
         Language::Japanese => format!("{name} がネットワーク上にあります"),
     };
-    widgets::dim(ui, blank_tag::AREA);
-    ui.hit(blank_tag::AREA, Act::Covered.into());
+    widgets::dim(ui, blank_tag::area());
+    ui.hit(blank_tag::area(), Act::Covered.into());
     let (w, pad, icon) = (600.0, 24.0, 28.0);
-    let style = TextStyle::new(16.0, REGULAR);
+    let style = TextStyle::new(17.0, REGULAR);
     let body = widgets::wrap(ui, ui.tr(OFFER), &style, w - 2.0 * pad, 3);
-    let h = 2.0 * pad + lh(21.0) + lh(14.0) + 12.0 + body.len() as f32 * lh(16.0) + 22.0 + BUTTON_H;
-    let r = blank_tag::AREA.center(w, h);
+    let h = 2.0 * pad + lh(21.0) + lh(15.0) + 12.0 + body.len() as f32 * lh(17.0) + 22.0 + BUTTON_H;
+    let r = blank_tag::area().center(w, h);
     widgets::card(ui, r);
     let inner = r.inset(pad);
     ui.push(Step::Icon { icon: Icon::Printer, x: inner.x, y: inner.y + 2.0, size: icon, color: t.accent });
     let x = inner.x + icon + 14.0;
     widgets::text_fit(ui, x, inner.y, lh(21.0), &title, TextStyle::new(21.0, BOLD), t.ink, inner.right() - x);
     let mut y = inner.y + lh(21.0);
-    let details = TextStyle::new(14.0, REGULAR);
-    widgets::text_fit(ui, x, y, lh(14.0), &printer.details(), details, t.ink_3, inner.right() - x);
-    y += lh(14.0) + 12.0;
+    let details = TextStyle::new(15.0, REGULAR);
+    widgets::text_fit(ui, x, y, lh(15.0), &printer.details(), details, t.ink_3, inner.right() - x);
+    y += lh(15.0) + 12.0;
     for line in &body {
-        widgets::text(ui, inner.x, y, lh(16.0), line, style, t.ink_2);
-        y += lh(16.0);
+        widgets::text(ui, inner.x, y, lh(17.0), line, style, t.ink_2);
+        y += lh(17.0);
     }
     let row = Rect::new(inner.x, inner.bottom() - BUTTON_H, inner.w, BUTTON_H);
     let (later, pair) = (ui.tr("Not now"), ui.tr("Pair"));
     let buttons = [
-        (ButtonKind::Plain, Label::new(later, 16.0), Act::NotNow(printer.id.clone()).into(), true),
-        (ButtonKind::Primary, Label::new(pair, 16.0), Act::Pair(printer.id.clone()).into(), true),
+        (ButtonKind::Plain, Label::new(later, 17.0), Act::NotNow(printer.id.clone()).into(), true),
+        (ButtonKind::Primary, Label::new(pair, 17.0), Act::Pair(printer.id.clone()).into(), true),
     ];
     widgets::button_row(ui, row, 12.0, &buttons);
 }
@@ -496,10 +498,13 @@ fn offer(ui: &mut Ui<Action>, peers: &Peers) {
 
 /// A row's height.
 pub const ROW: f32 = 56.0;
-const LIST: scroll::Rows = scroll::Rows { area: CONTENT, height: ROW };
+fn list_rows() -> scroll::Rows {
+    scroll::Rows { area: content(), height: ROW }
+}
 /// The items that look the same have their button under them.
-const SAME: scroll::Rows =
-    scroll::Rows { area: Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, CONTENT.h - BUTTON_H - 12.0), height: ROW };
+fn same_rows() -> scroll::Rows {
+    scroll::Rows { area: Rect::new(content().x, content().y, content().w, content().h - BUTTON_H - 12.0), height: ROW }
+}
 
 enum Row {
     /// Why the last pairing ended.
@@ -553,9 +558,9 @@ fn group(peers: &Peers, page: &Page) -> Group {
 /// Where the shown list scrolls, and how many rows it has.
 pub fn list(s: &State, page: &Page) -> (scroll::Rows, usize) {
     match (&s.peers, &page.same) {
-        (None, _) => (LIST, 0),
-        (_, Some(same)) => (SAME, same.items.as_ref().map_or(0, Vec::len)),
-        (Some(peers), None) => (LIST, rows(peers, page).len()),
+        (None, _) => (list_rows(), 0),
+        (_, Some(same)) => (same_rows(), same.items.as_ref().map_or(0, Vec::len)),
+        (Some(peers), None) => (list_rows(), rows(peers, page).len()),
     }
 }
 
@@ -563,7 +568,7 @@ pub fn list(s: &State, page: &Page) -> (scroll::Rows, usize) {
 pub fn title(ui: &mut Ui<Action>, s: &State, r: Rect, page: &Page) {
     let ink = ui.theme.ink;
     let back = Rect::new(r.x, r.center_y() - 19.0, 44.0, 38.0);
-    let label = Label::new("", 15.0).icon(Icon::ArrowLeft, 20.0);
+    let label = Label::new("", 16.0).icon(Icon::ArrowLeft, 20.0);
     widgets::button(ui, back, ButtonKind::Plain, label, Action::Settings(SettingsAct::Back), true);
     let x = back.right() + 8.0;
     let mut right = r.right();
@@ -573,7 +578,7 @@ pub fn title(ui: &mut Ui<Action>, s: &State, r: Rect, page: &Page) {
         let tabs: Vec<Segment<Action>> = [(Group::Printers, "Printers"), (Group::Sharing, "Sharing")]
             .into_iter()
             .map(|(group, name)| Segment {
-                label: Label::new(ui.tr(name), 15.0),
+                label: Label::new(ui.tr(name), 16.0),
                 on: on == group,
                 action: Act::Group(group).into(),
                 enabled: true,
@@ -584,7 +589,7 @@ pub fn title(ui: &mut Ui<Action>, s: &State, r: Rect, page: &Page) {
         right -= w + 12.0;
     }
     let name = ui.tr(if page.same.is_some() { SAME_TITLE } else { TITLE });
-    widgets::text_fit(ui, x, r.center_y() - lh(18.0) / 2.0, lh(18.0), name, TextStyle::new(18.0, BOLD), ink, right - x);
+    widgets::text_fit(ui, x, r.center_y() - lh(19.0) / 2.0, lh(19.0), name, TextStyle::new(19.0, BOLD), ink, right - x);
 }
 
 pub const TITLE: &str = "Paired printers";
@@ -611,9 +616,9 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &Page) {
         return draw_same(ui, page, same);
     }
     let rows = rows(peers, page);
-    let top = page.top.min(LIST.last_top(rows.len()));
-    let count = rows.len().saturating_sub(top).min(LIST.shown());
-    let card = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, count as f32 * ROW);
+    let top = page.top.min(list_rows().last_top(rows.len()));
+    let count = rows.len().saturating_sub(top).min(list_rows().shown());
+    let card = Rect::new(content().x, content().y, content().w, count as f32 * ROW);
     widgets::card(ui, card);
     for (i, r) in rows.iter().skip(top).take(count).enumerate() {
         let at = Rect::new(card.x, card.y + i as f32 * ROW, card.w, ROW);
@@ -633,10 +638,10 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, page: &Page) {
 
 fn message(ui: &mut Ui<Action>, text: &str) {
     let text = crate::data::i18n::text(ui.locale(), text);
-    let r = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, ROW);
+    let r = Rect::new(content().x, content().y, content().w, ROW);
     widgets::card(ui, r);
-    let (style, color) = (TextStyle::new(16.0, REGULAR), ui.theme.ink_2);
-    widgets::text_fit(ui, r.x + 16.0, r.center_y() - lh(16.0) / 2.0, lh(16.0), text, style, color, r.w - 32.0);
+    let (style, color) = (TextStyle::new(17.0, REGULAR), ui.theme.ink_2);
+    widgets::text_fit(ui, r.x + 16.0, r.center_y() - lh(17.0) / 2.0, lh(17.0), text, style, color, r.w - 32.0);
 }
 
 /// An icon, a name, and a line under it, up to `right`.
@@ -648,18 +653,18 @@ fn labelled(ui: &mut Ui<Action>, r: Rect, icon: Option<Icon>, name: &str, sub: O
         x += 22.0 + 12.0;
     }
     let sub = sub.filter(|(text, _)| !text.is_empty());
-    let y = r.center_y() - (lh(16.0) + if sub.is_some() { lh(13.0) } else { 0.0 }) / 2.0;
-    widgets::text_fit(ui, x, y, lh(16.0), name, TextStyle::new(16.0, SEMIBOLD), t.ink, right - x);
+    let y = r.center_y() - (lh(17.0) + if sub.is_some() { lh(14.0) } else { 0.0 }) / 2.0;
+    widgets::text_fit(ui, x, y, lh(17.0), name, TextStyle::new(17.0, SEMIBOLD), t.ink, right - x);
     if let Some((text, color)) = sub {
-        widgets::text_fit(ui, x, y + lh(16.0), lh(13.0), text, TextStyle::new(13.0, REGULAR), color, right - x);
+        widgets::text_fit(ui, x, y + lh(17.0), lh(14.0), text, TextStyle::new(14.0, REGULAR), color, right - x);
     }
 }
 
 /// A button at a row's right edge. Returns where the text before it ends.
 fn row_button(ui: &mut Ui<Action>, r: Rect, kind: ButtonKind, text: &str, act: Act, enabled: bool) -> f32 {
-    let w = 32.0 + ui.measure(text, &TextStyle::new(15.0, CONTROL));
+    let w = 32.0 + ui.measure(text, &TextStyle::new(16.0, CONTROL));
     let b = Rect::new(r.right() - 16.0 - w, r.center_y() - 22.0, w, 44.0);
-    widgets::button(ui, b, kind, Label::new(text, 15.0), act.into(), enabled);
+    widgets::button(ui, b, kind, Label::new(text, 16.0), act.into(), enabled);
     b.x - 12.0
 }
 
@@ -670,7 +675,7 @@ fn row(ui: &mut Ui<Action>, peers: &Peers, row: &Row, r: Rect, enabled: bool) {
         Row::Ended => {
             let Some(ended) = &peers.ended else { return };
             let b = Rect::new(r.right() - 16.0 - 44.0, r.center_y() - 22.0, 44.0, 44.0);
-            let close = Label::new("", 15.0).icon(Icon::X, 18.0);
+            let close = Label::new("", 16.0).icon(Icon::X, 18.0);
             widgets::button(ui, b, ButtonKind::Plain, close, Act::CloseEnded.into(), enabled);
             let icon = Step::Icon {
                 icon: Icon::CircleAlert,
@@ -680,7 +685,7 @@ fn row(ui: &mut Ui<Action>, peers: &Peers, row: &Row, r: Rect, enabled: bool) {
                 color: t.warn,
             };
             ui.push(icon);
-            let style = TextStyle::new(15.0, REGULAR);
+            let style = TextStyle::new(16.0, REGULAR);
             let x = r.x + 16.0 + 22.0 + 12.0;
             let lines = widgets::wrap(ui, &ended.message(language), &style, b.x - 12.0 - x, 2);
             let top = r.center_y() - lines.len() as f32 * 10.0;
@@ -706,12 +711,12 @@ fn row(ui: &mut Ui<Action>, peers: &Peers, row: &Row, r: Rect, enabled: bool) {
             labelled(ui, r, Some(Icon::Printer), &p.name, Some((&p.details(), t.ink_3)), right);
         }
         Row::NoneFound => {
-            let (style, text) = (TextStyle::new(16.0, REGULAR), ui.tr("No other Valve Oil printers found."));
+            let (style, text) = (TextStyle::new(17.0, REGULAR), ui.tr("No other Valve Oil printers found."));
             widgets::text_fit(
                 ui,
                 r.x + 16.0,
-                r.center_y() - lh(16.0) / 2.0,
-                lh(16.0),
+                r.center_y() - lh(17.0) / 2.0,
+                lh(17.0),
                 text,
                 style,
                 t.ink_2,
@@ -780,9 +785,9 @@ fn ask_unpair(ui: &mut Ui<Action>, peers: &Peers, id: &str) {
         (Some(name), Language::Chinese) => format!("取消与 {name} 的配对？"),
         (Some(name), Language::Japanese) => format!("{name} のペアリングを解除しますか？"),
     };
-    let (keep, act) = (Label::new(ui.tr("Cancel"), 16.0), Label::new(ui.tr("Unpair"), 16.0));
+    let (keep, act) = (Label::new(ui.tr("Cancel"), 17.0), Label::new(ui.tr("Unpair"), 17.0));
     let (on_keep, on_act) = (Act::UnpairAnswer(false).into(), Act::UnpairAnswer(true).into());
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     widgets::confirm_body(ui, screen, &question, ui.tr(UNPAIR_KEEPS), keep, (act, ButtonKind::Danger), on_keep, on_act);
 }
 
@@ -808,16 +813,16 @@ fn draw_same(ui: &mut Ui<Action>, page: &Page, same: &Same) {
     let t = ui.theme;
     if let Some(why) = &same.failed {
         message(ui, why);
-        let b = Rect::new(CONTENT.x, CONTENT.y + ROW + 12.0, 208.0, BUTTON_H);
-        let label = Label::new(ui.tr("Try again"), 16.0).icon(Icon::RefreshCw, 18.0);
+        let b = Rect::new(content().x, content().y + ROW + 12.0, 208.0, BUTTON_H);
+        let label = Label::new(ui.tr("Try again"), 17.0).icon(Icon::RefreshCw, 18.0);
         return widgets::button(ui, b, ButtonKind::Plain, label, Act::Retry.into(), true);
     }
     let Some(items) = &same.items else {
         return message(ui, "Loading…");
     };
-    let top = page.top.min(SAME.last_top(items.len()));
-    let count = items.len().saturating_sub(top).min(SAME.shown());
-    let card = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, count as f32 * ROW);
+    let top = page.top.min(same_rows().last_top(items.len()));
+    let count = items.len().saturating_sub(top).min(same_rows().shown());
+    let card = Rect::new(content().x, content().y, content().w, count as f32 * ROW);
     widgets::card(ui, card);
     for (i, item) in items.iter().skip(top).take(count).enumerate() {
         let r = Rect::new(card.x, card.y + i as f32 * ROW, card.w, ROW);
@@ -830,7 +835,7 @@ fn draw_same(ui: &mut Ui<Action>, page: &Page, same: &Same) {
             Some(Answer::Keep(_)) => (ButtonKind::On, ui.tr(KEEP_BOTH).to_string()),
             Some(_) if item.same => (ButtonKind::On, join(ui.locale()).to_string()),
             Some(Answer::Mine) => (ButtonKind::On, ui.tr("This printer").to_string()),
-            Some(Answer::Theirs) => (ButtonKind::On, ui.fit(&item.printer, &TextStyle::new(15.0, CONTROL), 200.0)),
+            Some(Answer::Theirs) => (ButtonKind::On, ui.fit(&item.printer, &TextStyle::new(16.0, CONTROL), 200.0)),
         };
         let open = Act::Item(Some((item.kind, item.id.clone())));
         let right = row_button(ui, r, kind, &text, open, !same.sending);
@@ -843,9 +848,9 @@ fn draw_same(ui: &mut Ui<Action>, page: &Page, same: &Same) {
     }
     let answered = same.answered();
     if !answered.is_empty() {
-        let b = Rect::new(CONTENT.x, CONTENT.bottom() - BUTTON_H, CONTENT.w, BUTTON_H);
+        let b = Rect::new(content().x, content().bottom() - BUTTON_H, content().w, BUTTON_H);
         let label = send_label(&answered, ui.locale());
-        widgets::button(ui, b, ButtonKind::Primary, Label::new(&label, 16.0), Act::Answers.into(), !same.sending);
+        widgets::button(ui, b, ButtonKind::Primary, Label::new(&label, 17.0), Act::Answers.into(), !same.sending);
     }
     if let Some(item) = same.opened() {
         draw_item(ui, item, same.answer(item));
@@ -871,7 +876,7 @@ const SHOWN_VALUES: usize = 6;
 /// An item's values on both printers, and what to do with it.
 fn draw_item(ui: &mut Ui<Action>, item: &Question, answer: Option<Answer>) {
     let t = ui.theme;
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     let close: Action = Act::Item(None).into();
     widgets::dim(ui, screen);
     ui.hit(screen, close.clone());
@@ -885,22 +890,22 @@ fn draw_item(ui: &mut Ui<Action>, item: &Question, answer: Option<Answer>) {
     let (w, pad, line) = (640.0, 20.0, 28.0);
     let shown = values.len().min(SHOWN_VALUES);
     let table = if shown > 0 { (shown + 1) as f32 * line + 8.0 } else { 0.0 };
-    let note_h = if note.is_some() { lh(15.0) + 8.0 } else { 0.0 };
-    let r = screen.center(w, 2.0 * pad + lh(20.0) + 8.0 + table + note_h + 8.0 + BUTTON_H);
+    let note_h = if note.is_some() { lh(16.0) + 8.0 } else { 0.0 };
+    let r = screen.center(w, 2.0 * pad + lh(21.0) + 8.0 + table + note_h + 8.0 + BUTTON_H);
     widgets::card(ui, r);
     ui.hit(r, Act::Covered.into());
     let inner = r.inset(pad);
     let x_at = Rect::new(inner.right() - 44.0, inner.y - 7.0, 44.0, 44.0);
-    widgets::button(ui, x_at, ButtonKind::Plain, Label::new("", 16.0).icon(Icon::X, 20.0), close, true);
+    widgets::button(ui, x_at, ButtonKind::Plain, Label::new("", 17.0).icon(Icon::X, 20.0), close, true);
     let title_w = x_at.x - 12.0 - inner.x;
-    widgets::text_fit(ui, inner.x, inner.y, lh(20.0), &item.name, TextStyle::new(20.0, BOLD), t.ink, title_w);
-    let mut y = inner.y + lh(20.0) + 8.0;
+    widgets::text_fit(ui, inner.x, inner.y, lh(21.0), &item.name, TextStyle::new(21.0, BOLD), t.ink, title_w);
+    let mut y = inner.y + lh(21.0) + 8.0;
     let this = ui.tr("This printer");
     let columns = [inner.x, inner.x + 190.0, inner.x + 400.0];
     let widths = [180.0, 200.0, inner.right() - columns[2]];
     if shown > 0 {
         for (i, text) in ["", this, &item.printer].into_iter().enumerate() {
-            let style = TextStyle::new(13.0, SEMIBOLD);
+            let style = TextStyle::new(14.0, SEMIBOLD);
             widgets::text_fit(ui, columns[i], y, line, text, style, t.ink_3, widths[i]);
         }
         y += line;
@@ -908,34 +913,34 @@ fn draw_item(ui: &mut Ui<Action>, item: &Question, answer: Option<Answer>) {
             for (i, text) in [name, mine, theirs].into_iter().enumerate() {
                 let (style, color) = if i == 0 { (REGULAR, t.ink_2) } else { (SEMIBOLD, t.ink) };
                 let text = if text.is_empty() { "–" } else { text };
-                widgets::text_fit(ui, columns[i], y, line, text, TextStyle::new(15.0, style), color, widths[i]);
+                widgets::text_fit(ui, columns[i], y, line, text, TextStyle::new(16.0, style), color, widths[i]);
             }
             y += line;
         }
         y += 8.0;
     }
     if let Some(note) = note {
-        let style = TextStyle::new(15.0, REGULAR);
-        widgets::text_fit(ui, inner.x, y, lh(15.0), ui.tr(note), style, t.ink_2, inner.w);
+        let style = TextStyle::new(16.0, REGULAR);
+        widgets::text_fit(ui, inner.x, y, lh(16.0), ui.tr(note), style, t.ink_2, inner.w);
     }
     let row = Rect::new(inner.x, inner.bottom() - BUTTON_H, inner.w, BUTTON_H);
     let kind = |on: bool| if on { ButtonKind::On } else { ButtonKind::Plain };
-    let theirs = ui.fit(&item.printer, &TextStyle::new(16.0, CONTROL), 180.0);
+    let theirs = ui.fit(&item.printer, &TextStyle::new(17.0, CONTROL), 180.0);
     let (join, keep) = (join(ui.locale()), ui.tr(KEEP_BOTH));
     let choose = |c: Choice| -> Action { Act::Choose(c).into() };
     let mut buttons = if !item.join {
         Vec::new()
     } else if item.same {
-        vec![(kind(answer == Some(Answer::Mine)), Label::new(join, 16.0), choose(Choice::Mine), true)]
+        vec![(kind(answer == Some(Answer::Mine)), Label::new(join, 17.0), choose(Choice::Mine), true)]
     } else {
         vec![
-            (kind(answer == Some(Answer::Mine)), Label::new(this, 16.0), choose(Choice::Mine), true),
-            (kind(answer == Some(Answer::Theirs)), Label::new(&theirs, 16.0), choose(Choice::Theirs), true),
+            (kind(answer == Some(Answer::Mine)), Label::new(this, 17.0), choose(Choice::Mine), true),
+            (kind(answer == Some(Answer::Theirs)), Label::new(&theirs, 17.0), choose(Choice::Theirs), true),
         ]
     };
     if item.can_keep() {
         let on = matches!(answer, Some(Answer::Keep(_)));
-        buttons.push((kind(on), Label::new(keep, 16.0), choose(Choice::Keep), true));
+        buttons.push((kind(on), Label::new(keep, 17.0), choose(Choice::Keep), true));
     }
     widgets::button_row(ui, row, 10.0, &buttons);
 }
