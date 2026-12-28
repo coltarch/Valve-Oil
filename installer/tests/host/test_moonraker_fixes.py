@@ -15,6 +15,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 from installer.runtime import moonraker_fixes
 from installer.tests.helpers import FIXTURES_ROOT, temp_path
@@ -415,6 +416,139 @@ class FfmpegPriorityTests(unittest.TestCase):
         self.assertTrue(fixes.apply_shell_command(types.SimpleNamespace(ShellCommandFactory=ShellCommandFactory)))
         self.assertIs(ShellCommandFactory.build_shell_command, build)
         self.assertFalse(fixes.apply_shell_command(types.SimpleNamespace()))
+
+
+class TimelapseTests(unittest.TestCase):
+    """moonraker-timelapse as QIDI ships it (github.com/QIDITECH/QIDI_Q2 3f6bcc8, moonraker/components/timelapse.py),
+    with ffmpeg a script and Klipper's side recorded. It deletes the frames when the next print's file is selected, so
+    a queued print has to know when it is done with them."""
+
+    def setUp(self):
+        self.told = []
+        self.methods = {}
+        self.fixes = load_payload()
+        ioloop = types.ModuleType("tornado.ioloop")
+        ioloop.IOLoop = object
+        tornado = types.ModuleType("tornado")
+        with mock.patch.dict(sys.modules, {"tornado": tornado, "tornado.ioloop": ioloop}):
+            spec = importlib.util.spec_from_file_location("timelapse_under_test",
+                                                          FIXTURES_ROOT / "moonraker_timelapse.py")
+            self.module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.module)
+        self.fixes.TIMELAPSE_STEP = .01
+        self.assertTrue(self.fixes.apply_timelapse(self.module))
+
+    def component(self, ffmpeg):
+        """The component with three frames, and an ffmpeg that runs the lines given."""
+        root = temp_path("vo-timelapse-")
+        frames, videos = root / "frames", root / "videos"
+        program = root / "ffmpeg"
+        program.write_text("#!/bin/sh\nfor out; do case $out in *.mp4) video=$out;; esac; done\n" + ffmpeg)
+        program.chmod(0o755)
+        test = self
+
+        class Command:
+            """Moonraker's ShellCommand, as far as the component and the fix use it."""
+
+            def __init__(self, text, callback):
+                self.command, self.callback, self.cancelled = shlex.split(text), callback, False
+
+            async def run(self, **kwargs):
+                shell.running_commands.add(self)
+                self.proc = await asyncio.create_subprocess_exec(*self.command, stdout=asyncio.subprocess.PIPE)
+                async for line in self.proc.stdout:
+                    self.callback(line)
+                await self.proc.wait()
+                shell.running_commands.discard(self)
+                return self.proc.returncode == 0 and not self.cancelled
+
+            async def cancel(self):
+                self.cancelled = True
+                self.proc.terminate()
+
+        class KlippyApis:
+            async def query_objects(self, objects):
+                return {"print_stats": {"filename": "cube.gcode"}}
+
+            async def _send_klippy_request(self, method, params, default):
+                test.told.append((method, params["progress"]))
+
+        shell = types.SimpleNamespace(running_commands=set(),
+                                      build_shell_command=lambda text, callback=None: Command(text, callback))
+        ignore = lambda *args, **kwargs: None  # noqa: E731
+        components = {"klippy_apis": KlippyApis(), "shell_command": shell,
+                      "database": types.SimpleNamespace(get_item=lambda *args: {"previewimage": False}),
+                      "file_manager": types.SimpleNamespace(register_directory=ignore)}
+        server = types.SimpleNamespace(
+            lookup_component=components.get, register_notification=ignore, register_event_handler=ignore,
+            register_endpoint=ignore, send_event=ignore, error=Exception, register_remote_method=self.methods.__setitem__)
+        options = {"output_path": str(videos), "frame_path": str(frames), "ffmpeg_binary_path": str(program)}
+        config = types.SimpleNamespace(
+            get_server=lambda: server, get=lambda name, default=None: options.get(name, default),
+            getboolean=lambda name, default=None: default)
+        with mock.patch.object(self.module.Timelapse, "overwriteDbconfigWithConfighelper", ignore):
+            component = self.module.Timelapse(config)
+
+        async def webcam():
+            pass
+        component.getWebcamConfig = webcam
+        for number in range(1, 4):
+            (frames / ("frame%06d.jpg" % number)).write_bytes(b"jpg")
+        self.frames, self.videos = frames, videos
+        return component
+
+    def percents(self):
+        self.assertEqual({method for method, _ in self.told}, {self.fixes.TIMELAPSE_ENDPOINT})
+        return [percent for _, percent in self.told]
+
+    def test_klipper_hears_the_video_from_its_start_to_its_end(self):
+        component = self.component("echo 'frame=    4 fps=1'\nsleep .2\necho made > \"$video\"\n")
+        result = asyncio.run(component.render())
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(self.percents(), [0, 50, None])
+        self.assertEqual(len(list(self.videos.glob("*.mp4"))), 1)
+
+    def test_a_failed_video_and_a_failing_component_end_it_too(self):
+        component = self.component("exit 1\n")
+        self.assertEqual(asyncio.run(component.render())["status"], "error")
+        self.assertEqual(self.percents(), [0, None])
+        self.told.clear()
+        with mock.patch.object(component.klippy_apis, "query_objects", side_effect=OSError), \
+                self.assertRaises(OSError):
+            asyncio.run(component.render())
+        self.assertEqual(self.percents(), [0, None])
+
+    def test_the_frames_zip_and_the_video_end_together(self):
+        component = self.component("sleep .1\necho made > \"$video\"\n")
+
+        async def both():
+            await asyncio.gather(component.saveFramesZip(), component.render())
+        asyncio.run(both())
+        self.assertEqual(self.percents(), [0, None])
+        self.assertEqual(len(list(self.videos.iterdir())), 2)
+
+    def test_a_video_given_up_ends_at_once_and_leaves_nothing_behind(self):
+        component = self.component("echo part > \"$video\"\nexec sleep 30\n")
+
+        async def given_up():
+            video = asyncio.ensure_future(component.render())
+            while not list(self.frames.glob("*.mp4")):
+                await asyncio.sleep(.01)
+            await self.methods["vo_timelapse_stop"]()
+            return await asyncio.wait_for(video, 5.)
+        self.assertEqual(asyncio.run(given_up())["status"], "error")
+        self.assertEqual(self.percents(), [0, None])
+        self.assertEqual(list(self.frames.glob("*.mp4")) + list(self.videos.iterdir()), [])
+        self.assertFalse(component.renderisrunning)
+
+    def test_klipper_that_is_not_there_changes_nothing(self):
+        component = self.component("echo made > \"$video\"\n")
+        with mock.patch.object(component.klippy_apis, "_send_klippy_request", side_effect=OSError):
+            self.assertEqual(asyncio.run(component.render())["status"], "success")
+
+    def test_another_timelapse_component_is_left_as_it_is(self):
+        self.assertFalse(self.fixes.apply_timelapse(types.SimpleNamespace(Timelapse=type("Timelapse", (), {}))))
+        self.assertTrue(self.fixes.apply_timelapse(self.module))
 
 
 def file_manager_class():

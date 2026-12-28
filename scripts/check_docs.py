@@ -31,6 +31,8 @@ HISTORY = re.compile(r"\b(?:before|since|until|from) (?:v?26\.\d+\.\d+\.\d+|26\.
 # vo_ saved variables Valve Oil writes from Python and reads back: state, not settings.
 STATE_VARIABLES = {
     "vo_box_hub_slot": "the slot whose filament is in the Box hub",
+    "vo_print_queue": "the prints waiting for the build plate, with their choices and filaments",
+    "vo_print_queue_last": "what the last print started with, to print it again",
     "vo_print_schedule": "the print VO_PRINT_SCHEDULE holds, its time, and its one-print choices",
     "vo_print_schedule_notice": "why the scheduled print didn't start, until dismissed",
     "vo_spoolman_spools": "each slot's Spoolman spool, set with VO_SPOOLMAN_SLOT",
