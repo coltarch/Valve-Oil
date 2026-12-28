@@ -857,7 +857,7 @@ class PhaseCorrectionTest(unittest.TestCase):
             printer.drivers["stepper_y"].unreadable = True
         cases = [
             ("QIDI's Klipper", {"klipper": "qidi"}, None, "needs Valve Oil's Klipper"),
-            ("no Trinamic drivers (Max 4, Smart 5)", {"drivers": False}, None, "no microstep counter"),
+            ("no driver it can use", {"drivers": False}, None, "no microstep counter"),
             ("print running", {}, printing, "while a print is running"),
             ("not homed", {}, homed_xy, "Home X, Y and Z"),
             ("unreadable counter", {}, unreadable, "stepper_y's microstep counter can't be read"),
@@ -927,6 +927,13 @@ class PhaseCorrectionTest(unittest.TestCase):
                 with self.assertRaisesRegex(CommandError, message):
                     printer.run("CALIBRATE")
                 self.assertEqual(printer.toolhead.moves, [])
+
+    def test_smart5_mainboard_is_asked_nothing_without_valve_oils_klipper(self) -> None:
+        def silent(printer):
+            printer.mcu.get_status = printer.mcu.lookup_query_command = lambda *args: self.fail("asked the mainboard")
+        printer = Printer(cuc=True, klipper="qidi", prepare=silent)
+        self.assertFalse(printer.status()["available"])
+        self.assertIn("needs Valve Oil's Klipper", printer.status()["reason"])
 
     def test_move_outside_the_area_fails_the_session_before_it_is_queued(self) -> None:
         printer = Printer()
