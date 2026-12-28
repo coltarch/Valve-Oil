@@ -11,7 +11,7 @@
 //! The list scrolls with a finger. Only the files on the screen are drawn, have their metadata asked for, and keep a
 //! decoded picture.
 
-use super::frame::{CONTENT, RAIL};
+use super::frame::{content, RAIL};
 use super::{scroll, Action};
 use crate::app::shares::copying;
 use crate::data::files::{filament_summary, Entry, Outcome, PastPrint, Sort};
@@ -214,11 +214,11 @@ fn items<'a>(s: &'a State, view: &FilesView) -> impl Iterator<Item = Item<'a>> +
 
 /// The area the grid or list scrolls in.
 pub fn viewport() -> Rect {
-    CONTENT
+    content()
 }
 
 fn grid_card_w() -> f32 {
-    (CONTENT.w - GAP * (COLS as f32 - 1.0)) / COLS as f32
+    (content().w - GAP * (COLS as f32 - 1.0)) / COLS as f32
 }
 
 /// How far the files can scroll with `n` things in them.
@@ -360,17 +360,17 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &FilesView) {
         } else {
             ui.tr("This folder is empty.").to_string()
         };
-        let style = TextStyle::new(16.0, widgets::SEMIBOLD);
+        let style = TextStyle::new(17.0, widgets::SEMIBOLD);
         let ink_3 = ui.theme.ink_3;
         let lines = widgets::wrap(ui, &msg, &style, v.w - 48.0, 3);
         let mut y = v.y + 48.0;
         for line in lines {
             let w = ui.measure(&line, &style);
-            widgets::text(ui, v.center_x() - w / 2.0, y, lh(16.0), &line, style, ink_3);
-            y += lh(16.0);
+            widgets::text(ui, v.center_x() - w / 2.0, y, lh(17.0), &line, style, ink_3);
+            y += lh(17.0);
         }
         if on_share && s.files.error.is_some() {
-            let label = Label::new(ui.tr("Try again"), 16.0);
+            let label = Label::new(ui.tr("Try again"), 17.0);
             let w = label.width(ui) + 36.0;
             let again = Rect::new(v.center_x() - w / 2.0, y + 16.0, w, 48.0);
             widgets::button(ui, again, ButtonKind::Plain, label, act(FilesAction::Folder(view.path.clone())), true);
@@ -420,13 +420,13 @@ fn copy_progress(ui: &mut Ui<Action>, s: &State, copy: &Copy) {
     widgets::card(ui, card);
     let (ink, ink_3) = (ui.theme.ink, ui.theme.ink_3);
     let x = card.x + 20.0;
-    let label = Label::new(ui.tr("Cancel"), 16.0);
+    let label = Label::new(ui.tr("Cancel"), 17.0);
     let w = label.width(ui) + 36.0;
     let cancel = Rect::new(card.right() - 20.0 - w, card.y + 20.0, w, 48.0);
     widgets::button(ui, cancel, ButtonKind::Plain, label, act(FilesAction::CancelCopy), true);
     let room = cancel.x - 16.0 - x;
     let name = copying(&copy.path, s.language());
-    widgets::text_fit(ui, x, card.y + 20.0, lh(18.0), &name, TextStyle::new(18.0, BOLD), ink, room);
+    widgets::text_fit(ui, x, card.y + 20.0, lh(19.0), &name, TextStyle::new(19.0, BOLD), ink, room);
     let far = copy.size.map_or(ui.tr("Loading…").to_string(), |size| {
         let (copied, size) = (format::size(copy.copied), format::size(size));
         match s.language() {
@@ -436,7 +436,7 @@ fn copy_progress(ui: &mut Ui<Action>, s: &State, copy: &Copy) {
             _ => format!("{copied} / {size}"),
         }
     });
-    widgets::text_fit(ui, x, card.y + 20.0 + lh(18.0), lh(14.0), &far, TextStyle::new(14.0, 400), ink_3, room);
+    widgets::text_fit(ui, x, card.y + 20.0 + lh(19.0), lh(15.0), &far, TextStyle::new(15.0, 400), ink_3, room);
     let done = copy.size.filter(|&size| size > 0).map_or(0.0, |size| copy.copied as f32 / size as f32);
     widgets::bar(ui, Rect::new(x, card.bottom() - 32.0, card.w - 40.0, 10.0), done);
 }
@@ -468,13 +468,16 @@ pub fn title(ui: &mut Ui<Action>, s: &State, view: &FilesView, area: Rect) {
     };
     // Every tab leaves Sort and the switch their room, so the tabs stay where they are from one to the next. Where the
     // words are long or Stop shows, they stand closer, and are smaller. Where that isn't enough, as in Hungarian
-    // and in French during a print, one button takes the switch's place.
+    // and in French during a print, one button takes the switch's place, and in Hungarian during a print the words are
+    // smaller again.
     let room = |switch_w: f32| area.w - switch_w - BAR_GAP - SORT_W - BAR_GAP;
     let fits = |ui: &Ui<Action>, size, switch_w| segments::width(ui, &tabs(size), TAB_PAD_LEAST) <= room(switch_w);
     let (size, switch_w) = match () {
-        _ if !view.at_top() || fits(ui, 15.0, SEG_W) => (15.0, SEG_W),
+        _ if !view.at_top() || fits(ui, 16.0, SEG_W) => (16.0, SEG_W),
+        _ if fits(ui, 15.0, SEG_W) => (15.0, SEG_W),
         _ if fits(ui, 13.0, SEG_W) => (13.0, SEG_W),
-        _ => (13.0, SORT_W),
+        _ if segments::width(ui, &tabs(13.0), TAB_PAD_TIGHT) <= room(SORT_W) => (13.0, SORT_W),
+        _ => (12.5, SORT_W),
     };
     let switch = Rect::new(area.right() - switch_w, mid - 22.0, switch_w, 44.0);
     let sort = Rect::new(switch.x - BAR_GAP - SORT_W, mid - 21.0, SORT_W, 42.0);
@@ -492,11 +495,11 @@ pub fn title(ui: &mut Ui<Action>, s: &State, view: &FilesView, area: Rect) {
                 Layout::Grid => (Layout::List, Icon::List),
                 Layout::List => (Layout::Grid, Icon::LayoutGrid),
             };
-            let label = Label::new("", 15.0).icon(icon, 19.0);
+            let label = Label::new("", 16.0).icon(icon, 19.0);
             let r = Rect::new(switch.x, sort.y, SORT_W, sort.h);
             widgets::button(ui, r, ButtonKind::Plain, label, act(FilesAction::Layout(other)), true);
         }
-        let label = Label::new("", 15.0).icon(Icon::ArrowDownWideNarrow, 19.0);
+        let label = Label::new("", 16.0).icon(Icon::ArrowDownWideNarrow, 19.0);
         widgets::button(ui, sort, ButtonKind::Plain, label, act(FilesAction::SortMenu), true);
     }
     let right = if listed { sort.x } else { area.right() };
@@ -505,7 +508,7 @@ pub fn title(ui: &mut Ui<Action>, s: &State, view: &FilesView, area: Rect) {
         segments::segments(ui, area.x, mid - 22.0, 38.0, pad, tabs(size));
     } else {
         let back = Rect::new(area.x, mid - 19.0, 44.0, 38.0);
-        let label = Label::new(ui.tr(""), 18.0).icon(Icon::ArrowLeft, 20.0);
+        let label = Label::new(ui.tr(""), 19.0).icon(Icon::ArrowLeft, 20.0);
         widgets::button(ui, back, ButtonKind::Plain, label, act(FilesAction::Up), true);
         let x = back.right() + 8.0;
         let path = shares::on_share(&view.path).unwrap_or(&view.path).replace('/', " / ");
@@ -513,10 +516,10 @@ pub fn title(ui: &mut Ui<Action>, s: &State, view: &FilesView, area: Rect) {
         widgets::text_fit(
             ui,
             x,
-            mid - lh(18.0) / 2.0,
-            lh(18.0),
+            mid - lh(19.0) / 2.0,
+            lh(19.0),
             &path,
-            TextStyle::new(18.0, BOLD),
+            TextStyle::new(19.0, BOLD),
             ink,
             right - 12.0 - x,
         );
@@ -535,13 +538,7 @@ pub fn over(ui: &mut Ui<Action>, view: &FilesView) {
                 chosen: *o == view.sort_shown(),
             })
             .collect();
-        picker::picker(
-            ui,
-            Rect::new(0.0, 0.0, 800.0, 480.0),
-            ui.tr("Sort files"),
-            &choices,
-            act(FilesAction::CloseMenu),
-        );
+        picker::picker(ui, crate::screens::frame::screen(), ui.tr("Sort files"), &choices, act(FilesAction::CloseMenu));
     }
 }
 
@@ -616,14 +613,14 @@ fn facts_line(ui: &mut Ui<Action>, x: f32, top: f32, width: f32, color: Option<C
     let mut tx = x;
     if let Some(c) = color {
         ui.push(Step::Box {
-            r: Rect::new(x, top + (lh(13.0) - 10.0) / 2.0, 10.0, 10.0),
+            r: Rect::new(x, top + (lh(14.0) - 10.0) / 2.0, 10.0, 10.0),
             radius: 5.0,
             fill: c,
             ring: None,
         });
         tx += 16.0;
     }
-    widgets::text_fit(ui, tx, top, lh(13.0), text, TextStyle::new(13.0, 400), ink_2, (x + width - tx).max(0.0));
+    widgets::text_fit(ui, tx, top, lh(14.0), text, TextStyle::new(14.0, 400), ink_2, (x + width - tx).max(0.0));
 }
 
 /// The picture in `pic`, centered, or an icon where there is none.
@@ -707,7 +704,7 @@ fn grid_card(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect) {
     match item {
         Item::Folder(e) => {
             picture(ui, s, pic, None, GRID_THUMB, folder_icon(&e.path), 40.0, accent_ink);
-            widgets::text_fit(ui, tx, name_top, 18.75, &e.name, TextStyle::new(15.0, BOLD), ink, tw);
+            widgets::text_fit(ui, tx, name_top, 18.75, &e.name, TextStyle::new(16.0, BOLD), ink, tw);
             facts_line(ui, tx, facts_top, tw, None, &folder_line(s, e));
         }
         Item::File(e) => {
@@ -721,7 +718,7 @@ fn grid_card(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect) {
                 name_top,
                 18.75,
                 &format::display_name(&e.name),
-                TextStyle::new(15.0, BOLD),
+                TextStyle::new(16.0, BOLD),
                 ink,
                 tw,
             );
@@ -766,7 +763,7 @@ fn list_row(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect, bor
     let chevron_x = r.right() - 12.0 - 20.0;
     ui.push(Step::Icon { icon: Icon::ChevronRight, x: chevron_x, y: cy - 10.0, size: 20.0, color: ink_3 });
     let tx = pic.right() + 12.0;
-    let top = cy - (lh(16.0) + lh(13.0)) / 2.0;
+    let top = cy - (lh(17.0) + lh(14.0)) / 2.0;
     let (name, right, color, text) = match item {
         Item::Folder(e) => {
             picture(ui, s, pic, None, LIST_THUMB, folder_icon(&e.path), 24.0, accent_ink);
@@ -777,14 +774,14 @@ fn list_row(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect, bor
             let mut px = chevron_x;
             if on_share(&e.path).is_none() {
                 px -= 12.0 + pill_width(ui, 13.0, o);
-                outcome_pill(ui, px, cy - (lh(13.0) + 8.0) / 2.0, 13.0, o);
+                outcome_pill(ui, px, cy - (lh(14.0) + 8.0) / 2.0, 13.0, o);
             }
             let (color, text) = facts(s, e);
             (format::display_name(&e.name), px - 12.0, color, text)
         }
     };
-    widgets::text_fit(ui, tx, top, lh(16.0), &name, TextStyle::new(16.0, BOLD), ink, right - tx);
-    facts_line(ui, tx, top + lh(16.0), right - tx, color, &text);
+    widgets::text_fit(ui, tx, top, lh(17.0), &name, TextStyle::new(17.0, BOLD), ink, right - tx);
+    facts_line(ui, tx, top + lh(17.0), right - tx, color, &text);
     ui.hit(r, action);
 }
 

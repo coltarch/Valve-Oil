@@ -6,7 +6,7 @@
 //! The list is read a page at a time as it scrolls, and only the rows on the screen have their pictures decoded.
 
 use super::files::{self, corner_cut, queue_offered, LIST_THUMB};
-use super::frame::{CONTENT, RAIL};
+use super::frame::{content, RAIL};
 use super::print_setup;
 use super::{scroll, Action, Tab, View};
 use crate::data::bed_dry;
@@ -30,7 +30,7 @@ const GAP: f32 = 12.0;
 pub const ROW_H: f32 = 66.0;
 const PAD: f32 = 14.0;
 /// A fact's label over its value.
-const FACT_H: f32 = 16.5 + 24.0;
+const FACT_H: f32 = 18.75 + 25.5;
 /// A line of the file's slicer data.
 const LINE_H: f32 = 36.0;
 const BUTTON_H: f32 = 52.0;
@@ -101,18 +101,18 @@ fn rows(s: &State) -> usize {
 
 /// How far the list can scroll.
 pub fn max_scroll(s: &State) -> f32 {
-    scroll::overflow(rows(s) as f32 * ROW_H, CONTENT.h)
+    scroll::overflow(rows(s) as f32 * ROW_H, content().h)
 }
 
 /// Whether the end of what was read is less than a screen away, so the next jobs are read before they're needed.
 pub fn near_end(s: &State, view: &HistoryView) -> bool {
-    view.scroll + 2.0 * CONTENT.h >= s.history.jobs.len() as f32 * ROW_H
+    view.scroll + 2.0 * content().h >= s.history.jobs.len() as f32 * ROW_H
 }
 
 fn visible(s: &State, view: &HistoryView) -> std::ops::Range<usize> {
     let (n, scroll) = (s.history.jobs.len(), view.scroll.clamp(0.0, max_scroll(s)));
     let first = (scroll / ROW_H).floor().max(0.0) as usize;
-    let last = ((scroll + CONTENT.h) / ROW_H).ceil().max(0.0) as usize;
+    let last = ((scroll + content().h) / ROW_H).ceil().max(0.0) as usize;
     first.min(n)..last.min(n)
 }
 
@@ -125,7 +125,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &HistoryView) {
     if s.history.jobs.is_empty() {
         return nothing(ui, s);
     }
-    let v = CONTENT;
+    let v = content();
     let scroll = view.scroll.clamp(0.0, max_scroll(s));
     let hits = ui.hit_count();
     // The card ends under its last row when the rows don't fill the screen.
@@ -139,7 +139,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &HistoryView) {
     let last = row(s.history.jobs.len());
     if !s.history.end && last.y < v.bottom() {
         let text = ui.tr("Loading…");
-        widgets::centered_label(ui, last, &Label::new(text, 14.0), SEMIBOLD, 0.0, ink_3);
+        widgets::centered_label(ui, last, &Label::new(text, 15.0), SEMIBOLD, 0.0, ink_3);
     }
     scroll::clip(ui, card, hits, RAIL);
     ui.push(Step::Box { r: card, radius: 14.0, fill: Color::TRANSPARENT, ring: Some(Ring::outset(line, 1.0)) });
@@ -155,15 +155,15 @@ fn nothing(ui: &mut Ui<Action>, s: &State) {
         None if h.read => history_text::text(s.language(), "history.jobs.empty", &[]),
         None => ui.tr("Loading…").to_string(),
     };
-    let (v, style, ink_3) = (CONTENT, TextStyle::new(16.0, SEMIBOLD), ui.theme.ink_3);
+    let (v, style, ink_3) = (content(), TextStyle::new(17.0, SEMIBOLD), ui.theme.ink_3);
     let mut y = v.y + 48.0;
     for line in widgets::wrap(ui, &text, &style, v.w - 48.0, 3) {
         let w = ui.measure(&line, &style);
-        widgets::text(ui, v.center_x() - w / 2.0, y, lh(16.0), &line, style, ink_3);
-        y += lh(16.0);
+        widgets::text(ui, v.center_x() - w / 2.0, y, lh(17.0), &line, style, ink_3);
+        y += lh(17.0);
     }
     if s.connected && matches!(h.fault, Some(Fault::Message(_))) {
-        let label = Label::new(ui.tr("Try again"), 16.0);
+        let label = Label::new(ui.tr("Try again"), 17.0);
         let w = label.width(ui) + 36.0;
         let again = Rect::new(v.center_x() - w / 2.0, y + 16.0, w, 48.0);
         widgets::button(ui, again, ButtonKind::Plain, label, act(HistoryAct::Again), true);
@@ -207,12 +207,12 @@ fn past_row(ui: &mut Ui<Action>, s: &State, job: &Past, r: Rect, border: bool, c
     widgets::pill(ui, px, cy - h / 2.0, &status, job.tone());
     let tx = pic.right() + 12.0;
     let room = px - 12.0 - tx;
-    let top = cy - (lh(16.0) + lh(13.0)) / 2.0;
+    let top = cy - (lh(17.0) + lh(14.0)) / 2.0;
     // A file that's gone is dimmed, as in VO UI.
     let ink = if job.exists { ink } else { ink_2 };
     let name = format::display_name(&job.filename);
-    widgets::text_fit(ui, tx, top, lh(16.0), &name, TextStyle::new(16.0, BOLD), ink, room);
-    widgets::text_fit(ui, tx, top + lh(16.0), lh(13.0), &facts(s, job), TextStyle::new(13.0, REGULAR), ink_2, room);
+    widgets::text_fit(ui, tx, top, lh(17.0), &name, TextStyle::new(17.0, BOLD), ink, room);
+    widgets::text_fit(ui, tx, top + lh(17.0), lh(14.0), &facts(s, job), TextStyle::new(14.0, REGULAR), ink_2, room);
     ui.hit(r, action);
 }
 
@@ -227,7 +227,7 @@ fn again(s: &State, job: &Past) -> Option<bool> {
 }
 
 pub fn draw_item(ui: &mut Ui<Action>, s: &State, item: &Item) {
-    let (left, right) = CONTENT.split_left(220.0, GAP);
+    let (left, right) = content().split_left(220.0, GAP);
     let mark = ui.mark();
     let scroll = item.scroll.max(0.0);
     let height = column(ui, s, item, right, scroll);
@@ -250,7 +250,7 @@ fn side(ui: &mut Ui<Action>, s: &State, item: &Item, r: Rect) {
     print_setup::picture(ui, s, if job.exists { &job.filename } else { "" }, pic);
     widgets::pill(ui, inner.x, pic.bottom() + 12.0, &job.status_text(s.language()), job.tone());
     let delete = Rect::new(inner.x, inner.bottom() - BUTTON_H, inner.w, BUTTON_H);
-    let label = Label::new(ui.tr("Delete"), 16.0).icon(Icon::Trash, 18.0);
+    let label = Label::new(ui.tr("Delete"), 17.0).icon(Icon::Trash, 18.0);
     widgets::button(ui, delete, ButtonKind::Danger, label, act(HistoryAct::Delete), s.connected && !item.deleting);
     if let Some(queues) = again(s, job) {
         let print = Rect::new(delete.x, delete.y - 10.0 - BUTTON_H, delete.w, BUTTON_H);
@@ -258,8 +258,8 @@ fn side(ui: &mut Ui<Action>, s: &State, item: &Item, r: Rect) {
         let (text, icon) =
             if queues { (add.as_str(), Icon::ListPlus) } else { (ui.tr("Print again"), Icon::RotateCcw) };
         // The icon goes, and then the text gets smaller, when the label wouldn't keep its padding, as in Russian.
-        let labels = [Label::new(text, 16.0).icon(icon, 18.0), Label::new(text, 16.0), Label::new(text, 15.0)];
-        let label = labels.into_iter().find(|l| l.width(ui) <= print.w).unwrap_or(Label::new(text, 14.0));
+        let labels = [Label::new(text, 17.0).icon(icon, 18.0), Label::new(text, 17.0), Label::new(text, 16.0)];
+        let label = labels.into_iter().find(|l| l.width(ui) <= print.w).unwrap_or(Label::new(text, 15.0));
         let action = act(HistoryAct::Print(job.filename.clone()));
         widgets::button(ui, print, ButtonKind::Primary, label, action, s.printer.ready() && !item.deleting);
     }
@@ -293,7 +293,7 @@ fn facts_card(ui: &mut Ui<Action>, s: &State, job: &Past, r: Rect) -> f32 {
         ("filament_used", used),
     ];
     let rows = facts.len().div_ceil(2) as f32;
-    let h = PAD + lh(13.0) + 10.0 + rows * FACT_H + (rows - 1.0) * 10.0 + PAD;
+    let h = PAD + lh(14.0) + 10.0 + rows * FACT_H + (rows - 1.0) * 10.0 + PAD;
     widgets::card(ui, Rect::new(r.x, r.y, r.w, h));
     let (ink, ink_3) = (ui.theme.ink, ui.theme.ink_3);
     let inner = Rect::new(r.x + PAD, r.y + PAD, r.w - 2.0 * PAD, h - 2.0 * PAD);
@@ -301,19 +301,19 @@ fn facts_card(ui: &mut Ui<Action>, s: &State, job: &Past, r: Rect) -> f32 {
     if !job.exists {
         let gone = history_text::text(language, "history.job.file_deleted", &[]);
         let w = widgets::chip_width(ui, &gone);
-        widgets::chip(ui, inner.right() - w, inner.y + lh(13.0) / 2.0, &gone);
+        widgets::chip(ui, inner.right() - w, inner.y + lh(14.0) / 2.0, &gone);
         room -= w + 10.0;
     }
-    widgets::text_fit(ui, inner.x, inner.y, lh(13.0), &job.filename, TextStyle::new(13.0, REGULAR), ink_3, room);
+    widgets::text_fit(ui, inner.x, inner.y, lh(14.0), &job.filename, TextStyle::new(14.0, REGULAR), ink_3, room);
     let w = (inner.w - GAP) / 2.0;
     for (i, (key, value)) in facts.iter().enumerate() {
         let x = inner.x + (i % 2) as f32 * (w + GAP);
-        let y = inner.y + lh(13.0) + 10.0 + (i / 2) as f32 * (FACT_H + 10.0);
+        let y = inner.y + lh(14.0) + 10.0 + (i / 2) as f32 * (FACT_H + 10.0);
         let label = history_text::text(language, &format!("history.columns.{key}"), &[]).to_uppercase();
         // The last has the whole row, for its label in Russian.
         let w = if i + 1 == facts.len() { inner.right() - x } else { w };
-        widgets::text_fit(ui, x, y, lh(11.0), &label, widgets::SECTION_LABEL, ink_3, w);
-        widgets::text_fit(ui, x, y + lh(11.0), lh(16.0), value, TextStyle::new(16.0, BOLD), ink, w);
+        widgets::text_fit(ui, x, y, lh(12.5), &label, widgets::SECTION_LABEL, ink_3, w);
+        widgets::text_fit(ui, x, y + lh(12.5), lh(17.0), value, TextStyle::new(17.0, BOLD), ink, w);
     }
     h
 }
@@ -321,7 +321,7 @@ fn facts_card(ui: &mut Ui<Action>, s: &State, job: &Past, r: Rect) -> f32 {
 /// The file's slicer data. Returns the card's height.
 fn file_card(ui: &mut Ui<Action>, s: &State, details: &Details, r: Rect) -> f32 {
     let language = s.language();
-    let head = PAD + lh(11.0) + 4.0;
+    let head = PAD + lh(12.5) + 4.0;
     let h = head + details.lines.len() as f32 * LINE_H + 6.0;
     widgets::card(ui, Rect::new(r.x, r.y, r.w, h));
     let (ink, ink_2, line) = (ui.theme.ink, ui.theme.ink_2, ui.theme.line);
@@ -330,7 +330,7 @@ fn file_card(ui: &mut Ui<Action>, s: &State, details: &Details, r: Rect) -> f32 
     for (row, (i, value)) in details.lines.iter().enumerate() {
         let y = r.y + head + row as f32 * LINE_H;
         // Off the screen, as most lines of a long list are.
-        if y > CONTENT.bottom() || y + LINE_H < CONTENT.y {
+        if y > content().bottom() || y + LINE_H < content().y {
             continue;
         }
         if row > 0 {
@@ -338,8 +338,8 @@ fn file_card(ui: &mut Ui<Action>, s: &State, details: &Details, r: Rect) -> f32 
         }
         let (_, label, kind) = DETAILS[*i];
         let label = history_text::text(language, label, &[]);
-        let ty = y + (LINE_H - lh(14.0)) / 2.0;
-        let w = widgets::text_fit(ui, x, ty, lh(14.0), &label, TextStyle::new(14.0, REGULAR), ink_2, 270.0);
+        let ty = y + (LINE_H - lh(15.0)) / 2.0;
+        let w = widgets::text_fit(ui, x, ty, lh(15.0), &label, TextStyle::new(15.0, REGULAR), ink_2, 270.0);
         match value {
             Detail::Colors(colors) => {
                 for (n, color) in colors.iter().take(12).rev().enumerate() {
@@ -348,10 +348,10 @@ fn file_card(ui: &mut Ui<Action>, s: &State, details: &Details, r: Rect) -> f32 
                 }
             }
             value => {
-                let style = TextStyle::new(14.0, SEMIBOLD);
+                let style = TextStyle::new(15.0, SEMIBOLD);
                 let text = detail_text(kind, value, s.now, s.twelve_hour, language);
                 let text = ui.fit(&text, &style, right - x - w - 16.0);
-                widgets::text_right(ui, right, ty, lh(14.0), &text, style, ink);
+                widgets::text_right(ui, right, ty, lh(15.0), &text, style, ink);
             }
         }
     }
@@ -368,10 +368,10 @@ pub fn over(ui: &mut Ui<Action>, s: &State, item: &Item) {
     let name = format::display_name(&job.filename);
     let question = history_text::text(language, "history.job.delete_title", &[]);
     let body = history_text::text(language, "history.job.delete_body", &[("name", &name), ("time", &time)]);
-    let (keep, delete) = (Label::new(ui.tr("Cancel"), 16.0), Label::new(ui.tr("Delete"), 16.0));
+    let (keep, delete) = (Label::new(ui.tr("Cancel"), 17.0), Label::new(ui.tr("Delete"), 17.0));
     widgets::confirm_body(
         ui,
-        Rect::new(0.0, 0.0, 800.0, 480.0),
+        crate::screens::frame::screen(),
         &question,
         &body,
         keep,
@@ -463,7 +463,11 @@ mod tests {
         s.history.jobs = (0..3).flat_map(|_| s.history.jobs.clone()).collect();
         let at = |scroll| near_end(&s, &HistoryView { item: None, scroll });
         assert!(!s.history.end && !at(0.0) && at(max_scroll(&s)));
-        assert_eq!(max_scroll(&s), (s.history.jobs.len() + 1) as f32 * ROW_H - CONTENT.h, "with the row that says so");
+        assert_eq!(
+            max_scroll(&s),
+            (s.history.jobs.len() + 1) as f32 * ROW_H - content().h,
+            "with the row that says so"
+        );
     }
 
     #[test]

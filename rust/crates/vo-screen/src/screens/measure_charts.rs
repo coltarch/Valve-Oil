@@ -15,7 +15,7 @@ use std::rc::Rc;
 const LEFT: f32 = 32.0;
 const ABOVE: f32 = 20.0;
 const BELOW: f32 = 34.0;
-const SMALL: f32 = 11.0;
+const SMALL: f32 = 12.5;
 
 /// Round steps for an axis from 0 to `top`, about `count` of them.
 fn ticks(top: f64, count: f64) -> Vec<f64> {
@@ -237,7 +237,7 @@ pub fn pills(ui: &mut Ui<Action>, (mut x, y): (f32, f32), w: f32, facts: &[(Stri
     let t = ui.theme;
     let end = x + w;
     for (text, curve) in facts {
-        let style = TextStyle::new(12.0, SEMIBOLD);
+        let style = TextStyle::new(13.5, SEMIBOLD);
         let wide = 20.0 + ui.measure(text, &style);
         if x + wide > end {
             break;
@@ -246,7 +246,7 @@ pub fn pills(ui: &mut Ui<Action>, (mut x, y): (f32, f32), w: f32, facts: &[(Stri
         let (fill, ink) = if *curve { (t.accent_tint, t.accent_ink) } else { (t.inset, t.ink_2) };
         let ring = (!curve).then(|| Ring::inset(t.line, 1.0));
         ui.push(Step::Box { r, radius: r.h / 2.0, fill, ring });
-        widgets::text(ui, x + 10.0, r.center_y() - lh(12.0) / 2.0, lh(12.0), text, style, ink);
+        widgets::text(ui, x + 10.0, r.center_y() - lh(13.5) / 2.0, lh(13.5), text, style, ink);
         x = r.right() + 6.0;
     }
 }

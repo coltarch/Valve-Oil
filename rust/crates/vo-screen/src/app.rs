@@ -2111,7 +2111,7 @@ mod tests {
 
     fn thumb() -> Decoded {
         let img = || crate::gfx::image::Image::from_bgra(1, 1, 1, vec![0, 0, 0, 255]);
-        Decoded { image: img(), faded: img(), part: (0.0, 1.0) }
+        Decoded { image: img(), faded: img(), small: img(), small_faded: img(), part: (0.0, 1.0) }
     }
 
     fn metadata_asked(app: &App) -> usize {
