@@ -41,7 +41,9 @@
 # Slots never moved: the slot the Box feeds, slot_sync,
 # last_load_slot, the slot at the hub, a slot with filament past its slot
 # (saved 1, 2, or -2), a slot geared to the extruder, and a slot another Valve
-# Oil module has the motor of. Eject stops for a Box flow or tool change and
+# Oil module has the motor of. A grab goes by slot_sync and last_load_slot only
+# while the toolhead or hub sensor sees filament, since both still name a slot
+# that ran out. Eject stops for a Box flow or tool change and
 # carries on once it's done, so a flow waits about 3 s at most for this
 # module's moves.
 #
@@ -693,7 +695,11 @@ class BoxSpareSlots:
     def _grab_refusal(self, slot):
         if not self._inlet(slot):
             return "its inlet is clear"
-        if slot in self._held_slots():
+        # The saved slot outlives a spool that ran out, so it counts only while
+        # the toolhead or the hub sensor sees filament.
+        engine = self.printer.lookup_object("vo_box_motion").engine
+        if slot == self._fed_slot() or slot in self._held_slots() and (
+                engine.toolhead_filament() or engine.hub_filament()):
             return "its filament is loaded or at the hub"
         state = self._variables().get("slot%d" % slot)
         if state in (PARKED, LOADED, LOAD_FAILED):
