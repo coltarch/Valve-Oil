@@ -1,5 +1,5 @@
 """Filament inserted into a Box slot during a print and between prints, and a slot the print doesn't use ejected while
-it prints, through Valve Oil's vo_box_spare_slots and vo_box_motion's inlet handler, with QIDI's stand-ins."""
+it prints, through Valve Oil's vo_box_spare_slots and vo_box_motion's inlet handler, with QIDI's own modules."""
 from __future__ import annotations
 
 from installer.tests.gcode_flow import checks, hardware
@@ -23,8 +23,9 @@ def box(**overrides):
 
 def vo_moves(printer, slot):
     """The moves Valve Oil queued on the slot's motor: (start, end, mm)."""
-    motor = printer.vendor.steppers[slot].stepper
-    return [(move.start, move.end, move.distance) for trapq in motor.trapqs[1:] for move in trapq.moves]
+    qidi = printer.vendor.steppers[slot]
+    return [(move.start, move.end, move.distance) for trapq in qidi.stepper.trapqs if trapq is not qidi.trapq
+            for move in trapq.moves]
 
 
 def travel(printer, slot):
@@ -78,7 +79,7 @@ class SpareSlotTests(checks.FlowTestCase):
                 self.assertEqual(printer.vendor.rfid_reads, [])
                 self.assertEqual(printer.variables().get("runout_1", 0), 0)
                 self.assertEqual(printer.status("vo_box_spare_slots")["moving"], [])
-                self.assertFalse(printer.vendor.steppers["slot1"].enabled)
+                self.assertFalse(printer.vendor.powered("slot1"))
                 checks.assert_no_errors(self, printer)
 
     def test_inserts_between_prints_grab_at_once_a_little_apart(self):
@@ -114,7 +115,7 @@ class SpareSlotTests(checks.FlowTestCase):
                 for slot in ("slot1", "slot2"):
                     self.assertAlmostEqual(travel(printer, slot), GRAB)
                     self.assertEqual(printer.variables()[slot], 3)
-                    self.assertFalse(printer.vendor.steppers[slot].enabled)
+                    self.assertFalse(printer.vendor.powered(slot))
                 self.assertEqual(printer.vendor.slot_loads, [])
                 self.assertEqual(printer.vendor.rfid_reads, [])
                 checks.assert_no_errors(self, printer)
@@ -156,7 +157,7 @@ class SpareSlotTests(checks.FlowTestCase):
                 self.assertEqual(printer.variables()["slot1"], 0)
                 self.assertEqual(printer.variables().get("runout_1", 0), 0)
                 self.assertTrue(printer.vendor.steppers["slot1"].slot_not_unload)
-                self.assertFalse(printer.vendor.steppers["slot1"].enabled)
+                self.assertFalse(printer.vendor.powered("slot1"))
                 self.assertIn("Box slot 1B ejected.", "\n".join(printer.responses.lines))
                 self.assertEqual(travel(printer, "slot0"), 0.)
                 self.assertEqual(printer.responses.errors, ["!! " + refusals[0][1]])

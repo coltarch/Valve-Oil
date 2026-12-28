@@ -78,7 +78,7 @@ class SlicerFilamentChangeTests(checks.FlowTestCase):
                             box = printer.vendor.hardware
                             self.assertTrue(box.commands("mcb_auto_start"))
                             self.assertEqual(box.mcus[0].feed.slot, case.armed)
-                            self.assertFalse(any(s.extruder_stepper.synced for s in printer.vendor.steppers.values()))
+                            self.assertFalse(any(map(printer.vendor.hardware.geared, printer.vendor.steppers)))
                         if case.pauses:
                             self.assertTrue(printer.status("pause_resume")["is_paused"])
                             self.assertEqual(printer.status("print_stats")["state"], "paused")
@@ -243,8 +243,7 @@ class HumidBoxFilamentChangeTests(checks.FlowTestCase):
             with self.subTest(printer=printer_id):
                 box = BoxSetup(boxes=1, enable_box=1, tools={0: "slot0", 1: "slot1"}, loaded_slot="slot0",
                                current_tool=0)
-                # QIDI's filament list has PETG Basic as ID 39, which earlier firmware saves for the slot.
-                printer = FlowPrinter(printer_id, box=box, variables={"filament_slot1": 39})
+                printer = FlowPrinter(printer_id, box=box, variables={"filament_slot1": "QFG00"})
                 printer.objects["aht20_f heater_box1"] = hardware.StatusOnly({"humidity": 55., "temperature": 30.})
                 job = slicer.print_with_change("orca", printer_id, filaments=filaments, current=0, following=1)
                 printer.start_print(job.text)
@@ -255,7 +254,7 @@ class HumidBoxFilamentChangeTests(checks.FlowTestCase):
                 first = printer.moves_from_line(job.change_line)
                 checks.assert_purges_only_at_the_chute(
                     self, printer, first, printer.moves_from_line(job.change_line + job.change_lines))
-                self.assertTrue(any("Box 1 is at 55 % humidity with PETG Basic (PETG) in 1B" in line
+                self.assertTrue(any("Box 1 is at 55 % humidity with QIDI PETG Basic (PETG) in 1B" in line
                                     for line in printer.responses.lines))
                 warnings = printer.status("vo_printer_warnings")["warnings"]
                 self.assertIn("box_humidity_box1", [warning["id"] for warning in warnings])

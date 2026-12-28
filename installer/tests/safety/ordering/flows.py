@@ -4,8 +4,8 @@ A flow is a list of steps, each something an operator or a print does: send a co
 sensor, wait. Each flow names the start states it begins from and the printers it runs on. A start state builds the
 FlowPrinter: the Box as it is, the filament at the toolhead or not, where the toolhead is, and what ran before.
 
-Stand-ins carry everything about QIDI's side (installer/tests/gcode_flow/qidi.py), so a flow runs only what they
-model; a step that reaches vendor code without a stand-in raises HarnessGap and is reported as a gap.
+QIDI's own compiled Box modules run on simulated hardware (installer/tests/gcode_flow/qidi.py and box_hardware.py), so
+a flow runs only what that hardware models; a step that needs more raises HarnessGap and is reported as a gap.
 """
 from __future__ import annotations
 
@@ -354,14 +354,15 @@ def _auto_continue_steps(run):
 
 def _hub_runout_steps(run):
     """Issue #722: the running slot's filament clears its inlet and the hub mid-print with QIDI's auto reload on, and the print
-    goes on for more than the 650 mm QIDI's watch waits for before it sends AUTO_RELOAD_FUNC."""
+    goes on for more than the 650 mm QIDI's watch waits for before it sends AUTO_RELOAD_FUNC. The watch reads how far
+    the extruder has turned, once a second, not how far the queued moves go, so the print waits for them and moves on."""
     def clear(gcmd):
         # The spool's end passes the slot's inlet, then the hub.
         run.printer.vendor.inlets.discard("slot0")
         run.printer.vendor.hub_slot = None
     run.printer.gcode.register_command("_ORDERING_HUB_CLEARS", clear)
     text = "\n".join(["G1 X140 Y150 F12000", "G1 Z2 F600", "M83", "G1 X150 Y150 E0.5 F3000", "_ORDERING_HUB_CLEARS"]
-                     + ["G1 E40 F3000"] * 18)
+                     + ["G1 E40 F3000"] * 18 + ["M400", "G4 P2000", "G1 X155 Y150 E0.5 F3000"])
     return [("start position", _ready_to_print), print_text("print whose slot clears the hub",
                                                             _ended(run.printer_id, text))]
 

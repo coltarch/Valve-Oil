@@ -59,7 +59,7 @@ CHECKS = (
     Check("core-tests", (PY, "scripts/run_installer_core_tests.py"),
           paths=("installer/", "klipper/", "chelper/", "config/", "orcaslicer_gcode/", "qidistudio_gcode/",
                  "openspec/contracts/", "scripts/box_trace/", "scripts/xy_lag_trace/", "scripts/check_gcode_paths.py",
-                 "scripts/run_installer_core_tests.py",
+                 "scripts/run_installer_core_tests.py", "scripts/printer_python.py",
                  # The safety check itself (scripts/check_safety.py) is the maintainer's to run by hand, never here; its
                  # unit tests (installer/tests/safety/) run with the core tests.
                  "scripts/check_safety.py",

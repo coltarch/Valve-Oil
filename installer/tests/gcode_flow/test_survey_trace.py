@@ -1,13 +1,13 @@
 """The printer survey's tracer (scripts/printer_survey/vo_survey_trace.py) on a printer running a Box flow: it
 logs commands nested under what ran them, QIDI's calls, positions, and status changes, and changes nothing the
-printer does. The harness's QIDI stand-ins stand for QIDI's compiled modules."""
+printer does."""
 from __future__ import annotations
 
 import types
 from unittest.mock import patch
 
-from installer.tests.gcode_flow import checks
-from installer.tests.gcode_flow.printer import FlowPrinter
+from installer.tests.gcode_flow import checks, qidi_modules
+from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup, write_saved_variables
 from installer.tests.gcode_flow.test_box_inserts import assert_no_stock_errors, uninstalled_printer
 from installer.tests.helpers import temp_path
@@ -19,8 +19,9 @@ LOADED = dict(boxes=1, enable_box=1, tools={0: "slot0"}, loaded_slot="slot0", cu
 class SurveyTraceTests(checks.FlowTestCase):
     def setUp(self):
         super().setUp()
-        # The stand-ins' module plays QIDI's compiled modules.
-        patcher = patch.object(tracer, "VENDOR_PY_MODULES", tracer.VENDOR_PY_MODULES + ("qidi",))
+        # Where the survey puts the tracer, beside QIDI's modules.
+        extras = qidi_modules.Modules(FIRMWARE["max4"]).path
+        patcher = patch.object(tracer, "__file__", str(extras / "vo_survey_trace.py"))
         patcher.start()
         self.addCleanup(patcher.stop)
 

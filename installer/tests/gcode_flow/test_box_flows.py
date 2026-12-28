@@ -443,8 +443,7 @@ class BoxFlowTests(checks.FlowTestCase):
                 # still at the hub.
                 self.assertEqual(printer.vendor.hub_slot, "slot0")
                 self.assert_paused_at(printer, "BOX_UNLOAD")
-                stepper = printer.vendor.steppers["slot0"]
-                self.assertFalse(printer.lookup_object("vo_box_motion").motion.geared(0) or stepper.enabled)
+                self.assertFalse(printer.lookup_object("vo_box_motion").motion.geared(0) or printer.vendor.powered("slot0"))
                 self.assertEqual(printer.status("extruder")["target"], 240.)
 
                 printer.command("FLOW_STOP")

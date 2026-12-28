@@ -2,7 +2,7 @@
 
 The flows here run steps the tests give the engine, so what is tested is the engine: its published task, a failed or
 raising step pausing the flow, FLOW_RETRY, FLOW_STOP with and without a print, Klipper shutting down, the flow choice
-against QIDI's decision table as installer/tests/gcode_flow/qidi.py records it, and which of QIDI's commands and
+against the decision table in each printer's own QIDI module, and which of QIDI's commands and
 triggers Valve Oil takes."""
 from __future__ import annotations
 
@@ -11,11 +11,13 @@ import itertools
 import types
 import unittest
 
-from installer.tests.gcode_flow import qidi
+from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
+from installer.tests.gcode_flow.qidi import BoxSetup
 from installer.tests.klipper.test_box_motion import MODULE, GCode, Printer
 from installer.tests.klipper_fakes import CommandError
 
 QDE_LOAD = "QDE_004_006"
+PRINTERS = (*FIRMWARE, "q2")
 
 
 class EngineGCode(GCode):
@@ -389,40 +391,39 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(box.get_status()["task"], MODULE.IDLE_TASK)
 
 
-class Vendor:
-    """What QIDI's BoxAdapterV1.flow_decision_func reads, for qidi.py's stand-in of it."""
-
-    def __init__(self, toolhead, hub, loaded):
-        self.hub_slot = "slot0" if hub else None
-        self._toolhead = toolhead
-        self._variables = {} if loaded is None else {"last_load_slot": loaded}
-        self.controller_0702 = False
-        self.controller = types.SimpleNamespace(task_queue_manager=types.SimpleNamespace(
-            clear_flow_parameters=lambda: None, current_flow_temp=None))
-
-    def toolhead_detects(self):
-        return self._toolhead
-
-    def variables(self):
-        return self._variables
-
-
 class FlowChoiceTests(unittest.TestCase):
     def test_flow_choice_follows_qidis_decision_table(self):
-        for action, slot, toolhead, hub, loaded in itertools.product(
-                ("LOAD", "UNLOAD", "EJECT"), (0, 1, 16), (False, True), (False, True),
-                (None, "slot0", "slot1", "slot16")):
-            if slot == 16 and action != "LOAD":
-                continue
-            with self.subTest(action=action, slot=slot, toolhead=toolhead, hub=hub, loaded=loaded):
-                adapter = qidi.BoxAdapterV1(Vendor(toolhead, hub, loaded), None)
-                expected = adapter.flow_decision_func(action, "slot%d" % (slot,))
-                number = MODULE.slot_number(loaded)
-                self.assertEqual(MODULE.flow_for(action, slot, toolhead, hub,
-                                                 MODULE.EXTERNAL_SLOT if number is None else number), expected)
+        for printer_id in PRINTERS:
+            printer = FlowPrinter(printer_id, box=BoxSetup(boxes=1, enable_box=1))
+            adapter = printer.vendor.controller.box_adapter
+            sensor = printer.lookup_object("filament_switch_sensor filament_switch_sensor").runout_helper
+            variables = printer.lookup_object("save_variables").allVariables
+            for action, slot, toolhead, hub, loaded in itertools.product(
+                    ("LOAD", "UNLOAD", "EJECT"), (0, 1, 16), (False, True), (False, True),
+                    (None, "slot0", "slot1", "slot16")):
+                if slot == 16 and action != "LOAD":
+                    continue
+                with self.subTest(printer=printer_id, action=action, slot=slot, toolhead=toolhead, hub=hub,
+                                  loaded=loaded):
+                    sensor.filament_present = toolhead
+                    printer.vendor.box_extras.b_endstop_state = int(not hub)
+                    variables.pop("last_load_slot", None)
+                    if loaded is not None:
+                        variables["last_load_slot"] = loaded
+                    number = MODULE.slot_number(loaded)
+                    self.assertEqual(MODULE.flow_for(action, slot, toolhead, hub,
+                                                     MODULE.EXTERNAL_SLOT if number is None else number),
+                                     adapter.flow_decision_func(action, slot))
 
     def test_every_flow_has_qidis_steps(self):
-        self.assertEqual({flow: list(found) for flow, found in MODULE.FLOW_MAP.items()}, qidi.FLOW_MAP)
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup(boxes=1, enable_box=1))
+                # The Smart 5's flows have no EXT_BITE, whose filament its EXT_LOAD waits for instead.
+                left_out = ("EXT_BITE",) if printer_id == "smart5" else ()
+                self.assertEqual({flow: [step for step in found if step not in left_out]
+                                  for flow, found in MODULE.FLOW_MAP.items()},
+                                 printer.vendor.controller.task_queue_manager.FLOW_MAP)
 
     def test_where_qidi_has_no_flow_for_stranded_filament_valve_oil_pulls_it_back_first(self):
         printer, box = start()

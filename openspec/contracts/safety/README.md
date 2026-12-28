@@ -26,7 +26,7 @@ The code owner reviews every change to these files.
 - **Regressions.** Bugs that shipped are put back one at a time from `installer/tests/safety/regressions/`, and each must fail its property. A rank-1 regression must also hold its property without its patch.
 - **Coverage.** An installer call site no scenario reaches fails unless `unreached.yaml` lists it. A command with no stand-in fails. A Klipper background actor without a `# vo-actor:` line fails `scripts/check_actors.py`.
 
-A pass holds only as far as the stand-ins match QIDI's code and the printer's hardware. Each property names the stand-ins it rests on. A pass never means safe on hardware.
+The checks run QIDI's compiled Klipper modules, so they need Docker or arm64 Linux with Python 3.9 (`scripts/printer_python.py`). A pass holds only as far as the stand-ins match the printer's hardware and the rest of QIDI's software. Each property names the stand-ins it rests on. A pass never means safe on hardware.
 
 ## Operator commands
 
@@ -42,7 +42,7 @@ Each failure prints a replay id. `python3 scripts/check_safety.py --replay <id>`
 ## Not covered
 
 - Host stalls and timing, such as a slow main loop, a late MCU reply, or a full Box move queue.
-- QIDI behavior the stand-ins get wrong. The real-module harness that checks them needs QIDI's binaries and stays off CI.
+- Hardware behavior the simulated Box and printer get wrong (`installer/tests/gcode_flow/box_hardware.py` and `hardware.py`).
 - QIDI's Klipper, which runs only before an install and after uninstall. The checks run Valve Oil's Klipper.
 - The Rust services' own file writes, which are atomic and flushed and are reviewed in each change.
 - The resonance sweep, Shake&Tune, chopper tuning, and phase correction. They measure through the accelerometer or the closed-loop drivers' encoders, which the harness has no stand-ins for, so the ordering check doesn't run them.
