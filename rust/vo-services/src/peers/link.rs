@@ -8,6 +8,7 @@
 //! | `members` | the list of printers, compared and joined on both |
 //! | `changes` | a page of a kind's changes ([`super::carry`]) |
 //! | `unpair` | a removal, told at once to the printer it is about |
+//! | `queue...` | the prints queued on a printer, and taking one ([`super::queue`]) |
 //! | `here` | nothing but whether the printer is at an address |
 //!
 //! An answer that opens with the pair's key is what shows that the right printer is at an address. A printer goes to
@@ -29,6 +30,7 @@ use super::carry::Mark;
 use super::gossip::Topic;
 use super::group::{self, Entry, Merged};
 use super::meet::{self, Asking};
+use super::queue;
 use super::release::Answered;
 use super::seal::{self, hex, unhex, Head, Id, Incoming, Outgoing, Secret, Use, HEAD};
 use super::upkeep::Job;
@@ -72,6 +74,8 @@ pub struct Told {
     pub state: Option<&'static str>,
     pub progress: Option<f64>,
     pub color: Option<String>,
+    /// How many prints its queue has, as [`queue::brief`] makes it, or null.
+    pub queue: Value,
     pub heads: BTreeMap<Kind, Mark>,
     pub alerts: Vec<Value>,
 }
@@ -95,6 +99,7 @@ impl Told {
                     .find(|known| state == Some(known));
                 self.progress = value["progress"].as_f64().map(|progress| progress.clamp(0.0, 1.0));
                 self.color = value["color"].as_str().and_then(own::color_from);
+                self.queue = queue::told(&value["queue"]);
             }
             Topic::Logs => self.heads = heads(value),
             Topic::Alerts => {
@@ -554,11 +559,11 @@ impl Service {
         kept.is_ok()
     }
 
-    /// Ask a printer for a release, whose answer is read as it comes.
-    pub fn request_release(&self, id: Id, body: &Value, wait: Duration) -> Option<Answered> {
+    /// Ask a printer for a release or a file, whose answer is read as it comes.
+    pub fn request_stream(&self, id: Id, purpose: Use, path: &str, body: &Value, wait: Duration) -> Option<Answered> {
         let address = self.address(id)?;
-        let post = |sealed: &[u8]| self.web.stream(address, "release", sealed, wait);
-        let (body, secret, to, salt) = self.send(id, Use::Release, body, post).ok()?;
+        let post = |sealed: &[u8]| self.web.stream(address, path, sealed, wait);
+        let (body, secret, to, salt) = self.send(id, purpose, body, post).ok()?;
         Some(Answered {
             body,
             secret,
@@ -806,6 +811,14 @@ impl Service {
         }
     }
 
+    /// `POST /peer/v1/file`.
+    pub fn file_asked(&self, request: &mut Request) -> Reply {
+        match self.open(request, Use::File, 4096) {
+            Ok((secret, head, value)) => self.send_file(&secret, &head, &value),
+            Err(reply) => reply,
+        }
+    }
+
     fn answer(&self, from: Id, value: &Value) -> Result<Value, String> {
         match value["call"].as_str() {
             Some("gossip") => Ok(json!({"packets": self.gossip_from(from, &value["packets"])})),
@@ -837,6 +850,9 @@ impl Service {
                 Ok(json!({}))
             }
             Some("here") => Ok(json!({})),
+            Some("queue" | "queue_picture" | "queue_take" | "queue_commit" | "queue_end") => {
+                Ok(self.answer_queue(from, value))
+            }
             _ => Ok(json!({"unknown": true})),
         }
     }
@@ -875,10 +891,20 @@ impl Service {
                 .map(|answer| answer.to_string().into_bytes())
                 .ok_or(refused(403, Vec::new()));
         }
-        assert_eq!(path, "message");
+        let purpose = if path == "file" { Use::File } else { Use::Message };
+        assert!(matches!(path, "message" | "file"));
         let head = Head::read(body).ok_or(refused(403, Vec::new()))?;
         let secrets = self.secrets(&head).map_err(|_| refused(403, Vec::new()))?;
-        match self.open_held(Use::Message, head, &secrets, &body[HEAD..], Some(from)) {
+        match self.open_held(purpose, head, &secrets, &body[HEAD..], Some(from)) {
+            Ok((secret, head, value)) if purpose == Use::File => {
+                let (mut answer, body) = self.give_file(&secret, &head, &value);
+                if let Some((mut body, length)) = body {
+                    let start = answer.len() as u64;
+                    let _ = std::io::Read::read_to_end(&mut body, &mut answer);
+                    assert_eq!(answer.len() as u64, start + length);
+                }
+                Ok(answer)
+            }
             Ok((secret, head, value)) => self
                 .answer_sealed(&secret, &head, &value)
                 .map_err(|why| refused(500, why.into_bytes())),

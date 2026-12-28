@@ -83,7 +83,7 @@ impl Resolver for Literal {
 }
 
 /// The start of an answer in 200, whose rest is read as it comes.
-pub struct Body(Box<dyn Read + Send + Sync>);
+pub struct Body(pub Box<dyn Read + Send + Sync>);
 
 impl Read for Body {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -105,6 +105,7 @@ pub trait Net: Send + Sync {
     fn address(&self) -> Ipv4Addr;
     fn seed(&self) -> u64;
     fn post(&self, to: Ipv4Addr, path: &str, body: &[u8]) -> Result<Vec<u8>, Error>;
+    fn stream(&self, to: Ipv4Addr, path: &str, body: &[u8]) -> Result<Body, Error>;
 }
 
 impl Web {
@@ -166,6 +167,10 @@ impl Web {
     /// POST `body` to `path` of another printer, and read the answer as it comes. `wait` is for the answer's start and
     /// then for each part of it.
     pub fn stream(&self, address: Ipv4Addr, path: &str, body: &[u8], wait: Duration) -> Result<Body, Error> {
+        #[cfg(test)]
+        if let Some(net) = &self.net {
+            return net.stream(address, path, body);
+        }
         let answer = self
             .agent
             .post(url(address, path)?)

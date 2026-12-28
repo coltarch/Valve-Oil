@@ -3,6 +3,7 @@
 // Two printers can be asked. Settings, the questions, and the alerts are the shown printer's own. The menu is always the
 // first printer's, the one whose address is in the browser, whichever is shown, as only it can lead to the others. At a
 // printer's own address the two are one connection.
+import { useEffect, useMemo, useState } from 'react'
 import { createStore, useStore, type Store } from '../lib/store'
 import { leaveFor, local, pageOrigin, printerBase, readLocal, saveLocal, session, throughId } from '../lib/page'
 import { record, strings } from '../lib/json'
@@ -10,6 +11,8 @@ import { serviceRequest, statusLine, type ServiceRequestOptions } from '../lib/s
 import { socketUrl } from '../lib/socket-url'
 import { t } from '../i18n'
 import { client, serviceOrigin } from './printer'
+import { parseOtherQueues, type OtherPrint, type OtherQueue } from './other-queues'
+import type { PrintSources } from './print-sources'
 import { parseAlert, parsePeers, parseQuestions, type Answer, type Named, type PairedPrinter, type Peers, type PrinterAlert, type QuestionKind, type ShareKind } from './peers-model'
 
 const API = '/vo-peers/api/v1'
@@ -244,7 +247,7 @@ export function startPeers() {
 /** The shown printer's own paired printers, questions, and switches, or null while they aren't known. */
 export const usePeers = () => useStore(own.store, (s) => s.peers)
 
-export type MenuPrinter = Omit<PairedPrinter, 'updateNeeded'>
+export type MenuPrinter = Omit<PairedPrinter, 'updateNeeded' | 'queue'>
 /** Asks the shown printer again, after a page said that it didn't answer. */
 export const checkPeers = () => own.check()
 export const usePeersAway = () => useStore(own.store, (s) => s.away)
@@ -353,3 +356,48 @@ export const setShare = (kind: ShareKind, on: boolean) => change('/share', 'PATC
 export const readQuestions = async (kind: QuestionKind) => parseQuestions(await request(ownBase(), `/questions/${kind}`))
 export const answerQuestions = (kind: QuestionKind, answers: Answer[]) => change(`/questions/${kind}`, 'POST', { answers })
 
+// ---- prints queued on other printers of this model, for the shown one to take ----
+
+const NO_PRINTERS: PairedPrinter[] = []
+const READ_AGAIN_MS = 5000
+
+/**
+ * The other printers' queued prints, while `free` says that a print could start here. They are read when a page shows
+ * them and again when one of the queues changes.
+ */
+export function useOtherQueues(free: boolean): OtherQueue[] {
+  const all = useStore(own.store, (s) => s.peers?.printers ?? NO_PRINTERS)
+  const printers = useMemo(() => (free ? all.filter((p) => p.online && p.queue && p.queue.count > 0) : NO_PRINTERS), [free, all])
+  const revs = printers.map((p) => `${p.id} ${p.queue?.rev}`).join()
+  const [prints, setPrints] = useState<Record<string, OtherPrint[]>>({})
+  useEffect(() => {
+    if (!revs) return
+    const stop = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const read = async () => {
+      try {
+        const next = parseOtherQueues(await request(ownBase(), '/queue', { signal: stop.signal }))
+        if (!stop.signal.aborted) setPrints(next)
+      } catch {
+        if (!stop.signal.aborted) timer = setTimeout(read, READ_AGAIN_MS)
+      }
+    }
+    void read()
+    return () => {
+      stop.abort()
+      clearTimeout(timer)
+    }
+  }, [revs])
+  return useMemo(() => printers.flatMap((printer) => (prints[printer.id]?.length ? [{ printer, prints: prints[printer.id] }] : [])), [printers, prints])
+}
+
+export const otherPicture = (printer: string, print: OtherPrint) => (print.picture ? `${ownBase()}${API}/queue/${encodeURIComponent(printer)}/${encodeURIComponent(print.id)}/picture` : null)
+
+/** The print on its way here from another printer, or why it didn't start. */
+export const useTake = () => useStore(own.store, (s) => s.peers?.take ?? null)
+
+/** Brings another printer's print here and starts it. `plate` is the queue's word as the operator said that the plate is clear. */
+export const takePrint = (printer: string, { id, file }: Pick<OtherPrint, 'id' | 'file'>, { slots, mesh, polarCooler, plate }: { slots: PrintSources; mesh: string | null; polarCooler: boolean | null; plate: string }) =>
+  change('/queue/take', 'POST', { printer, id, file, slots, mesh_profile: mesh, polar_cooler: polarCooler == null ? null : polarCooler ? 1 : 0, plate })
+export const cancelTake = () => change('/queue/cancel', 'POST')
+export const dismissTake = () => change('/queue/dismiss', 'POST')

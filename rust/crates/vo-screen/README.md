@@ -82,15 +82,24 @@ again with it. Measure and fit text in the language it is drawn in, and add a
 in that language. Every fixture's layout test runs in all five.
 
 The print queue's wording isn't in those tables. `src/data/queue_text.rs` reads it from VO UI's own messages,
-`ui/src/i18n/locales/<language>/queue.json`, so both say the same.
+`ui/src/i18n/locales/<language>/queue.json`, so both say the same. `src/data/history_text.rs` reads the History tab's from
+`history.json`, and the slicer data's names from `files.json`.
+
+Prints' tabs are Files, Folders, Queue, History, Share, and USB, in that order (`screens::files::title`). Queue shows on a
+printer that keeps one, Share while a share is set up and the printer is free, and USB while a drive is in. They have to
+fit beside Sort and the grid/list switch in every language, also while Stop shows, so they stand closer, then get smaller,
+and last one button takes the switch's place.
 
 Memory has the least room of the budget. A screen drops what it holds when the operator leaves it, and two seconds
 after a screen is left, `panel::memory::trim_program` drops the program's pages the new screen doesn't run, which the
 other services' code and the start-up warm-up would otherwise keep counted. Files drops its pictures and a big
-folder's listing. It keeps what saves Moonraker work on the next visit and costs little to hold, which is the print
+folder's listing. History reads 25 prints at a time as it scrolls, keeps about 300 B of each, and drops them all with the
+tab. Files keeps what saves Moonraker work on the next visit and costs little to hold, which is the print
 history (kept current by Moonraker's history notices), each file's slicer time for sorting by time (kept until
 `notify_filelist_changed` names the file or its modified time changes), the metadata of the files on the screen, a
-listing of up to 300 files and folders, and the queued files' metadata, with the few pictures Home shows of them.
+listing of up to 300 files and folders, and the queued files' metadata, with the few pictures Home shows of them. Prints
+queued on paired printers (`src/data/other_queues.rs`) are held only while Home, the Queue tab, or their print options show
+them, with only the pictures on the screen.
 
 ## Measuring on a printer
 

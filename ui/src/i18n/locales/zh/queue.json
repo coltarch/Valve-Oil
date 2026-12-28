@@ -73,5 +73,27 @@
     "use": "用作备用",
     "put_in": "将 {{type}} 料盘放入空槽位后，会显示在此处。"
   },
-  "schedule_joins": "另一个打印先开始了，因此它将于 {{time}} 加入队列。"
+  "schedule_joins": "另一个打印先开始了，因此它将于 {{time}} 加入队列。",
+  "other": {
+    "print_here": "在此打印",
+    "waiting": "{{name}} 上等待中",
+    "going": "正在转到 {{name}}",
+    "take_back": "收回",
+    "from": "来自 {{name}}",
+    "clear_print": "热床已清空，在此打印",
+    "asking": "正在询问 {{name}}",
+    "copying": "正在从 {{name}} 复制",
+    "starting": "正在开始打印",
+    "failed": "{{file}} 未打印",
+    "reason": {
+      "taken": "它已在 {{name}} 上被取走、开始或移除。",
+      "taken_back": "它已在 {{name}} 上被收回。",
+      "away": "{{name}} 已停止响应。",
+      "changed": "{{name}} 上的文件在加入队列后有改动。",
+      "full": "此打印机没有足够的可用空间存放该文件。",
+      "busy": "另一个打印已先在此开始。",
+      "stopped": "打印开始前已停止。",
+      "refused": "Klipper 未开始打印。"
+    }
+  }
 }

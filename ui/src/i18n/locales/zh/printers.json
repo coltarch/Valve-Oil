@@ -49,7 +49,8 @@
     "presets": "温度预设",
     "notifications": "通知服务",
     "alerts": "提醒",
-    "downloads": "更新下载"
+    "downloads": "更新下载",
+    "queue": "打印队列"
   },
   "settings": {
     "none": "未找到其他 Valve Oil 打印机。",

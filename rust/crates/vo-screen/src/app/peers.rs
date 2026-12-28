@@ -3,9 +3,12 @@
 //! says everything that changes over its WebSocket, so an answer to a request says only whether it was taken.
 
 use super::{App, Event};
+use crate::data::files::decode_png;
 use crate::data::i18n::{text, Language};
+use crate::data::other_queues::{self, OtherQueue, Picture};
 use crate::data::peers::{self, Answer, Kind, Peers, Question};
 use crate::data::status_service;
+use crate::gfx::image::{image_id, Image};
 use crate::panel::touch::Gesture;
 use crate::screens::peers::{shown, Act, Choice, Local, Page, Same, UNAVAILABLE};
 use crate::screens::settings::{Act as SettingsAct, Edit, Editing, Pane};
@@ -33,6 +36,10 @@ pub enum Call {
     /// Not now. The offer is gone here whatever the service says.
     Dismiss,
     Switch(Kind, bool),
+    /// Take a print from another printer's queue.
+    Take,
+    /// Stop taking one, or close why it failed.
+    TakeEnd,
 }
 
 pub enum Reply {
@@ -41,6 +48,10 @@ pub enum Reply {
     Questions(u64, Result<Vec<(Kind, Value)>, String>),
     /// Whether each kind's answers were taken.
     Answers(Vec<(Kind, Result<Value, String>)>),
+    /// The other printers' queues, by the read they answer.
+    Queues(u64, Result<Vec<OtherQueue>, String>),
+    /// A picture of a print in one, or None without one.
+    Picture(Picture, Option<Image>),
 }
 
 #[derive(Default)]
@@ -51,7 +62,7 @@ pub(super) struct Work {
     run: u64,
     /// The last call's route and body.
     #[cfg(test)]
-    sent: Option<(String, Value)>,
+    pub(super) sent: Option<(String, Value)>,
 }
 
 /// Follows the service on a thread of its own for as long as the screen runs.
@@ -76,11 +87,25 @@ fn request(method: &str, route: &str, body: Option<Value>) -> Result<Value, Stri
     Err(said("message").or_else(|| said("error")).unwrap_or_else(|| format!("HTTP {}", answer.status)))
 }
 
+/// The other printers' queues.
+pub(super) fn fetch(route: &str) -> Result<Vec<OtherQueue>, String> {
+    request("GET", route, None).map(|answer| other_queues::parse(&answer))
+}
+
+/// A queued print's picture, decoded.
+pub(super) fn picture(key: &Picture) -> Option<Image> {
+    let (printer, id, size) = key;
+    let address = vo_common::net::local(peers::ADDRESS);
+    let route = format!("v1/queue/{printer}/{id}/picture");
+    let png = status_service::bytes(&address, "peers", TIMEOUT, &route).ok()??;
+    decode_png(&png, image_id(&(key, png.len())), *size)
+}
+
 impl App {
     /// Runs `ask` off the drawing thread. Without a thread the reply says the service can't be reached.
-    fn peers_thread(&mut self, ask: impl FnOnce() -> Reply + Send + 'static, failed: Reply) {
+    pub(super) fn peers_thread(&mut self, ask: impl FnOnce() -> Reply + Send + 'static, failed: Reply) {
         let tx = self.tx.clone();
-        let started = std::thread::Builder::new().name("peers-call".into()).stack_size(128 * 1024).spawn(move || {
+        let started = std::thread::Builder::new().name("peers-call".into()).stack_size(256 * 1024).spawn(move || {
             let _ = tx.send(Event::PeersReply(ask()));
         });
         if started.is_err() {
@@ -88,7 +113,7 @@ impl App {
         }
     }
 
-    fn peers_call(&mut self, call: Call, method: &'static str, route: String, body: Value) {
+    pub(super) fn peers_call(&mut self, call: Call, method: &'static str, route: String, body: Value) {
         if matches!(call, Call::Pair | Call::Address | Call::Answer) {
             self.state.peers_sending = true;
         }
@@ -121,6 +146,9 @@ impl App {
         }
         let was = shown(&self.state, &self.view);
         let old = std::mem::replace(&mut self.state.peers, new);
+        self.take_changed(old.as_ref().and_then(|peers| peers.take.clone()));
+        // What the others are doing, and that their queues changed.
+        self.dirty |= screens::other_queues::shows(&self.state, &self.view);
         let new = self.state.peers.as_ref();
         let pairing = |p: Option<&Peers>| p.and_then(|p| p.pairing.clone());
         let names = |p: Option<&Peers>| {
@@ -414,6 +442,11 @@ impl App {
                 let refused = result.err().map(|why| self.peers_why(why));
                 match (&call, refused) {
                     (Call::Dismiss, _) => {}
+                    (Call::Take, Some(why)) => self.take_refused(why),
+                    (Call::TakeEnd, Some(why)) => {
+                        self.view.queue.take_sent = false;
+                        self.toast(Toast::error(why, Instant::now()));
+                    }
                     (Call::Switch(kind, on), refused) => {
                         // Set again meanwhile: that one's answer counts.
                         if !self.peers.switches.contains(&(*kind, *on)) {
@@ -456,6 +489,8 @@ impl App {
                     Err(_) => {}
                 }
             }
+            Reply::Queues(run, queues) => self.others_read(run, queues),
+            Reply::Picture(key, image) => self.others_picture(key, image),
             Reply::Answers(results) => {
                 let refused = results.iter().find_map(|(_, r)| r.as_ref().err().cloned());
                 let taken: Vec<Kind> = results.iter().filter(|(_, r)| r.is_ok()).map(|(kind, _)| *kind).collect();
