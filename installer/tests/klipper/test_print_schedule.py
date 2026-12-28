@@ -4,7 +4,9 @@ without the operator leaves a notice saying why."""
 from __future__ import annotations
 
 import ast
+import contextlib
 import os
+import shlex
 import tempfile
 import time
 import types
@@ -69,6 +71,8 @@ class _PrintStats:
 class _Printer:
     """The printer objects vo_print_schedule reads, with print_stats sending its state event as Klipper's does."""
 
+    command_error = CommandError
+
     def __init__(self, reactor, gcodes, variables=None):
         self.reactor = reactor
         self.events = {}
@@ -82,10 +86,12 @@ class _Printer:
         self.gcode = types.SimpleNamespace(
             register_command=lambda name, func, desc=None: self.commands.__setitem__(name, func),
             create_gcode_command=lambda command, line, params: types.SimpleNamespace(params=params),
-            run_script=self.run_script, respond_raw=self.raw.append)
+            run_script=self.run_script, run_script_from_command=self.run_script,
+            get_mutex=contextlib.nullcontext, respond_raw=self.raw.append)
         self.objects = {
             "gcode": self.gcode, "print_stats": self.print_stats, "save_variables": self.save_variables,
-            "virtual_sdcard": types.SimpleNamespace(sdcard_dirname=gcodes),
+            "virtual_sdcard": types.SimpleNamespace(
+                sdcard_dirname=gcodes, cache_dir=os.path.join(os.path.dirname(gcodes), ".cache") + "/"),
             "bed_mesh": types.SimpleNamespace(get_status=lambda eventtime: {"profiles": {"cold plate": {}}}),
             "output_pin polar_cooler": object(),
         }
@@ -116,6 +122,10 @@ class _Printer:
         if self.refusal and "SDCARD_PRINT_FILE" in script:
             raise CommandError(self.refusal)
         if "SDCARD_PRINT_FILE" in script:
+            # As QIDI's virtual_sdcard, which opens the bare name in .cache.
+            name = shlex.split(script.split("SDCARD_PRINT_FILE FILENAME=")[1])[0]
+            if not os.path.isfile(self.objects["virtual_sdcard"].cache_dir + os.path.basename(name)):
+                raise CommandError("Unable to open file")
             self.set_state("printing")
 
 
@@ -127,7 +137,7 @@ class PrintScheduleTest(unittest.TestCase):
         self.addCleanup(setattr, print_schedule, "time", time)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.gcodes = folder.name
+        self.gcodes = os.path.join(folder.name, "gcodes")
         os.makedirs(os.path.join(self.gcodes, "parts"))
         for name in ("cube.gcode", "parts/my \"cube\".gcode", "other.gcode"):
             with open(os.path.join(self.gcodes, name), "w"):
