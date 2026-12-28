@@ -1042,11 +1042,18 @@ class KinematicStepper:
         self.rotation_distance = config.getfloat("rotation_distance")
         steps = config.getint("full_steps_per_rotation", 200) * config.getint("microsteps")
         self.step_dist = self.rotation_distance / steps
+        self.dir_inverted = config.get("dir_pin").startswith("!")
         self.coord = coord
         self.position = 0.
 
     def get_name(self, short=False):
         return self.name
+
+    def get_mcu(self):
+        return self.toolhead.printer.lookup_object("mcu")
+
+    def get_dir_inverted(self):
+        return self.dir_inverted, self.dir_inverted
 
     def get_step_dist(self):
         return self.step_dist
@@ -1363,6 +1370,8 @@ class Homing:
         toolhead = self.printer.lookup_object("toolhead")
         axes = [i for i, axis in enumerate("XYZ") if gcmd.get(axis, None) is not None] or [0, 1, 2]
         pos = toolhead.get_position()
+        homing_state = types.SimpleNamespace(get_axes=lambda: axes)
+        self.printer.send_event("homing:home_rails_begin", homing_state, [])
         for i in axes:
             endstop = toolhead.kin.endstops[i]
             home = endstop if endstop is not None else toolhead.kin.ranges[i][0]
@@ -1373,8 +1382,9 @@ class Homing:
                 self.printer.lookup_object("heaters").apply_z_limit()
             pos[i] = home
         toolhead.set_position(pos, homing_axes=axes)
+        self.printer.send_event("homing:home_rails_end", homing_state, [])
         # gcode_move takes the homed axes' G92 offsets back to its homing position, as after Klipper's G28.
-        self.printer.send_event("homing:home_axes", types.SimpleNamespace(get_axes=lambda: axes))
+        self.printer.send_event("homing:home_axes", homing_state)
 
 
 _HOMING_MODULES: dict = {}

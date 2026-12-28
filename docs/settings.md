@@ -27,8 +27,8 @@ Set with `SAVE_VARIABLE VARIABLE=<name> VALUE=<value>`. They survive restarts an
 | [`vo_motors_off_minutes`](print-start.md#motors-off-between-prints) | `5` | Minutes with nothing running, unless a print is running or paused, before the motors turn off: `5`, `10`, `30`, or `60`. `0` leaves them on until QIDI's 12-hour idle timeout, and on the Q2, whose idle timeout leaves the motors on, until a print ends or is cancelled. |
 | [`vo_box_link_monitor`](troubleshooting.md#box-link-monitor) | `0` | `1` records Box disconnect details to `vo_box_link.log`. |
 | [`vo_homing_guard`](fixes.md#xy-homing-grinding-into-the-frame) | `1` | `0` stops the guard that checks each X and Y touch is armed before it moves and ends one grinding into the frame. Max 4 only. |
-| [`vo_step_loss_monitor`](tools.md#xy-step-loss-monitor) | `1` | Pauses the print and warns when an X or Y motor slips, and cancels it during print start. `0` turns it off. Max 4 only. |
-| [`vo_step_loss_recovery`](tools.md#correcting-the-position-after-a-slip) | `0` | `1` corrects the toolhead position after a print's first slip and keeps printing instead of pausing. It keeps the step-loss monitor on, whatever `vo_step_loss_monitor` says. Max 4 only. |
+| [`vo_step_loss_monitor`](tools.md#xy-step-loss-monitor) | `1` | Pauses the print and warns when an X or Y motor slips, and cancels it during print start. `0` turns it off. On the Smart 5 it's `0` unless you set it, and slips are then only written to `klippy.log`. Max 4 and Smart 5 only. |
+| [`vo_step_loss_recovery`](tools.md#correcting-the-position-after-a-slip) | `0` | `1` corrects the toolhead position after a print's first slip and keeps printing instead of pausing. It keeps the step-loss monitor on, whatever `vo_step_loss_monitor` says. Max 4 and Smart 5 only. |
 | [`vo_hotend_fan_pin`](tools.md#max-4-fans) | `"thr:pa15"` | The toolhead board pin the hotend fan is on: `thr:pa15`, QIDI's, or `thr:pb10`. Unset, the pin in `printer.cfg` is used, and saved here when it's `THR:PB10`. Quote it: `VALUE='"thr:pb10"'`. Takes effect when Klipper next restarts. Max 4 only. |
 | [`vo_board_fan_speed`](tools.md#max-4-fans) | `60` | The mainboard fan's speed in %, from `60`, QIDI's, to `100`. Unset, the speed in `printer.cfg` is used. Max 4 only. |
 | [`vo_resonance_sweep`](tools.md#input-shaper-calibration) | `1` | `0` runs QIDI's resonance test for input shaper calibration instead of the newer sweeping one. |
@@ -131,7 +131,7 @@ Fluidd's Settings page has a **Valve Oil** section, and Valve Oil UI an [Updates
 | [`~/valve-oil/auto-update.sh --timezone America/Chicago`](#time-zone) | Sets the printer's time zone, which the update window is read in. |
 | [`~/valve-oil/auto-update.sh --run`](install.md#automatic-updates) | Runs the update check now. It installs only with automatic updates on. |
 | [`~/valve-oil/box-firmware.sh status`, `install`, `restore`, `rescue`](firmware.md#qidi-box-firmware) | Shows, flashes, or restores QIDI's firmware on each USB Box. |
-| [`~/valve-oil/mainboard-firmware.sh status`, `install`, `restore`, `rescue`](firmware.md#mainboard-closed-loop-reply-fix) | Shows, flashes, or restores QIDI's firmware on the mainboard. |
+| [`~/valve-oil/mainboard-firmware.sh status`, `install`, `restore`, `rescue`](firmware.md#mainboard-firmware) | Shows, flashes, or restores QIDI's firmware on the mainboard. |
 | [`~/valve-oil/thr-firmware.sh status`, `install`, `restore`](firmware.md#toolhead-board-firmware) | Shows, flashes, or restores QIDI's firmware on the toolhead board (THR). |
 
 See [Installing, updating, and uninstalling](install.md) for the dry run and the OS optimizations.
