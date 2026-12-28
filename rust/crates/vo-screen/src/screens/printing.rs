@@ -4,7 +4,7 @@
 //! column with each heater's reading, power, and last ten minutes. Touching a heater opens the chart of all of them.
 //! While the print is paused on its own, a card in place of the tiles says why and what to do.
 
-use super::frame::CONTENT;
+use super::frame::content;
 use super::print_flow::{objects, PrintAction, PrintView};
 use super::{plate, Action};
 use crate::data::box_model;
@@ -14,6 +14,7 @@ use crate::data::measured;
 use crate::data::printer::{trend, Heater, Trend};
 use crate::data::qbox::{self, EXTERNAL_SLOT};
 use crate::data::state::State;
+use crate::data::thumbs;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
@@ -26,17 +27,34 @@ use serde_json::Value;
 pub(super) const GAP: f32 = 12.0;
 /// The temperatures' column.
 pub(super) const COLUMN: f32 = 232.0;
-const THUMB: f32 = 150.0;
+const THUMB: f32 = 144.0;
+/// The live tiles' height: 8 padding, the label's line, the value's 25, the line under it, 8.
+const TILES: f32 = 78.0;
+/// The print's title and the line under it.
+const TITLE: f32 = 21.0;
+const SUB: f32 = 15.0;
+/// The title block's height, a line of each.
+pub(super) const TITLE_H: f32 = TITLE * 1.5 + SUB * 1.5;
+/// The live tiles' label, a size up from the section label.
+const TILE_LABEL: TextStyle = TextStyle::new(12.5, BOLD).tracking(0.07);
+/// The tiles' label at VO UI's size, for a translation too long for the tile at the VO screen's.
+fn small_label() -> TextStyle {
+    TextStyle { size: widgets::vo_ui_size(TILE_LABEL.size), ..TILE_LABEL }
+}
+/// The text in the live tiles under the value, the layer and time left, and the buttons.
+const SMALL: f32 = 14.0;
+const LINE: f32 = 18.0;
+const BUTTON: f32 = 17.0;
 /// Filament diameter when Klipper's configuration doesn't say.
 const FILAMENT_DIAMETER: f64 = 1.75;
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, view: &PrintView) {
-    let (card, column) = CONTENT.split_right(COLUMN, GAP);
+    let (card, column) = content().split_right(COLUMN, GAP);
     print_card(ui, card, s, job, view);
     heater_column(ui, column, s);
 }
 
-/// The mockups' `PrintTitle` at the top of `inner`, 51 tall: the file, what it prints with, and the feeding spool
+/// The mockups' `PrintTitle` at the top of `inner`, [`TITLE_H`] tall: the file, what it prints with, and the feeding spool
 /// (`right` keeps that much room at the right for something else instead of the spool).
 pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>) {
     title_beside(ui, inner, s, job, right, 0.0);
@@ -55,9 +73,9 @@ fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: O
         ui,
         inner.x,
         inner.y,
-        lh(20.0),
+        lh(TITLE),
         &format::display_name(&job.filename),
-        TextStyle::new(20.0, BOLD),
+        TextStyle::new(TITLE, BOLD),
         ink,
         text_w,
     );
@@ -89,7 +107,7 @@ fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: O
         },
         (None, None) => String::new(),
     };
-    widgets::text_fit(ui, inner.x, inner.y + lh(20.0), lh(14.0), &sub, TextStyle::new(14.0, 400), ink_2, text_w);
+    widgets::text_fit(ui, inner.x, inner.y + lh(TITLE), lh(SUB), &sub, TextStyle::new(SUB, 400), ink_2, text_w);
     match slot.filter(|_| right.is_none()) {
         Some(sl) => {
             let left = s.loaded_spool(sl.index).and_then(|sp| sp.left()).map(|left| left as f32);
@@ -122,7 +140,7 @@ fn objects_width(ui: &Ui<Action>, s: &State) -> Option<(f32, String)> {
 
 /// "Objects" and the count after it, as [`objects_button`] sets them.
 fn objects_runs<'a>(ui: &Ui<Action>, n: &'a str) -> [(&'a str, TextStyle, Color, f32); 2] {
-    let style = TextStyle::new(15.0, CONTROL);
+    let style = TextStyle::new(16.0, CONTROL);
     [(ui.tr("Objects"), style, ui.theme.ink, 0.0), (n, style, ui.theme.ink_3, 6.0)]
 }
 
@@ -130,11 +148,11 @@ fn objects_runs<'a>(ui: &Ui<Action>, n: &'a str) -> [(&'a str, TextStyle, Color,
 fn objects_button(ui: &mut Ui<Action>, inner: Rect, right: f32, w: f32, n: &str) {
     let r = Rect::new(right - w, inner.y + 1.0, w, 44.0);
     let action = Action::Print(PrintAction::Objects);
-    widgets::button(ui, r, ButtonKind::Plain, Label::new("", 15.0), action, true);
+    widgets::button(ui, r, ButtonKind::Plain, Label::new("", 16.0), action, true);
     let ink = ui.theme.ink;
     ui.push(Step::Icon { icon: Icon::Shapes, x: r.x + 12.0, y: r.center_y() - 9.0, size: 18.0, color: ink });
     let runs = objects_runs(ui, n);
-    widgets::text_runs(ui, r.x + 12.0 + 18.0 + 8.0, baseline(r.y, r.h, 15.0), &runs);
+    widgets::text_runs(ui, r.x + 12.0 + 18.0 + 8.0, baseline(r.y, r.h, 16.0), &runs);
 }
 
 /// The mockups' `PrintCard`.
@@ -153,26 +171,30 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     }
 
     // The picture filling up, and the numbers beside it.
-    // The title block is 51 tall: a 30 px line of 20 px text and a 21 px line of 14 px text.
-    let pic = Rect::new(inner.x, inner.y + 51.0 + GAP, THUMB, THUMB);
+    // The title block: a line of 21 px text and a line of 15 px text.
+    // The picture takes what the title, the tiles, and the buttons leave, up to 144 square.
+    let thumb = (inner.h - TITLE_H - GAP - GAP - TILES - GAP - 52.0).clamp(100.0, THUMB);
+    let pic = Rect::new(inner.x, inner.y + TITLE_H + GAP, thumb, thumb);
     thumb_fill(ui, pic, s, &job.filename, job.height_fraction() as f32);
-    let nums = Rect::new(pic.right() + 16.0, pic.y, inner.right() - pic.right() - 16.0, THUMB);
-    // The 52 px figure's row is 52.47 tall with the 20 px % on its baseline; then the bar and two 24 px lines.
-    let block = 52.47 + 8.0 + 10.0 + 8.0 + 24.0 + 8.0 + 24.0;
+    let nums = Rect::new(pic.right() + 16.0, pic.y, inner.right() - pic.right() - 16.0, thumb);
+    // The 52 px figure's row is 52.47 tall with the 20 px % on its baseline; then the bar and two 26 px lines, closer
+    // beside a smaller picture.
+    let (gap, row) = if thumb < THUMB { (5.0, 24.0) } else { (8.0, 26.0) };
+    let block = 52.47 + gap + 10.0 + gap + row + gap + row;
     let mut y = nums.y + (nums.h - block) / 2.0;
     let pct = format!("{:.0}", (job.progress() * 100.0).floor());
     let pct_w = widgets::text_runs(
         ui,
         nums.x,
         baseline(y, 52.0, 52.0),
-        &[(&pct, TextStyle::new(52.0, BOLD), ink, 0.0), ("%", TextStyle::new(20.0, BOLD), ink_3, 6.0)],
+        &[(&pct, TextStyle::new(52.0, BOLD), ink, 0.0), ("%", TextStyle::new(21.0, BOLD), ink_3, 6.0)],
     );
     advance_pill(ui, s, Rect::new(nums.x + pct_w, y, nums.w - pct_w, 52.47));
-    y += 52.47 + 8.0;
+    y += 52.47 + gap;
     widgets::bar(ui, Rect::new(nums.x, y, nums.w, 10.0), job.progress() as f32);
-    y += 10.0 + 8.0;
-    let line = TextStyle::new(16.0, SEMIBOLD);
-    let base = baseline(y, 24.0, 16.0);
+    y += 10.0 + gap;
+    let line = TextStyle::new(LINE, SEMIBOLD);
+    let base = baseline(y, row, LINE);
     match (job.current_layer, job.total_layers) {
         (Some(c), Some(total)) if total > 0 => {
             let now = match s.language() {
@@ -191,7 +213,7 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
             widgets::text_runs(ui, nums.x, base, &[(&elapsed, line, ink, 0.0), (ui.tr("printed"), line, ink_3, 5.0)]);
         }
     }
-    y += 24.0 + 8.0;
+    y += row + gap;
     let chinese = s.language() == crate::data::i18n::Language::Chinese;
     let japanese = s.language() == crate::data::i18n::Language::Japanese;
     let left = job.remaining(meta).map(|t| format::duration(t, s.language())).unwrap_or_else(|| "—".into());
@@ -203,11 +225,11 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
         left
     };
     let left_label = if chinese || japanese { "" } else { ui.tr("left") };
-    widgets::text_runs(ui, nums.x, baseline(y, 24.0, 16.0), &[(&left, line, ink, 0.0), (left_label, line, ink_3, 5.0)]);
+    widgets::text_runs(ui, nums.x, baseline(y, row, LINE), &[(&left, line, ink, 0.0), (left_label, line, ink_3, 5.0)]);
 
     // The live tiles, or while paused, why the print paused on its own, or Klipper's message (VO UI's job card shows
     // it while not printing).
-    let tiles = Rect::new(inner.x, pic.bottom() + GAP, inner.w, 77.0);
+    let tiles = Rect::new(inner.x, pic.bottom() + GAP, inner.w, TILES);
     let message = s.printer.text("print_stats", "message").trim().to_string();
     let resuming = s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true);
     let paused = job.state == JobState::Paused && !resuming;
@@ -217,12 +239,11 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
         message_box(ui, tiles, &message, false);
     } else {
         let values = live_tiles(s, job, meta);
+        // Widths from the smaller sizes the tiles fall back to, so a long translation still fits.
         let minimum: Vec<f32> = values
             .iter()
             .map(|(k, _, _, sub)| {
-                20.0 + ui
-                    .measure(&k.to_uppercase(), &widgets::SECTION_LABEL)
-                    .max(ui.measure(sub, &TextStyle::new(13.0, 400)))
+                20.0 + ui.measure(&k.to_uppercase(), &small_label()).max(ui.measure(sub, &TextStyle::new(13.0, 400)))
             })
             .collect();
         let widths = widgets::row_widths(inner.w - 3.0 * 8.0, &minimum);
@@ -233,23 +254,30 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
         }
     }
 
-    // Pause or Resume, Tune, Cancel.
+    // Pause or Resume, Tune, Cancel, a size down where a translation wouldn't fit across its button.
     let row = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     let ready = s.printer.ready();
-    let mut buttons = Vec::with_capacity(3);
-    buttons.extend(pause_control(ui, s, job, view));
-    buttons.push((
-        ButtonKind::Plain,
-        Label::new(ui.tr("Tune"), 16.0).icon(Icon::SlidersHorizontal, 20.0),
-        Action::Tune,
-        ready,
-    ));
-    buttons.push((
-        ButtonKind::Danger,
-        Label::new(crate::data::i18n::cancel_print(s.language()), 16.0).icon(Icon::X, 20.0),
-        Action::Cancel,
-        ready,
-    ));
+    let buttons_at = |size: f32| {
+        let mut buttons = Vec::with_capacity(3);
+        buttons.extend(pause_control(ui, s, job, view, size));
+        buttons.push((
+            ButtonKind::Plain,
+            Label::new(ui.tr("Tune"), size).icon(Icon::SlidersHorizontal, 20.0),
+            Action::Tune,
+            ready,
+        ));
+        buttons.push((
+            ButtonKind::Danger,
+            Label::new(crate::data::i18n::cancel_print(s.language()), size).icon(Icon::X, 20.0),
+            Action::Cancel,
+            ready,
+        ));
+        buttons
+    };
+    let buttons = buttons_at(BUTTON);
+    let available = row.w - GAP * (buttons.len().saturating_sub(1)) as f32;
+    let fits = buttons.iter().map(|(_, label, _, _)| label.width(ui)).sum::<f32>() <= available;
+    let buttons = if fits { buttons } else { buttons_at(16.0) };
     widgets::button_row(ui, row, GAP, &buttons);
 }
 
@@ -263,7 +291,7 @@ fn advance_pill(ui: &mut Ui<Action>, s: &State, r: Rect) {
         Some(value) => format!("PA {value:.3}"),
         None => return,
     };
-    let style = TextStyle::new(13.0, SEMIBOLD);
+    let style = TextStyle::new(14.0, SEMIBOLD);
     let icon = if curve { 14.0 + 6.0 } else { 0.0 };
     let w = 10.0 + icon + ui.measure(&text, &style) + 10.0;
     if w + 4.0 > r.w {
@@ -276,34 +304,42 @@ fn advance_pill(ui: &mut Ui<Action>, s: &State, r: Rect) {
         let y = pill.center_y() - 7.0;
         ui.push(Step::Icon { icon: Icon::Spline, x: pill.x + 10.0, y, size: 14.0, color: ink });
     }
-    widgets::text(ui, pill.x + 10.0 + icon, pill.center_y() - lh(13.0) / 2.0, lh(13.0), &text, style, ink);
+    widgets::text(ui, pill.x + 10.0 + icon, pill.center_y() - lh(14.0) / 2.0, lh(14.0), &text, style, ink);
     if s.printer.ready() {
         ui.hit(pill.inset_xy(0.0, -8.0), Action::Tune);
     }
 }
 
-/// The mockups' `ThumbFill` in `pic` (150 square): the slicer's picture faded, filled in from the bottom up to
-/// `fraction` of the part with an accent line at the edge until it's whole.
+/// The mockups' `ThumbFill` in `pic`: the slicer's picture faded, filled in from the bottom up to `fraction` of the
+/// part with an accent line at the edge until it's whole. The picture is the 150 px one, or the 120 px one in a smaller
+/// `pic`, centred in it.
 pub fn thumb_fill(ui: &mut Ui<Action>, pic: Rect, s: &State, filename: &str, fraction: f32) {
     let t = ui.theme;
     let (inset, accent) = (t.inset, t.accent);
     ui.push(Step::Box { r: pic, radius: 12.0, fill: inset, ring: None });
     let Some(thumb) = s.thumbs.get(filename) else { return };
-    let (x, y) = (pic.x.round() as i32, pic.y.round() as i32);
+    let (image, faded) = if pic.w < thumbs::SIZE as f32 - 8.0 {
+        (&thumb.small, &thumb.small_faded)
+    } else {
+        (&thumb.image, &thumb.faded)
+    };
+    let (w, h) = (image.width as f32, image.height as f32);
+    let (x, y) = ((pic.x + (pic.w - w) / 2.0).round(), (pic.y + (pic.h - h) / 2.0).round());
+    let (ix, iy) = (x as i32, y as i32);
     if fraction >= 1.0 {
-        ui.push(Step::Image { image: thumb.image.clone(), x, y, clip: pic, radii: [12.0; 4], opacity: 1.0 });
+        ui.push(Step::Image { image: image.clone(), x: ix, y: iy, clip: pic, radii: [12.0; 4], opacity: 1.0 });
         return;
     }
     let edge = thumb.part.1 - fraction * (thumb.part.1 - thumb.part.0);
-    let edge_y = (pic.y + edge * THUMB).round();
-    ui.push(Step::Image { image: thumb.faded.clone(), x, y, clip: pic, radii: [12.0; 4], opacity: 1.0 });
+    let edge_y = (y + edge * h).round().clamp(pic.y, pic.bottom());
+    ui.push(Step::Image { image: faded.clone(), x: ix, y: iy, clip: pic, radii: [12.0; 4], opacity: 1.0 });
     let lit = Rect::new(pic.x, edge_y, pic.w, pic.bottom() - edge_y);
     if lit.h > 0.0 {
         let top = if lit.y - pic.y < 12.0 { 12.0 } else { 0.0 };
         ui.push(Step::Image {
-            image: thumb.image.clone(),
-            x,
-            y,
+            image: image.clone(),
+            x: ix,
+            y: iy,
             clip: lit,
             radii: [top, top, 12.0, 12.0],
             opacity: 1.0,
@@ -319,19 +355,20 @@ fn pause_control(
     s: &State,
     job: &Job,
     view: &PrintView,
+    size: f32,
 ) -> Option<(ButtonKind, Label<'static>, Action, bool)> {
     let ready = s.printer.ready();
     let paused = job.state == JobState::Paused;
     let resuming =
         paused && (s.printer.get("vo_pause_timeout", "resuming").as_bool() == Some(true) || view.resume_sent.is_some());
     let (label, action, kind) = if resuming {
-        (Label::new(ui.tr("Resuming…"), 16.0).icon(Icon::LoaderCircle, 20.0), Action::Resume, ButtonKind::Primary)
+        (Label::new(ui.tr("Resuming…"), size).icon(Icon::LoaderCircle, 20.0), Action::Resume, ButtonKind::Primary)
     } else if paused && box_model::waiting_for_filament(&s.printer) {
         return None;
     } else if paused {
-        (Label::new(ui.tr("Resume"), 16.0).icon(Icon::Play, 20.0), Action::Resume, ButtonKind::Primary)
+        (Label::new(ui.tr("Resume"), size).icon(Icon::Play, 20.0), Action::Resume, ButtonKind::Primary)
     } else {
-        (Label::new(ui.tr("Pause"), 16.0).icon(Icon::Pause, 20.0), Action::Pause, ButtonKind::Plain)
+        (Label::new(ui.tr("Pause"), size).icon(Icon::Pause, 20.0), Action::Pause, ButtonKind::Plain)
     };
     Some((kind, label, action, ready && !resuming))
 }
@@ -346,7 +383,7 @@ pub fn tune_cancel(ui: &mut Ui<Action>, r: Rect, s: &State) {
         &[
             (
                 ButtonKind::Plain,
-                Label::new(ui.tr("Tune"), 16.0).icon(Icon::SlidersHorizontal, 20.0),
+                Label::new(ui.tr("Tune"), 17.0).icon(Icon::SlidersHorizontal, 20.0),
                 Action::Tune,
                 ready,
             ),
@@ -366,10 +403,10 @@ pub fn message_box(ui: &mut Ui<Action>, r: Rect, message: &str, error: bool) {
     let (fill, ink) = if error { (t.bad_tint, t.ink) } else { (t.warn_tint, t.ink) };
     ui.push(Step::Box { r, radius: 8.0, fill, ring: None });
     let inner = r.inset_xy(12.0, 8.0);
-    let style = TextStyle::new(14.0, 400);
-    let max = ((inner.h / lh(14.0)).floor() as usize).max(1);
+    let style = TextStyle::new(15.0, 400);
+    let max = ((inner.h / lh(15.0)).floor() as usize).max(1);
     for (i, line) in widgets::wrap(ui, message, &style, inner.w, max).iter().enumerate() {
-        widgets::text(ui, inner.x, inner.y + i as f32 * lh(14.0), lh(14.0), line, style, ink);
+        widgets::text(ui, inner.x, inner.y + i as f32 * lh(15.0), lh(15.0), line, style, ink);
     }
 }
 
@@ -461,14 +498,25 @@ fn pause_card(ui: &mut Ui<Action>, r: Rect, reason: &PauseReason) {
     let t = ui.theme;
     ui.push(Step::Box { r, radius: 8.0, fill: t.warn_tint, ring: None });
     let inner = r.inset_xy(12.0, 7.0);
-    let (title_h, line_h) = (14.0 * 1.25, 12.0 * 1.25);
-    let style = TextStyle::new(12.0, 400);
+    // At VO UI's sizes where the reason needs more lines than the card has at the VO screen's.
+    let lay_out = |title: f32, size: f32| {
+        let (title_h, line_h) = (title * 1.25, size * 1.25);
+        let room = (((inner.h - title_h) / line_h).floor() as usize).max(1);
+        let error = reason.error.as_ref().filter(|_| room > 1);
+        let room = room - error.is_some() as usize;
+        let body = widgets::wrap(ui, &reason.body, &TextStyle::new(size, 400), inner.w, room + 1);
+        (title, size, error, body.len() <= room)
+    };
+    let (title, size, error, _) = match lay_out(15.0, 13.5) {
+        fits @ (.., true) => fits,
+        _ => lay_out(14.0, 12.0),
+    };
+    let (title_h, line_h, style) = (title * 1.25, size * 1.25, TextStyle::new(size, 400));
     let room = (((inner.h - title_h) / line_h).floor() as usize).max(1);
-    let error = reason.error.as_ref().filter(|_| room > 1);
     let body = widgets::wrap(ui, &reason.body, &style, inner.w, room - error.is_some() as usize);
     let lines = body.len() + error.is_some() as usize;
     let mut y = inner.center_y() - (title_h + lines as f32 * line_h) / 2.0;
-    widgets::text_fit(ui, inner.x, y, title_h, reason.title, TextStyle::new(14.0, BOLD), t.warn, inner.w);
+    widgets::text_fit(ui, inner.x, y, title_h, reason.title, TextStyle::new(title, BOLD), t.warn, inner.w);
     y += title_h;
     for line in &body {
         widgets::text(ui, inner.x, y, line_h, line, style, t.ink);
@@ -534,14 +582,18 @@ fn live_tile(ui: &mut Ui<Action>, r: Rect, k: &str, v: &str, unit: &str, sub: &s
     let (ink, ink_2, ink_3, inset) = (t.ink, t.ink_2, t.ink_3, t.inset);
     ui.push(Step::Box { r, radius: 12.0, fill: inset, ring: None });
     let inner = r.inset_xy(10.0, 8.0);
-    widgets::section_label(ui, inner.x, inner.y, k);
-    let y = inner.y + lh(11.0);
+    // The label a size down where a translation wouldn't fit.
+    let label = k.to_uppercase();
+    let style = if ui.measure(&label, &TILE_LABEL) <= inner.w { TILE_LABEL } else { small_label() };
+    widgets::text(ui, inner.x, inner.y, lh(TILE_LABEL.size), &label, style, ink_3);
+    let y = inner.y + lh(TILE_LABEL.size);
     let runs = [
-        (v, TextStyle::new(20.0, BOLD), ink, 0.0),
-        (unit, TextStyle::new(13.0, 400), ink_3, if unit.is_empty() { 0.0 } else { 4.0 }),
+        (v, TextStyle::new(21.0, BOLD), ink, 0.0),
+        (unit, TextStyle::new(SMALL, 400), ink_3, if unit.is_empty() { 0.0 } else { 4.0 }),
     ];
-    widgets::text_runs(ui, inner.x, baseline(y, 25.0, 20.0), &runs);
-    widgets::text_fit(ui, inner.x, y + 25.0, lh(13.0), sub, TextStyle::new(13.0, 400), ink_2, inner.w);
+    widgets::text_runs(ui, inner.x, baseline(y, 25.0, 21.0), &runs);
+    let small = if ui.measure(sub, &TextStyle::new(SMALL, 400)) <= inner.w { SMALL } else { 13.0 };
+    widgets::text_fit(ui, inner.x, y + 25.0, SMALL * 1.25, sub, TextStyle::new(small, 400), ink_2, inner.w);
 }
 
 /// The mockups' `ColSpark`: one card per heater, and the next queued print under them.
@@ -577,21 +629,21 @@ fn spark_row(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
     let temp = p.num(&h.object, "temperature");
     let target = p.num(&h.object, "target").unwrap_or(0.0);
     let power = p.num(&h.object, "power");
-    // Three rows spread top to bottom: the 21 px name row, the 29.52 px reading row, and the 30 px sparkline.
-    let free = (inner.h - 21.0 - 29.52 - 30.0).max(0.0) / 2.0;
+    // Three rows spread top to bottom: the 22.5 px name row, the 31.6 px reading row, and the 30 px sparkline.
+    let free = (inner.h - 22.5 - 31.6 - 30.0).max(0.0) / 2.0;
 
     widgets::swatch(ui, inner.x, inner.y + 1.5, color);
     widgets::text(
         ui,
         inner.x + 12.0,
         inner.y,
-        lh(14.0),
+        lh(15.0),
         &crate::data::printer::heater_label(&h.object, s.language()),
-        TextStyle::new(14.0, SEMIBOLD),
+        TextStyle::new(15.0, SEMIBOLD),
         ink_2,
     );
     if let Some(power) = power.filter(|_| target > 0.0) {
-        let bar = Rect::new(inner.right() - 30.0, inner.y + 8.5, 30.0, 4.0);
+        let bar = Rect::new(inner.right() - 30.0, inner.y + 9.0, 30.0, 4.0);
         ui.push(Step::Box { r: bar, radius: 2.0, fill: inset, ring: None });
         let w = (30.0 * power.clamp(0.0, 1.0) as f32).round();
         if w > 0.0 {
@@ -601,23 +653,23 @@ fn spark_row(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
         widgets::text_right(
             ui,
             bar.x - 6.0,
-            inner.y + (21.0 - lh(13.0)) / 2.0,
-            lh(13.0),
+            inner.y + (22.5 - lh(14.0)) / 2.0,
+            lh(14.0),
             &text,
-            TextStyle::new(13.0, SEMIBOLD),
+            TextStyle::new(14.0, SEMIBOLD),
             ink_2,
         );
     }
 
-    let row_y = inner.y + 21.0 + free;
-    let base = baseline(row_y, 28.0, 28.0);
+    let row_y = inner.y + 22.5 + free;
+    let base = baseline(row_y, 30.0, 30.0);
     let reading = temp.map_or("—".to_string(), |v| format!("{v:.0}°"));
     let aim = if target > 0.0 { format!("→ {target:.0}") } else { ui.tr("Off").to_string() };
     let reading_w = widgets::text_runs(
         ui,
         inner.x,
         base,
-        &[(&reading, TextStyle::new(28.0, BOLD), ink, 0.0), (&aim, TextStyle::new(14.0, SEMIBOLD), ink_2, 8.0)],
+        &[(&reading, TextStyle::new(30.0, BOLD), ink, 0.0), (&aim, TextStyle::new(15.0, SEMIBOLD), ink_2, 8.0)],
     );
     let log = p.logs.get(&h.object);
     let doing = match log.and_then(|l| trend(&l.temps, target)) {
@@ -627,7 +679,7 @@ fn spark_row(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
         Some(Trend::Steady) => ui.tr("Steady").to_string(),
         None => String::new(),
     };
-    let style = TextStyle::new(13.0, 400);
+    let style = TextStyle::new(14.0, 400);
     let w = ui.measure(&doing, &style);
     // A longer translation that would run into the reading is left out.
     if reading_w + 8.0 + w <= inner.w {

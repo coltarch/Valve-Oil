@@ -5,7 +5,7 @@
 //! While quiet hours slow the print, a notice across the top says so. Quiet hours scale the moves themselves and leave
 //! `M220` alone, so Speed still shows and sends the operator's own factor.
 
-use super::super::frame::CONTENT;
+use super::super::frame::content;
 use super::super::measure_charts;
 use super::Z_STEPS;
 use super::{next, objects, pause_layer, shown, value_text, Knob, PrintAction, PrintView};
@@ -55,11 +55,11 @@ fn quiet_text(language: Language, speed: f64) -> String {
     }
 }
 
-const QUIET_STYLE: TextStyle = TextStyle::new(15.0, 400);
+const QUIET_STYLE: TextStyle = TextStyle::new(16.0, 400);
 
 /// How tall `quiet_notice` is this wide.
 fn quiet_height(ui: &Ui<Action>, width: f32, text: &str) -> f32 {
-    widgets::wrap(ui, text, &QUIET_STYLE, width - 24.0 - 16.0 - 10.0, 2).len() as f32 * lh(15.0) + 20.0
+    widgets::wrap(ui, text, &QUIET_STYLE, width - 24.0 - 16.0 - 10.0, 2).len() as f32 * lh(16.0) + 20.0
 }
 
 /// VO UI's `Notice` in its info tone across the top of `area`, with the moon. Returns its height.
@@ -74,12 +74,12 @@ fn quiet_notice(ui: &mut Ui<Action>, area: Rect, text: &str) -> f32 {
     ui.push(Step::Icon {
         icon: Icon::Moon,
         x,
-        y: area.y + 10.0 + (lh(15.0) - 16.0) / 2.0,
+        y: area.y + 10.0 + (lh(16.0) - 16.0) / 2.0,
         size: 16.0,
         color: accent_ink,
     });
     for (i, l) in lines.iter().enumerate() {
-        widgets::text(ui, x + 16.0 + 10.0, area.y + 10.0 + i as f32 * lh(15.0), lh(15.0), l, style, ink);
+        widgets::text(ui, x + 16.0 + 10.0, area.y + 10.0 + i as f32 * lh(16.0), lh(16.0), l, style, ink);
     }
     h
 }
@@ -91,7 +91,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let right_rows = fans.len() + polar.is_some() as usize;
     let buttons = layer_and_objects(s);
     let limit = measured::limit(p);
-    let mut area = CONTENT;
+    let mut area = content();
     let col = (area.w - GAP) / 2.0;
     let mut notice = 0.0;
     let mut across = true;
@@ -128,17 +128,21 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
         rows.push((Knob::PressureAdvance, "Pressure advance", None));
     }
     rows.push((Knob::ZOffset, "Z offset", Some(step)));
-    let height = ROW * rows.len() as f32;
-    // Drawn where it fits, which it doesn't under quiet hours' notice.
-    let curve = measured::curve_in_use(p).filter(|_| height + CURVE + GAP + STEPS <= left.h);
+    // The rows share the column's height down to 58 where 64 each don't fit. The curve is drawn where it fits, which
+    // it doesn't under quiet hours' notice.
+    let curve = measured::curve_in_use(p).filter(|_| ROW * rows.len() as f32 + CURVE + GAP + STEPS <= left.h);
+    let row_h = ((left.h - GAP - STEPS - if curve.is_some() { CURVE } else { 0.0 }) / rows.len() as f32)
+        .floor()
+        .clamp(58.0, ROW);
+    let height = row_h * rows.len() as f32;
     let card = Rect::new(left.x, left.y, left.w, height + if curve.is_some() { CURVE } else { 0.0 });
     widgets::card(ui, card);
     let mut top = card.y;
     for (i, (knob, name, sub)) in rows.iter().enumerate() {
-        let mut r = Rect::new(card.x, top, card.w, ROW);
+        let mut r = Rect::new(card.x, top, card.w, row_h);
         let filament = measured::in_use(p).filter(|_| *knob == Knob::PressureAdvance);
         if let Some(filament) = filament {
-            r.h = card.h - height + ROW;
+            r.h = card.h - height + row_h;
             curve_row(ui, r, filament, curve.as_ref(), measured::flow_now(s), p.ready());
         } else {
             step_row(ui, r, s, view, knob, name, sub.as_deref(), i > 0);
@@ -148,38 +152,44 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView) {
     let row = Rect::new(left.x, card.bottom() + GAP, left.w, STEPS);
     let label = ui.tr("Z step");
     let x0 = row.x + ui.measure(&label.to_uppercase(), &widgets::SECTION_LABEL) + 8.0;
-    widgets::section_label(ui, row.x, row.center_y() - lh(11.0) / 2.0, label);
+    widgets::section_label(ui, row.x, row.center_y() - lh(12.5) / 2.0, label);
     let w = (row.right() - x0 - 8.0 * (Z_STEPS.len() as f32 - 1.0)) / Z_STEPS.len() as f32;
     for (i, step) in Z_STEPS.iter().enumerate() {
         let kind = if i == view.z_step { ButtonKind::On } else { ButtonKind::Plain };
         let r = Rect::new(x0 + i as f32 * (w + 8.0), row.y, w, row.h);
-        widgets::button(ui, r, kind, Label::new(&format!("{step}"), 15.0), Action::Print(PrintAction::ZStep(i)), true);
+        widgets::button(ui, r, kind, Label::new(&format!("{step}"), 16.0), Action::Print(PrintAction::ZStep(i)), true);
     }
 
-    // Fans and the polar cooler, then Objects and Pause at layer.
+    // Fans and the polar cooler, then Objects and Pause at layer, and the max flow, their rows sharing the column's
+    // height down to 58 where 64 each don't fit.
+    let some_buttons = !buttons.is_empty();
+    let fixed = if right_rows > 0 { GAP } else { 0.0 }
+        + if some_buttons { BUTTONS } else { 0.0 }
+        + if some_buttons && limit.is_some() { GAP } else { 0.0 };
+    let count = right_rows + limit.is_some() as usize;
+    let row = if count == 0 { ROW } else { ((right.h - fixed) / count as f32).floor().clamp(58.0, ROW) };
     let mut y = right.y;
     if right_rows > 0 {
-        let card = Rect::new(right.x, y, right.w, ROW * right_rows as f32);
+        let card = Rect::new(right.x, y, right.w, row * right_rows as f32);
         widgets::card(ui, card);
         for (i, fan) in fans.iter().enumerate() {
-            let r = Rect::new(card.x, card.y + i as f32 * ROW, card.w, ROW);
+            let r = Rect::new(card.x, card.y + i as f32 * row, card.w, row);
             step_row(ui, r, s, view, &Knob::Fan(fan.object.clone()), fan.label, None, i > 0);
         }
         if let Some(on) = polar {
-            let r = Rect::new(card.x, card.y + fans.len() as f32 * ROW, card.w, ROW);
+            let r = Rect::new(card.x, card.y + fans.len() as f32 * row, card.w, row);
             switch_row(ui, r, "Polar cooler", on, Action::Print(PrintAction::PolarCooler), !fans.is_empty());
         }
         y = card.bottom() + GAP;
     }
     let half = (right.w - GAP) / 2.0;
-    let some_buttons = !buttons.is_empty();
     for (i, (title, sub, action)) in buttons.into_iter().enumerate() {
         let r = Rect::new(right.x + i as f32 * (half + GAP), y, half, BUTTONS);
         two_line_button(ui, r, title, &sub, Action::Print(action));
     }
     if let Some((flow, hold)) = limit {
         let y = if some_buttons { y + BUTTONS + GAP } else { y };
-        limit_card(ui, Rect::new(right.x, y, right.w, ROW), flow, hold, p.ready() && p.job_active());
+        limit_card(ui, Rect::new(right.x, y, right.w, row), flow, hold, p.ready() && p.job_active());
     }
 }
 
@@ -219,14 +229,14 @@ fn limit_card(ui: &mut Ui<Action>, r: Rect, flow: f64, hold: Hold, ready: bool) 
     widgets::card(ui, r);
     let number = crate::data::gcode::number(flow);
     let (off, limit) = (ui.tr("Don't limit"), ui.tr("Limit to {flow} mm³/s").replace("{flow}", &number));
-    let style = TextStyle::new(15.0, CONTROL);
+    let style = TextStyle::new(16.0, CONTROL);
     let w = ui.measure(off, &style).max(ui.measure(&limit, &style)) + 24.0;
     let inner = r.inset_xy(12.0, 0.0);
     let w = w.min(inner.w * 0.56);
     let button = Rect::new(r.right() - 6.0 - w, r.center_y() - 26.0, w, 52.0);
     let label = if hold == Hold::Off { &limit } else { off };
     let action = Action::Print(PrintAction::HoldToFlow(hold == Hold::Off));
-    widgets::button(ui, button, ButtonKind::Plain, Label::new(label, 15.0), action, ready);
+    widgets::button(ui, button, ButtonKind::Plain, Label::new(label, 16.0), action, ready);
 
     let width = button.x - 8.0 - inner.x;
     let (text, weight, color) = match hold {
@@ -234,10 +244,13 @@ fn limit_card(ui: &mut Ui<Action>, r: Rect, flow: f64, hold: Hold, ready: bool) 
         Hold::Slowing => (ui.tr("Slowed to {flow} mm³/s").replace("{flow}", &number), SEMIBOLD, accent_ink),
         Hold::Off => (ui.tr("No limit until this print ends").to_string(), SEMIBOLD, ink),
     };
-    let (name_h, sub_h, sub) = (15.0 * 1.25, 13.0 * 1.25, TextStyle::new(13.0, weight));
+    let sub = widgets::one_line(ui, &text, TextStyle::new(14.0, weight), width);
     let lines = widgets::wrap(ui, &text, &sub, width, 2);
+    // Closer with a line under the name that takes two.
+    let leading = if lines.len() > 1 { 1.15 } else { 1.25 };
+    let (name_h, sub_h) = (16.0 * leading, sub.size * leading);
     let top = r.center_y() - (name_h + sub_h * lines.len() as f32) / 2.0;
-    widgets::text_fit(ui, inner.x, top, name_h, ui.tr("Max flow"), TextStyle::new(15.0, SEMIBOLD), ink, width);
+    widgets::text_fit(ui, inner.x, top, name_h, ui.tr("Max flow"), TextStyle::new(16.0, SEMIBOLD), ink, width);
     for (i, line) in lines.iter().enumerate() {
         widgets::text_fit(ui, inner.x, top + name_h + i as f32 * sub_h, sub_h, line, sub, color, width);
     }
@@ -251,9 +264,9 @@ fn switch_row(ui: &mut Ui<Action>, r: Rect, name: &'static str, on: bool, action
     if line {
         ui.push(Step::Box { r: Rect::new(r.x, r.y, r.w, 1.0), radius: 0.0, fill: line_color, ring: None });
     }
-    let name_h = 15.0 * 1.25;
+    let name_h = 16.0 * 1.25;
     let name = ui.tr(name);
-    widgets::text(ui, r.x + 12.0, r.center_y() - name_h / 2.0, name_h, name, TextStyle::new(15.0, SEMIBOLD), ink);
+    widgets::text(ui, r.x + 12.0, r.center_y() - name_h / 2.0, name_h, name, TextStyle::new(16.0, SEMIBOLD), ink);
     let x = r.right() - 12.0 - toggle::WIDTH;
     toggle::toggle(ui, x, r.center_y() - toggle::HEIGHT / 2.0, on, r, action, true);
 }
@@ -283,14 +296,14 @@ fn step_row(
     let minus = Rect::new(value.x - 8.0 - 52.0, plus.y, 52.0, 52.0);
 
     let x = inner.x;
-    let name_style = TextStyle::new(15.0, SEMIBOLD);
+    let name_style = TextStyle::new(16.0, SEMIBOLD);
     let width = minus.x - 8.0 - x;
-    let (name_h, sub_h) = (15.0 * 1.25, 13.0 * 1.25);
+    let (name_h, sub_h) = (16.0 * 1.25, 14.0 * 1.25);
     let translated = crate::data::i18n::text(s.language(), name);
     let name_lines =
         if sub.is_none() { widgets::wrap(ui, translated, &name_style, width, 2) } else { vec![translated.into()] };
     let names_h = name_h * name_lines.len() as f32;
-    let sub_style = TextStyle::new(13.0, 400);
+    let sub_style = TextStyle::new(14.0, 400);
     let sub_lines = sub
         .map_or(Vec::new(), |sub| widgets::wrap(ui, crate::data::i18n::text(s.language(), sub), &sub_style, width, 2));
     let top = mid - (names_h + sub_h * sub_lines.len() as f32) / 2.0;
@@ -312,11 +325,11 @@ fn step_row(
     ui.push(Step::Box { r: value, radius: 12.0, fill: inset, ring });
     let text = value_text(knob, shown(s, view, knob));
     let text = crate::data::i18n::text(s.language(), &text).to_string();
-    let style = TextStyle::new(20.0, BOLD);
+    let style = TextStyle::new(21.0, BOLD);
     let w = ui.measure(&text, &style);
     ui.push(Step::Text {
         x: value.center_x() - w / 2.0,
-        baseline: baseline(value.center_y() - lh(20.0) / 2.0, lh(20.0), 20.0),
+        baseline: baseline(value.center_y() - lh(21.0) / 2.0, lh(21.0), 21.0),
         text,
         style,
         color: ink,
@@ -330,33 +343,33 @@ fn curve_row(ui: &mut Ui<Action>, r: Rect, filament: &str, curve: Option<&Curve>
     let (ink, ink_2, accent_ink, line_color, tint) = (t.ink, t.ink_2, t.accent_ink, t.line, t.accent_tint);
     widgets::rounded(ui, r, 0.0, tint);
     widgets::rounded(ui, Rect::new(r.x, r.y, r.w, 1.0), 0.0, line_color);
-    let (row, below) = r.split_top(ROW, 0.0);
+    let (row, below) = r.split_top(if curve.is_some() { r.h - CURVE } else { r.h }, 0.0);
     let inner = row.inset_xy(12.0, 0.0);
     let mid = row.center_y();
     let button = Rect::new(inner.right() - 118.0, mid - 26.0, 118.0, 52.0);
     let width = button.x - 8.0 - inner.x;
     let title = ui.tr("Pressure curve");
-    let (name_h, sub_h) = (15.0 * 1.25, 13.0 * 1.25);
+    let (name_h, sub_h) = (16.0 * 1.25, 14.0 * 1.25);
     let height = name_h + sub_h * if filament.is_empty() { 1.0 } else { 2.0 };
     let mut y = mid - height / 2.0;
-    widgets::text_fit(ui, inner.x, y, name_h, title, TextStyle::new(15.0, SEMIBOLD), ink, width);
+    widgets::text_fit(ui, inner.x, y, name_h, title, TextStyle::new(16.0, SEMIBOLD), ink, width);
     y += name_h;
     if !filament.is_empty() {
-        widgets::text_fit(ui, inner.x, y, sub_h, filament, TextStyle::new(13.0, 400), ink_2, width);
+        widgets::text_fit(ui, inner.x, y, sub_h, filament, TextStyle::new(14.0, 400), ink_2, width);
         y += sub_h;
     }
-    let ignored = TextStyle::new(13.0, SEMIBOLD);
+    let ignored = TextStyle::new(14.0, SEMIBOLD);
     widgets::text_fit(ui, inner.x, y, sub_h, ui.tr("File's PA ignored"), ignored, accent_ink, width);
-    let label = Label::new(ui.tr("Use file's"), 15.0);
+    let label = Label::new(ui.tr("Use file's"), 16.0);
     widgets::button(ui, button, ButtonKind::Plain, label, Action::Print(PrintAction::CurveOff), ready);
     let Some(curve) = curve else { return };
     measure_charts::spark(ui, Rect::new(inner.x, below.y - 6.0, inner.w, below.h + 6.0), curve, now);
     if let Some(now) = now {
         // The pressure advance in use right now, in the corner the curve leaves empty.
         let (value, flow) = (format!("{:.3}", curve.advance(now)), format!("{now:.1} {}", ui.tr("mm³/s")));
-        let small = TextStyle::new(12.0, SEMIBOLD);
+        let small = TextStyle::new(13.5, SEMIBOLD);
         let runs =
-            [(&*flow, small, ink_2, 0.0), ("PA", small, ink, 12.0), (&*value, TextStyle::new(20.0, BOLD), ink, 5.0)];
+            [(&*flow, small, ink_2, 0.0), ("PA", small, ink, 12.0), (&*value, TextStyle::new(21.0, BOLD), ink, 5.0)];
         let x = inner.right() - widgets::runs_width(ui, &runs);
         widgets::text_runs(ui, x, below.bottom() - 7.0, &runs);
     }
@@ -364,18 +377,18 @@ fn curve_row(ui: &mut Ui<Action>, r: Rect, filament: &str, curve: Option<&Curve>
 
 /// A 56 tall button with its name in 15 px over a 12 px line in the third ink.
 fn two_line_button(ui: &mut Ui<Action>, r: Rect, title: &str, sub: &str, action: Action) {
-    widgets::button(ui, r, ButtonKind::Plain, Label::new(ui.tr(""), 15.0), action, true);
+    widgets::button(ui, r, ButtonKind::Plain, Label::new(ui.tr(""), 16.0), action, true);
     let t = ui.theme;
     let (ink, ink_3) = (t.ink, t.ink_3);
-    let (title_style, sub_style) = (TextStyle::new(15.0, CONTROL), TextStyle::new(12.0, CONTROL));
-    let top = r.center_y() - (lh(15.0) + lh(12.0)) / 2.0;
+    let (title_style, sub_style) = (TextStyle::new(16.0, CONTROL), TextStyle::new(13.5, CONTROL));
+    let top = r.center_y() - (lh(16.0) + lh(13.5)) / 2.0;
     let title = crate::data::i18n::text(ui.locale(), title);
     let fitted = ui.fit(title, &title_style, r.w - 16.0);
     let w = ui.measure(&fitted, &title_style);
-    widgets::text(ui, r.center_x() - w / 2.0, top, lh(15.0), &fitted, title_style, ink);
+    widgets::text(ui, r.center_x() - w / 2.0, top, lh(16.0), &fitted, title_style, ink);
     let fitted = ui.fit(sub, &sub_style, r.w - 16.0);
     let w = ui.measure(&fitted, &sub_style);
-    widgets::text(ui, r.center_x() - w / 2.0, top + lh(15.0), lh(12.0), &fitted, sub_style, ink_3);
+    widgets::text(ui, r.center_x() - w / 2.0, top + lh(16.0), lh(13.5), &fitted, sub_style, ink_3);
 }
 
 #[cfg(test)]

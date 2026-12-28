@@ -860,7 +860,7 @@ impl App {
         let Some(page) = self.view.settings.timelapse.as_mut() else { return };
         let Some(base) = page.drag_from else { return };
         let count = self.state.timelapse.rows(self.state.timelapse.group(page.group)).len();
-        self.dirty |= settings::timelapse::LIST.drag(&mut page.top, base, from, to, count);
+        self.dirty |= settings::timelapse::list().drag(&mut page.top, base, from, to, count);
     }
 
     /// Settings → Screen's, Printer's, or Updates' rows scroll now: their tab shows with nothing over it.
@@ -1827,7 +1827,7 @@ impl App {
         let Some(base) = page.drag_from else { return };
         let count =
             self.state.system.time_zone.info.as_ref().map_or(0, |i| time_zone::places(&i.zones, &page.region).len());
-        self.dirty |= settings::time_zone::LIST.drag(&mut page.top, base, from, to, count);
+        self.dirty |= settings::time_zone::list().drag(&mut page.top, base, from, to, count);
     }
 
     /// The status, or why it didn't come (VO UI's `poll`, `applyStatus`, and `onPollFailed`).
@@ -2280,7 +2280,7 @@ mod tests {
         let mut app = app("tests/fixtures/settings-timelapse-parking.json");
         let rows = app.state.timelapse.rows(crate::data::timelapse::Group::Parking).len();
         assert_eq!(rows, 9, "parked at a corner without firmware retraction");
-        let last = settings::timelapse::LIST.last_top(rows);
+        let last = settings::timelapse::list().last_top(rows);
         app.view.settings.timelapse.as_mut().unwrap().top = 0;
         app.timelapse_press();
         app.timelapse_drag((400.0, 300.0), (400.0, 300.0 - 2.0 * settings::timelapse::ROW));

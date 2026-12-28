@@ -23,7 +23,7 @@ use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
-use crate::screens::frame::{CONTENT, RAIL};
+use crate::screens::frame::{content, RAIL};
 use crate::screens::measure_charts::facts;
 use crate::screens::{scroll, settings, Action};
 use crate::ui::frame::Ui;
@@ -589,7 +589,7 @@ const ACTION_H: f32 = 48.0;
 const ACTION_W: f32 = 232.0;
 const ROW_GAP: f32 = 6.0;
 const CHIP_GAP: f32 = 8.0;
-const CHIP_STYLE: TextStyle = TextStyle::new(15.0, CONTROL);
+const CHIP_STYLE: TextStyle = TextStyle::new(16.0, CONTROL);
 
 fn can_refresh(s: &State) -> bool {
     if s.own_spools() {
@@ -629,7 +629,7 @@ fn filters(s: &State, p: &SpoolPage) -> bool {
 
 /// The list, drag area and clipped row targets all stop before the fixed actions.
 fn viewport(s: &State, p: &SpoolPage) -> Rect {
-    let mut v = CONTENT;
+    let mut v = content();
     if filters(s, p) {
         v = v.split_top(TOP_H, GAP).1;
     }
@@ -744,7 +744,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         top_row(ui, s, p);
     }
     if let Some(action) = no_spool_action(s, p) {
-        let (_, bar) = CONTENT.split_bottom(ACTION_H, 0.0);
+        let (_, bar) = content().split_bottom(ACTION_H, 0.0);
         ui.push(Step::Box {
             r: Rect::new(bar.x, bar.y - GAP, bar.w, 1.0),
             radius: 0.0,
@@ -758,7 +758,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
             ui,
             bar.split_right(ACTION_W, 0.0).1,
             ButtonKind::Plain,
-            Label::new(ui.tr(action), 16.0),
+            Label::new(ui.tr(action), 17.0),
             SpoolAct::Choose(None).into(),
             true,
         );
@@ -770,7 +770,7 @@ fn registration_button(ui: &mut Ui<Action>, r: Rect) {
         ui,
         r,
         ButtonKind::Plain,
-        Label::new(ui.tr("Spool settings"), 16.0).icon(Icon::SlidersHorizontal, 19.0),
+        Label::new(ui.tr("Spool settings"), 17.0).icon(Icon::SlidersHorizontal, 19.0),
         SpoolAct::Pick(Picker::Registration).into(),
         true,
     );
@@ -791,17 +791,17 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
     widgets::text(
         ui,
         inner.x,
-        inner.center_y() - lh(20.0) / 2.0,
-        lh(20.0),
+        inner.center_y() - lh(21.0) / 2.0,
+        lh(21.0),
         ui.tr("Spools · All slots"),
-        TextStyle::new(20.0, BOLD),
+        TextStyle::new(21.0, BOLD),
         ui.theme.ink,
     );
     widgets::button(
         ui,
         inner.split_right(44.0, 0.0).1,
         ButtonKind::Plain,
-        Label::new("", 16.0).icon(Icon::X, 20.0),
+        Label::new("", 17.0).icon(Icon::X, 20.0),
         SpoolAct::ClosePicker.into(),
         true,
     );
@@ -809,7 +809,7 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
         widgets::centered_label(
             ui,
             body,
-            &Label::new(ui.tr("Spool settings unavailable"), 16.0),
+            &Label::new(ui.tr("Spool settings unavailable"), 17.0),
             SEMIBOLD,
             0.0,
             ui.theme.ink_2,
@@ -859,7 +859,7 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
 /// The material chips (or one button for them when they don't fit), the sort, and a search's text with its clear.
 fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     let t = ui.theme;
-    let r = Rect::new(CONTENT.x, CONTENT.y, CONTENT.w, TOP_H);
+    let r = Rect::new(content().x, content().y, content().w, TOP_H);
     if !p.search.is_empty() {
         let clear = Rect::new(r.right() - 48.0, r.y, 48.0, TOP_H);
         let field = Rect::new(r.x, r.y, clear.x - CHIP_GAP - r.x, TOP_H);
@@ -871,12 +871,12 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
             size: 18.0,
             color: t.ink_3,
         });
-        let style = TextStyle::new(16.0, SEMIBOLD);
+        let style = TextStyle::new(17.0, SEMIBOLD);
         widgets::text_fit(
             ui,
             field.x + 38.0,
-            field.center_y() - lh(16.0) / 2.0,
-            lh(16.0),
+            field.center_y() - lh(17.0) / 2.0,
+            lh(17.0),
             &p.search,
             style,
             t.ink,
@@ -887,7 +887,7 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
             ui,
             clear,
             ButtonKind::Plain,
-            Label::new("", 16.0).icon(Icon::X, 20.0),
+            Label::new("", 17.0).icon(Icon::X, 20.0),
             SpoolAct::SearchClear.into(),
             true,
         );
@@ -905,7 +905,7 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
             ui,
             sort,
             ButtonKind::Plain,
-            Label::new(&sort_text, 15.0).icon(icon, 18.0),
+            Label::new(&sort_text, 16.0).icon(icon, 18.0),
             SpoolAct::Pick(Picker::Sort).into(),
             true,
         );
@@ -928,7 +928,7 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
                 ui,
                 Rect::new(x, r.y, w, TOP_H),
                 kind,
-                Label::new(&label, 15.0),
+                Label::new(&label, 16.0),
                 SpoolAct::Material(m.clone()).into(),
                 true,
             );
@@ -939,7 +939,7 @@ fn top_row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         let w = (16.0 + ui.measure(&label, &CHIP_STYLE) + 8.0 + 18.0 + 14.0).min(room);
         let kind = if p.material.is_some() { ButtonKind::On } else { ButtonKind::Plain };
         let b = Rect::new(r.x, r.y, w, TOP_H);
-        widgets::button(ui, b, kind, Label::new(&label, 15.0), SpoolAct::Pick(Picker::Material).into(), true);
+        widgets::button(ui, b, kind, Label::new(&label, 16.0), SpoolAct::Pick(Picker::Material).into(), true);
     }
 }
 
@@ -966,31 +966,31 @@ fn empty(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
         SpoolList::Loaded(_) => ("No spools found", Some(("Clear filters", SpoolAct::ResetFilters))),
     };
     // Spoolman's or Moonraker's reason tells a wrong address from a server that's down.
-    let detail_style = TextStyle::new(14.0, REGULAR);
+    let detail_style = TextStyle::new(15.0, REGULAR);
     let failure = match (pages, &s.spool_list) {
         (Some(e), _) => e.failed.as_deref().unwrap_or(""),
         (None, SpoolList::Failed(e)) => e,
         _ => "",
     };
     let detail = widgets::wrap(ui, failure.trim(), &detail_style, v.w - 80.0, 3);
-    let line = lh(20.0);
+    let line = lh(21.0);
     let gap = 16.0;
     let above = if inventory { 56.0 + gap } else { 0.0 };
-    let inline_settings = v.bottom() == CONTENT.bottom()
+    let inline_settings = v.bottom() == content().bottom()
         && registration(s).is_some()
         && !matches!(s.spool_list, SpoolList::Closed | SpoolList::Loading);
     let below = if action.is_some() || inline_settings { ACTION_H + gap } else { 0.0 };
-    let details = if detail.is_empty() { 0.0 } else { 6.0 + detail.len() as f32 * lh(14.0) };
+    let details = if detail.is_empty() { 0.0 } else { 6.0 + detail.len() as f32 * lh(15.0) };
     let y = v.center_y() - (above + line + details + below) / 2.0;
     if inventory {
         spool_icon(ui, v.center_x(), y + 28.0, 56.0, None);
     }
     let title = Rect::new(v.x, y + above, v.w, line);
-    widgets::centered_label(ui, title, &Label::new(ui.tr(message), 20.0), SEMIBOLD, 0.0, ui.theme.ink);
+    widgets::centered_label(ui, title, &Label::new(ui.tr(message), 21.0), SEMIBOLD, 0.0, ui.theme.ink);
     for (i, text) in detail.iter().enumerate() {
         let w = ui.measure(text, &detail_style);
-        let y = title.bottom() + 6.0 + i as f32 * lh(14.0);
-        widgets::text(ui, v.center_x() - w / 2.0, y, lh(14.0), text, detail_style, ui.theme.ink_2);
+        let y = title.bottom() + 6.0 + i as f32 * lh(15.0);
+        widgets::text(ui, v.center_x() - w / 2.0, y, lh(15.0), text, detail_style, ui.theme.ink_2);
     }
     let shift = if inline_settings && action.is_some() { (ACTION_W + GAP) / 2.0 } else { 0.0 };
     let top = title.bottom() + details;
@@ -1001,7 +1001,7 @@ fn empty(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
     if let Some((name, action)) = action {
         let icon = if action == SpoolAct::Refresh { Icon::RefreshCw } else { Icon::X };
         let b = button(shift);
-        widgets::button(ui, b, ButtonKind::Plain, Label::new(ui.tr(name), 16.0).icon(icon, 18.0), action.into(), true);
+        widgets::button(ui, b, ButtonKind::Plain, Label::new(ui.tr(name), 17.0).icon(icon, 18.0), action.into(), true);
     }
 }
 
@@ -1028,7 +1028,7 @@ fn list(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
         let Some(sp) = spool else {
             // Its page is on its way.
             widgets::rounded(ui, r, 12.0, ui.theme.inset);
-            widgets::centered_label(ui, r, &Label::new(ui.tr("Loading…"), 14.0), REGULAR, 0.0, ui.theme.ink_3);
+            widgets::centered_label(ui, r, &Label::new(ui.tr("Loading…"), 15.0), REGULAR, 0.0, ui.theme.ink_3);
             continue;
         };
         let here = Some(sp.id) == current;
@@ -1061,55 +1061,55 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
             ui,
             b,
             ButtonKind::Plain,
-            Label::new("", 16.0).icon(Icon::Pencil, 18.0),
+            Label::new("", 17.0).icon(Icon::Pencil, 18.0),
             SpoolAct::Weigh(sp.id).into(),
             true,
         );
         right = b.x - 12.0;
     }
     let (left, of) = if own { (count(sp, language), None) } else { amounts(sp, language) };
-    let top = r.center_y() - (lh(16.0) * 0.95 + lh(13.0)) / 2.0;
-    let lw = widgets::text_right(ui, right, top, lh(16.0), &left, TextStyle::new(16.0, BOLD), grams_ink(ui, sp, t.ink));
+    let top = r.center_y() - (lh(17.0) * 0.95 + lh(14.0)) / 2.0;
+    let lw = widgets::text_right(ui, right, top, lh(17.0), &left, TextStyle::new(17.0, BOLD), grams_ink(ui, sp, t.ink));
     let mut amount_w = right - lw;
     if let Some(of) = &of {
         let ow = right
-            - widgets::text_right(ui, right, top + lh(16.0), lh(13.0), of, TextStyle::new(13.0, REGULAR), t.ink_3);
+            - widgets::text_right(ui, right, top + lh(17.0), lh(14.0), of, TextStyle::new(14.0, REGULAR), t.ink_3);
         amount_w = amount_w.max(ow);
     } else if own {
         // What this printer measured of its filament. One in a slot says when it has no curve here.
         let mut x = right;
         for (i, (text, curve)) in facts(ui, s, sp.filament_id.as_deref(), slot.is_some()).iter().rev().enumerate() {
             if i > 0 {
-                x = widgets::text_right(ui, x, top + lh(16.0), lh(13.0), " · ", TextStyle::new(13.0, REGULAR), t.ink_3);
+                x = widgets::text_right(ui, x, top + lh(17.0), lh(14.0), " · ", TextStyle::new(14.0, REGULAR), t.ink_3);
             }
             let (weight, ink) = if *curve { (SEMIBOLD, t.accent_ink) } else { (REGULAR, t.ink_3) };
-            x = widgets::text_right(ui, x, top + lh(16.0), lh(13.0), text, TextStyle::new(13.0, weight), ink);
+            x = widgets::text_right(ui, x, top + lh(17.0), lh(14.0), text, TextStyle::new(14.0, weight), ink);
         }
         amount_w = amount_w.max(right - x);
     }
     let tx = r.x + 12.0 + 42.0 + 12.0;
     let tw = right - amount_w - 12.0 - tx;
-    let name_style = TextStyle::new(16.0, BOLD);
+    let name_style = TextStyle::new(17.0, BOLD);
     let label = slot.map(slot_label);
     let pill_w = label.as_ref().map_or(0.0, |l| super::parts::pill_width(ui, l, 12.0) + 8.0);
-    let nw = widgets::text_fit(ui, tx, top, lh(16.0), &sp.name, name_style, t.ink, tw - pill_w);
+    let nw = widgets::text_fit(ui, tx, top, lh(17.0), &sp.name, name_style, t.ink, tw - pill_w);
     if let Some(l) = &label {
         let (fill, ink) = if here { (t.accent_tint, t.accent_ink) } else { (Color::TRANSPARENT, t.ink) };
-        super::parts::pill(ui, tx + nw + 8.0, top + (lh(16.0) - lh(12.0) - 8.0) / 2.0, l, 12.0, fill, ink);
+        super::parts::pill(ui, tx + nw + 8.0, top + (lh(17.0) - lh(13.5) - 8.0) / 2.0, l, 12.0, fill, ink);
     }
     let mut details = vec![s.spool_number(sp)];
     details.extend(sp.material.clone());
     details.extend(sp.location.clone());
     details.push(last_used(ui, s, sp));
     details.extend(sp.comment.clone());
-    let st = TextStyle::new(13.0, REGULAR);
-    widgets::text_fit(ui, tx, top + lh(16.0), lh(13.0), &details.join(" · "), st, t.ink_2, tw);
+    let st = TextStyle::new(14.0, REGULAR);
+    widgets::text_fit(ui, tx, top + lh(17.0), lh(14.0), &details.join(" · "), st, t.ink_2, tw);
 }
 
 /// The search's field with Done, and the keyboard.
 fn search_page(ui: &mut Ui<Action>, keys: &Keys) {
     let t = ui.theme;
-    let (top, board) = CONTENT.split_top(52.0, 10.0);
+    let (top, board) = content().split_top(52.0, 10.0);
     let done_w = 110.0;
     let field = Rect::new(top.x, top.y, top.w - done_w - 8.0, top.h);
     ui.push(Step::Box { r: field, radius: 12.0, fill: t.inset, ring: Some(Ring::inset(t.accent, 1.5)) });
@@ -1120,10 +1120,10 @@ fn search_page(ui: &mut Ui<Action>, keys: &Keys) {
         size: 20.0,
         color: t.ink_3,
     });
-    let style = TextStyle::new(20.0, SEMIBOLD);
+    let style = TextStyle::new(21.0, SEMIBOLD);
     let x = field.x + 44.0;
     let w =
-        widgets::text_fit(ui, x, field.center_y() - lh(20.0) / 2.0, lh(20.0), &keys.text, style, t.ink, field.w - 60.0);
+        widgets::text_fit(ui, x, field.center_y() - lh(21.0) / 2.0, lh(21.0), &keys.text, style, t.ink, field.w - 60.0);
     ui.push(Step::Box {
         r: Rect::new(x + w + 1.0, field.center_y() - 13.0, 2.0, 26.0),
         radius: 0.0,
@@ -1131,7 +1131,7 @@ fn search_page(ui: &mut Ui<Action>, keys: &Keys) {
         ring: None,
     });
     let done = Rect::new(field.right() + 8.0, top.y, done_w, top.h);
-    widgets::button(ui, done, ButtonKind::Primary, Label::new(ui.tr("Done"), 16.0), SpoolAct::SearchDone.into(), true);
+    widgets::button(ui, done, ButtonKind::Primary, Label::new(ui.tr("Done"), 17.0), SpoolAct::SearchDone.into(), true);
     keyboard::keyboard(ui, board, keys, |k| SpoolAct::Key(k).into());
 }
 
@@ -1149,7 +1149,7 @@ fn range(min: u32, max: u32, language: Language) -> String {
 
 /// What's drawn over the frame: a picker, a question, or the keypad.
 pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
-    let screen = Rect::new(0.0, 0.0, 800.0, 480.0);
+    let screen = crate::screens::frame::screen();
     if let Some(which) = p.picker.filter(|_| p.weight.is_none()) {
         match which {
             Picker::Registration => registration_picker(ui, s, screen),
@@ -1196,8 +1196,8 @@ pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
                 screen,
                 title,
                 body,
-                Label::new(cancel, 16.0),
-                (Label::new(go, 16.0), ButtonKind::Primary),
+                Label::new(cancel, 17.0),
+                (Label::new(go, 17.0), ButtonKind::Primary),
                 SpoolAct::Answer(false).into(),
                 SpoolAct::Answer(true).into(),
             );
