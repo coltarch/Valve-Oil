@@ -89,7 +89,7 @@
     },
     "z_offset": {
       "title": "Nem sikerült megmérni a Z-eltolást",
-      "body": "A konzol megmondja, miért. A folytatás a mentett Z-eltolással nyomtat, ezért előbb ellenőrizd. Új méréshez szakítsd meg, és indítsd újra."
+      "body": "A folytatás a mentett Z-eltolással nyomtat, ezért előbb ellenőrizd. Új méréshez szakítsd meg, és indítsd újra."
     },
     "paused_by_print": {
       "title": "A nyomtatás magától megállt",

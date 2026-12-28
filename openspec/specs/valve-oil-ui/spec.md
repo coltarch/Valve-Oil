@@ -343,6 +343,10 @@ While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_c
 - **WHEN** the reason is `box_step`
 - **THEN** the card names the Box step and shows the Box's last error when there is one
 
+#### Scenario: The Z offset can't be measured
+- **WHEN** the reason is `z_offset`
+- **THEN** the card says the Z offset couldn't be measured and why
+
 #### Scenario: The operator's own pause
 - **WHEN** no reason is reported
 - **THEN** no card shows

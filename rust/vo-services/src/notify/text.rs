@@ -133,6 +133,14 @@ impl Voice {
                 let load = say(language, QUEUE_RUNOUT_BODY);
                 (say(language, QUEUE_RUNOUT), lines(&[ran_out, load]))
             }
+            What::Attention {
+                reason,
+                error: Some(error),
+                ..
+            } if reason == "z_offset" => {
+                let (title, rest) = pause(language, reason);
+                (title, lines(&[error, rest]))
+            }
             What::Attention { error: Some(error), .. } => (text(language, "The QIDI Box stopped"), lines(&[error])),
             What::Attention { reason, .. } => {
                 let (title, rest) = pause(language, reason);
@@ -198,7 +206,7 @@ fn pause(language: Language, reason: &str) -> (&str, &str) {
             text(language, "The Z offset couldn't be measured"),
             text(
                 language,
-                "The console says why. Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over.",
+                "Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over.",
             ),
         ),
         _ => (
@@ -452,6 +460,23 @@ mod tests {
         );
         assert_eq!(paused.title, "The QIDI Box stopped");
         assert_eq!(paused.body, "cube\nSlot 1A is empty. (QDE_004_017)");
+        let unmeasured = Voice::default().event(
+            &event(What::Attention {
+                reason: "z_offset".into(),
+                since: 0.0,
+                error: Some("The test line is uneven.".into()),
+            }),
+            None,
+            None,
+        );
+        assert_eq!(unmeasured.title, "The Z offset couldn't be measured");
+        assert!(
+            unmeasured
+                .body
+                .starts_with("cube\nThe test line is uneven.\nResume prints"),
+            "{}",
+            unmeasured.body
+        );
     }
 
     #[test]

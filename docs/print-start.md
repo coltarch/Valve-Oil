@@ -328,7 +328,7 @@ It works with Valve Oil's [start G-code](install.md#slicer-start-g-code), includ
 
 The console shows the offset the print uses.
 
-If the measurement fails, the print pauses before the prime line with the nozzle off, and the console says why. The line may not have stuck, there may be no room for it on the plate, or the result may be more than 0.1 mm from your saved Z offset, so set that by eye first. **Resume** prints with your saved Z offset, including any change you make to it during the pause. To measure again, cancel, clear the plate, and start the print again.
+If the measurement fails, the print pauses before the prime line with the nozzle off, and Valve Oil UI and the VO screen say why. The line may not have stuck, there may be no room for it on the plate, or the result may be more than 0.1 mm from your saved Z offset, so set that by eye first. **Resume** prints with your saved Z offset, including any change you make to it during the pause. To measure again, cancel, clear the plate, and start the print again.
 
 To have the print go on with your saved Z offset instead of pausing, turn off **Pause if the Z offset can't be measured** under the setting, or run:
 
