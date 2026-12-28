@@ -10,6 +10,7 @@
 - Editing a filament on the **Filaments** page now also updates the QIDI Box slots that hold it. Before, those slots kept the old name, type, and temperatures until the slot's filament was set again or Klipper restarted.
 - QIDI's own Box commands no longer shut Klipper down on an error of their own. `BOX_SAVE` did it every time, and now does nothing. `GET_BUFFER_HALL`, `MCB_AUTO_START`, `MCB_CONFIG`, `START_HALL_LOG`, `TEST_0810`, `TEST_HALL`, and `UPDATE_FILAMENT_INFORMATION` now fail with a message in the console instead. `RESUME_PRINT_1`, which QIDI's `RESUME_1` macro on the Q2 and Q2C runs, did it when the print's tool had no Box slot. It now loads the paused print's slot as Valve Oil's own resume does, leaves the print paused, and does nothing when no print is paused.
 - A QIDI Box heater now turns off while the Box can't read its temperature sensor, and heats again at the next good reading. Before, the Box counted as 0 °C and heated at full power, for up to 10 minutes if it was still warming up. If the sensor stays unreadable, the heat still ends with `Heater heater_box1 not heating at expected rate`.
+- A new spool put in the QIDI Box slot that ran out is now pulled in. Before, when the print paused for the runout or was cancelled there, the slot ignored the new filament until you used **Read RFID** or loaded it.
 - `klippy.log` no longer gets a `BlockingIOError` traceback a while after Klipper starts. It looked like a crash and was harmless.
 
 ## 26.12.27.1
