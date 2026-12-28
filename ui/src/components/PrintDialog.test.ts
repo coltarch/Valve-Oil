@@ -48,6 +48,9 @@ vi.mock('../state/box', async () => {
 })
 const left = vi.hoisted(() => ({ value: undefined as number | undefined, grams: {} as Record<number, number> }))
 vi.mock('./spoolman/slot-left', () => ({ useSlotLeft: (slot: number) => (slot === 2 ? left.value : undefined), useSlotGrams: () => left.grams }))
+// What went to vo-peers for another printer's print.
+const takes = vi.hoisted(() => [] as unknown[][])
+vi.mock('../state/peers', () => ({ otherPicture: (id: string, print: { id: string }) => `/picture/${id}/${print.id}`, takePrint: async (...args: unknown[]) => void takes.push(args) }))
 vi.mock('./toast', async () => {
   const real = await vi.importActual<typeof import('./toast')>('./toast')
   return { ...real, toast: (...[text, tone]: Parameters<typeof real.toast>) => (toasts.push(text), real.toast(text, tone)) }
@@ -86,11 +89,11 @@ const onClose = vi.fn()
 let shown: (() => void) | null = null
 /** Shows the dialog again, for a change of what the printer reports. */
 let again: () => void = () => {}
-async function dialog({ filename = 'cube.gcode', edit = false } = {}) {
+async function dialog({ filename = 'cube.gcode', edit = false, other }: { filename?: string; edit?: boolean; other?: Parameters<typeof PrintDialog>[0]['other'] } = {}) {
   // One dialog at a time, as the page shows it.
   shown?.()
   const entry = edit ? printQueue(data.printer.status.vo_print_queue)!.entries[0] : undefined
-  const node = () => createElement(PrintDialog, { filename, entry, onClose })
+  const node = () => createElement(PrintDialog, { filename, entry, other, onClose })
   const { container, rerender, unmount } = render(node())
   shown = unmount
   again = () => rerender(node())
@@ -115,7 +118,7 @@ beforeEach(() => {
   sent.length = 0
   toasts.length = 0
   refuse.start = refuse.gcode = refuse.queue = ''
-  queued.calls.length = 0
+  queued.calls.length = takes.length = 0
   queued.answer = { id: 'new' }
   files.metas = { 'cube.gcode': CUBE }
   files.rescans.length = 0
@@ -563,5 +566,57 @@ describe('the weight of each filament', () => {
     await dialog()
     await dialog({ filename: 'known.gcode' })
     expect(files.rescans).toEqual([])
+  })
+})
+
+describe('another printer’s print', () => {
+  const RED = { ...PLA, color: '#D32F2F' }
+  const from = (...filaments: object[]) => ({
+    printer: { id: 'g', name: 'Garage', model: 'Max 4', address: '', online: true, state: 'printing' as const, progress: 0.4, color: null, updateNeeded: null, queue: { count: 1, rev: '1' } },
+    print: { id: 'a1', file: 'far.gcode', copies: 3, filaments: Object.fromEntries(filaments.map((f, i) => [i, f])) as Record<number, typeof RED>, meta: { ...TWO_COLORS, filename: 'far.gcode', estimated_time: 3600 }, picture: true },
+  })
+  const HERE = 'Plate is clear, print here'
+  const free = (more: Record<string, unknown> = {}) => printer({ vo_print_queue: { ...queueStatus(), plate: 'word' }, ...more }, ['vo_print_schedule', 'vo_print_queue'])
+
+  it('has what came with it, and only what this printer chooses', async () => {
+    free()
+    const el = await dialog({ filename: 'far.gcode', other: from(PLA) })
+    for (const text of ['far', '1 h', 'From Garage', 'Bed mesh']) expect(el.textContent).toContain(text)
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('/picture/g/a1')
+    for (const text of ['Later', 'Hold to delete', 'Start print']) expect(button(el, text)).toBeUndefined()
+    expect(input(el, 'number')).toBeNull()
+  })
+
+  it('is sent with this printer’s slots and the word its plate was confirmed for', async () => {
+    free()
+    box.slots = [WHITE, BLACK]
+    const el = await dialog({ filename: 'far.gcode', other: from(PLA) })
+    await click(button(el, HERE)!)
+    expect(takes).toEqual([['g', expect.objectContaining({ id: 'a1', file: 'far.gcode' }), { slots: { 0: 2 }, mesh: null, polarCooler: null, plate: 'word' }]])
+    expect([sent, queued.calls]).toEqual([[], []])
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the operator to pick a slot for a filament that isn’t loaded', async () => {
+    free()
+    const el = await dialog({ filename: 'far.gcode', other: from(RED) })
+    expect(button(el, HERE)!.disabled).toBe(true)
+    expect(el.textContent).toContain('Choose a Box slot or the external spool for every filament.')
+    await click([...el.querySelectorAll<HTMLButtonElement>('.choice')].find((b) => b.textContent?.includes('1C'))!)
+    await click(button(el, HERE)!)
+    expect(takes[0][2]).toMatchObject({ slots: { 0: 2 } })
+  })
+
+  it('prints every tool from the external spool with the Box off', async () => {
+    free()
+    box.enabled = false
+    const el = await dialog({ filename: 'far.gcode', other: from(PLA, RED) })
+    await click(button(el, HERE)!)
+    expect(takes[0][2]).toMatchObject({ slots: { 0: 16, 1: 16 } })
+  })
+
+  it('can’t start once a print runs here', async () => {
+    free(PRINTING)
+    expect(button(await dialog({ filename: 'far.gcode', other: from(PLA) }), HERE)).toBeUndefined()
   })
 })

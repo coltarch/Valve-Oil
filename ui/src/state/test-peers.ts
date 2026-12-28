@@ -14,7 +14,7 @@ type Body = Record<string, unknown>
 export const max4 = { id: M4, name: 'Max 4', model: 'max4', address: '192.168.1.40', online: true, state: 'idle', progress: null, color: null }
 export const plus5 = { id: P5, name: 'Plus 5', model: 'plus5', address: '192.168.1.51', online: true, state: 'printing', progress: 0.42, color: '#3aa0ff' }
 export const smart5 = { id: S5, name: 'Shed', model: 'smart5', address: '192.168.1.52', online: false, state: null, progress: null, color: null }
-const share = { filaments: true, spools: true, presets: true, notifications: true, alerts: true, downloads: true }
+const share = { filaments: true, spools: true, presets: true, notifications: true, alerts: true, downloads: true, queue: true }
 /** The state of a Max 4 that's paired with `printers`. */
 export const max4With = (...printers: Body[]): Body => ({ ...max4, share, printers, found: [], pairing: null, ended: null, questions: {}, not_shared: [] })
 export const plus5With = (...printers: Body[]): Body => ({ ...max4With(...printers), ...plus5 })

@@ -7,17 +7,19 @@ import { Notice } from '../ui'
 import { attempt } from '../toast'
 import { PrintDialog } from '../PrintDialog'
 import { BackupPicker, type BackupNeed } from './BackupPicker'
-import { QueueSlots, QueueThumb, QueueWarning } from './parts'
+import { TakeFailed } from './OtherPrints'
+import { Copies, QueueSlots, QueueThumb, QueueWarning, timeAndGrams } from './parts'
 import { useBusy, useTicking } from '../../lib/browser'
-import { displayName, fmtDuration, fmtEta, fmtWeight } from '../../lib/format'
+import { displayName, fmtEta } from '../../lib/format'
 import { session } from '../../lib/page'
 import { href } from '../../lib/router'
 import { qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { useBox } from '../../state/box'
-import { useFileMeta, type FileMeta, type HistoryJob } from '../../state/files'
+import { useFileMeta, type HistoryJob } from '../../state/files'
 import { canStart, nextPrints, queueCommands, type PrintQueue, type QueuedPrint } from '../../state/print-queue'
 import { missingText, shortText, useQueueNeeds } from '../../state/print-queue-needs'
 import { useKlippyReady, usePrinter } from '../../state/printer'
+import { cancelTake, useTake } from '../../state/peers'
 import { backupSource } from '../../state/runout'
 import { t } from '../../i18n'
 
@@ -52,8 +54,6 @@ export function usePlateNotNow(jobs: HistoryJob[] | null): [boolean, () => void]
 
 // ---- parts ----
 
-const Copies = ({ n }: { n: number }) => (n > 1 ? <span className="num ml-1.5 text-ink-3">×{n}</span> : null)
-
 function QueueLink({ queue }: { queue: PrintQueue }) {
   return (
     <a className="-my-1 ml-auto inline-flex flex-none items-center gap-0.5 p-1 text-[12.5px] font-semibold text-accent-ink" href={href('history', 'queue')} title={t('queue.open')}>
@@ -62,12 +62,6 @@ function QueueLink({ queue }: { queue: PrintQueue }) {
     </a>
   )
 }
-
-/** "4 h 46 m · 122 g", as far as the file says. */
-const timeAndGrams = (meta: FileMeta | null | undefined) => [
-  ...(meta?.estimated_time ? [fmtDuration(meta.estimated_time)] : []),
-  ...(meta?.filament_weight_total ? [fmtWeight(Math.round(meta.filament_weight_total))] : []),
-]
 
 function NextInfo({ queue, entry }: { queue: PrintQueue; entry: QueuedPrint }) {
   const meta = useFileMeta(entry.file)
@@ -230,6 +224,7 @@ export function PlateQuestion({ queue, ended, onNotNow, children }: { queue: Pri
   return (
     <section className="card grid grid-cols-1 content-start gap-3.5">
       {ended}
+      <TakeFailed />
       <QueueError queue={queue} />
       <div className="text-[17px] font-bold">{t('queue.plate.title')}</div>
       <NextInfo queue={queue} entry={first} />
@@ -325,6 +320,8 @@ export function VideoWait({ queue, file }: { queue: PrintQueue; file: string }) 
   const [busy, whileBusy] = useBusy()
   // Klipper starts it in a few seconds then, so there's nothing left to skip.
   const [skipped, setSkipped] = useState(false)
+  // One from another printer goes back there.
+  const taken = useTake()?.stage === 'starting'
   const send = async (command: () => Promise<unknown>) => {
     if (busy) return false
     return whileBusy(async () => (await attempt(async () => (await command(), true))) === true)
@@ -355,7 +352,7 @@ export function VideoWait({ queue, file }: { queue: PrintQueue; file: string }) 
             <Play size={14} /> {t('queue.video.skip')}
           </button>
         )}
-        <button className="btn flex-auto" disabled={busy || !ready} onClick={() => send(queueCommands.stopWaiting)}>
+        <button className="btn flex-auto" disabled={busy || !ready} onClick={() => send(taken ? cancelTake : queueCommands.stopWaiting)}>
           <X size={14} /> {t('common.cancel')}
         </button>
       </div>

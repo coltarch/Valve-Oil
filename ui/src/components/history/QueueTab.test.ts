@@ -103,6 +103,26 @@ describe('the queued prints', () => {
   })
 })
 
+describe('a copy another printer is taking', () => {
+  const away = (take: string, file: string, place: number) => ({ take, id: 'x', file, printer: 'g', name: 'Garage', place, filaments: {} })
+  const withAway = (entries: object[], ...copies: object[]) => tab(entries, { vo_print_queue: { ...queue(entries), away: copies } })
+
+  it('keeps its place, says where it goes, and can be taken back', async () => {
+    const el = withAway([STAND, CLIP], away('t1', 'hook.gcode', 1), away('t2', 'clip.gcode', 2))
+    expect(rows(el)).toEqual(['stand', 'hook', 'clip×3', 'clip'])
+    expect(el.textContent).toContain('Going to Garage')
+    await click(button(el, 'Take back')!)
+    expect(sent).toEqual([['printer.vo_print_queue.change', { action: 'give_back', take: 't1' }]])
+  })
+
+  it('shows without any other print, and isn’t counted', () => {
+    const el = withAway([], away('t1', 'hook.gcode', 0))
+    expect(rows(el)).toEqual(['hook'])
+    expect(el.textContent).not.toContain('No prints in the queue.')
+    expect(withAway([STAND], away('t1', 'hook.gcode', 0)).textContent).toContain('1 print ·')
+  })
+})
+
 describe('reordering', () => {
   it('goes by the arrow keys on a print’s handle, and follows Klipper', async () => {
     const el = tab()
