@@ -1174,13 +1174,13 @@ const supportBundleName = (disposition: string | null): string => {
 
 /**
  * Fetches the support bundle (GET api/support-bundle): the printer's logs and Valve Oil's status, zipped. Throws
- * VoStatusRequestError as voStatusRequest does.
+ * VoStatusRequestError as voStatusRequest does. `ui` is the version of Valve Oil UI this tab runs, for the bundle to say.
  */
-export const voSupportBundle = async (base: string): Promise<{ blob: Blob, name: string }> => {
+export const voSupportBundle = async (base: string, ui: string): Promise<{ blob: Blob, name: string }> => {
   let response: Response
 
   try {
-    response = await fetch(`${base}/support-bundle`, { cache: 'no-store', credentials: 'same-origin' })
+    response = await fetch(`${base}/support-bundle`, { cache: 'no-store', credentials: 'same-origin', headers: { 'X-Valve-Oil-UI': ui } })
   } catch (e) {
     throw new VoStatusRequestError(0, e instanceof Error ? e.message : String(e))
   }

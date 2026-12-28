@@ -1,6 +1,6 @@
 //! What the support bundle holds beside the logs and records [`super::support`] adds: the board firmware tools' reports
-//! from their newest runs, the printer's Klipper config, Valve Oil's filament library, the last print's slicer
-//! settings, and the printer's services, uptime, and free disk space. Each part that can't be read is left out and logged; none stops the bundle.
+//! from their newest runs, the printer's Klipper config, its cameras' settings, Valve Oil's filament library, the last
+//! print's slicer settings, and the printer's services, uptime, and free disk space. Each part that can't be read is left out and logged; none stops the bundle.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -38,6 +38,8 @@ const BOARD_RUN_FILE_BYTES: u64 = 256 * 1024;
 
 /// The config folders besides the top one whose `.cfg` files go in: Valve Oil's macros and QIDI's.
 const CONFIG_FOLDERS: [&str; 2] = ["vo-macros", "klipper-macros-qd"];
+/// The camera service's config, beside Klipper's.
+const CAMERA_CONFIG: &str = "crowsnest.conf";
 const CONFIG_FILE_BYTES: u64 = 1024 * 1024;
 
 const ANSWER: Duration = Duration::from_secs(2);
@@ -50,12 +52,13 @@ const CONFIG_BLOCK: &str = "; CONFIG_BLOCK_START";
 const PROJECT_SETTINGS: [&str; 2] = ["Metadata/project_settings.config", "Metadata/slice_info.config"];
 const PROJECT_SETTINGS_BYTES: usize = 4 * 1024 * 1024;
 
-/// The services whose state and restarts go in: Klipper, Moonraker, the web server, QIDI's touchscreen app, and Valve
-/// Oil's.
-const SERVICES: [&str; 5] = [
+/// The services whose state and restarts go in: Klipper, Moonraker, the web server, the camera service, QIDI's
+/// touchscreen app, and Valve Oil's.
+const SERVICES: [&str; 6] = [
     "klipper.service",
     "moonraker.service",
     "nginx.service",
+    "crowsnest.service",
     "qidi-client.service",
     "vo-*.service",
 ];
@@ -66,6 +69,7 @@ const SYSTEMCTL_TIME: Duration = Duration::from_secs(5);
 pub fn add(archive: &mut ZipWriter) -> io::Result<()> {
     board_runs(archive);
     config(archive);
+    cameras(archive)?;
     filament_library(archive, &host(FILAMENT_LIBRARY), &host(FILAMENT_COPY))?;
     last_print(archive)?;
     archive.add_bytes("system.txt", system().as_bytes())
@@ -156,12 +160,12 @@ fn saved_config_backup(name: &str) -> bool {
 }
 
 /// The printer's Klipper config as `config/<file>`: the `.cfg` files in the config folder, such as printer.cfg, box.cfg,
-/// and saved_variables.cfg, and in Valve Oil's and QIDI's macro folders, so a report shows what an operator changed.
+/// and saved_variables.cfg, in Valve Oil's and QIDI's macro folders, and the camera service's, so a report shows what an operator changed.
 /// Klipper's SAVE_CONFIG backups and links are left out.
 fn config(archive: &mut ZipWriter) {
     let root = host(PRINTER_DATA).join("config");
     let is_config = |name: &str| name.ends_with(".cfg") && !saved_config_backup(name);
-    let mut files = files_in(&root, 1, &is_config);
+    let mut files = files_in(&root, 1, &|name: &str| is_config(name) || name == CAMERA_CONFIG);
     for folder in CONFIG_FOLDERS {
         files.extend(
             files_in(&root.join(folder), 1, &is_config)
@@ -172,6 +176,23 @@ fn config(archive: &mut ZipWriter) {
     for (relative, path) in files {
         add_or_log(archive, &format!("config/{relative}"), &path, CONFIG_FILE_BYTES);
     }
+}
+
+/// The cameras Moonraker lists, as `cameras.json`. Each has its stream type, FPS targets, and addresses, which say how
+/// Valve Oil UI shows it. crowsnest.conf has none of them.
+fn cameras(archive: &mut ZipWriter) -> io::Result<()> {
+    let answer = match super::live::moonraker().get_json("/server/webcams/list", ANSWER) {
+        Ok(answer) => answer,
+        Err(_) => return Ok(()),
+    };
+    let cameras = &answer["result"]["webcams"];
+    if !cameras.is_array() {
+        return Ok(());
+    }
+    archive.add_bytes(
+        "cameras.json",
+        (pyjson::dumps_indented(cameras, 2, false) + "\n").as_bytes(),
+    )
 }
 
 /// Valve Oil's filament library as `valve-oil/filaments.db`, a copy SQLite makes with what its write-ahead log holds,
