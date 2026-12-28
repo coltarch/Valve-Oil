@@ -16,7 +16,7 @@ export { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel }
 export type { QidiBoxSlot }
 export { slotTagLabel, tagSets } from './box-model'
 export type { SlotTagFormat, TagFormat } from './box-model'
-export { blankTagKey, boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, boxWaiting, deriveBox, externalIdle, externalSpoolLoads, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
+export { blankTagKey, boxCommands, boxHeaterMax, boxHeatLimiters, boxSwitch, boxWaiting, deriveBox, externalIdle, externalSpoolLoads, feedStoppedSlot, runoutText, shownButtons, slotActions, slotByIndex, slotOverline, slotStatus } from './box-model'
 export type { BlankTagQuestion, BoxSent, BoxSetting, BoxState } from './box-model'
 
 // ---- the filaments slots are set from, which the Box pickers offer (filament-library.ts) ----

@@ -198,7 +198,7 @@ class LoadFlows:
         logging.info("vo_box_motion: %s", message)
         self.gcode.respond_info(message)
 
-    def _record_hub(self, slot, before):
+    def record_hub(self, slot, before):
         """vo_box_loaded_slot's record of the slot that fed the hub."""
         tracker = self.printer.lookup_object("vo_box_loaded_slot", None)
         record = getattr(tracker, "record_motion", None)
@@ -482,7 +482,7 @@ class LoadFlows:
             if not hub:
                 reached = rail.home(HUB, HUB_LIMIT, values["hub_speed"],
                                     values["hub_accel"]).triggered
-                self._record_hub(slot, False)
+                self.record_hub(slot, False)
                 if not reached:
                     engine.save(self._name(slot), SLOT_LOAD_FAILED)
                     return engine.fail(
@@ -782,7 +782,7 @@ class LoadFlows:
                 return True
             cleared = rail.home(HUB, -HUB_CLEAR_LIMIT, values["unload_speed"],
                                 values["unload_accel"]).triggered
-            self._record_hub(slot, True)
+            self.record_hub(slot, True)
             if not cleared:
                 return engine.fail(
                     "%s's motor ran back %.0f mm to unload, but the "
@@ -881,7 +881,7 @@ class LoadFlows:
             hub = engine.hub_filament()
             cleared = rail.home(INLET, -EJECT_LIMIT, EJECT_SPEED,
                                 EJECT_ACCEL).triggered
-            self._record_hub(slot, hub)
+            self.record_hub(slot, hub)
         if not cleared:
             engine.save(self._name(slot), SLOT_FAILED)
             return engine.fail(
@@ -955,7 +955,7 @@ class LoadFlows:
                                    values["unload_speed"],
                                    values["unload_accel"])
                 moved, cleared = moved - result.moved, result.triggered
-            self._record_hub(slot, True)
+            self.record_hub(slot, True)
             if not cleared:
                 if not self._inlet(slot):
                     raise self.printer.command_error(

@@ -28,6 +28,10 @@
     "nozzle_reading": "{{temp}} / {{target}} °C",
     "nozzle_reading_no_target": "{{temp}} °C"
   },
+  "feed_stopped": {
+    "title": "The Box stopped feeding {{slot}}",
+    "hint": "Check that its spool turns freely, then try again."
+  },
   "step": {
     "heat": "Heating nozzle",
     "heat_failed": "Heating nozzle failed",
@@ -183,10 +187,10 @@
     "eject": "Eject",
     "cut": "Cut",
     "cut_title": "Cut the filament at the toolhead without heating",
-    "jog_in": "In",
-    "jog_out": "Out",
-    "jog_in_title": "In {{mm}} mm",
-    "jog_out_title": "Out {{mm}} mm",
+    "jog_in": "Feed",
+    "jog_out": "Pull back",
+    "jog_in_title": "Feed {{mm}} mm toward the toolhead",
+    "jog_out_title": "Pull back {{mm}} mm toward the spool",
     "database_invalid": "The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.",
     "reading": "Reading RFID…",
     "from_tag": "Set from the spool’s tag",
