@@ -88,10 +88,8 @@ def assert_no_errors(test, printer, codes=()):
     errors = [line for line in printer.responses.errors
               if not any(line.startswith("!! Code:%s" % (code,)) for code in codes)]
     test.assertEqual(errors, [])
-    # QIDI's stand-ins record the codes they report, and vo_box_motion reports QIDI's codes on the console.
-    reported = set(printer.vendor.codes) | {line[len("!! Code:"):].split(";")[0] for line in printer.responses.errors
-                                            if line.startswith("!! Code:")}
-    test.assertEqual(sorted(reported), sorted(set(codes)))
+    # QIDI's modules and vo_box_motion both report QIDI's codes on the console.
+    test.assertEqual(sorted(set(printer.vendor.codes)), sorted(set(codes)))
     test.assertFalse(printer.is_shutdown(), printer.shutdown_message)
     stats = printer.status("print_stats")
     test.assertNotEqual(stats["state"], "error", stats["message"])

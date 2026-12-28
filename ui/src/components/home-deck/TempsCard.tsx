@@ -5,6 +5,7 @@ import { ChartLine, Flame } from 'lucide-react'
 import { send } from '../control/common'
 import { Card, useDraftField } from '../ui'
 import { heaterGcode, heaterLabel, targetError } from '../control/heaters'
+import { MpcBadge } from '../control/MpcBadge'
 import { heaterObjects } from '../TempChart'
 import { bucketPoints, linePath } from '../temp-chart-points'
 import { toast } from '../toast'
@@ -177,7 +178,12 @@ function HeaterRow({ obj, label, color, onChart }: { obj: string; label: string;
       <td className="sw" aria-hidden>
         <i />
       </td>
-      <td className="nm">{label}</td>
+      <td className="nm">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate">{label}</span>
+          <MpcBadge obj={obj} />
+        </span>
+      </td>
       <td className="now num">{temp != null ? `${temp.toFixed(1)}°` : '—'}</td>
       <td className="tg">
         <TargetField label={label} value={target} disabled={range.locked || !ready} onSet={set} />

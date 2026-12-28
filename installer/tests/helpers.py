@@ -18,7 +18,7 @@ from pathlib import Path
 
 FIXTURES_ROOT = Path(__file__).resolve().parent / "fixtures"
 BASE_RUNTIME_FIXTURE = FIXTURES_ROOT / "runtime" / "base"
-from installer.runtime import klipper_chelper, touchscreen_files
+from installer.runtime import box_config, klipper_chelper, touchscreen_files
 from installer.runtime.manifest import load_manifest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -164,9 +164,12 @@ def stock_printer_data(manifest, firmware: str, *, homing: bytes | None = None) 
         shutil.rmtree(printer_root / "config/klipper-macros-qd")
         shutil.copytree(REPO_ROOT / "installer" / printer.stock_snapshot(firmware) / "config", printer_root / "config",
                         dirs_exist_ok=True)
+    # QIDI's Box code refuses the base's placeholder box.cfg, so a printer has the one its QIDI app writes for a Box.
     if firmware.startswith(("q2-", "q2c-")):
-        # QIDI's Q2 Box code refuses the base's placeholder box.cfg, so a Q2 has the one its app writes for a Box.
         shutil.copyfile(FIXTURES_ROOT / "qidi_box/q2-box.cfg", printer_root / "config/box.cfg")
+    else:
+        (printer_root / "config/box.cfg").write_text(box_config.monitor().generate(
+            ["/dev/serial/by-id/usb-Klipper_QIDI_BOX_V2_1.2.1_REDACTED-if00"]), encoding="utf-8")
     (printer_root / "firmware_manifest.json").write_text(
         json.dumps({"SOC": {"file": f"{printer.soc_file_prefix}{printer.soc_version(firmware)}_Release_NA",
                             "version": printer.soc_version(firmware)}}),

@@ -1,5 +1,5 @@
-"""Filament put in a Box slot, through vo_box_motion's insert part (box_motion_insert.py) on the Box hardware
-stand-ins, on every printer: the grab, the run to the hub between prints in slot order with its park and tag read, an
+"""Filament put in a Box slot, through vo_box_motion's insert part (box_motion_insert.py) on the simulated Box
+hardware, on every printer: the grab, the run to the hub between prints in slot order with its park and tag read, an
 insert during a print or with the hub occupied, a run that never reaches the hub, the start-up tag read, and Klipper
 shutting down with a grab or run to the hub still queued. The Q2C runs the Q2's profile."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import dataclasses
 import shutil
 
 from installer.tests.gcode_flow import checks, printer as harness
-from installer.tests.gcode_flow.box_hardware import INSERT_TIP, Path
+from installer.tests.gcode_flow.box_hardware import HOME_OVERSHOOT, INSERT_TIP, Path
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import EMPTY_SLOT, BoxSetup
 
@@ -107,7 +107,7 @@ class InsertTests(checks.FlowTestCase):
                     self.assertAlmostEqual(grab.distance, GRAB)
                     self.assert_hub_run(hub_run(printer, slot), expected_hub_run(printer, slot))
                     park = settings(printer, slot)["park_length"]
-                    self.assertAlmostEqual(hardware.filaments[slot].tip, Path().hub - park, places=1)
+                    self.assertAlmostEqual(hardware.filaments[slot].tip, Path().hub - park, delta=HOME_OVERSHOOT)
                 self.assertEqual(homes_reached(printer), [True] * 2)
                 self.assertLess(moves(printer, "slot1")[-1].end, moves(printer, "slot3")[1].start)
                 # Each slot's tag read ran while it turned, and the next waited for it to end.
@@ -296,8 +296,7 @@ class InsertTests(checks.FlowTestCase):
                 printer = build(printer_id, {"auto_read_rfid": 1})
                 hardware = printer.vendor.hardware
                 # Slot 1B's filament snags 100 mm in, short of the hub.
-                hardware.place("slot1", INSERT_TIP, jam=100.)
-                printer.vendor.insert("slot1")
+                hardware.insert("slot1", jam=100.)
                 hardware.insert("slot2")
                 run_for(printer, 120.)
 
@@ -346,7 +345,7 @@ class InsertTests(checks.FlowTestCase):
                 lines = "\n".join(printer.responses.lines)
                 self.assertIn("The start-up Box tag read leaves out 1B.", lines)
                 self.assertIn("The start-up Box tag read finished", lines)
-                self.assertEqual(printer.lookup_object("multi_color_controller").rfid_reads, 0)
+                self.assertEqual(printer.vendor.ran("INIT_RFID_READ"), [])
                 self.assertFalse(rfid.init_read)
                 checks.assert_no_errors(self, printer)
 
@@ -451,8 +450,7 @@ class InsertTests(checks.FlowTestCase):
                 hardware = printer.vendor.hardware
                 hardware.insert("slot0")
                 # Slot 1B's filament snags short of the hub, which stops the runs, so 1C stays grabbed.
-                hardware.place("slot1", INSERT_TIP, jam=100.)
-                printer.vendor.insert("slot1")
+                hardware.insert("slot1", jam=100.)
                 hardware.insert("slot2")
                 # Slot 1D's filament is pulled back out at once.
                 hardware.insert("slot3")
@@ -460,7 +458,7 @@ class InsertTests(checks.FlowTestCase):
                 run_for(printer, 2 * (READ_TIME + 30.) + 60.)
                 states = {slot: printer.variables().get(slot) for slot in ("slot0", "slot1", "slot2", "slot3")}
                 self.assertEqual(states, {"slot0": 1, "slot1": -1, "slot2": 3, "slot3": 0})
-                setup = printer.box_setup
+                setup = dataclasses.replace(printer.box_setup, inlets=("slot0", "slot1", "slot2"))
                 saved = printer.config_root / "saved_variables.cfg"
 
                 stock = uninstalled_printer(printer_id, setup, saved)

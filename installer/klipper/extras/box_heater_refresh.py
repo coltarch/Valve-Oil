@@ -28,6 +28,12 @@
 # is STALE_TIME old, and the Box fans run on that temperature, so while the
 # heater is off its last reading stands for IDLE_READ_TIME longer.
 #
+# When the AHT20 can't be read, aht20_f gives the heater 0 C, which turned a
+# heating Box to full power however warm it was. The heater now gets NaN, which
+# Valve Oil's Klipper takes as no reading: it turns the heater off until the
+# next good one. Without one the heater goes stale and reads 0 C, and Klipper's
+# heater check ends the heat.
+#
 # It also keeps each Box's heating plate below the point where Klipper shuts
 # the printer down. The heater runs on the AHT20's air temperature, while its
 # plate carries two NTC sensors that Klipper shuts down for at 130 C. At full
@@ -50,6 +56,7 @@
 # changed Box MCU configuration makes Klippy restart the Box MCUs.
 
 import logging
+import math
 import re
 
 REFRESH_TIME = 1.0
@@ -187,6 +194,24 @@ class BoxHeaterRefresh:
                                 " heater layout; sensor read at QIDI's rate"
                                 " while off", name)
             timer.callback = self._guarded(name, timer.callback, reactor, reads)
+            self._drop_failed_reads(name, heater)
+
+    def _drop_failed_reads(self, name, heater):
+        sensor, report = heater.sensor, heater.temperature_callback
+        failing = False
+
+        def reading(read_time, temp):
+            nonlocal failing
+            # aht20_f sets both to 0 after a failed read. A real 0 C comes
+            # with the air's humidity.
+            failed = temp == 0. and sensor.humidity == 0.
+            if failed != failing:
+                failing = failed
+                logging.info("vo_box_heater_refresh: %s sensor %s", name,
+                             "can't be read; heater off until it can"
+                             if failed else "reads again")
+            report(read_time, math.nan if failed else temp)
+        sensor.setup_callback(reading)
 
     def _guarded(self, name, callback, reactor, reads):
         def sample(eventtime):

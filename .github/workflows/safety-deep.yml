@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   deep:
-    runs-on: ubuntu-latest
+    # arm64, where the container the fake printer runs in runs natively (scripts/printer_python.py).
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -38,5 +39,11 @@ jobs:
           path: build/safety-ordering
           key: safety-ordering-${{ matrix.printer }}-${{ github.run_id }}-${{ matrix.shard }}
           restore-keys: safety-ordering-${{ matrix.printer }}-
+      - name: Restore QIDI's modules
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/valve-oil/qidi-modules
+          key: qidi-modules-${{ hashFiles('installer/package.yaml', 'installer/tests/fixtures/qidi_box/q2.json', 'installer/tests/gcode_flow/qidi_modules.py') }}
+          restore-keys: qidi-modules-
       - name: Run the deep safety check
         run: python3 scripts/check_safety.py --deep --printer ${{ matrix.printer }} --shard ${{ matrix.shard }}/${{ matrix.shards }} --jobs 4

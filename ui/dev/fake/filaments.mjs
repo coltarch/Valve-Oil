@@ -11,7 +11,6 @@
 // - `migrated` (the default): QIDI PLA Matte edited, Bambu ABS edited before Valve Oil's values changed, the operator's
 //   Fennec PETG Pro set on 1D, a retired QIDI PLA Rapido Retro, and the migration report not yet dismissed
 // - `fresh`: Valve Oil's filaments only, with no report
-// - `nothing`: Valve Oil's filaments only, with a report that found nothing to import
 // - `absent`: 404, as on a printer without the service
 
 const BEYOND = {
@@ -70,8 +69,6 @@ export function install(fake) {
         unresolved_slots: ['QFZ99'],
         backup: '/home/qidi/printer_data/valve_oil/backups/20261214-091200',
       }
-    } else if (name === 'nothing') {
-      lib.report = { time: '2026-12-14T09:12:00Z', imported: 0, edited: 0, clashes: [], skipped: [], returned: [], unresolved_slots: [], backup: '/home/qidi/printer_data/valve_oil/backups/20261214-091200' }
     }
     mirror()
   }
@@ -218,5 +215,5 @@ export function install(fake) {
 
   apply((fake.args.filaments ?? 'migrated').toLowerCase())
 
-  fake.scenarioCommand('VO_FILAMENTS', 'Fake: switch the filament library service to a scenario (NAME=migrated|fresh|nothing|absent)', 'migrated', (name) => (apply(name), `Filament library: ${lib.scenario}`))
+  fake.scenarioCommand('VO_FILAMENTS', 'Fake: switch the filament library service to a scenario (NAME=migrated|fresh|absent)', 'migrated', (name) => (apply(name), `Filament library: ${lib.scenario}`))
 }

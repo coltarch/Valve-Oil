@@ -737,6 +737,36 @@ class GrabTests(unittest.TestCase):
         printer.run(5.)
         self.assertEqual(printer.moves(2), [])
 
+    def ran_out(self, print_state, toolhead=False, hub=False, **variables):
+        """Slot 0 ran out while printing: still saved as loaded, with its inlet clear and its feed stopped."""
+        printer = self.printer(print_state=print_state, inlets=(False, False, False, False),
+                               variables={"slot0": 0, **variables})
+        printer.objects["vo_box_motion"].feed.armed = None
+        printer.box_extras.b_endstop_state = 0 if hub else 1
+        printer.objects["filament_switch_sensor filament_switch_sensor"] = types.SimpleNamespace(
+            runout_helper=types.SimpleNamespace(filament_present=toolhead))
+        return printer
+
+    def test_a_slot_that_ran_out_grabs_its_new_spool(self):
+        for print_state, slot_sync, loads in (("standby", "slot-1", [0]), ("cancelled", "slot0", [0]),
+                                              ("paused", "slot0", []), ("printing", "slot0", [])):
+            with self.subTest(print_state):
+                printer = self.ran_out(print_state, slot_sync=slot_sync)
+                printer.insert(0)
+                printer.run(10.)
+                self.assertEqual(len(printer.moves(0)), 1)
+                # Between prints it runs on to the hub and reads its tag.
+                self.assertEqual([slot for slot, _read, _time in printer.loads], loads)
+
+    def test_a_loaded_slot_isnt_grabbed_while_a_sensor_sees_its_filament(self):
+        for print_state in ("standby", "paused", "printing"):
+            for sensors in ({"toolhead": True}, {"hub": True}):
+                with self.subTest(print_state, **sensors):
+                    printer = self.ran_out(print_state, **sensors)
+                    printer.insert(0)
+                    printer.run(10.)
+                    self.assertEqual(printer.moves(0), [])
+
     def test_console_reload_all_queues_its_slot_and_never_raises(self):
         printer = self.printer(inlets=(True, False, True, False))
         printer.gcode.run_script("RELOAD_ALL FIRST=2")

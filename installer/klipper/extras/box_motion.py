@@ -992,9 +992,9 @@ def toolhead_timing(toolhead):
 # ------------------------------------------------------------------- flows
 # Design D4. A Box flow is a list of QIDI's step names, each run by a Valve
 # Oil method, with QIDI's flow ids: TaskQueueManager.FLOW_MAP on 01.01.07.01
-# (harness, 2026-10-28; installer/tests/gcode_flow/qidi.py). Every printer
-# runs these same flows, the Smart 5 included, whose QIDI flows lack
-# EXT_BITE.
+# (installer/tests/klipper/test_box_motion_engine.py checks them against
+# each printer's QIDI module). Every printer runs these same flows, the
+# Smart 5 included, whose QIDI flows lack EXT_BITE.
 FLOW_MAP = {
     0: (),
     1: ("BOX_HEAT", "BOX_LOAD", "BOX_WIPE"),
@@ -1525,15 +1525,23 @@ class FlowEngine:
 QIDI_COMMANDS = (
     "LOAD_FILAMENT_CONTROL", "UNLOAD_FILAMENT_CONTROL",
     "EJECT_FILAMENT_CONTROL", "T_MANAGER", "BOX_PRINT_START",
-    "TRY_RESUME_PRINT", "AUTO_RELOAD_FUNC", "AUTO_RELOAD_FILAMENT",
-    "FLOW_RETRY", "FLOW_STOP", "RELOAD_ALL", "UNLOAD_FILAMENT", "E_LOAD",
-    "E_UNLOAD", "EXTRUDER_LOAD", "EXTRUDER_UNLOAD", "SLOT_UNLOAD",
-    "TIGHTEN_FILAMENT", "READ_RFID", "INIT_RFID_READ", "INIT_BOX_STATE",
-    "BUFFER_MONITORING", "INIT_SYNC_BUFFER_STATE", "TOOL_CHANGE_START",
-    "TOOL_CHANGE_END", "CLEAR_TOOLCHANGE_STATE",
+    "TRY_RESUME_PRINT", "RESUME_PRINT_1", "BOX_SAVE", "AUTO_RELOAD_FUNC",
+    "AUTO_RELOAD_FILAMENT", "FLOW_RETRY", "FLOW_STOP", "RELOAD_ALL",
+    "UNLOAD_FILAMENT", "E_LOAD", "E_UNLOAD", "EXTRUDER_LOAD",
+    "EXTRUDER_UNLOAD", "SLOT_UNLOAD", "TIGHTEN_FILAMENT", "READ_RFID",
+    "INIT_RFID_READ", "INIT_BOX_STATE", "BUFFER_MONITORING",
+    "INIT_SYNC_BUFFER_STATE", "TOOL_CHANGE_START", "TOOL_CHANGE_END",
+    "CLEAR_TOOLCHANGE_STATE",
 )
 # QIDI's own command that slicer G-code still sends during a print.
 GUARDED_QIDI_COMMANDS = ("EXTRUSION_AND_FLUSH",)
+# QIDI's own console commands that raise an unexpected error without a value
+# they need, or on USB Boxes. Each fails instead of shutting Klipper down, with
+# a print or without. test_qidi_commands.py sends every command QIDI registers.
+FAILING_QIDI_COMMANDS = (
+    "GET_BUFFER_HALL", "MCB_AUTO_START", "MCB_CONFIG", "START_HALL_LOG",
+    "TEST_0810", "TEST_HALL", "UPDATE_FILAMENT_INFORMATION",
+)
 # The print file's commands whose unexpected error pauses the print, since any
 # other failed command of the file ends it.
 PAUSE_ON_ERROR = ("BOX_PRINT_START", "T_MANAGER")
@@ -1595,12 +1603,14 @@ class Takeover:
             self.gcode.register_command(name, None)
             self.gcode.register_command(name, self._guarded(name, handler),
                                         desc=desc)
-        for name in GUARDED_QIDI_COMMANDS:
-            original = self.gcode.register_command(name, None)
-            if original is not None:
-                self.gcode.register_command(
-                    name, self._guarded(name, original),
-                    desc=self.gcode.gcode_help.get(name))
+        for names, guard in ((GUARDED_QIDI_COMMANDS, self._guarded),
+                             (FAILING_QIDI_COMMANDS, self._failing)):
+            for name in names:
+                original = self.gcode.register_command(name, None)
+                if original is not None:
+                    self.gcode.register_command(
+                        name, guard(name, original),
+                        desc=self.gcode.gcode_help.get(name))
         for trigger in TRIGGERS:
             if trigger in self.cuts:
                 self.cut_at[trigger] = getattr(self, "_cut_" + trigger)(
@@ -1612,6 +1622,23 @@ class Takeover:
                                    self.cut_at.items())) or "no triggers")
 
     # ------------------------------------------------------------- triggers
+    def _failing(self, name, handler):
+        """HANDLER of command NAME, whose unexpected errors end as a failed
+        command."""
+        def failing(gcmd):
+            try:
+                return handler(gcmd)
+            except self.printer.command_error:
+                raise
+            except Exception as e:
+                if self.printer.is_shutdown():
+                    raise
+                logging.exception("vo_box_motion: QIDI's %s raised an error",
+                                  name)
+                raise gcmd.error("%s failed on an error in QIDI's Box code: "
+                                 "%s." % (name, str(e).rstrip(".")))
+        return failing
+
     def _guarded(self, name, handler):
         """HANDLER of command NAME, whose unexpected errors during a print end
         as a failed command."""
@@ -1623,7 +1650,7 @@ class Takeover:
             except Exception as e:
                 # A resume sent just as the print ends runs after it.
                 if self.printer.is_shutdown() or (
-                        name != "TRY_RESUME_PRINT"
+                        name not in ("TRY_RESUME_PRINT", "RESUME_PRINT_1")
                         and not self.box.engine.printing()):
                     raise
                 self._after_internal_error(gcmd, name, e)
