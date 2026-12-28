@@ -131,10 +131,14 @@ pub struct State {
     pub spool_warn: super::spoolman::Warn,
     /// The Files screen's folder, results, and thumbnails, and the print setup's file.
     pub files: super::files::Files,
+    /// Prints' History tab, while it shows.
+    pub history: super::history::History,
     /// The network share, for Files' Share tab, and whether a copy from it was asked for and hasn't begun.
     pub share: super::shares::Share,
     /// The paired printers, or None while the pairing service can't be reached.
     pub peers: Option<super::peers::Peers>,
+    /// What's queued on the paired printers of this model, while a page shows it.
+    pub others: super::other_queues::Others,
     /// A pairing, an answer to one, or an unpairing is on its way to that service.
     pub peers_sending: bool,
     pub share_starting: bool,

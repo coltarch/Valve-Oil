@@ -1,7 +1,9 @@
 //! The queue: Prints' Queue tab (mockup `queue`), the prints waiting for the build plate in their order with the slots
 //! they would start from and what one is missing or short of, and a queued print's page (mockup `queue-item`), with its
 //! place, copies, slots, and Remove. A print scheduled for a set time comes last, with whether it starts then or joins the
-//! queue. The bed mesh and the polar cooler stay as the print was queued.
+//! queue. The bed mesh and the polar cooler stay as the print was queued. A copy that a paired printer is taking stands at
+//! its place with Take back (mockup `queue-taken`), and while this printer is free, what's queued on each paired printer
+//! of its model follows under that printer's name, to print here.
 //!
 //! The page sends each change on its own. Runs of taps wait for the last one, and what was tapped shows until Klipper
 //! reports it.
@@ -15,7 +17,10 @@ use super::{scroll, Action, Tab, View};
 use crate::data::files::file_tools;
 use crate::data::format;
 use crate::data::i18n::{self, Language};
-use crate::data::print_queue::{self, Draft, Place, Problem, Queue, QueueNeeds, Queued, MAX_COPIES};
+use crate::data::job::FileMeta;
+use crate::data::other_queues::{offered, OtherPrint, Picture};
+use crate::data::peers::Paired;
+use crate::data::print_queue::{self, Away, Draft, Place, Problem, Queue, QueueNeeds, Queued, MAX_COPIES};
 use crate::data::qbox::{self, BoxState, EXTERNAL_SLOT};
 use crate::data::queue_text;
 use crate::data::schedule;
@@ -23,18 +28,21 @@ use crate::data::state::State;
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
+use crate::gfx::image::Image;
 use crate::gfx::text::{baseline, TextStyle};
 use crate::ui::frame::Ui;
 use crate::ui::step::{Ring, Step};
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD};
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::time::Instant;
 
 const GAP: f32 = 12.0;
 const ROW_H: f32 = 64.0;
-/// The totals' line and the gap under it.
+/// A section's line, with the totals, and the gap under it.
 const HEAD: f32 = 21.0 + 10.0;
+const SECTION_GAP: f32 = 10.0;
 /// The most slots a row shows. With more, the rest are counted.
 const ROW_SLOTS: usize = 4;
 /// Place in queue's and Copies' rows, their buttons, and the field between them.
@@ -63,6 +71,13 @@ pub enum QueueAct {
     /// Every tool on the external spool.
     External,
     Remove,
+    /// The print options for another printer's print, by the printer's ID and its own.
+    PrintHere(String, String),
+    /// Put a copy that a paired printer is taking back in its place.
+    TakeBack(String),
+    /// Stop taking a print, or close why it failed.
+    StopTake,
+    CloseTake,
 }
 
 fn act(a: QueueAct) -> Action {
@@ -157,6 +172,10 @@ pub struct QueueView {
     pub item: Option<Item>,
     /// How far the list is scrolled, in pixels.
     pub scroll: f32,
+    /// The copy whose Take back is on its way, by its take.
+    pub returning: Option<String>,
+    /// Stopping a take, or closing why it failed, is on its way.
+    pub take_sent: bool,
 }
 
 /// A queued print as its page shows it, with what was tapped in place of what Klipper reports.
@@ -199,97 +218,202 @@ pub fn chosen(entry: &Queued) -> BTreeMap<u32, usize> {
 
 // ---- the list ----------------------------------------------------------------------------------------------------------
 
-/// Where the rows scroll, under the totals while there are any.
-fn viewport(prints: usize) -> Rect {
-    let head = if prints > 0 { HEAD } else { 0.0 };
-    Rect::new(CONTENT.x, CONTENT.y + head, CONTENT.w, CONTENT.h - head)
+/// Where the list scrolls.
+const VIEW: Rect = CONTENT;
+
+/// What the list has.
+enum Entry<'a> {
+    /// A queued print, and its number.
+    Print(&'a Queued, usize),
+    /// A copy that a paired printer is taking.
+    Away(&'a Away),
+    Scheduled(&'a schedule::Scheduled),
+    /// Another printer's print.
+    Other(&'a Paired, &'a OtherPrint),
 }
 
-/// How many prints are queued, and how many rows they and the scheduled one take.
-fn counts(s: &State) -> (usize, usize) {
-    let prints = print_queue::queue(&s.printer).map_or(0, |q| q.entries.len());
-    (prints, prints + schedule::scheduled(&s.printer).is_some() as usize)
+/// This printer's prints, or another's, under its name when there's more than this printer's.
+struct Section<'a> {
+    title: Option<&'a str>,
+    /// At the right: the totals, or what the other printer is doing.
+    aside: String,
+    rows: Vec<Entry<'a>>,
+}
+
+impl Section<'_> {
+    fn head(&self) -> f32 {
+        if self.title.is_some() || !self.aside.is_empty() {
+            HEAD
+        } else {
+            0.0
+        }
+    }
+
+    fn height(&self) -> f32 {
+        self.head() + self.rows.len() as f32 * ROW_H
+    }
+}
+
+/// This printer's own prints, with the scheduled one last, then each other printer's. A copy that is being taken stands
+/// at its place among them, and isn't counted.
+fn sections<'a>(s: &'a State, queue: &'a Queue, scheduled: Option<&'a schedule::Scheduled>) -> Vec<Section<'a>> {
+    let language = s.language();
+    let mut rows = Vec::new();
+    let count = queue.entries.len();
+    for at in 0..=count {
+        rows.extend(queue.away.iter().filter(|away| away.place.min(count) == at).map(Entry::Away));
+        rows.extend(queue.entries.get(at).map(|e| Entry::Print(e, at + 1)));
+    }
+    rows.extend(scheduled.map(Entry::Scheduled));
+    let others = offered(s);
+    let mut out = Vec::new();
+    if !rows.is_empty() {
+        let totals = || print_queue::totals_text(queue, |file| s.queue_meta(file), language);
+        let title = (!others.is_empty()).then(|| i18n::text(language, "This printer"));
+        out.push(Section { title, aside: if count > 0 { totals() } else { String::new() }, rows });
+    }
+    out.extend(others.into_iter().map(|(printer, prints)| Section {
+        title: Some(printer.printer.name.as_str()),
+        aside: printer.status(language),
+        rows: prints.iter().map(|print| Entry::Other(printer, print)).collect(),
+    }));
+    out
+}
+
+fn overflow(sections: &[Section]) -> f32 {
+    let height: f32 = sections.iter().map(|section| section.height() + SECTION_GAP).sum();
+    scroll::overflow(height - SECTION_GAP, VIEW.h)
 }
 
 /// How far the list can scroll.
 pub fn max_scroll(s: &State) -> f32 {
-    let (prints, rows) = counts(s);
-    scroll::overflow(rows as f32 * ROW_H, viewport(prints).h)
+    let queue = print_queue::queue(&s.printer).unwrap_or_default();
+    overflow(&sections(s, &queue, schedule::scheduled(&s.printer).as_ref()))
 }
 
-fn visible_rows(v: Rect, rows: usize, scroll: f32) -> std::ops::Range<usize> {
-    let first = (scroll / ROW_H).floor().max(0.0) as usize;
-    let last = ((scroll + v.h) / ROW_H).ceil().max(0.0) as usize;
-    first.min(rows)..last.min(rows)
+/// Each row on the screen, with where it is.
+fn visible<'a, 'b>(sections: &'b [Section<'a>], scroll: f32) -> Vec<(Rect, &'b Entry<'a>)> {
+    let mut y = VIEW.y - scroll;
+    let mut out = Vec::new();
+    for section in sections {
+        y += section.head();
+        for row in &section.rows {
+            if y + ROW_H > VIEW.y && y < VIEW.bottom() {
+                out.push((Rect::new(VIEW.x, y, VIEW.w, ROW_H), row));
+            }
+            y += ROW_H;
+        }
+        y += SECTION_GAP;
+    }
+    out
 }
 
-/// The files whose rows are on the screen, for their pictures.
+/// The files here whose rows are on the screen, for their pictures.
 pub fn visible_files(s: &State, view: &QueueView) -> Vec<String> {
-    let mut files: Vec<String> =
-        print_queue::queue(&s.printer).map(|q| q.entries.into_iter().map(|e| e.file).collect()).unwrap_or_default();
-    let prints = files.len();
-    files.extend(schedule::scheduled(&s.printer).map(|scheduled| scheduled.file));
-    let range = visible_rows(viewport(prints), files.len(), view.scroll.clamp(0.0, max_scroll(s)));
-    files.drain(range).collect()
+    let queue = print_queue::queue(&s.printer).unwrap_or_default();
+    let scheduled = schedule::scheduled(&s.printer);
+    let sections = sections(s, &queue, scheduled.as_ref());
+    let file = |row: &Entry| match row {
+        Entry::Print(e, _) => Some(e.file.clone()),
+        Entry::Away(away) => Some(away.file.clone()),
+        Entry::Scheduled(scheduled) => Some(scheduled.file.clone()),
+        Entry::Other(..) => None,
+    };
+    let scroll = view.scroll.clamp(0.0, overflow(&sections));
+    visible(&sections, scroll).into_iter().filter_map(|(_, row)| file(row)).collect()
+}
+
+/// The other printers' pictures on the screen.
+pub fn visible_others(s: &State, view: &QueueView) -> Vec<Picture> {
+    let queue = print_queue::queue(&s.printer).unwrap_or_default();
+    let scheduled = schedule::scheduled(&s.printer);
+    let sections = sections(s, &queue, scheduled.as_ref());
+    let picture = |row: &Entry| match row {
+        Entry::Other(printer, print) if print.picture => Some(picture_key(printer, print)),
+        _ => None,
+    };
+    let scroll = view.scroll.clamp(0.0, overflow(&sections));
+    visible(&sections, scroll).into_iter().filter_map(|(_, row)| picture(row)).collect()
+}
+
+fn picture_key(printer: &Paired, print: &OtherPrint) -> Picture {
+    (printer.printer.id.clone(), print.id.clone(), LIST_THUMB)
 }
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &QueueView) {
     let queue = print_queue::queue(&s.printer).unwrap_or_default();
     let scheduled = schedule::scheduled(&s.printer);
-    let prints = queue.entries.len();
-    let rows = prints + scheduled.is_some() as usize;
-    let v = viewport(prints);
-    if rows == 0 {
+    let sections = sections(s, &queue, scheduled.as_ref());
+    if sections.is_empty() {
         let style = TextStyle::new(16.0, widgets::SEMIBOLD);
         let ink_3 = ui.theme.ink_3;
         let empty = queue_text::text(s.language(), "empty", &[]);
-        let mut y = v.y + 48.0;
-        for line in widgets::wrap(ui, &empty, &style, v.w - 48.0, 3) {
+        let mut y = VIEW.y + 48.0;
+        for line in widgets::wrap(ui, &empty, &style, VIEW.w - 48.0, 3) {
             let w = ui.measure(&line, &style);
-            widgets::text(ui, v.center_x() - w / 2.0, y, lh(16.0), &line, style, ink_3);
+            widgets::text(ui, VIEW.center_x() - w / 2.0, y, lh(16.0), &line, style, ink_3);
             y += lh(16.0);
         }
         return;
     }
-    let scroll = view.scroll.clamp(0.0, max_scroll(s));
+    let scroll = view.scroll.clamp(0.0, overflow(&sections));
     let hits = ui.hit_count();
-    // The card ends under its last row when the rows don't fill the screen.
-    let card = Rect::new(v.x, v.y, v.w, (rows as f32 * ROW_H).min(v.h));
     let (surface, line, ink_2) = (ui.theme.surface, ui.theme.line, ui.theme.ink_2);
-    ui.push(Step::Box { r: card, radius: 14.0, fill: surface, ring: None });
     let needs = print_queue::queue_needs(s, &queue, |file| s.queue_meta(file), None);
     let held = qbox::derive(&s.printer);
     // Two digits need more room, and every row's picture stays in line.
-    let number_w = if prints > 9 { 22.0 } else { 14.0 };
-    for i in visible_rows(v, rows, scroll) {
-        let r = Rect::new(v.x, v.y + i as f32 * ROW_H - scroll, v.w, ROW_H);
-        let row = Row { r, card, number_w, border: i > 0 };
-        match (queue.entries.get(i), &scheduled) {
-            (Some(entry), _) => print_row(ui, s, entry, i + 1, &needs, &held, &row),
-            (None, Some(scheduled)) => scheduled_row(ui, s, scheduled, &row),
-            _ => {}
+    let number_w = if queue.entries.len() > 9 { 22.0 } else { 14.0 };
+    let mut top = VIEW.y - scroll;
+    for section in &sections {
+        if section.head() > 0.0 && top + HEAD > VIEW.y && top < VIEW.bottom() {
+            let style = TextStyle::new(14.0, 400);
+            let right = VIEW.right() - 4.0;
+            let x = widgets::text_right(ui, right, top, lh(14.0), &section.aside, style, ink_2);
+            if let Some(title) = section.title {
+                let y = top + (lh(14.0) - lh(11.0)) / 2.0;
+                let title = ui.fit(&title.to_uppercase(), &widgets::SECTION_LABEL, x - 16.0 - VIEW.x);
+                widgets::text(ui, VIEW.x + 4.0, y, lh(11.0), &title, widgets::SECTION_LABEL, ink_2);
+            }
         }
+        let card = Rect::new(VIEW.x, top + section.head(), VIEW.w, section.height() - section.head());
+        top = card.bottom() + SECTION_GAP;
+        // Only as much of it as shows, its corners past the edges.
+        let (from, to) = (card.y.max(VIEW.y - 20.0), card.bottom().min(VIEW.bottom() + 20.0));
+        if from >= to {
+            continue;
+        }
+        let part = Rect::new(card.x, from, card.w, to - from);
+        ui.push(Step::Box { r: part, radius: 14.0, fill: surface, ring: None });
+        for (i, entry) in section.rows.iter().enumerate() {
+            let r = Rect::new(VIEW.x, card.y + i as f32 * ROW_H, VIEW.w, ROW_H);
+            if r.bottom() <= VIEW.y || r.y >= VIEW.bottom() {
+                continue;
+            }
+            let row = Row { r, card, number_w, border: i > 0 };
+            match entry {
+                Entry::Print(entry, n) => print_row(ui, s, entry, *n, &needs, &held, &row),
+                Entry::Away(away) => away_row(ui, s, view, away, &row),
+                Entry::Scheduled(scheduled) => scheduled_row(ui, s, scheduled, &row),
+                Entry::Other(printer, print) => other_row(ui, s, printer, print, &Row { number_w: -12.0, ..row }),
+            }
+        }
+        ui.push(Step::Box { r: part, radius: 14.0, fill: Color::TRANSPARENT, ring: Some(Ring::outset(line, 1.0)) });
     }
-    scroll::clip(ui, card, hits, RAIL);
-    ui.push(Step::Box { r: card, radius: 14.0, fill: Color::TRANSPARENT, ring: Some(Ring::outset(line, 1.0)) });
-    if prints > 0 {
-        let totals = print_queue::totals_text(&queue, |file| s.queue_meta(file), s.language());
-        let style = TextStyle::new(14.0, 400);
-        widgets::text_right(ui, CONTENT.right() - 4.0, CONTENT.y, lh(14.0), &totals, style, ink_2);
-    }
+    scroll::clip(ui, VIEW, hits, RAIL);
 }
 
 /// Where a row goes.
 struct Row {
     r: Rect,
     card: Rect,
+    /// The numbers' width. A row without that column takes its gap back.
     number_w: f32,
     border: bool,
 }
 
 impl Row {
     /// Its line, and its picture, or an icon without one. Returns the row's middle and where its text starts.
-    fn start(&self, ui: &mut Ui<Action>, s: &State, file: &str) -> (f32, f32) {
+    fn start(&self, ui: &mut Ui<Action>, picture: Option<&Rc<Image>>) -> (f32, f32) {
         let r = self.r;
         let (line, inset, ink_3) = (ui.theme.line, ui.theme.inset, ui.theme.ink_3);
         if self.border {
@@ -300,7 +424,7 @@ impl Row {
         let cy = r.center_y();
         let pic = Rect::new(r.x + 12.0 + self.number_w + 12.0, cy - 25.0, 50.0, 50.0);
         ui.push(Step::Box { r: pic, radius: 8.0, fill: inset, ring: None });
-        match s.files.thumb(file, LIST_THUMB) {
+        match picture {
             Some(img) => {
                 let x = (pic.center_x() - img.width as f32 / 2.0).round() as i32;
                 let y = (pic.center_y() - img.height as f32 / 2.0).round() as i32;
@@ -319,6 +443,78 @@ impl Row {
     }
 }
 
+/// A row's button at its right edge. Returns where it starts.
+fn row_button(ui: &mut Ui<Action>, row: &Row, icon: Icon, text: &str, action: Action, enabled: bool) -> f32 {
+    let label = Label::new(text, 15.0).icon(icon, 17.0);
+    let w = label.width(ui) + 8.0;
+    let at = Rect::new(row.r.right() - 12.0 - w, row.r.center_y() - 23.0, w, 46.0);
+    widgets::button(ui, at, ButtonKind::Plain, label, action, enabled);
+    at.x
+}
+
+/// A copy on its way to a paired printer, and Take back.
+fn away_row(ui: &mut Ui<Action>, s: &State, view: &QueueView, away: &Away, row: &Row) {
+    let (ink, accent) = (ui.theme.ink, ui.theme.accent_ink);
+    let (cy, tx) = row.start(ui, s.files.thumb(&away.file, LIST_THUMB));
+    let back = queue_text::text(s.language(), "other.take_back", &[]);
+    let enabled = s.printer.ready() && view.returning.as_ref() != Some(&away.take);
+    let right = row_button(ui, row, Icon::Undo2, &back, act(QueueAct::TakeBack(away.take.clone())), enabled);
+    let (top, room) = (text_top(cy), right - 12.0 - tx);
+    let name = format::display_name(&away.file);
+    widgets::text_fit(ui, tx, top, lh(16.0), &name, TextStyle::new(16.0, BOLD), ink, room);
+    let going = queue_text::text(s.language(), "other.going", &[("name", &away.name)]);
+    widgets::text_fit(ui, tx, top + lh(16.0), lh(13.0), &going, TextStyle::new(13.0, 400), accent, room);
+}
+
+/// Another printer's print, with its filaments and Print here.
+fn other_row(ui: &mut Ui<Action>, s: &State, printer: &Paired, print: &OtherPrint, row: &Row) {
+    let ink_2 = ui.theme.ink_2;
+    let (cy, tx) = row.start(ui, s.others.pictures.get(&picture_key(printer, print)));
+    let here = queue_text::text(s.language(), "other.print_here", &[]);
+    let action = act(QueueAct::PrintHere(printer.printer.id.clone(), print.id.clone()));
+    let button = row_button(ui, row, Icon::Play, &here, action, true);
+    let mut filaments: Vec<(String, Option<Color>)> = Vec::new();
+    for tool in print.tools() {
+        if !filaments.contains(&(tool.kind.clone(), tool.color)) {
+            filaments.push((tool.kind, tool.color));
+        }
+    }
+    // With more than two only their colors have room.
+    let named = filaments.len() <= 2;
+    let more = filaments.len().saturating_sub(ROW_SLOTS);
+    filaments.truncate(ROW_SLOTS);
+    let mut x = button - 14.0;
+    if more > 0 {
+        let style = TextStyle::new(14.0, BOLD);
+        x = widgets::text_right(ui, x, cy - lh(14.0) / 2.0, lh(14.0), &format!("+{more}"), style, ink_2) - 10.0;
+    }
+    for (kind, color) in filaments.into_iter().rev() {
+        if named && !kind.is_empty() {
+            let style = TextStyle::new(14.0, 500);
+            x = widgets::text_right(ui, x, cy - lh(14.0) / 2.0, lh(14.0), &kind, style, ink_2) - 4.0;
+        }
+        widgets::spool_left(ui, (x - 13.0, cy), 24.0, color, true, false, None);
+        x -= 26.0 + 10.0;
+    }
+    let right = x - 2.0;
+    let top = text_top(cy);
+    copies_name(ui, (tx, top), &print.file, print.copies, right - tx);
+    let facts = facts(Some(&print.meta), s.language());
+    widgets::text_fit(ui, tx, top + lh(16.0), lh(13.0), &facts, TextStyle::new(13.0, 400), ink_2, right - tx);
+}
+
+/// A print's name with its copies, "cable_clip ×3".
+fn copies_name(ui: &mut Ui<Action>, at: (f32, f32), file: &str, copies: u32, room: f32) {
+    let (ink, ink_3) = (ui.theme.ink, ui.theme.ink_3);
+    let style = TextStyle::new(16.0, BOLD);
+    let copies = if copies > 1 { format!("×{copies}") } else { String::new() };
+    let copies_style = TextStyle::new(15.0, BOLD);
+    let copies_w = if copies.is_empty() { 0.0 } else { 8.0 + ui.measure(&copies, &copies_style) };
+    let name = ui.fit(&format::display_name(file), &style, (room - copies_w).max(0.0));
+    let runs = [(name.as_str(), style, ink, 0.0), (copies.as_str(), copies_style, ink_3, 8.0)];
+    widgets::text_runs(ui, at.0, baseline(at.1, lh(16.0), 16.0), &runs);
+}
+
 /// The name's line and the line under it start here, around the row's middle.
 fn text_top(cy: f32) -> f32 {
     cy - (lh(16.0) + lh(13.0)) / 2.0
@@ -326,12 +522,12 @@ fn text_top(cy: f32) -> f32 {
 
 fn print_row(ui: &mut Ui<Action>, s: &State, e: &Queued, n: usize, needs: &QueueNeeds, held: &BoxState, row: &Row) {
     let t = ui.theme;
-    let (ink, ink_2, ink_3, warn, hover) = (t.ink, t.ink_2, t.ink_3, t.warn, t.hover_2);
+    let (ink_2, ink_3, warn, hover) = (t.ink_2, t.ink_3, t.warn, t.hover_2);
     let action = act(QueueAct::Open(e.id.clone()));
     if ui.is_pressed(&action) {
         ui.push(Step::Box { r: row.r.inset_xy(3.0, 3.0), radius: 10.0, fill: hover, ring: None });
     }
-    let (cy, tx) = row.start(ui, s, &e.file);
+    let (cy, tx) = row.start(ui, s.files.thumb(&e.file, LIST_THUMB));
     let style = TextStyle::new(16.0, BOLD);
     let number = n.to_string();
     let w = ui.measure(&number, &style);
@@ -341,14 +537,9 @@ fn print_row(ui: &mut Ui<Action>, s: &State, e: &Queued, n: usize, needs: &Queue
     let right = slots(ui, s, e, held, chevron - 12.0, cy) - 12.0;
 
     let top = text_top(cy);
-    let copies = if e.copies > 1 { format!("×{}", e.copies) } else { String::new() };
-    let copies_style = TextStyle::new(15.0, BOLD);
-    let copies_w = if copies.is_empty() { 0.0 } else { 8.0 + ui.measure(&copies, &copies_style) };
-    let name = ui.fit(&format::display_name(&e.file), &style, (right - tx - copies_w).max(0.0));
-    let runs = [(name.as_str(), style, ink, 0.0), (copies.as_str(), copies_style, ink_3, 8.0)];
-    widgets::text_runs(ui, tx, baseline(top, lh(16.0), 16.0), &runs);
+    copies_name(ui, (tx, top), &e.file, e.copies, right - tx);
 
-    let facts = facts(s, &e.file);
+    let facts = facts(s.queue_meta(&e.file), s.language());
     let warning = warning(s, e, needs);
     let small = TextStyle::new(13.0, 400);
     let room = (right - tx).max(0.0);
@@ -370,7 +561,7 @@ fn print_row(ui: &mut Ui<Action>, s: &State, e: &Queued, n: usize, needs: &Queue
 fn scheduled_row(ui: &mut Ui<Action>, s: &State, scheduled: &schedule::Scheduled, row: &Row) {
     let t = ui.theme;
     let (ink, ink_2, ink_3) = (t.ink, t.ink_2, t.ink_3);
-    let (cy, tx) = row.start(ui, s, &scheduled.file);
+    let (cy, tx) = row.start(ui, s.files.thumb(&scheduled.file, LIST_THUMB));
     ui.push(Step::Icon { icon: Icon::Clock, x: row.number_x() - 8.0, y: cy - 8.0, size: 16.0, color: ink_3 });
     let cancel = Rect::new(row.r.right() - 12.0 - 48.0, cy - 23.0, 48.0, 46.0);
     let label = Label::new("", 16.0).icon(Icon::X, 19.0);
@@ -388,10 +579,10 @@ fn scheduled_row(ui: &mut Ui<Action>, s: &State, scheduled: &schedule::Scheduled
 }
 
 /// One copy's time and grams, "38 min · 14 g".
-fn facts(s: &State, file: &str) -> String {
-    let Some(meta) = s.queue_meta(file) else { return String::new() };
-    let time = meta.estimated_time.map(|t| format::duration(t, s.language()));
-    let grams = meta.filament_weight_total.map(|g| format::weight(g, s.language()));
+fn facts(meta: Option<&FileMeta>, language: Language) -> String {
+    let Some(meta) = meta else { return String::new() };
+    let time = meta.estimated_time.map(|t| format::duration(t, language));
+    let grams = meta.filament_weight_total.map(|g| format::weight(g, language));
     [time, grams].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
@@ -510,6 +701,7 @@ fn item_column(ui: &mut Ui<Action>, s: &State, shown: &Shown, enabled: bool, r: 
             qbox: &held,
             use_box: qbox::box_enabled(&s.printer),
             offers_external: !e.slots.is_empty(),
+            other: None,
             enabled,
             title: None,
             notes: Vec::new(),
@@ -592,14 +784,16 @@ fn step_row(
 }
 
 /// `view.queue` of a fixture: `{"item": "<id>", "from": "home", "copies": 4, "removing": true, "scroll": 40}`, or with
-/// only `scroll` the list's. `copies` is a number tapped and not reported yet.
+/// only `scroll` the list's. `copies` is a number tapped and not reported yet. `take_sent` is while a take is being
+/// stopped or closed.
 pub fn from_fixture(v: &serde_json::Value) -> QueueView {
     let scroll = v["scroll"].as_f64().unwrap_or(0.0) as f32;
-    let Some(id) = v["item"].as_str() else { return QueueView { item: None, scroll } };
+    let take_sent = v["take_sent"] == true;
+    let Some(id) = v["item"].as_str() else { return QueueView { scroll, take_sent, ..QueueView::default() } };
     let from = if v["from"] == "home" { Tab::Home } else { Tab::Files };
     let copies = v["copies"].as_u64().map(|n| Tapped { value: n as u32, due: None, sent: Some(Instant::now()) });
     let item = Item { copies, removing: v["removing"] == true, scroll, ..Item::new(id, from) };
-    QueueView { item: Some(item), scroll: 0.0 }
+    QueueView { item: Some(item), ..QueueView::default() }
 }
 
 #[cfg(test)]
@@ -650,9 +844,52 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_being_taken_keeps_its_place_and_can_only_be_taken_back() {
+        let (mut s, mut v) = load("queue-away.json");
+        let back = act(QueueAct::TakeBack("7d1e".into()));
+        let (text, hits) = drawn(&s, |ui| draw(ui, &s, &v.queue));
+        assert_eq!(hits, [back.clone(), act(QueueAct::Open("b2".into())), act(QueueAct::Open("c3".into()))]);
+        assert!(text.contains("Going to Garage Max 4") && text.contains("4 prints"), "it isn't counted: {text}");
+        v.queue.returning = Some("7d1e".into());
+        assert!(!drawn(&s, |ui| draw(ui, &s, &v.queue)).1.contains(&back), "on its way");
+        // The last place, and a queue that has got shorter since.
+        s.printer.merge(&serde_json::json!({"vo_print_queue": {"away": [
+            {"take": "t", "file": "a.gcode", "name": "Garage", "place": 9}
+        ]}}));
+        let (_, hits) = drawn(&s, |ui| draw(ui, &s, &v.queue));
+        assert_eq!(hits.last(), Some(&act(QueueAct::TakeBack("t".into()))));
+    }
+
+    #[test]
+    fn each_other_printer_has_a_section_while_this_one_is_free() {
+        let here =
+            |hits: &[Action]| hits.iter().filter(|a| matches!(a, Action::Queue(QueueAct::PrintHere(..)))).count();
+        let (mut s, v) = load("queue-others-only.json");
+        let (text, hits) = drawn(&s, |ui| draw(ui, &s, &v.queue));
+        assert_eq!(here(&hits), 3);
+        for want in ["GARAGE MAX 4", "Printing 42%", "WORKSHOP", "Paused 80%", "cable_clip|×2", "4 h 12 m · 38 g"] {
+            assert!(text.contains(want), "{want:?} in {text}");
+        }
+        assert!(!text.contains("THIS PRINTER"), "it has none of its own");
+        // One goes off.
+        s.peers.as_mut().unwrap().printers[1].online = false;
+        assert_eq!(here(&drawn(&s, |ui| draw(ui, &s, &v.queue)).1), 2);
+        s.printer.merge(&serde_json::json!({"print_stats": {"state": "printing"}}));
+        let (text, hits) = drawn(&s, |ui| draw(ui, &s, &v.queue));
+        assert_eq!((text.as_str(), hits.len()), ("No prints in the queue.", 0));
+
+        let (s, v) = load("queue-others.json");
+        let (text, _) = drawn(&s, |ui| draw(ui, &s, &v.queue));
+        assert!(text.contains("THIS PRINTER") && text.find("headphone_stand") < text.find("GARAGE"), "{text}");
+        assert!(max_scroll(&s) > 0.0);
+        let end = QueueView { scroll: max_scroll(&s), ..QueueView::default() };
+        assert_eq!(visible_others(&s, &end).len(), 3);
+    }
+
+    #[test]
     fn a_scheduled_print_is_last_and_can_be_cancelled() {
         let (mut s, _) = load("queue-warnings.json");
-        let view = QueueView { item: None, scroll: max_scroll(&s) };
+        let view = QueueView { scroll: max_scroll(&s), ..QueueView::default() };
         let (text, hits) = drawn(&s, |ui| draw(ui, &s, &view));
         assert!(text.contains(", then first in the queue"), "{text}");
         assert_eq!(hits.last(), Some(&Action::Schedule(ScheduleAct::Cancel)));

@@ -83,6 +83,8 @@ The VO screen's **Settings → Printer** has **Motors off when idle**, [**Skew c
 
 **Prints** has the printer's files and folders, and those on a USB drive or [network share](network-shares.md). Its **Queue** tab has the prints waiting to start. Tap one to change its place, copies, or slots, or to remove it. See [Queue prints](print-start.md#queue-prints).
 
+The **History** tab has the past prints, newest first. Tap one for its times, filament, and slicer settings. **Print again** opens its print options, and shows only while its file is still on the printer. **Delete** takes the print out of the history and leaves its file.
+
 After a print ends with others queued, the screen asks whether the build plate is clear. The question doesn't wake a sleeping screen. It's there when you touch it.
 
 ## A Box slot's filament

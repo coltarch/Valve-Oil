@@ -60,6 +60,11 @@ pub fn discard_job(job_id: &str) -> Call {
     )
 }
 
+/// A past print taken out of the history (`state/history.ts` `deleteJob`). Its file stays.
+pub fn delete_job(job_id: &str) -> Call {
+    Call::new("server.history.delete_job", json!({ "uid": job_id }))
+}
+
 /// The probe Z offset notice's "I understand": Valve Oil's `VO_PROBE_OFFSET_ACKNOWLEDGE`, as VO UI and Fluidd send it.
 pub fn probe_offset_acknowledge() -> Call {
     Call::gcode(crate::screens::probe_notice::ACKNOWLEDGE.into())

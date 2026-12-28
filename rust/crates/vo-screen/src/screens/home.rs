@@ -1,13 +1,15 @@
 //! Home between prints (mockup `home`): the heaters with what each is doing and their last ten minutes, and Preheat
 //! beside them (Cool down while any heater has a target) with Dry under it where the printer dries on the bed; the
 //! last print with the slicer's picture and how it ended, or the bed's dry while one runs, or a print scheduled to
-//! start later, or the notice of one that didn't start, or the next print in the queue; the loaded filament with
+//! start later, or the notice of one that didn't start, or the next print in the queue, or with none queued the last
+//! print over one queued on a paired printer (`screens::other_queues`); the loaded filament with
 //! what's left on or used from the spool when spools are kept, and Unload and Eject; and the fans, with a Box's heat at the end
 //! while one heats. The Box's slots are on the Box tab, not here, so any number of Boxes fits.
 
 use super::control::{self, Sub};
 use super::dry;
 use super::frame::CONTENT;
+use super::other_queues;
 use super::plate::{self, PlateView};
 use super::preheat;
 use super::print_flow::finished::Slip;
@@ -16,6 +18,7 @@ use super::qbox::BoxAction;
 use super::Action;
 use crate::data::bed_dry;
 use crate::data::format;
+use crate::data::job::PastJob;
 use crate::data::power_loss;
 use crate::data::printer::{rate_text, trend, Heater, Klippy, Trend};
 use crate::data::qbox::{BoxState, EXTERNAL_SLOT};
@@ -207,6 +210,7 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
         (Some(scheduled), Some(queue)) => return plate::scheduled_and_next(ui, s, view, &scheduled, &queue, r),
         (Some(scheduled), None) => return scheduled_card(ui, r, s, &scheduled),
         (None, Some(queue)) => return plate::home_card(ui, s, view, &queue, r),
+        (None, None) if other_queues::home_card(ui, s, r) => return,
         (None, None) => {}
     }
     let t = ui.theme;
@@ -295,16 +299,19 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
             info.w,
         );
     }
-    // Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's
-    // power-loss copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed.
-    // Shown on Moonraker's word that Klipper is ready, and on only once Klipper has answered, so it doesn't come and go
-    // after a reconnect.
-    let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active() && !bed_dry::drying(&s.printer);
-    if ready && job.exists && !job.filename.starts_with('/') {
+    if can_repeat(s, job) {
         let repeat = Label::new(ui.tr("Print again"), 16.0).icon(Icon::RotateCcw, 18.0);
         let action = Action::PrintAgain(job.filename.clone());
         widgets::button(ui, button, ButtonKind::Primary, repeat, action, s.printer.ready());
     }
+}
+
+/// Print again only while a print can start, and only for the file printed, still in the G-code folder: QIDI's power-loss
+/// copy outside it isn't one to start, and a file deleted or replaced since isn't the one printed. Shown on Moonraker's
+/// word that Klipper is ready, and on only once Klipper has answered, so it doesn't come and go after a reconnect.
+pub(super) fn can_repeat(s: &State, job: &PastJob) -> bool {
+    let ready = s.printer.klippy == Klippy::Ready && !s.printer.job_active() && !bed_dry::drying(&s.printer);
+    ready && job.exists && !job.filename.starts_with('/')
 }
 
 /// The running dry in the last print's place, as VO UI's print card shows it: Drying filament, its temperature and
@@ -812,6 +819,23 @@ mod tests {
         let empty = offered("home-ready.json", |s| s.last_job = None);
         assert_eq!(files(&empty), 1);
         assert!(!empty.iter().any(|a| matches!(a, Action::PrintAgain(_))));
+    }
+
+    #[test]
+    fn another_printers_print_is_under_the_last_one_while_nothing_of_its_own_waits() {
+        use crate::screens::queue::QueueAct;
+        let here = |hits: &[Action]| hits.iter().any(|a| matches!(a, Action::Queue(QueueAct::PrintHere(..))));
+        let show = Action::Queue(QueueAct::Show);
+        let hits = offered("home-others.json", |_| {});
+        assert!(here(&hits) && hits.contains(&Action::PrintAgain("headphone_stand.gcode".into())));
+        assert!(hits.contains(&show), "for the rest of them");
+        let hits = offered("home-others-no-last.json", |_| {});
+        assert!(here(&hits) && !hits.contains(&show), "the only one");
+        let own = serde_json::json!({"vo_print_queue": {"entries": [{"id": "a1", "file": "a.gcode"}]}});
+        assert!(!here(&offered("home-others.json", |s| s.printer.merge(&own))));
+        let printing = serde_json::json!({"print_stats": {"state": "printing", "filename": "a.gcode"}});
+        assert!(!here(&offered("home-others.json", |s| s.printer.merge(&printing))));
+        assert!(!here(&offered("home-others.json", |s| s.peers = None)));
     }
 
     #[test]

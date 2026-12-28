@@ -10,6 +10,8 @@ mod bed_screws;
 mod blank_tag;
 mod dry;
 mod filament_measure;
+mod history;
+mod other_queues;
 mod pace;
 mod peers;
 mod plate;
@@ -146,6 +148,8 @@ enum Req {
     Files(files::FilesReq),
     /// A change to the queue from its page, for the entry with this ID.
     Queue(String),
+    /// For Prints' History tab.
+    Past(history::PastReq),
     /// For the print's screens (`print_flow`).
     Print(print_flow::Reply),
     /// An answer to the build plate question, or to the wait for the timelapse.
@@ -330,8 +334,11 @@ pub struct App {
     trimmed_at: Option<Instant>,
     log: Option<std::fs::File>,
     files: files::Work,
+    /// Prints' History tab.
+    history: history::Work,
     shares: shares::Work,
     peers: peers::Work,
+    others: other_queues::Work,
     /// The queue's files, for their metadata and Home's pictures.
     queue_files: plate::Work,
     /// Settings', Klipper stopped's, and standby's timers and requests.
@@ -398,8 +405,10 @@ impl App {
             trimmed_at: None,
             log,
             files: files::Work::default(),
+            history: history::Work::default(),
             shares: shares::Work::default(),
             peers: peers::Work::default(),
+            others: other_queues::Work::default(),
             queue_files: plate::Work::default(),
             sys: system::Local::new(),
             outlines_for: None,
@@ -594,6 +603,7 @@ impl App {
 
     fn draw(&mut self, now: Instant) {
         self.files_fetch();
+        self.others_fetch();
         self.pages_fetch();
         self.dirty = false;
         // The frame shows Klipper's status as it is now, whatever it's drawn for.
@@ -1070,6 +1080,7 @@ impl App {
                 .into(),
             )),
             Action::Queue(a) => self.queue_act(a),
+            Action::History(a) => self.history_act(a),
             Action::Plate(a) => self.plate_act(a),
         }
         self.spool_page_left();
@@ -1666,6 +1677,7 @@ impl App {
             }
             Req::Files(r) => self.files_reply(r, v),
             Req::Queue(_) => {}
+            Req::Past(r) => self.history_reply(r, v),
             Req::Print(why) => self.print_reply(why, None),
             Req::Plate(why) => self.plate_reply(why, None),
             Req::Move => self.move_done(),
@@ -1803,6 +1815,7 @@ impl App {
             Req::BedScrews(id) => self.bed_screws_answered(id, Some(message)),
             Req::Files(r) => self.files_refused(r, message),
             Req::Queue(id) => self.queue_refused(&id, message),
+            Req::Past(r) => self.history_refused(r, code, message),
             Req::ProbeNotice => {
                 self.note(format_args!("refused: {message}"));
                 self.probe_notice_answered(Some(message));
@@ -1889,6 +1902,7 @@ impl App {
             }
             "notify_history_changed" => {
                 self.files_history(params);
+                self.history_changed(params);
                 // A job added or finished comes with the notification, metadata and all; anything else is read.
                 let change = &params[0];
                 let job = matches!(change["action"].as_str(), Some("added" | "finished"))
@@ -1929,6 +1943,7 @@ impl App {
                     self.saver_image_look();
                 }
                 self.queue_file_changed(params);
+                self.history_files_changed(params);
                 self.files_changed(params)
             }
             // The library's active spool is the loaded slot's.
@@ -1961,6 +1976,7 @@ impl App {
         self.dry_status();
         self.bed_screws_status();
         self.plate_status(Instant::now());
+        self.take_status();
         let printer = &self.state.printer;
         if self.state.box_sent.as_ref().is_some_and(|sent| crate::data::box_model::sent_runs(printer, &sent.action)) {
             self.state.box_sent = None;

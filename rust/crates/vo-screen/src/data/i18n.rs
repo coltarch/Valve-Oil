@@ -495,6 +495,7 @@ pub fn text(language: Language, source: &str) -> &str {
             "Только для этой печати. Настройки принтера не изменятся."
         }
         "Folders" => "Папки",
+        "History" => "История",
         "Sort files" => "Сортировка файлов",
         "Newest" => "Сначала новые",
         "Name" => "Имя",
@@ -962,6 +963,7 @@ pub fn text(language: Language, source: &str) -> &str {
         "Notification service" => "Служба уведомлений",
         "Alerts" => "Оповещения",
         "Update downloads" => "Скачанные обновления",
+        "Print queue" => "Очередь печати",
         "Not answering" => "Не отвечает",
         "One of the printers restarted before pairing was done." => "Один из принтеров перезапустился до завершения связывания.",
         "Something on the network changed what the printers sent, so they weren't paired." => "Что-то в сети изменило данные, которые отправили принтеры, поэтому они не связаны.",
@@ -1365,6 +1367,7 @@ fn hungarian(source: &str) -> &str {
         "Bed mesh" => "Asztaltérkép",
         "For this print only. The printer's settings stay as they are." => "Csak erre a nyomtatásra érvényes. A gép beállításai megmaradnak.",
         "Folders" => "Mappák",
+        "History" => "Előzmények",
         "Sort files" => "Fájlok rendezése",
         "Newest" => "Legújabb",
         "Name" => "Név",
@@ -1868,6 +1871,7 @@ fn hungarian(source: &str) -> &str {
         "Notification service" => "Értesítési szolgáltatás",
         "Alerts" => "Riasztások",
         "Update downloads" => "Letöltött frissítések",
+        "Print queue" => "Nyomtatási sor",
         "Not answering" => "Nem válaszol",
         "One of the printers restarted before pairing was done." => "Az egyik nyomtató újraindult, mielőtt a párosítás befejeződött.",
         "Something on the network changed what the printers sent, so they weren't paired." => "Valami a hálózaton megváltoztatta, amit a nyomtatók küldtek, ezért nem lettek párosítva.",
