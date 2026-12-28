@@ -577,6 +577,11 @@ class GCodeIO:
         if self.pipe_is_active:
             try:
                 os.write(self.fd, (msg+"\n").encode())
+            except BlockingIOError:
+                # Nothing reads the terminal, so its buffer has filled up
+                logging.info("Nothing reads Klipper's G-code terminal;"
+                             " no replies go to it until it gets a command")
+                self.pipe_is_active = False
             except os.error:
                 logging.exception("Write g-code response")
                 self.pipe_is_active = False
