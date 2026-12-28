@@ -23,6 +23,7 @@
 //! A request costs the asked printer one key and holds one place, whether or not it is finished, and nothing is written
 //! to storage before its operator accepts.
 
+use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
@@ -37,7 +38,9 @@ use super::group::{self, Accepted, Entry, Group};
 use super::link::common;
 use super::seal::{self, derive, hex, same, unhex, Head, Id, Secret, Use};
 use super::web::{self, Error};
-use super::{log, protocols, protocols_json, shared_kinds, unix_time, Inner, Protocols, Refusal, Service, PROTOCOL};
+use super::{
+    log, protocols, protocols_json, shared_kinds, unix_time, Inner, Kind, Protocols, Refusal, Service, PROTOCOL,
+};
 
 /// How long the operator has to accept, in seconds.
 const LASTS: f64 = 300.0;
@@ -307,13 +310,16 @@ impl Pairings {
         Some(pairing)
     }
 
-    /// The pairing going on now, for the UIs. `ours` is what this printer shares.
-    pub fn shown(&self, ours: &Protocols) -> Option<Value> {
+    /// The pairing going on now, for the UIs. `ours` is what this printer shares, and `models` are those of its group.
+    pub fn shown(&self, ours: &Protocols, models: &BTreeSet<String>) -> Option<Value> {
         let now = self.now.as_ref().filter(|now| now.shown)?;
         let them = &now.agreed.them;
         let side = if now.asking.is_some() { "asking" } else { "asked" };
         let address = now.asking.or(now.from).map(|address| address.to_string());
+        // The others of its group come without their models, and one of them may be of a model here.
+        let queue = models.contains(&them.model) || !now.said.others.is_empty();
         let share = ours.keys().filter(|kind| common(ours, &now.said.share, **kind));
+        let share = share.filter(|kind| **kind != Kind::Queue || queue);
         let share: Vec<&str> = share.map(|kind| kind.name()).collect();
         Some(json!({"side": side, "share": share,
                     "printer": {"id": them.id.to_string(), "name": called(them), "model": them.model,
@@ -991,7 +997,9 @@ mod tests {
             .into();
         book.change(|group| group.join(&others)).unwrap();
         let carrier = Carrier::new(dir.join("read.json"), Default::default());
-        (Service::build(Web::new(), book, carrier), others)
+        let desk = Box::new(super::super::queue::Moonraker::new(Web::new()));
+        let takes = super::super::queue::Takes::open(dir.join("takes.json"));
+        (Service::build(Web::new(), book, carrier, desk, takes), others)
     }
 
     /// What another device gets for `text` sealed as the asking printer.
@@ -1018,7 +1026,7 @@ mod tests {
         assert_eq!(fields, ["id", "key", "model", "name", "protocol", "version"]);
         let (reveal, agreed) = asking.finish(me.id, &answer).unwrap();
         service.asked_with_key(&reveal).unwrap();
-        assert!(service.lock().pairings.shown(&own_kinds()).is_none());
+        assert!(service.lock().pairings.shown(&own_kinds(), &BTreeSet::new()).is_none());
         // The names and what is shared, sealed, and nothing else, also when it sends a list before its time.
         let list = json!([{"id": me.id.to_string(), "count": 1, "removed": false, "public": "07".repeat(32), "name": "Q2",
                            "model": "q2", "address": null}]);
@@ -1032,13 +1040,13 @@ mod tests {
             );
         }
         // The operator accepts what they saw, and nothing that took its place.
-        let shown = service.lock().pairings.shown(&own_kinds()).unwrap();
+        let shown = service.lock().pairings.shown(&own_kinds(), &BTreeSet::new()).unwrap();
         assert_eq!(shown["digits"], json!(agreed.digits));
         // It hasn't said that it shares anything.
         assert_eq!(shown["share"], json!([]));
         let said = json!({"others": [], "share": {"filaments": [1, 2], "presets": [], "alerts": [9], "later": [1]}});
         result(&service, me.id, &agreed, &said);
-        let shown = service.lock().pairings.shown(&own_kinds()).unwrap();
+        let shown = service.lock().pairings.shown(&own_kinds(), &BTreeSet::new()).unwrap();
         assert_eq!(shown["share"], json!(["filaments"]));
         let other = if agreed.digits == "000000" { "000001" } else { "000000" };
         let refused = service.accept_pairing(other).unwrap_err();
@@ -1079,7 +1087,7 @@ mod tests {
         // 3 printers here and 14 there.
         let ask = json!({"others": vec!["Max 4"; 13]});
         assert_eq!(result(&service, me.id, &agreed, &ask), json!({"state": "full"}));
-        assert!(service.lock().pairings.shown(&own_kinds()).is_none());
+        assert!(service.lock().pairings.shown(&own_kinds(), &BTreeSet::new()).is_none());
         assert!(service.accept_pairing(&agreed.digits).is_err());
     }
 

@@ -33,7 +33,7 @@ const EXPERIMENTAL: &str = "/home/qidi/printer_data/.vo_experimental_updates";
 const KEPT: &str = "/home/qidi/.cache/valve-oil/release";
 const STATUS_SERVICE: &str = "http://127.0.0.1:7133";
 /// The bytes in each sealed piece.
-const PIECE: usize = 64 * 1024;
+pub const PIECE: usize = 64 * 1024;
 /// How long an archive is kept.
 const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 /// The least free space an archive is kept with.
@@ -173,17 +173,29 @@ impl Read for Sealing {
 }
 
 /// The length of what follows the answer's head for an archive of `size` bytes.
-fn sealed_length(size: u64) -> u64 {
+pub fn sealed_length(size: u64) -> u64 {
     size + size.div_ceil(PIECE as u64) * TAG as u64
 }
 
-/// An archive as it comes from another printer.
-struct Opening {
+/// An archive or a file as it comes from another printer.
+pub struct Opening {
     body: Body,
     left: u64,
     pieces: Pieces,
     ready: Vec<u8>,
     at: usize,
+}
+
+impl Opening {
+    pub fn new(body: Body, size: u64, pieces: Pieces) -> Opening {
+        Opening {
+            body,
+            left: size,
+            pieces,
+            ready: Vec::new(),
+            at: 0,
+        }
+    }
 }
 
 impl Read for Opening {
@@ -211,18 +223,39 @@ impl Read for Opening {
 /// The start of an answer: the random bytes, the length of the sealed [`Has`], and that.
 const LENGTH: usize = 2;
 
+/// The start of an answer that says `said`, and what seals the pieces after it. With `last` there are none.
+pub fn answer_head(secret: &Secret, purpose: Use, head: &Head, said: &Value, last: bool) -> (Vec<u8>, Pieces) {
+    let (salt, mut pieces) = seal::answering(secret, purpose, head.to, head.from, &head.salt);
+    let mut said = said.to_string().into_bytes();
+    pieces.seal(&mut said, last);
+    let mut start = salt.to_vec();
+    start.extend_from_slice(&(said.len() as u16).to_be_bytes());
+    start.extend_from_slice(&said);
+    (start, pieces)
+}
+
+/// Read what an answer's start says, and what opens the pieces after it, if there are any. So a cut is noticed.
+pub fn read_head(answer: &mut Answered, purpose: Use) -> Option<(Value, Option<Pieces>)> {
+    let mut start = [0u8; SALT + LENGTH];
+    answer.body.read_exact(&mut start).ok()?;
+    let mut pieces = answer.opening(purpose, &start[..SALT]);
+    let mut said = vec![0u8; usize::from(u16::from_be_bytes([start[SALT], start[SALT + 1]]))];
+    answer.body.read_exact(&mut said).ok()?;
+    let mut last = said.clone();
+    if pieces.open(&mut last, true).is_some() {
+        return Some((serde_json::from_slice(&last).ok()?, None));
+    }
+    pieces.open(&mut said, false)?;
+    Some((serde_json::from_slice(&said).ok()?, Some(pieces)))
+}
+
 impl Service {
     /// Answer another printer's sealed request for an archive, which opened with `secret` and holds `ask`.
     pub fn send_release(&self, secret: &Secret, head: &Head, ask: &Value) -> Reply {
         let checksum = ask["checksum"].as_str().filter(|text| is_checksum(text)).unwrap_or("");
         let (has, file) = self.has_release(head.from, checksum);
-        let me = head.to;
-        let (salt, mut pieces) = seal::answering(secret, Use::Release, me, head.from, &head.salt);
-        let mut said = has.json().to_string().into_bytes();
-        pieces.seal(&mut said, matches!(has, Has::None | Has::Soon));
-        let mut start = salt.to_vec();
-        start.extend_from_slice(&(said.len() as u16).to_be_bytes());
-        start.extend_from_slice(&said);
+        let last = matches!(has, Has::None | Has::Soon);
+        let (start, pieces) = answer_head(secret, Use::Release, head, &has.json(), last);
         let kind = "application/octet-stream";
         match (has, file) {
             (Has::Here(size), Some((file, sending))) => {
@@ -275,31 +308,13 @@ impl Service {
 
     /// Ask a printer for an archive.
     fn ask_release(&self, id: Id, checksum: &str) -> Option<(Has, Option<Opening>)> {
-        let mut answer = self.request_release(id, &json!({"checksum": checksum}), PRINTER_WAIT)?;
-        let mut start = [0u8; SALT + LENGTH];
-        answer.body.read_exact(&mut start).ok()?;
-        let mut pieces = answer.opening(&start[..SALT]);
-        let mut said = vec![0u8; usize::from(u16::from_be_bytes([start[SALT], start[SALT + 1]]))];
-        answer.body.read_exact(&mut said).ok()?;
-        // Only an archive follows the first piece, so a cut after it is noticed.
-        let mut last = said.clone();
-        let whole = pieces.open(&mut last, true).is_some();
-        if !whole {
-            pieces.open(&mut said, false)?;
-        }
-        let has = Has::parse(&serde_json::from_slice(if whole { &last } else { &said }).ok()?)?;
-        match has {
-            Has::Here(size) if !whole => {
-                let opening = Opening {
-                    body: answer.body,
-                    left: size,
-                    pieces,
-                    ready: Vec::new(),
-                    at: 0,
-                };
-                Some((has, Some(opening)))
-            }
-            Has::Here(_) => None,
+        let ask = json!({"checksum": checksum});
+        let mut answer = self.request_stream(id, Use::Release, "release", &ask, PRINTER_WAIT)?;
+        let (said, pieces) = read_head(&mut answer, Use::Release)?;
+        let has = Has::parse(&said)?;
+        match (has, pieces) {
+            (Has::Here(size), Some(pieces)) => Some((has, Some(Opening::new(answer.body, size, pieces)))),
+            (Has::Here(_), None) => None,
             _ => Some((has, None)),
         }
     }
@@ -448,7 +463,7 @@ pub struct Answered {
 }
 
 impl Answered {
-    fn opening(&self, salt: &[u8]) -> Pieces {
-        seal::answered(&self.secret, Use::Release, self.from, self.to, &self.salt, salt)
+    fn opening(&self, purpose: Use, salt: &[u8]) -> Pieces {
+        seal::answered(&self.secret, purpose, self.from, self.to, &self.salt, salt)
     }
 }

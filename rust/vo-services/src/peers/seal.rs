@@ -181,6 +181,7 @@ pub fn signed(public: &Public, text: &[u8], signature: &[u8]) -> bool {
 pub enum Use {
     Message,
     Release,
+    File,
     Pairing,
 }
 
@@ -189,6 +190,7 @@ impl Use {
         match self {
             Use::Message => b"valve-oil peers 1 message",
             Use::Release => b"valve-oil peers 1 release",
+            Use::File => b"valve-oil peers 1 file",
             Use::Pairing => b"valve-oil peers 1 pairing",
         }
     }
