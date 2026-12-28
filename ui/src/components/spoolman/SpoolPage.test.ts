@@ -465,6 +465,9 @@ it.each([
   const p = await start(FULL, { slot0: 1 }, place, hash)
   const el = await p.show('screen')
   expect([...el.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(tabs)
-  expect([...el.querySelectorAll('h3')].some((h) => h.textContent!.startsWith('Filaments'))).toBe(!spools)
+  // No filament service answers here, which the filament library says.
+  expect(el.textContent!.includes('The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.')).toBe(!spools)
   expect(p.requests.some((r) => r.path === '/v1/material')).toBe(spools)
+  // The filaments show the colors of the spools the printer keeps.
+  expect(p.requests.some((r) => r.path === '/v1/color')).toBe(place === 'library' && !spools)
 })
