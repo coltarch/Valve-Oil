@@ -13,6 +13,7 @@
       "home_z": "Homing Z",
       "mesh": "Bed mesh",
       "measure_z": "Measuring the Z offset",
+      "measure_filament": "Measuring the filament",
       "prime": "Heating and prime line"
     },
     "stage_temp": "{{temp}}°",
@@ -38,6 +39,8 @@
     "printing": "Printing",
     "slicer": "Slicer",
     "print_again": "Print again",
+    "measuring_filament": "Measuring {{name}}",
+    "measuring_skip": "Skip",
     "measured_pa": "Measured PA"
   },
   "runout": {
