@@ -19,6 +19,7 @@
 - A spool deleted in Spoolman now leaves the slot it was in, and its tags.
 - An open Valve Oil UI page no longer floods the printer with requests while Valve Oil's status service isn't answering. Before, it asked for the clock again as soon as each try failed.
 - Homing and filament changes are a little quicker, by an estimated 0.8 seconds a QIDI Box filament change and 0.4 seconds a Home All. Klipper now goes on as soon as the toolhead's moves end. Before, each wait for them could last up to 0.1 seconds longer.
+- Phase correction now runs on the Smart 5. It measures the ripple of the X and Y motors and times their steps to cancel it, which cut motor vibration by 77% on X and 85% on Y on the test printer. Run it from **Tune → Motion** in Valve Oil UI, or from **Settings → Calibration** on the VO screen. See [Phase correction](docs/tools.md#phase-correction).
 - A new phase correction calibration now replaces the last one only where it measures better. It takes about 15 minutes instead of 12, since it compares the two at the end. Before, a calibration that came out worse still replaced a good one. See [Phase correction](docs/tools.md#phase-correction).
 
 ## 26.12.27.2
