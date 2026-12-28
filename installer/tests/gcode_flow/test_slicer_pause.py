@@ -177,6 +177,64 @@ class ResumeAfterASlipTests(checks.FlowTestCase):
                 self.assertEqual(self.homes(printer), [])
 
 
+class Smart5SlipTests(checks.FlowTestCase):
+    """The Smart 5's mainboard with Valve Oil's firmware counts the step cycles its X and Y motors lose, and
+    vo_step_loss_monitor reads them from its memory (firmware/smart5-mcu/step_loss.c)."""
+    CYCLES_X = 0x3650 + 80 + 56
+
+    def slipped(self, **variables):
+        """A print during which X falls 4 step cycles behind, 3.12 mm of belt."""
+        printer = FlowPrinter("smart5", box=CASES["no Box"], variables=variables,
+                              mainboard="02.01.01.110-valve-oil.1")
+        memory = printer.lookup_object("mcu").memory
+        memory.update({0x3650: 0x504c5356, 0x3654: 1})
+        monitor = printer.lookup_object("vo_step_loss_monitor")
+        self.assertTrue(monitor.get_status()["available"])
+        monitor.corexy = True  # as the printer's kinematics are, by their class's name
+
+        def slip(gcmd):
+            printer.reactor.pause(printer.reactor.monotonic() + 3.)
+            memory[self.CYCLES_X] = 4  # ahead of the mainboard's steps, which run against Klipper's
+            printer.reactor.pause(printer.reactor.monotonic() + 3.)
+        printer.gcode.register_command("TEST_SLIP", slip)
+        printer.start_print("G1 X155 Y150 E0.5 F3000\nTEST_SLIP\nG1 X160 Y150 E0.5 F3000\n"
+                            "G1 X150 Y150 E0.5 F3000", nozzle=PRINT_TEMPERATURE)
+        printer.reactor.advance(printer.reactor.monotonic() + 1.)
+        # The console names the slip, once, only with the monitor on.
+        slips = [line for line in printer.responses.lines if "stepper_x motor slipped 4 step cycles" in line]
+        self.assertEqual(len(slips), 1 if variables else 0, printer.responses.lines)
+        for line in slips:
+            printer.responses.lines.remove(line)
+        checks.assert_no_errors(self, printer)
+        return printer, monitor
+
+    def homes(self, printer):
+        return [c.line for c in printer.trace if c.name == "G28" and "O" not in c.line.split()[1:]]
+
+    def test_a_slip_is_only_logged_until_the_monitor_is_turned_on(self):
+        printer, monitor = self.slipped()
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual((monitor.get_status()["slipped_cycles"], monitor.message), ({}, None))
+        self.assertEqual(self.homes(printer), [])
+
+    def test_turned_on_a_slip_pauses_and_the_resume_homes_first(self):
+        printer, monitor = self.slipped(vo_step_loss_monitor=1)
+        self.assertEqual(printer.status("print_stats")["state"], "paused")
+        self.assertEqual(monitor.get_status()["slipped_cycles"], {"x": 4})
+        printer.set_filament_detected(True)
+        printer.run("RESUME")
+        printer.reactor.advance(printer.reactor.monotonic() + 1.)
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(self.homes(printer), ["G28 X Y"])
+        self.assertEqual(monitor.get_status()["slipped_cycles"], {})
+
+    def test_recovery_corrects_the_position_and_the_print_goes_on(self):
+        printer, monitor = self.slipped(vo_step_loss_recovery=1)
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(sum(c.name == "VO_STEP_LOSS_CORRECT" for c in printer.trace), 1)
+        self.assertEqual((self.homes(printer), monitor.get_status()["slipped_cycles"]), ([], {}))
+
+
 class PauseInsideACancelledPartTests(checks.FlowTestCase):
     def test_the_operator_can_move_and_retract_while_paused_inside_a_cancelled_part(self):
         """Klipper drops every move inside a cancelled part, extruder moves included. An operator's print paused

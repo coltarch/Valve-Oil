@@ -10,6 +10,9 @@ export type VoSettingContext = {
   objects: string[]
   /** QIDI's closed-loop X/Y drivers (the Max 4). */
   closedLoop: boolean
+  /** X and Y motors that tell when they slip: the Max 4's closed-loop drivers, or a Smart 5 mainboard on Valve Oil's
+   * firmware. */
+  stepLoss?: boolean
   /** A QIDI Box is connected. */
   box: boolean
   /** vo_bed_mesh_grid can set the bed mesh's area and probe points. */
@@ -90,8 +93,8 @@ export const VO_SETTINGS: VoSetting[] = [
 
   { name: 'vo_motors_off_minutes', group: 'motion', kind: 'choice', numeric: true, default: '5', options: MOTORS_OFF_MINUTES, when: has('vo_motors_off'), doc: 'print-start.md#motors-off-between-prints' },
   { name: 'vo_homing_guard', group: 'motion', kind: 'switch', default: true, bare: true, when: (c) => c.closedLoop, doc: 'fixes.md#xy-homing-grinding-into-the-frame' },
-  { name: 'vo_step_loss_monitor', group: 'motion', kind: 'switch', default: true, when: (c) => c.closedLoop, doc: 'tools.md#xy-step-loss-monitor' },
-  { name: 'vo_step_loss_recovery', group: 'motion', kind: 'switch', default: false, needs: 'vo_step_loss_monitor', forces: true, when: (c) => c.closedLoop, doc: 'tools.md#correcting-the-position-after-a-slip' },
+  { name: 'vo_step_loss_monitor', group: 'motion', kind: 'switch', default: true, inUse: ['vo_step_loss_monitor', 'enabled'], when: (c) => c.closedLoop || !!c.stepLoss, doc: 'tools.md#xy-step-loss-monitor' },
+  { name: 'vo_step_loss_recovery', group: 'motion', kind: 'switch', default: false, needs: 'vo_step_loss_monitor', forces: true, when: (c) => c.closedLoop || !!c.stepLoss, doc: 'tools.md#correcting-the-position-after-a-slip' },
 
   { name: 'vo_hotend_fan_pin', group: 'fans', kind: 'choice', default: 'thr:pa15', options: HOTEND_FAN_PINS, restart: true, bare: true, inUse: ['vo_max4_fans', 'hotend_fan_pin'], when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
   { name: 'vo_board_fan_speed', group: 'fans', kind: 'number', default: 60, min: 60, max: 100, step: 5, digits: 0, unit: '%', bare: true, when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
