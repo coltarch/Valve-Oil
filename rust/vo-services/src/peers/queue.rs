@@ -22,7 +22,6 @@
 
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -36,7 +35,7 @@ use vo_http::Reply;
 use crate::status::live::quote;
 
 use super::link::{WAIT, WAIT_SHORT};
-use super::release::{answer_head, read_head, sealed_length, Opening, PIECE};
+use super::release::{answer_head, free_space, read_head, sealed_length, Opening, PIECE};
 use super::seal::{hex, unhex, Head, Id, Pieces, Secret, Use};
 use super::upkeep::Job;
 use super::web::{Error, Web};
@@ -406,24 +405,17 @@ fn put(part: &Path, gcodes: &Path, name: &str) -> io::Result<(String, bool)> {
     Err(io::Error::other("too many files have this name"))
 }
 
-fn room(folder: &Path) -> Option<u64> {
-    let folder = File::open(folder).ok()?;
-    // SAFETY: a zeroed statvfs is a valid one, which fstatvfs fills for the open folder.
-    let mut found: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: as above.
-    if unsafe { libc::fstatvfs(folder.as_raw_fd(), &mut found) } != 0 {
-        return None;
-    }
-    #[allow(clippy::unnecessary_cast)]
-    Some(found.f_bavail as u64 * found.f_frsize as u64)
-}
-
 /// Keep what was read of a file out of memory.
 fn forget(file: &File, from: u64, length: u64) {
     #[cfg(target_os = "linux")]
     // SAFETY: the file is open, and the advice changes nothing but what the kernel keeps of it.
     unsafe {
-        libc::posix_fadvise(file.as_raw_fd(), from as _, length as _, libc::POSIX_FADV_DONTNEED);
+        libc::posix_fadvise(
+            std::os::fd::AsRawFd::as_raw_fd(file),
+            from as _,
+            length as _,
+            libc::POSIX_FADV_DONTNEED,
+        );
     }
     #[cfg(not(target_os = "linux"))]
     let _ = (file, from, length);
@@ -855,7 +847,7 @@ impl Service {
         let (Some(size), Some(pieces)) = (said["size"].as_u64(), pieces) else {
             return Err(Failed::said(&said));
         };
-        if size > MAX_FILE || room(&self.desk.gcodes()).is_some_and(|room| room < size.saturating_mul(2) + FREE) {
+        if size > MAX_FILE || free_space(&self.desk.gcodes()).is_some_and(|free| free < size.saturating_mul(2) + FREE) {
             return Err(Failed::new("full"));
         }
         let mut body = Opening::new(answer.body, size, pieces);

@@ -11,7 +11,7 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
@@ -85,9 +85,9 @@ fn kept() -> Option<String> {
     })
 }
 
-/// The bytes free for this user on the storage the archives are on.
-fn free_space() -> Option<u64> {
-    let folder = File::open(host(KEPT)).ok()?;
+/// The bytes free for this user on the storage a folder is on.
+pub fn free_space(folder: &Path) -> Option<u64> {
+    let folder = File::open(folder).ok()?;
     // SAFETY: a zeroed statvfs is a valid one, which fstatvfs fills for the open folder.
     let mut found: libc::statvfs = unsafe { std::mem::zeroed() };
     // SAFETY: as above.
@@ -443,7 +443,7 @@ impl Service {
         let old = std::fs::metadata(&path)
             .and_then(|found| found.modified())
             .is_ok_and(|made| SystemTime::now().duration_since(made).is_ok_and(|age| age > KEEP));
-        let full = free_space().is_some_and(|free| free < FREE);
+        let full = free_space(&host(KEPT)).is_some_and(|free| free < FREE);
         if !needed || old || full {
             match std::fs::remove_file(&path) {
                 Ok(()) => log("Deleted the release kept for the paired printers"),
