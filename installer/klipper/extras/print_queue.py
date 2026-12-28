@@ -40,10 +40,34 @@
 #   action=remove  id
 #   action=more    copies, of the print that is running, first in the queue
 #
+#   action=set_aside  id, take, printer, name: one copy, for a paired printer
+#   action=commit     take
+#   action=give_back  take
+#   action=drop       take
+#
 # slots is {"<tool>": <slot>, or null for one still to be chosen}. A start
 # takes id, or a file with add's choices, which prints one copy and queues the
 # rest first, or id=last for the print that started last, which takes nothing
 # from the queue.
+#
+# A paired printer of the same model can take a copy (vo-services peers). It
+# has the copy set aside here first, under a take ID it made up, and copies the
+# file. It starts nothing before a commit was answered with ok, so until then
+# the operator here can take the copy back (give_back) and be sure that it
+# isn't printed there. It then has the copy dropped, or given back when its
+# start failed. A copy set aside is saved with the queue, never starts here,
+# and never comes back by itself. The four actions can be repeated, as an
+# answer may be lost on the way.
+#
+# On the printer that takes one, vo_print_queue/start gets the file with `take`
+# and `plate`, the word in the status when the operator said that the plate is
+# clear. The word changes with every print that starts, so a start that comes
+# after another print is refused. vo_print_queue/take tells what became of a
+# take: "starting", "started", or "none". With end=true it also stops one that
+# waits for the timelapse, and one that hasn't started never will, also when
+# its start request is still on the way. So a copy that is given back is never
+# printed here as well. The last take that started is saved before its start
+# (vo_print_queue_take), so a restart doesn't lose it.
 #
 # Every print that starts is recorded with its choices, a slicer's included
 # (vo_print_queue_last), for id=last and action=more. The record has the slots
@@ -66,7 +90,9 @@
 # None, `waiting` the id and file of the print that waits for it, or None, and
 # `error` why that print then didn't start. `takes_over` has, for each slot
 # with filament, the slots a print goes on to by itself when it runs out, in
-# order, for the UIs to work out whether the filament is enough.
+# order, for the UIs to work out whether the filament is enough. `away` has the
+# copies set aside, each with the printer that has it and its place among the
+# entries.
 #
 # `ran_out` is for vo-services notify, which tells the operator about a spool
 # that ran out and not about one they took out. Once the print goes on from
@@ -80,11 +106,14 @@ import os
 
 VARIABLE = "vo_print_queue"
 LAST_VARIABLE = "vo_print_queue_last"
+TAKE_VARIABLE = "vo_print_queue_take"
 LAST = "last"
 EXTERNAL_SLOT = 16
 MAX_ENTRIES = 50
 MAX_COPIES = 100
 MAX_TOOLS = 16
+# The takes that were ended without a start, of which a start may still come.
+MAX_ENDED = 32
 # Between looks at the queued files, seconds.
 FILE_CHECK = 5.
 RUNNING = ("printing", "paused", "extracting")
@@ -159,6 +188,22 @@ def _saved_entry(value):
     return entry
 
 
+def _saved_away(value):
+    """A copy set aside for another printer, or None when it isn't one."""
+    entry = _saved_entry(value)
+    away = value.get("away") if entry is not None else None
+    if not isinstance(away, dict) \
+            or not all(isinstance(away.get(key), str) and away[key]
+                       for key in ("take", "printer")) \
+            or not isinstance(away.get("name"), str) \
+            or not (away.get("before") is None
+                    or isinstance(away["before"], str)) \
+            or not _is_int(away.get("place"), 0, 2 * MAX_ENTRIES):
+        return None
+    return dict(entry, copies=1, away={key: away.get(key) for key in (
+        "take", "printer", "name", "before", "place")})
+
+
 class PrintQueue:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -166,6 +211,14 @@ class PrintQueue:
         self.gcode = self.printer.lookup_object("gcode")
         self.starter = _starter.PrintStarter(self.printer)
         self.entries = []
+        # The copies set aside for paired printers, entries with `away`.
+        self.away = []
+        # Changes with every print that starts, for a start that is confirmed
+        # a while before.
+        self.plate = os.urandom(4).hex()
+        # The take whose start is being handled, and those that were ended.
+        self.taking = None
+        self.ended = []
         # The print that started last, as an entry, and while a print runs
         # what it started with, for the tools its file turns out to use.
         self.last = None
@@ -187,7 +240,7 @@ class PrintQueue:
         self.files_read = None
         # The last status, and what it was worked out from.
         self.status_key = None
-        self.status = {"entries": [], "next": None, "last": None,
+        self.status = {"entries": [], "away": [], "next": None, "last": None,
                        "takes_over": {}}
         # Entry ID -> its tools whose spool ran out during a print, as text.
         self.ran_out = {}
@@ -196,6 +249,7 @@ class PrintQueue:
                                    self._handle_change)
         webhooks.register_endpoint("vo_print_queue/start", self._handle_start)
         webhooks.register_endpoint("vo_print_queue/wait", self._handle_wait)
+        webhooks.register_endpoint("vo_print_queue/take", self._handle_take)
         webhooks.register_endpoint("vo_print_queue/timelapse",
                                    self._handle_timelapse)
         self.printer.register_event_handler("klippy:ready", self._ready)
@@ -207,10 +261,18 @@ class PrintQueue:
     def _ready(self):
         self.last = _saved_entry(self._variables().get(LAST_VARIABLE))
         saved = self._variables().get(VARIABLE)
-        found = [_saved_entry(value) for value in saved] \
-            if isinstance(saved, list) else []
-        self.entries = [entry for entry in found if entry is not None]
-        if saved and len(self.entries) != len(saved):
+        saved = saved if isinstance(saved, list) else []
+        # One that is set aside and can't be read doesn't become a queued one,
+        # since another printer may print it.
+        aside = [isinstance(value, dict) and "away" in value
+                 for value in saved]
+        self.entries = [entry for entry in (
+            _saved_entry(value) for value, away in zip(saved, aside)
+            if not away) if entry is not None]
+        self.away = [entry for entry in (
+            _saved_away(value) for value, away in zip(saved, aside)
+            if away) if entry is not None]
+        if len(self.entries) + len(self.away) != len(saved):
             logging.info("vo_print_queue: left out unreadable entries of %r",
                          saved)
 
@@ -226,11 +288,15 @@ class PrintQueue:
                 "SAVE_VARIABLE", "SAVE_VARIABLE",
                 {"VARIABLE": name, "VALUE": repr(value)}))
 
-    def _replace(self, entries):
-        """Save the queue as `entries`, which it then is. Nothing changes when
-        saving fails, so what the UIs show is what a restart brings back."""
-        self._save(VARIABLE, entries)
+    def _replace(self, entries, away=None):
+        """Save the queue as `entries`, which it then is, and what is set aside
+        as `away`. Both are one variable, so a power cut never leaves a copy
+        in both or in neither. Nothing changes when saving fails, so what the
+        UIs show is what a restart brings back."""
+        away = self.away if away is None else away
+        self._save(VARIABLE, entries + away)
         self.entries = entries
+        self.away = away
         self.files_read = None
 
     def _state(self):
@@ -361,10 +427,11 @@ class PrintQueue:
                    box.mode(), box.orders(), box.moving(eventtime)))
         if self.status_key is None or self.status_key[0] is not self.entries \
                 or self.status_key[1] is not self.last \
+                or self.status_key[3] is not self.away \
                 or self.status_key[2] != key:
             if self.status_key is not None:
                 self._note_runout(self.status_key[2][0], loaded)
-            self.status_key = (self.entries, self.last, key)
+            self.status_key = (self.entries, self.last, key, self.away)
             entries = [self._entry_status(entry, loaded)
                        for entry in self.entries]
             self.ran_out = {entry["id"]: set(entry["ran_out"])
@@ -372,6 +439,8 @@ class PrintQueue:
             ready = [entry["id"] for entry in entries
                      if not entry["problem"] and not entry["missing"]]
             self.status = {"entries": entries,
+                           "away": [self._away_status(entry)
+                                    for entry in self.away],
                            "next": ready[0] if ready else None,
                            "last": self._entry_status(self.last, loaded)
                            if self.last else None}
@@ -380,8 +449,9 @@ class PrintQueue:
                 str(slot): box.takes_over(slot, eventtime)
                 for slot in sorted(loaded)}
         waiting = self.waiting
-        return dict(self.status, error=self.error, saving=(
-            self.saving[0] if self._saving(eventtime) else None),
+        return dict(self.status, error=self.error, plate=self.plate,
+                    saving=(self.saving[0] if self._saving(eventtime)
+                            else None),
             waiting=None if waiting is None else {
                 "id": waiting["id"], "file": waiting["file"]})
 
@@ -415,17 +485,38 @@ class PrintQueue:
                 "missing": [str(tool) for tool in missing],
                 "ran_out": [str(tool) for tool in missing
                             if str(tool) in ran_out],
-                "filaments": {str(tool): dict(zip(
-                    ("type", "name", "vendor", "color"), saved["filament"]))
-                              for tool, saved in entry["tools"].items()},
+                "filaments": self._filaments(entry),
                 "problem": self._problem(entry, self.files.get(entry["file"])),
                 "mesh_profile": entry["mesh_profile"],
                 "polar_cooler": entry["polar_cooler"]}
+
+    def _filaments(self, entry):
+        return {str(tool): dict(zip(
+            ("type", "name", "vendor", "color"), saved["filament"]))
+                for tool, saved in entry["tools"].items()}
+
+    def _away_status(self, entry):
+        away = entry["away"]
+        return {"take": away["take"], "id": entry["id"], "file": entry["file"],
+                "printer": away["printer"], "name": away["name"],
+                "place": self._place(entry),
+                "filaments": self._filaments(entry)}
+
+    def _place(self, entry):
+        """Where a copy set aside belongs among the entries: after its other
+        copies, else before the print it was before."""
+        ids = [other["id"] for other in self.entries]
+        if entry["id"] in ids:
+            return ids.index(entry["id"]) + 1
+        if entry["away"]["before"] in ids:
+            return ids.index(entry["away"]["before"])
+        return min(entry["away"]["place"], len(ids))
 
     # -------------------------------------------------- the running print
     def _print_state(self, old, new):
         if new in ("printing", "extracting") and old not in RUNNING:
             self.error = ""
+            self.plate = os.urandom(4).hex()
             if not self.starting:
                 self.waiting = None
         if new == "printing" and old not in ("printing", "paused"):
@@ -593,6 +684,9 @@ class PrintQueue:
 
     def _handle_change(self, web_request):
         action = web_request.get("action")
+        if action in ("set_aside", "commit", "give_back", "drop"):
+            self._change_away(web_request, action)
+            return
         entries = list(self.entries)
         if action == "add":
             if len(entries) >= MAX_ENTRIES:
@@ -647,6 +741,106 @@ class PrintQueue:
                                copies=copies))
         return entries[0]
 
+    # --------------------------------------------------- paired printers
+    def _take_id(self, web_request):
+        take = web_request.get("take")
+        if not isinstance(take, str) or not take:
+            raise web_request.error("take is an ID.")
+        return take
+
+    def _change_away(self, web_request, action):
+        """Answers ok, or why not: "taken" for a copy that isn't there to be
+        set aside, "changed" for one without its file, and "taken_back"."""
+        take = self._take_id(web_request)
+        found = next((entry for entry in self.away
+                      if entry["away"]["take"] == take), None)
+        if action == "set_aside" and found is None:
+            found = self._set_aside(web_request, take)
+            if isinstance(found, str):
+                web_request.send({"ok": False, "reason": found})
+                return
+        elif action == "commit" and found is None:
+            web_request.send({"ok": False, "reason": "taken_back"})
+            return
+        elif action in ("give_back", "drop") and found is not None:
+            entries = list(self.entries)
+            if action == "give_back":
+                self._put_back(entries, found)
+            self._replace(entries, [entry for entry in self.away
+                                    if entry is not found])
+        if action != "commit" and found is not None:
+            logging.info("vo_print_queue: %s %s, take %s", action,
+                         found["file"], take)
+        web_request.send({"ok": True} if action != "set_aside" else {
+            "ok": True, "file": found["file"], "size": found["size"],
+            "mtime": found["mtime"]})
+
+    def _set_aside(self, web_request, take):
+        printer, name = web_request.get("printer"), web_request.get("name")
+        if not isinstance(printer, str) or not printer \
+                or not isinstance(name, str):
+            raise web_request.error("printer and name are the other printer's.")
+        entry_id = web_request.get("id")
+        index = next((index for index, entry in enumerate(self.entries)
+                      if entry["id"] == entry_id), None)
+        if index is None:
+            return "taken"
+        entry = self.entries[index]
+        # The operator here cleared the plate for it, and it waits for the
+        # timelapse.
+        if self.waiting is not None and self.waiting["id"] == entry_id \
+                and entry["copies"] == 1:
+            return "taken"
+        if self._stamp(entry["file"]) != (entry["size"], entry["mtime"]):
+            return "changed"
+        if len(self.away) >= MAX_ENTRIES:
+            return "taken"
+        entries = list(self.entries)
+        if entry["copies"] > 1:
+            entries[index] = dict(entry, copies=entry["copies"] - 1)
+        else:
+            del entries[index]
+        before = self.entries[index + 1]["id"] \
+            if index + 1 < len(self.entries) else None
+        aside = dict(entry, copies=1, away={
+            "take": take, "printer": printer, "name": name, "before": before,
+            "place": index})
+        self._replace(entries, self.away + [aside])
+        return aside
+
+    def _put_back(self, entries, entry):
+        index = self._place(entry)
+        back = {key: value for key, value in entry.items() if key != "away"}
+        same = next((at for at, other in enumerate(entries)
+                     if other["id"] == entry["id"]), None)
+        if same is None:
+            entries.insert(index, back)
+            return
+        # Edited since, or full: a copy of its own.
+        other = entries[same]
+        if other["copies"] < MAX_COPIES and dict(other, copies=1) == back:
+            entries[same] = dict(other, copies=other["copies"] + 1)
+        else:
+            entries.insert(index, dict(back, id=os.urandom(4).hex()))
+
+    def _handle_take(self, web_request):
+        take = self._take_id(web_request)
+        waiting = self.waiting
+        waits = waiting is not None and waiting["take"] == take
+        end = web_request.get("end", False)
+        if end and waits:
+            self.waiting = None
+            waits = False
+        if waits or self.taking == take:
+            state = "starting"
+        elif self._variables().get(TAKE_VARIABLE) == take:
+            state = "started"
+        else:
+            state = "none"
+            if end and take not in self.ended:
+                self.ended = (self.ended + [take])[-MAX_ENDED:]
+        web_request.send({"state": state, "error": self.error})
+
     # --------------------------------------------------------- timelapse
     def _saving(self, eventtime):
         return self.saving is not None \
@@ -688,33 +882,56 @@ class PrintQueue:
         self.reactor.unregister_timer(waiting["timer"])
         if self.waiting is not waiting:
             return self.reactor.NEVER
+        self.taking = waiting["take"]
         try:
-            self._confirmed(waiting["id"], waiting["entry"], waiting)
+            self._confirmed(waiting["id"], waiting["entry"], waiting,
+                            waiting["take"])
         except Exception as e:
             logging.info("vo_print_queue: %s didn't start after the"
                          " timelapse: %s", waiting["file"], e)
             if self.waiting is waiting:
                 self.waiting = None
                 self.error = str(e)
+        finally:
+            self.taking = None
         return self.reactor.NEVER
 
     # ------------------------------------------------------------- start
     def _handle_start(self, web_request):
+        take = web_request.get("take", None)
+        if take is None:
+            self._answer_start(web_request, None)
+            return
+        take = self._take_id(web_request)
+        if self.taking is not None:
+            raise web_request.error("Another print is starting.")
+        if take in self.ended or self._variables().get(TAKE_VARIABLE) == take:
+            raise web_request.error("This print was already given back.")
+        # Said from here on, as the start may wait for the G-code lock.
+        self.taking = take
+        try:
+            self._answer_start(web_request, take)
+        finally:
+            self.taking = None
+
+    def _answer_start(self, web_request, take):
         entry_id = web_request.get("id", None)
         new = self._new(web_request) if entry_id is None else None
         if self.waiting is not None:
             raise web_request.error(
                 "%s already waits for the timelapse." % (
                     self.waiting["file"],))
+        self._check_plate(web_request.get("plate", None))
         self.error = ""
         if not self._saving(self.reactor.monotonic()):
-            self._confirmed(entry_id, new)
+            self._confirmed(entry_id, new, None, take,
+                            web_request.get("plate", None))
             web_request.send({"waiting": False})
             return
         # What would keep it from starting is said now, not after the wait.
         entry = self._startable(entry_id, new)
         self.waiting = {"id": entry_id, "entry": new, "file": entry["file"],
-                        "until": None}
+                        "until": None, "take": take}
         # vo-actor: the operator's answer that the plate is clear, given while a
         # timelapse was being saved. It is registered by that answer and never
         # without one, starts once the timelapse has ended, does nothing once
@@ -724,6 +941,11 @@ class PrintQueue:
             lambda eventtime, waiting=self.waiting: self._wait(
                 eventtime, waiting), self.reactor.NOW)
         web_request.send({"waiting": True})
+
+    def _check_plate(self, plate):
+        if plate is not None and plate != self.plate:
+            raise self.printer.command_error(
+                "Another print started since the build plate was cleared.")
 
     def _startable(self, entry_id, new):
         """The entry to start, or raises why it can't be."""
@@ -743,7 +965,7 @@ class PrintQueue:
                 ", ".join("T%d" % tool for tool in missing),))
         return entry
 
-    def _confirmed(self, entry_id, new, waiting=None):
+    def _confirmed(self, entry_id, new, waiting=None, take=None, plate=None):
         """Start one copy of an entry the operator cleared the plate for, or
         raise why it can't."""
         with self.gcode.get_mutex():
@@ -755,11 +977,20 @@ class PrintQueue:
                         "%s already waits for the timelapse." % (
                             self.waiting["file"],))
                 return
+            self._check_plate(plate)
             entry = self._startable(entry_id, new)
+            # Before the start, so a power cut right after it can't lose that
+            # this printer has the print.
+            if take is not None:
+                self._save(TAKE_VARIABLE, take)
             self.waiting = None
             self.starting = True
             try:
                 self._start(entry)
+            except Exception:
+                if take is not None:
+                    self._save(TAKE_VARIABLE, "")
+                raise
             finally:
                 self.starting = False
             if entry_id == LAST:
