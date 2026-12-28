@@ -402,6 +402,16 @@ impl Spools {
         *shown = Some((query.to_string(), material.map(String::from), order.clone(), places.clone()));
         places
     }
+
+    pub fn push(&mut self, spool: Spool) {
+        *self.shown.get_mut() = None;
+        self.list.push(spool);
+    }
+
+    pub fn remove(&mut self, id: u64) {
+        *self.shown.get_mut() = None;
+        self.list.retain(|spool| spool.id != id);
+    }
 }
 
 impl PartialEq for Spools {

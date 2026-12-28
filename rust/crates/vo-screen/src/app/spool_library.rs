@@ -6,7 +6,7 @@ use crate::data::commands::{self, Call};
 use crate::data::i18n;
 use crate::data::spool_library::{self, SpoolPages, Waiting};
 use crate::data::spoolman::unwrap_proxy;
-use crate::data::state::Spool;
+use crate::data::state::{Spool, SpoolList};
 use crate::screens::qbox::{self, spool};
 use crate::ui::toast::Toast;
 use serde_json::Value;
@@ -67,7 +67,7 @@ impl App {
         }
         let mut ids: BTreeSet<u64> = s.slots().map(|ss| ss.spools.into_values().collect()).unwrap_or_default();
         if let qbox::Page::Spool(p) = &self.view.qbox.page {
-            ids.extend(p.opened());
+            ids.extend(p.opened);
         }
         ids
     }
@@ -130,9 +130,9 @@ impl App {
 
     /// The spool opened on the Spools tab was deleted: its page goes back to the list, and says so unless the delete was
     /// this screen's.
-    fn opened_deleted(&mut self, id: u64) {
+    pub(super) fn opened_deleted(&mut self, id: u64) {
         let qbox::Page::Spool(p) = &mut self.view.qbox.page else { return };
-        if p.opened() != Some(id) {
+        if p.opened != Some(id) {
             return;
         }
         p.close_opened();
@@ -140,6 +140,26 @@ impl App {
         if !self.pending.values().any(|r| matches!(r, Req::Library(LibraryReq::Delete(d)) if *d == id)) {
             let text = i18n::text(self.state.language(), "This spool was deleted.");
             self.toast(Toast::error(text, Instant::now()));
+        }
+    }
+
+    /// Spoolman added, changed, or deleted a spool. One shown in no slot or list isn't kept.
+    pub(super) fn server_changed(&mut self, event: &Value) {
+        let payload = &event["payload"];
+        if event["type"] == "deleted" {
+            let Some(id) = payload["id"].as_u64() else { return };
+            self.opened_deleted(id);
+            self.dirty |= self.state.slot_spools.remove(&id).is_some();
+            if let SpoolList::Loaded(list) = &mut self.state.spool_list {
+                list.remove(id);
+                self.dirty = true;
+            }
+        } else if let Some(spool) = Spool::parse(payload) {
+            let listed = matches!(self.state.spool_list, SpoolList::Loaded(_));
+            let active = self.state.spool.as_ref().is_some_and(|a| a.id == spool.id);
+            if listed || active || self.slot_spool_ids.contains(&spool.id) {
+                self.spool_read(spool);
+            }
         }
     }
 
@@ -269,7 +289,7 @@ impl App {
             LibraryReq::Delete(id) => {
                 self.library_forget(id);
                 match &mut self.view.qbox.page {
-                    qbox::Page::Spool(p) if p.opened() == Some(id) => p.close_opened(),
+                    qbox::Page::Spool(p) if p.opened == Some(id) => p.close_opened(),
                     qbox::Page::Spool(p) if p.own.is_some() && !p.lists() && p.slot.is_some() => {
                         self.view.qbox.page = qbox::Page::Slots;
                     }
@@ -328,7 +348,6 @@ mod tests {
     use super::super::tests::{asked, spool_app};
     use super::*;
     use crate::data::spoolman::SortOrder;
-    use crate::data::state::SpoolList;
     use crate::screens::qbox::spool::{SpoolAct, Weight};
     use crate::screens::qbox::{BoxAction, Page};
     use crate::screens::{Action, Tab};
@@ -554,13 +573,13 @@ mod tests {
 
     fn opened(app: &App) -> Option<u64> {
         match &app.view.qbox.page {
-            Page::Spool(p) => p.opened(),
+            Page::Spool(p) => p.opened,
             _ => None,
         }
     }
 
     #[test]
-    fn the_spools_tab_is_there_only_with_the_library() {
+    fn the_spools_tab_is_there_only_while_spools_are_kept() {
         let info = |on: bool| json!({"klippy_state": "ready", "components": if on { vec!["vo_spool_library"] } else { vec![] }});
         let mut app = library_app("spool-library-box.json");
         assert!(on_rail(&mut app));
@@ -582,6 +601,54 @@ mod tests {
         app.act(Action::Tab(Tab::Box));
         assert_eq!(app.view.qbox.page, Page::Slots);
         assert!(app.state.library.pages.is_none());
+    }
+
+    #[test]
+    fn the_spools_tab_lists_a_spoolman_servers_spools_and_follows_them() {
+        let list = |app: &App| app.state.spool_list.spools().iter().map(|sp| sp.id).collect::<Vec<_>>();
+        let event = |kind: &str, payload: Value| json!([{"type": kind, "resource": "spool", "payload": payload}]);
+        let mut app = library_app("spoolman-box.json");
+        assert!(on_rail(&mut app));
+        app.act(Action::Tab(Tab::Spools));
+        assert_eq!(asked(&app, |r| matches!(r, Req::SpoolList)), 1);
+        assert_eq!(asked(&app, |r| matches!(r, Req::Library(_))), 0, "nothing of the printer's library");
+        app.reply(Req::SpoolList, json!({"response": [row(3), row(9)], "error": null}));
+        assert_eq!(list(&app), [3, 9]);
+
+        // A tap opens a spool, and gives no slot one.
+        app.draw(Instant::now());
+        let acts: Vec<Action> = app.hits.iter().map(|(_, a)| a.clone()).collect();
+        assert!(acts.contains(&SpoolAct::Open(9).into()));
+        assert!(!acts.iter().any(|a| matches!(a, Action::Box(BoxAction::Spool(SpoolAct::Choose(_))))));
+        app.act(SpoolAct::Open(9).into());
+        assert_eq!(asked(&app, |r| matches!(r, Req::SlotSpool(9))), 1);
+
+        // Spoolman's changes show, and a deleted spool's page goes back to the list.
+        let mut changed = row(9);
+        changed["used_weight"] = 6.0.into();
+        app.notify("notify_vo_spool_library_changed", event("updated", changed));
+        app.notify("notify_vo_spool_library_changed", event("added", row(40)));
+        assert_eq!((list(&app), app.state.spool_list.spools()[1].used_weight), (vec![3, 9, 40], Some(6.0)));
+        app.notify("notify_vo_spool_library_changed", event("deleted", json!({"id": 9})));
+        assert_eq!((opened(&app), toast(&app), list(&app)), (None, "This spool was deleted.", vec![3, 40]));
+
+        // Deleted while Spoolman was away: it's read again and isn't there.
+        app.act(SpoolAct::Open(40).into());
+        app.pending.clear();
+        app.loading.clear();
+        app.notify("notify_spoolman_status_changed", json!([{"spoolman_connected": true}]));
+        assert_eq!(asked(&app, |r| matches!(r, Req::SpoolList | Req::SlotSpool(40))), 2);
+        app.reply(Req::SlotSpool(40), refusal(404, "No spool with ID 40 found."));
+        assert_eq!(opened(&app), None);
+
+        // The list goes when the tab is left, and the tab when spools are kept elsewhere.
+        app.act(Action::Tab(Tab::Home));
+        assert_eq!((&app.state.spool_list, &app.view.qbox.page), (&SpoolList::Closed, &Page::Slots));
+        app.notify("notify_vo_spool_library_changed", event("updated", row(50)));
+        assert!(!app.state.slot_spools.contains_key(&50));
+        app.act(Action::Tab(Tab::Spools));
+        app.reply(Req::Info, json!({"klippy_state": "ready", "components": ["vo_spool_library"]}));
+        assert_eq!((app.view.tab, &app.view.qbox.page), (Tab::Home, &Page::Slots));
     }
 
     #[test]

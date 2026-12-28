@@ -952,8 +952,12 @@ impl App {
                 self.files_tab();
                 self.leave_print_pages();
                 if tab == Tab::Spools {
-                    self.view.qbox.page = qbox::Page::Spool(qbox::spool::SpoolPage::library());
-                    self.pages_read();
+                    self.view.qbox.page = qbox::Page::Spool(qbox::spool::SpoolPage::tab(&self.state));
+                    if self.state.own_spools() {
+                        self.pages_read();
+                    } else {
+                        self.spool_page_opened();
+                    }
                 }
                 if tab == Tab::Box {
                     // The rail opens the Box tab on its slots, never on a page left open earlier.
@@ -1243,8 +1247,9 @@ impl App {
             pages.update(&spool);
         }
         if let SpoolList::Loaded(list) = &mut self.state.spool_list {
-            if let Some(row) = list.iter_mut().find(|r| r.id == spool.id) {
-                *row = spool;
+            match list.iter_mut().find(|r| r.id == spool.id) {
+                Some(row) => *row = spool,
+                None => list.push(spool),
             }
         }
         self.dirty = true;
@@ -1252,7 +1257,7 @@ impl App {
 
     /// The spool page was left: its list goes.
     fn spool_page_left(&mut self) {
-        let showing = self.view.tab == Tab::Box && matches!(self.view.qbox.page, qbox::Page::Spool(_));
+        let showing = qbox::shows(self.view.tab) && matches!(self.view.qbox.page, qbox::Page::Spool(_));
         if !showing && self.state.spool_list != SpoolList::Closed {
             self.state.spool_list = SpoolList::Closed;
         }
@@ -1465,10 +1470,10 @@ impl App {
                 // A spool page opened for another place has nothing to show.
                 if matches!(&self.view.qbox.page, qbox::Page::Spool(p) if !p.shows(&self.state)) {
                     self.view.qbox.page = qbox::Page::Slots;
-                }
-                // The Spools tab goes with the library.
-                if self.view.tab == Tab::Spools && !self.state.own_spools() {
-                    self.view.tab = Tab::Home;
+                    // The Spools tab goes with it, and opens again on the other place's.
+                    if self.view.tab == Tab::Spools {
+                        self.view.tab = Tab::Home;
+                    }
                 }
                 self.spool_page_left();
                 if self.state.own_spools() {
@@ -1636,6 +1641,7 @@ impl App {
                         }
                     }
                     Err(e) if own => self.library_spool_refused(id, &v, &e),
+                    Err(_) if v["error"]["status_code"] == 404 => self.opened_deleted(id),
                     Err(_) => {}
                 }
             }
@@ -1955,6 +1961,13 @@ impl App {
                 self.library_connected(params[0]["spoolman_connected"] == true);
             }
             "notify_vo_spool_library_changed" if self.state.own_spools() => self.library_changed(&params[0]),
+            "notify_vo_spool_library_changed" if self.state.spoolman() => self.server_changed(&params[0]),
+            // Changes were missed while Spoolman was away.
+            "notify_spoolman_status_changed" if self.state.spoolman() => {
+                if params[0]["spoolman_connected"] == true && self.state.spool_list != SpoolList::Closed {
+                    self.spool_page_opened();
+                }
+            }
             "notify_active_spool_set" => self.request("server.spoolman.get_spool_id", Value::Null, Req::SpoolId),
             // A timelapse setting changed in VO UI or Fluidd. Its frames and renders come here too, and change nothing.
             "notify_timelapse_event" => self.dirty |= self.state.timelapse.changed(&params[0]),

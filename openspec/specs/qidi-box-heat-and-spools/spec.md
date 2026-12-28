@@ -843,7 +843,7 @@ Valve Oil SHALL offer, off by default and in both UIs, to set the location of ea
 - **THEN** the print and the slots' spools are unaffected, and the locations catch up once they are connected again, without losing what a spool's location was before
 
 ### Requirement: Setting the filament left on a Spoolman spool
-Valve Oil UI's Spool selection and the VO screen's spool page SHALL each let an operator set how much filament is left on the spool the slot or the active spool has, in whole grams between none and the spool's initial weight, and Spoolman SHALL record it. A spool whose initial weight Spoolman doesn't know SHALL offer no way to set it.
+Valve Oil UI's Spool selection and the VO screen's spool page SHALL each let an operator set how much filament is left on the spool the slot or the active spool has, and both UIs' Spools page on any spool, in whole grams between none and the spool's initial weight, and Spoolman SHALL record it. A spool whose initial weight Spoolman doesn't know SHALL offer no way to set it.
 
 #### Scenario: Filament left set after weighing
 - **WHEN** an operator sets the filament left on a slot's spool in either UI
@@ -1045,7 +1045,7 @@ While spools are kept on the printer, Valve Oil UI and the VO screen SHALL each 
 - **THEN** both UIs show 0 g used and a full spool, and the slot's spool can be opened
 
 ### Requirement: Changing the library's spools
-From a slot or the external spool, Valve Oil UI and the VO screen SHALL each let an operator set the starting weight and the filament left of its spool, start a new spool, give it another spool the library has, and delete a spool. Each SHALL also have a Spools page in its main navigation while spools are kept on the printer, where an operator can set the weights of any spool in the library and delete it.
+From a slot or the external spool, Valve Oil UI and the VO screen SHALL each let an operator set the starting weight and the filament left of its spool, start a new spool, give it another spool the library has, and delete a spool. Each SHALL also have a Spools page in its main navigation while spools are kept on the printer or a Spoolman server. With the library, an operator can set the weights of any spool there and delete it.
 
 #### Scenario: Setting a weight
 - **WHEN** an operator enters what's left on a spool, its starting weight, or both, including while a print uses it
@@ -1085,8 +1085,21 @@ From a slot or the external spool, Valve Oil UI and the VO screen SHALL each let
 - **WHEN** an operator opens a spool that is in no slot on the Spools page
 - **THEN** its weights can be changed and it can be deleted, without putting it in a slot
 
-#### Scenario: Spools kept elsewhere
-- **WHEN** spools are kept on a Spoolman server or nowhere
+#### Scenario: Spools kept on a Spoolman server
+- **WHEN** an operator opens the Spools page while a Spoolman server keeps the spools
+- **THEN** it lists Spoolman's unarchived spools with the slot each is in, to search, sort, and filter as when choosing a slot's spool, and follows changes made in Spoolman
+- **AND** opening one shows its details and offers to set the filament left where Spoolman can take it, and nothing else about the spool can be changed there
+
+#### Scenario: Spoolman can't be reached from the Spools page
+- **WHEN** Spoolman doesn't answer, or Moonraker's connection is lost, while the Spools page is open
+- **THEN** it says Spoolman isn't available and gives the reason, and lists the spools again once it is back or the operator retries
+
+#### Scenario: An open spool is deleted in Spoolman
+- **WHEN** the spool open on the Spools page is deleted in Spoolman, also while the connection was away
+- **THEN** the page goes back to the list and says the spool was deleted
+
+#### Scenario: Spools kept nowhere
+- **WHEN** spools are kept nowhere
 - **THEN** neither UI has the Spools page, and the filament library is still in Valve Oil UI's main navigation
 
 ### Requirement: Size and speed of the spool library

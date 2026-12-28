@@ -24,8 +24,6 @@ use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, REGULAR, SEMIBOLD};
 pub struct Own {
     /// The spools to choose the slot's from show, over its spool.
     pub choosing: bool,
-    /// On the Spools page, the spool opened from the list.
-    pub opened: Option<u64>,
     /// The spool Delete asks about.
     pub delete: Option<u64>,
     /// The filament whose measurements Clear asks about.
@@ -34,8 +32,8 @@ pub struct Own {
     pub saving: bool,
 }
 
-const GAP: f32 = 12.0;
-const HEAD_H: f32 = 104.0;
+pub const GAP: f32 = 12.0;
+pub const HEAD_H: f32 = 104.0;
 const ROW_H: f32 = 68.0;
 const SHORT_ROW_H: f32 = 60.0;
 const BUTTON_H: f32 = 56.0;
@@ -119,7 +117,7 @@ fn filament(s: &State, p: &SpoolPage, spool: Option<&Spool>) -> (Option<String>,
 }
 
 /// The spool, or the slot's filament while nothing is counted, with the count at the right.
-fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<&Spool>) {
+pub fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<&Spool>) {
     let t = ui.theme;
     widgets::card(ui, r);
     let inner = r.inset(16.0);
@@ -135,6 +133,7 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
         Some(sp) => {
             let mut parts = vec![s.spool_number(sp)];
             parts.extend(sp.material.clone());
+            parts.extend(sp.comment.clone());
             (sp.name.clone(), parts.join(" · "))
         }
         None => {
