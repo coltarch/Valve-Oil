@@ -339,7 +339,7 @@ Klipper and the VO screen pick up a change straight away.
 
 ### Moving to the library
 
-The first install with the library brings over what you had in QIDI's filament files. That means the filaments you added, the ones you edited, and any Valve Oil had taken out because the nozzle can't reach them. Every Box slot and the external spool keep their filament. QIDI's files then go back to how QIDI ships them, and a copy of them as they were goes into the install's [backup](troubleshooting.md#restore-a-backup). The **Filaments** page says how many filaments were brought over and lists any it couldn't, with the reason, until you dismiss it.
+The first install with the library brings over what you had in QIDI's filament files. That means the filaments you added, the ones you edited, and any Valve Oil had taken out because the nozzle can't reach them. Every Box slot and the external spool keep their filament. QIDI's files then go back to how QIDI ships them, and a copy of them as they were goes into the install's [backup](troubleshooting.md#restore-a-backup). If you had any, the **Filaments** page says how many filaments were brought over and lists any it couldn't, with the reason, until you dismiss it.
 
 A firmware update before this release replaced QIDI's files and removed what you had added. Those filaments can't be brought back, so add them again on the **Filaments** page.
 

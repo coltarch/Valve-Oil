@@ -398,8 +398,6 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
 fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
     let t = ui.theme;
     let a = model::slot_actions(b, slot);
-    let shown = model::shown_buttons(b, slot);
-    let loads = shown.load || shown.unload;
     let mut out = Vec::new();
     if b.tangled.contains(&slot.index) && slot.index != EXTERNAL_SLOT {
         out.push((ui.tr("Free its filament, then clear Tangled.").into(), t.warn));
@@ -418,9 +416,6 @@ fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
             ui.tr("Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting.").into(),
             t.ink_3,
         ));
-    }
-    if b.print_state == "printing" && loads {
-        out.push((ui.tr("Loading and unloading are unavailable while printing.").into(), t.ink_3));
     }
     if !b.can_edit_filament && b.filament_database_invalid {
         out.push((ui.tr("The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.").into(), t.bad));

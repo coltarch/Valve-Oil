@@ -323,7 +323,8 @@ fn newest_log(dir: &Path, prefix: &str, suffix: &str) -> Option<(String, PathBuf
 
 /// What a support issue needs, by its name in the bundle: Klipper's and Moonraker's logs, today's and the last rotated
 /// one, Valve Oil's Box link log, memory log, and Klipper modules report, the newest install and uninstall logs and the
-/// USB hand-off's log, the boot animation's log of the last boot, and what Valve Oil's own runs wrote. The last
+/// USB hand-off's log, the boot animation's log of the last boot, the camera service's log, and what Valve Oil's own
+/// runs wrote. The last
 /// Diagnostics report goes in dated ([`dated_diagnostics`]).
 fn files() -> Vec<(String, PathBuf)> {
     let logs = host(LOGS);
@@ -344,6 +345,7 @@ fn files() -> Vec<(String, PathBuf)> {
     files.extend(newest_log(&logs, "vo_memory.log.", ""));
     // Whether the boot animation played and why it ended, which says why a touchscreen stayed on the logo (#604).
     files.push(("logs/vo_boot_animation.log".into(), logs.join("vo_boot_animation.log")));
+    files.push(("logs/crowsnest.log".into(), logs.join("crowsnest.log")));
     files.push((
         "logs/vo_klipper_modules.json".into(),
         logs.join("vo_klipper_modules.json"),
@@ -373,10 +375,28 @@ fn files() -> Vec<(String, PathBuf)> {
     files.into_iter().filter(|(_, path)| plain_file(path)).collect()
 }
 
+/// The `User-Agent` of the browser that asked for the bundle, and the version of the Valve Oil UI its tab runs, which
+/// stays an earlier release's until the tab reloads.
+pub struct Browser {
+    pub agent: Option<String>,
+    pub ui: Option<String>,
+}
+
+impl Browser {
+    fn text(&self) -> String {
+        let or_unknown = |value: &Option<String>| value.clone().unwrap_or_else(|| "unknown".into());
+        format!(
+            "Browser: {}\nValve Oil UI in its tab: {}\n",
+            or_unknown(&self.agent),
+            or_unknown(&self.ui)
+        )
+    }
+}
+
 /// The support bundle as an unnamed temporary file in the service's folder, read from the start: the status and printer
-/// details this service reports, a snapshot of who holds the memory, the newest part of each file in [`files`], and
+/// details this service reports, the browser that asked, a snapshot of who holds the memory, the newest part of each file in [`files`], and
 /// the last Diagnostics report with when it ran.
-pub fn bundle(status: &Value) -> io::Result<File> {
+pub fn bundle(status: &Value, browser: &Browser) -> io::Result<File> {
     let dir = host(STATE_DIR);
     fs::create_dir_all(&dir)?;
     let path = dir.join(format!("tmp-bundle-{}-{}", std::process::id(), super::jobs::uuid4()));
@@ -390,6 +410,7 @@ pub fn bundle(status: &Value) -> io::Result<File> {
         "valve-oil-status.json",
         (pyjson::dumps_indented(status, 2, false) + "\n").as_bytes(),
     )?;
+    archive.add_bytes("browser.txt", browser.text().as_bytes())?;
     archive.add_bytes("memory-now.txt", super::memory::bundle_snapshot().as_bytes())?;
     for (name, path) in files() {
         if let Err(error) = add_tail(&mut archive, &name, &path) {
