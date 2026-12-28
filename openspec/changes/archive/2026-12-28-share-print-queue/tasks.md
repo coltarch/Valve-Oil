@@ -22,4 +22,4 @@
 ## 4. Docs and checks
 
 - [x] 4.1 Add the print queue to `docs/paired-printers.md` and the changelog. `scripts/check_docs.py` passes.
-- [ ] 4.2 Run `python3 scripts/check_changed.py` with everything passing.
+- [x] 4.2 Run `python3 scripts/check_changed.py` with everything passing.
