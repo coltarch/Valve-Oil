@@ -49,7 +49,9 @@ PRINTER_DURATIONS = REPO_ROOT / "build/printer-test-durations.json"
 FAKE_PRINTER = ("installer.tests.gcode_flow.printer", "installer.tests.gcode_flow.qidi")
 # Where each worker notes the Valve Oil modules it saw send G-code (gcode_senders.py's SEEN_ENV).
 SENDERS_ENV = "VO_GCODE_SENDERS"
-SENDERS = REPO_ROOT / "build/gcode-senders"
+# The safety checks send every operator command there is, and only when their cache of what each does is gone, which
+# isn't a test of the module that sends it.
+NO_SENDERS = "installer.tests.safety."
 # A module that took this long last time runs a test at a time where its tests allow.
 SPLIT_SECONDS = 10
 INTERFACE_PORTS_ENV = "VO_SERVICES_TEST_PORTS"
@@ -112,7 +114,10 @@ class _CurrentStderr(logging.StreamHandler):
 def run_module(module: str) -> tuple[str, int, bool, str, float]:
     """Run one module's tests. What passing tests print or log is dropped; a failing test's is in its report."""
     started = time.monotonic()
+    senders = os.environ.pop(SENDERS_ENV, None) if module.startswith(NO_SENDERS) else None
     module, tests, passed, report = _run_module(module)
+    if senders is not None:
+        os.environ[SENDERS_ENV] = senders
     return module, tests, passed, report, time.monotonic() - started
 
 
@@ -329,15 +334,13 @@ def run_native(args, names: list[str], shard: int, shards: int) -> tuple[bool, s
 def run_printer(args, names: list[str], shard: int, shards: int) -> tuple[bool, str]:
     """Run this shard of the printer tests under this Python, the printers', then check what sent G-code when it's
     the only shard. (passed, summary)."""
-    SENDERS.mkdir(parents=True, exist_ok=True)
-    for old in SENDERS.iterdir():
-        old.unlink()
-    os.environ[SENDERS_ENV] = str(SENDERS)
     whole = not args.tests
-    results = run_modules(names, args.jobs or os.cpu_count() or 1, PRINTER_DURATIONS, shard, shards, args.plan_out,
-                          keep_times=whole)
+    with tempfile.TemporaryDirectory(prefix="vo-gcode-senders-") as senders:
+        os.environ[SENDERS_ENV] = senders
+        results = run_modules(names, args.jobs or os.cpu_count() or 1, PRINTER_DURATIONS, shard, shards, args.plan_out,
+                              keep_times=whole)
+        seen = sorted(path.name for path in Path(senders).iterdir())
     passed = all(result[2] for result in results)
-    seen = sorted(path.name for path in SENDERS.iterdir())
     if args.senders_out is not None:
         args.senders_out.parent.mkdir(parents=True, exist_ok=True)
         args.senders_out.write_text(json.dumps(seen, indent=0), encoding="utf-8")

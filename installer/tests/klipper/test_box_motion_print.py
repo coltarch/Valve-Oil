@@ -378,6 +378,15 @@ class ResumeTests(PrintFlowsTest):
         self.send("TRY_RESUME_PRINT")
         self.assertEqual(self.scripts, ["MOVE_TO_TRASH", "RESUME_PRINT"])
 
+    def test_resume_print_1_loads_and_leaves_the_print_paused(self):
+        self.printer.objects["pause_resume"] = types.SimpleNamespace(is_paused=True)
+        self.saved["extrude_state"] = 1
+        self.send("RESUME_PRINT_1", S=240)
+        # To the temperature the print paused at, not RESUME_1's 240 C for any filament.
+        self.assertEqual(self.scripts[:2], ["MOVE_TO_TRASH", "M109 S215"])
+        self.assertEqual(self.ran, [("BOX_UNLOAD", 0, 215.), ("BOX_LOAD", 2, 215.)])
+        self.assertNotIn("RESUME_PRINT", self.scripts)
+
     def test_another_slot_heats_loads_then_resumes(self):
         self.saved["extrude_state"] = 1
         self.send("TRY_RESUME_PRINT")
@@ -569,6 +578,7 @@ class IgnoredCommandsTests(PrintFlowsTest):
         self.send("AUTO_RELOAD_FUNC", SLOT="slot0")
         self.send("BUFFER_MONITORING", ENABLE=1)
         self.send("INIT_SYNC_BUFFER_STATE")
+        self.send("BOX_SAVE")
         self.assertEqual((self.ran, self.scripts), ([], []))
 
     def test_stock_runout_gcode_marks_a_box_runout(self):
@@ -577,8 +587,8 @@ class IgnoredCommandsTests(PrintFlowsTest):
 
     def test_the_part_takes_its_commands_from_qidi(self):
         for name in ("T_MANAGER", "TOOL_CHANGE_START", "TOOL_CHANGE_END", "CLEAR_TOOLCHANGE_STATE",
-                     "BOX_PRINT_START", "TRY_RESUME_PRINT", "AUTO_RELOAD_FUNC", "AUTO_RELOAD_FILAMENT",
-                     "BUFFER_MONITORING", "INIT_SYNC_BUFFER_STATE"):
+                     "BOX_PRINT_START", "TRY_RESUME_PRINT", "RESUME_PRINT_1", "BOX_SAVE",
+                     "AUTO_RELOAD_FUNC", "AUTO_RELOAD_FILAMENT", "BUFFER_MONITORING", "INIT_SYNC_BUFFER_STATE"):
             self.assertIs(self.box.takeover.commands[name][0].__self__, self.box.prints)
             self.assertIn(name, self.printer.gcode.commands)
 
