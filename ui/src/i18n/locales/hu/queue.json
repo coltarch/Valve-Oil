@@ -83,5 +83,27 @@
     "use": "Legyen ez a tartalék",
     "put_in": "Tegyél egy {{type}} tekercset egy üres helyre, és itt megjelenik."
   },
-  "schedule_joins": "Előbb egy másik nyomtatás indult el, ezért ez {{time}} időpontban a sorba kerül."
+  "schedule_joins": "Előbb egy másik nyomtatás indult el, ezért ez {{time}} időpontban a sorba kerül.",
+  "other": {
+    "print_here": "Nyomtatás itt",
+    "waiting": "Várakozik itt: {{name}}",
+    "going": "Ide megy: {{name}}",
+    "take_back": "Visszavétel",
+    "from": "Innen: {{name}}",
+    "clear_print": "Üres az asztal, nyomtatás itt",
+    "asking": "Kérés: {{name}}",
+    "copying": "Másolás innen: {{name}}",
+    "starting": "A nyomtatás indítása",
+    "failed": "{{file}} nem lett kinyomtatva",
+    "reason": {
+      "taken": "Itt már elvitték, elindították vagy eltávolították: {{name}}.",
+      "taken_back": "Itt visszavették: {{name}}.",
+      "away": "{{name}} már nem válaszol.",
+      "changed": "A fájl megváltozott, miután itt a sorba került: {{name}}.",
+      "full": "Ezen a nyomtatón nincs elég szabad hely a fájlnak.",
+      "busy": "Itt előbb egy másik nyomtatás indult el.",
+      "stopped": "Leállt, mielőtt a nyomtatás elindult volna.",
+      "refused": "A Klipper nem indította el."
+    }
+  }
 }

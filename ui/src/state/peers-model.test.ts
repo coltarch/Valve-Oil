@@ -33,6 +33,16 @@ it('takes the state of an earlier or a later release', () => {
   for (const value of [null, 'x', [], {}, { name: 'no ID' }]) expect(parsePeers(value)).toBeNull()
 })
 
+it('reads what waits on a printer, and a print on its way here', () => {
+  const read = (more: object) => parsePeers({ id: 'm4', printers: [{ ...plus5, online: true, queue: { count: 3, rev: 'r1' } }], ...more })!
+  expect(read({ share: { queue: false } })).toMatchObject({ share: { queue: false }, take: null, printers: [{ queue: { count: 3, rev: 'r1' } }] })
+  expect(parsePeers({ id: 'm4', printers: [plus5] })!.printers[0].queue).toBeNull()
+  const take = { printer: 'p5', name: 'Garage', file: 'a.gcode', stage: 'failed', progress: 0.5, reason: 'refused', message: 'why' }
+  expect(read({ take }).take).toEqual({ name: 'Garage', file: 'a.gcode', stage: 'failed', progress: 0.5, reason: 'refused', message: 'why' })
+  expect(read({ take: { ...take, reason: 'moon' } }).take?.reason).toBeNull()
+  expect(read({ take: { ...take, stage: 'dreaming' } }).take).toBeNull()
+})
+
 it('shows a pairing before its digits are known', () => {
   expect(parsePeers({ id: 'm4', pairing: { side: 'asking', printer: plus5, digits: null } })!.pairing).toMatchObject({ side: 'asking', digits: '' })
 })
