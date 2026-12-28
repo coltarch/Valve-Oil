@@ -75,6 +75,10 @@
 # reported version tells them apart, and firmware without the feed commands
 # has none to arm. Such a Box is listed in left_out, which
 # vo_printer_warnings turns into a warning, and Klipper still starts.
+#
+# A box.cfg edited out of the layout the Box monitor keeps can lack
+# [box_autofeed], and then no Box has a feed device. Its slots aren't fed or
+# loaded either, and the warning says box.cfg is why (issue #1000).
 
 import logging
 import re
@@ -106,6 +110,9 @@ REJECTED_RETRIES = 10
 ENABLE_PINS = (47, 32, 50, 42)
 # The Box puts a stopped feed's saved step clock back 10 ms after an abort.
 FEED_ABORT_SETTLE = .1
+# The Box monitor writes an empty box.cfg again when the printer starts.
+EMPTY_BOX_CFG = ("If you edited box.cfg, delete everything in it and restart"
+                 " the printer, and Valve Oil writes it again.")
 # How often _check looks for a loaded slot that isn't fed, s.
 CHECK_TIME = 1.
 # Feeds in a row ending with the buffer still asking before a Box can't feed.
@@ -169,6 +176,8 @@ class BoxFeed:
         self.polarity = 0
         # {Box number: reported version} of each Box left out of feeds.
         self.left_out = {}
+        # Whether a USB Box has slots but no feed device.
+        self.missing = False
         self.gcode.register_command(
             "VO_RETRACT", self.cmd_RETRACT,
             desc="Retract LENGTH mm at SPEED mm/s, and the loaded QIDI Box "
@@ -206,6 +215,10 @@ class BoxFeed:
         self.armed, self.pushes = None, 0
         autofeed = self.printer.lookup_object("box_autofeed", None)
         self.devices = self._find_devices(autofeed)
+        self.missing = any(
+            BOX_MCU.match(mcu.get_name()) and mcu not in self.devices
+            for mcu in (box_stepper.stepper.get_mcu() for box_stepper
+                        in self.owner.motion.hardware.slots.values()))
         self.left_out = {device.number: device.version
                          for device in self.devices.values()
                          if not device.usable}
@@ -281,10 +294,19 @@ class BoxFeed:
         return devices
 
     def printer_warnings(self, unsupported=()):
-        """vo_printer_warnings' warning for each Box left out. UNSUPPORTED
-        are the Boxes whose firmware it already warns this release can't
-        update, with the support issue."""
-        return [{
+        """vo_printer_warnings' warning for each Box left out, and for a
+        box.cfg that sets up no feed. UNSUPPORTED are the Boxes whose
+        firmware it already warns this release can't update, with the support
+        issue."""
+        missing = [{
+            "id": "box_feed_missing",
+            "level": "warning",
+            "title": "box.cfg is missing what the QIDI Box needs to load.",
+            "message": "It has no working [box_autofeed] section, so Valve"
+                       " Oil doesn't load the Box's slots or feed them during"
+                       " a print. " + EMPTY_BOX_CFG,
+        }] if self.missing else []
+        return missing + [{
             "id": "box_firmware_not_valve_oil_box%d" % number,
             "level": "warning",
             "title": "Box %d is left out until it has the Valve Oil Box "
@@ -544,6 +566,20 @@ class BoxFeed:
         device = self._device(slot)
         return device is not None and device.usable
 
+    def refusal(self, slot):
+        """Why SLOT can't be fed or loaded, or None."""
+        if self.usable(slot):
+            return None
+        if self._device(slot) is None:
+            return "box.cfg has no working [box_autofeed] for its Box"
+        return "its Box isn't on the Valve Oil Box firmware"
+
+    def remedy(self, slot):
+        """What gets SLOT loading again after a refusal."""
+        if self._device(slot) is None:
+            return EMPTY_BOX_CFG
+        return "Update the Box firmware to use it."
+
     def fed(self, slot):
         """Whether a feed is or was last set up on SLOT, by Valve Oil or by
         QIDI's code before Valve Oil took over, so a move of SLOT stops it
@@ -565,9 +601,8 @@ class BoxFeed:
         label = slot_label(slot)
         device = self._device(slot)
         if device is None or not device.usable:
-            logging.info("vo_box_motion: %s not fed: its Box %s", label,
-                         "has no feed" if device is None else
-                         "isn't on the Valve Oil Box firmware")
+            logging.info("vo_box_motion: %s not fed: %s", label,
+                         self.refusal(slot))
             return False
         if self.owner.motion.geared(slot):
             logging.info("vo_box_motion: %s not fed: it is geared to the "

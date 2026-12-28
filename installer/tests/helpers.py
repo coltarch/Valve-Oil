@@ -681,7 +681,9 @@ def moonraker_urlopen(
         for line in text.splitlines(keepends=True)[section.header_index + 1 : section.end_index]:
             parsed = klipper_cfg.parse_option_line(line)
             if parsed is not None:
-                values[parsed.key] = parsed.value.strip().strip("'\"")
+                value = parsed.value.strip()
+                # Klipper gives a variable saved as None as null.
+                values[parsed.key] = None if value == "None" else value.strip("'\"")
         return values
 
     def persist_script(request):

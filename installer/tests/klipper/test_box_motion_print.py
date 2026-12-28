@@ -59,6 +59,9 @@ class Feed:
     def usable(self, slot):
         return slot not in self.unusable
 
+    def refusal(self, slot):
+        return "its Box isn't on the Valve Oil Box firmware" if slot in self.unusable else None
+
     def arm(self, slot):
         self.arms.append(slot)
         self.armed = (None, slot)
@@ -172,7 +175,7 @@ class ToolChangeTests(PrintFlowsTest):
 
     def test_the_operators_tool_on_a_box_left_out_is_refused(self):
         self.box.feed = Feed(unusable={2})
-        with self.assertRaisesRegex(CommandError, "1C, whose Box is left out"):
+        with self.assertRaisesRegex(CommandError, "1C, which can't load since its Box isn't on the Valve Oil"):
             self.send("T_MANAGER", T=1)
         self.assertEqual(self.ran, [])
 

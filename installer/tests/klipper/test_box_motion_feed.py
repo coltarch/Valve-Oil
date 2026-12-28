@@ -624,6 +624,10 @@ class FirmwareTests(unittest.TestCase):
         printer.send_event("klippy:ready")
         self.assertEqual((printer.feed.devices, printer.sent()), ({}, []))
         self.assertFalse(printer.feed.arm(1))
+        # The Boxes run the Valve Oil Box firmware, so the reason given is box.cfg and not the firmware (issue #1000).
+        self.assertIn("box.cfg", printer.feed.refusal(1))
+        self.assertNotIn("firmware", printer.feed.refusal(1) + printer.feed.remedy(1))
+        self.assertEqual([warning["id"] for warning in printer.feed.printer_warnings()], ["box_feed_missing"])
 
 
 if __name__ == "__main__":

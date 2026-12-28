@@ -11,7 +11,8 @@ Once the Boxes found have stayed the same for SETTLE_SECONDS, which outlasts a B
 box.cfg in one layout on every printer, the one QIDI's app writes on every printer but the Q2, only when the file would
 change, and restarts Klipper only while no print runs or is paused and no heater has a target. A file in the layout the
 Q2's app writes, with buffer_pin in [box_extras] and no [box_autofeed], is written again in that one layout, which
-vo_box_motion readies QIDI's Q2 modules for (prepare_qidi_code). Each Box
+vo_box_motion readies QIDI's Q2 modules for (prepare_qidi_code). An edited file in the Q2's layout keeps its edits and
+gets [box_autofeed] in place of buffer_pin (with_feed), without which no slot loads. Each Box
 keeps its number from a record in printer_data, seeded from box.cfg, so moving a Box to another USB port doesn't
 renumber the Boxes. It waits while an installer run holds its lock, a QIDI firmware update runs, or a board operation
 awaits its rescue, and while the printer is busy it says so in a status file Klipper's printer warnings read.
@@ -28,6 +29,7 @@ The installer's firmware update loads this file to write box.cfg after QIDI's pa
 import fcntl
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -157,6 +159,8 @@ e_endstop_pin : mcu_box{N}:PA10
 
 buffer_pin : ^mcu_box{N}:PB0
 """
+FEED_TEMPLATE = EXTRAS_TEMPLATE[EXTRAS_TEMPLATE.index("[box_autofeed]"):]
+Q2_BUFFER_PIN = re.compile(r"buffer_pin\s*[:=]\s*\^\s*mcu_box(\d+):PB0\s*(?:#.*)?")
 MCU_TEMPLATE = "[mcu mcu_box{M}]\nserial: {SERIAL}\nrestart_method : command\n\n"
 def log(message):
     sys.stderr.write(message + "\n")
@@ -344,6 +348,36 @@ def owned(text):
     return any(parse(text, layout) is not None for layout in (EXTRAS_TEMPLATE, Q2_EXTRAS_TEMPLATE))
 
 
+def with_feed(text):
+    """An edited box.cfg in the Q2 app's layout, with [box_autofeed] in place of [box_extras] buffer_pin and everything
+    else as it is, or None for any other file. One that lists a Box on other firmware stays as it is too, since
+    [box_autofeed] stops Klipper there (CAN_USE)."""
+    boxes = listed(text)
+    if not boxes or not all(klipper_can_use(box) for box in boxes):
+        return None
+    lines, section, number, end = [], None, None, None
+    for line in text.splitlines(keepends=True):
+        if line.startswith("["):
+            if section == "[box_extras]":
+                end = len(lines)
+            section = line.split("]")[0] + "]"
+            if section == "[box_autofeed]":
+                return None
+        pin = Q2_BUFFER_PIN.fullmatch(line.strip()) if section == "[box_extras]" else None
+        if pin is not None:
+            number = pin.group(1)
+            continue
+        lines.append(line)
+    if number is None:
+        return None
+    if end is None:
+        end = len(lines)
+    if lines[end - 1].strip():
+        lines[end - 1] = lines[end - 1].rstrip("\r\n") + "\n\n"
+    lines.insert(end, FEED_TEMPLATE.replace("{N}", number))
+    return "".join(lines)
+
+
 def split(record, boxes):
     """(the record with every Box box.cfg lists numbered, those Boxes in number order, and (number, Box) for each Box
     left out because it isn't on the Valve Oil Box firmware, numbered after them). A Box left out takes no number in the
@@ -356,12 +390,13 @@ def split(record, boxes):
 
 
 def plan(printer_data, boxes):
-    """(the record, box.cfg as it is, box.cfg for these Boxes, or None to leave a file in another layout, and the Boxes
-    left out as split gives them; none for a file in another layout)."""
+    """(the record, box.cfg as it is, box.cfg for these Boxes, and the Boxes left out as split gives them). A file in
+    another layout leaves none out, and is to be written with_feed when that's all it needs, else None, left as it
+    is."""
     record, listed, left = split(seed(printer_data), boxes)
     current = read_text(os.path.join(printer_data, BOX_CFG))
     if not owned(current):
-        return record, current, None, []
+        return record, current, with_feed(current), []
     return record, current, generate(listed), left
 
 

@@ -243,9 +243,10 @@ class PrintFlows:
             return "%s, which is on no connected QIDI Box" % (
                 self._label(slot),)
         feed = self.box.feed
-        if feed is not None and not feed.usable(slot):
-            return ("%s, whose Box is left out until it has the Valve Oil "
-                    "Box firmware" % (self._label(slot),))
+        refusal = feed.refusal(slot) if feed is not None else None
+        if refusal is not None:
+            return "%s, which can't load since %s" % (self._label(slot),
+                                                      refusal)
         return None
 
     def _inlet_filament(self, slot):
