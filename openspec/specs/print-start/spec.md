@@ -205,6 +205,11 @@ Valve Oil's print start SHALL report, while it runs, every stage of that start i
 - **THEN** measuring the Z offset is a stage between the bed mesh and heating the nozzle with the prime line
 - **AND** a start that skips the measurement drops the stage
 
+#### Scenario: Start that measures a new filament
+- **WHEN** a print starts with measuring new filaments on and its first filament has something to measure
+- **THEN** measuring the filament is a stage before cleaning the nozzle
+- **AND** a start that measures nothing doesn't list it
+
 ### Requirement: A failed Box load stops print start
 When the Box load at print start fails, print start SHALL stop, pause the print, and turn the nozzle off before it purges, waits for the bed or chamber, levels, or probes.
 

@@ -13,6 +13,7 @@
       "home_z": "Z 轴回零",
       "mesh": "热床网格",
       "measure_z": "正在测量 Z 偏移",
+      "measure_filament": "正在测量耗材",
       "prime": "加热并绘制引料线"
     },
     "stage_temp": "{{temp}}°",
@@ -38,6 +39,8 @@
     "printing": "打印中",
     "slicer": "切片软件",
     "print_again": "再次打印",
+    "measuring_filament": "正在测量 {{name}}",
+    "measuring_skip": "跳过",
     "measured_pa": "实测 PA"
   },
   "runout": {

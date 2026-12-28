@@ -4,7 +4,8 @@
 // in use. VO_MAX_FLOW_LIMIT ENABLE=0 lets the print go over the max flow, VO_PRESSURE_CURVE_REMOVE removes both, and SET_PRESSURE_CURVE ENABLE=0 turns the one in use off until the next choice.
 // Start with `--pressure-curve <state>`: `none` (the default), `saved` (the loaded filament's and another), `limited` (the
 // same with a max flow that holds prints to it, and slows the one that runs for 10 seconds out of 20), `failed`
-// (the last measurement failed), or `unsupported` (toolhead firmware that can't measure). Nothing is extruded.
+// (the last measurement failed), `new` (each print measures the loaded filament as it starts, as with
+// vo_measure_new_filaments on), or `unsupported` (toolhead firmware that can't measure). Nothing is extruded.
 import { params } from './print-choice.mjs'
 
 const OBJECT = 'vo_pressure_curve'
@@ -69,6 +70,25 @@ export function install(fake) {
     status[OBJECT] = compute()
   })
   fake.commands({ VO_PRESSURE_CURVE_CALIBRATE: "Measure the loaded filament's pressure curve at the waste chute", VO_MAX_FLOW_CALIBRATE: 'Measure the highest flow the loaded filament keeps up, at the waste chute', VO_MAX_FLOW_LIMIT: "Hold this print to the loaded filament's max flow, or don't", VO_PRESSURE_CURVE_REMOVE: "Remove a filament's pressure curve and max flow" })
+  async function measure(kind, filament, temp) {
+    const run = (session = { kind, stage: '', progress: 0, steps: [], stopped: false })
+    for (const [stage, seconds] of STAGES) {
+      run.stage = stage
+      for (let i = 0; i < seconds * 2 && !(run.stopped && stage !== 'finishing'); i++) {
+        if (stage === 'measuring') {
+          run.progress = (i + 1) / (seconds * 2)
+          run.steps = kind === 'flow' ? MELTED.slice(0, i + 1) : curveOf(1).points.slice(0, i + 1).map(([f, e]) => [f, null, round(e * 2.15)])
+        }
+        publish()
+        await sleep(500)
+      }
+    }
+    session = null
+    result = { filament: filament.id, kind, problem: run.stopped ? 'The measurement was stopped' : null }
+    const found = { name: filament.name, temp: temp, at: Math.floor(Date.now() / 1000) }
+    if (!run.stopped) kind === 'flow' ? flows.set(filament.id, { ...found, flow: 22, least: false, steps: MELTED }) : curves.set(filament.id, { ...found, ...curveOf(1) })
+    return run
+  }
   fake.gcode(async (C, _p, _words, line) => {
     const p = params(line)
     if (C === 'SET_PRESSURE_CURVE') off = p.ENABLE === '0'
@@ -82,22 +102,7 @@ export function install(fake) {
       const kind = C === 'VO_MAX_FLOW_CALIBRATE' ? 'flow' : 'advance'
       const filament = loaded()
       if (!filament) throw rpcError('Load the filament first, and choose which one it is.')
-      const run = (session = { kind, stage: '', progress: 0, steps: [], stopped: false })
-      for (const [stage, seconds] of STAGES) {
-        run.stage = stage
-        for (let i = 0; i < seconds * 2 && !(run.stopped && stage !== 'finishing'); i++) {
-          if (stage === 'measuring') {
-            run.progress = (i + 1) / (seconds * 2)
-            run.steps = kind === 'flow' ? MELTED.slice(0, i + 1) : curveOf(1).points.slice(0, i + 1).map(([f, e]) => [f, null, round(e * 2.15)])
-          }
-          publish()
-          await sleep(500)
-        }
-      }
-      session = null
-      result = { filament: filament.id, kind, problem: run.stopped ? 'The measurement was stopped' : null }
-      const found = { name: filament.name, temp: Number(p.TEMP), at: Math.floor(Date.now() / 1000) }
-      if (!run.stopped) kind === 'flow' ? flows.set(filament.id, { ...found, flow: 22, least: false, steps: MELTED }) : curves.set(filament.id, { ...found, ...curveOf(1) })
+      const run = await measure(kind, filament, Number(p.TEMP))
       off = false
       publish()
       if (run.stopped) throw rpcError(result.problem)
@@ -105,6 +110,17 @@ export function install(fake) {
     } else return false
     publish()
     return true
+  })
+  fake.wrap('printer.print.start', (params, ws, next) => {
+    const started = next(params, ws)
+    const filament = loaded()
+    if (kind === 'new' && filament && !curves.has(filament.id)) {
+      void (async () => {
+        for (const each of ['advance', 'flow']) if ((await measure(each, filament, filament.temp)).stopped) break
+        publish()
+      })()
+    }
+    return started
   })
   fake.handle({
     'printer.vo_pressure_curve.stop': () => {
