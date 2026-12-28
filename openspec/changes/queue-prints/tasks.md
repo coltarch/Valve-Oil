@@ -44,4 +44,4 @@
 ## 6. Docs and checks
 
 - [x] 6.1 Write "Queue prints" in `docs/print-start.md`, update the Valve Oil UI, VO screen, QIDI Box, and notification pages, and add the changelog lines. `scripts/check_docs.py` passes.
-- [ ] 6.2 Run `python3 scripts/check_changed.py` with everything passing.
+- [x] 6.2 Run `python3 scripts/check_changed.py` with everything passing.

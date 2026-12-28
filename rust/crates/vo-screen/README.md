@@ -89,8 +89,8 @@ after a screen is left, `panel::memory::trim_program` drops the program's pages 
 other services' code and the start-up warm-up would otherwise keep counted. Files drops its pictures and a big
 folder's listing. It keeps what saves Moonraker work on the next visit and costs little to hold, which is the print
 history (kept current by Moonraker's history notices), each file's slicer time for sorting by time (kept until
-`notify_filelist_changed` names the file or its modified time changes), the metadata of the files on the screen, and
-a listing of up to 300 files and folders.
+`notify_filelist_changed` names the file or its modified time changes), the metadata of the files on the screen, a
+listing of up to 300 files and folders, and the queued files' metadata, with the few pictures Home shows of them.
 
 ## Measuring on a printer
 
