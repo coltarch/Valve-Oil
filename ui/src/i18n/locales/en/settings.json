@@ -93,6 +93,10 @@
       "label": "Network",
       "sub": "Wi-Fi and Ethernet"
     },
+    "printers": {
+      "label": "Paired printers",
+      "sub": "Shared filaments, spools, and updates"
+    },
     "touchscreen": {
       "label": "Touchscreen",
       "sub": "Brightness, sleep, and screensaver"
@@ -224,6 +228,7 @@
     "remove": "Remove preset",
     "empty": "No presets yet. Add one for each material you print, such as PLA or PETG.",
     "remove_confirm": "Are you sure you want to remove the preset {{name}}?",
+    "removed": "This preset was removed.",
     "sets_nothing": "Sets nothing",
     "move_up": "Move up",
     "move_down": "Move down",

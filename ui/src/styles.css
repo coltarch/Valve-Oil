@@ -199,7 +199,9 @@
   @media (width < 40rem) {
     .page-head:has(nav.seg) > h1 { flex: 1 1 auto; }
     .page-head-tools:has(> nav.seg) { display: contents; }
-    .page-head-tools > nav.seg { order: 1; width: 100%; }
+    /* The tabs fill a line of their own, so they need no break before them. */
+    .page-head:has(nav.seg + *)::after { content: none; }
+    .page-head-tools > nav.seg { order: 1; width: 100%; margin-top: 0; }
   }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; border-radius: 10px; border: 0;
@@ -390,6 +392,7 @@
   .dialog-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 60; padding: 16px; text-align: start; font-size: 13.5px; font-weight: 400; color: var(--ink); }
   /* The title and buttons stay in view and what's between them scrolls. A window too short for that scrolls it all. */
   .dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; overflow-wrap: break-word; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-overlay); }
+  .dialog:focus-visible { outline: none; }
   .dialog.wide { width: min(880px, 100%); }
   .dialog.full { width: min(1280px, 100%); height: calc(100dvh - 32px); }
   .dialog-head { display: flex; flex: none; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

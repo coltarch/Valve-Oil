@@ -1,5 +1,21 @@
 # Changelog
 
+## 26.12.28.1
+- You can now pair the Valve Oil printers on your network and control all of them from the address of any one. Each printer finds the others, and pairing has to be accepted on both. See [Paired printers](docs/paired-printers.md) and [issue #498](https://github.com/thelegendtubaguy/valve-oil/issues/498).
+- Paired printers share your own filaments, spools, temperature presets, and notification services, with a switch for each in **Settings → Paired printers**. Valve Oil UI also tells you when another printer's print finishes, fails, or pauses.
+- A tagged spool you move to another paired printer keeps its count, and what each printer uses is taken off on all of them.
+- A new Valve Oil release is downloaded once and copied to your other paired printers, which still check it against GitHub's checksum. Each printer updates only when its own settings say so.
+- Pairing uses only the web port the printers already have. See [Network and ports](docs/paired-printers.md#network-and-ports).
+- The printer now counts the filament each spool uses, for every QIDI Box slot and the external spool, with nothing to set up. Valve Oil UI and the VO screen show the grams used on the slot, or the grams left once you enter the spool's weight. A spool with a tag keeps its count when you take it out and put it back later, in any slot. The grams are an estimate, and you can correct them after weighing. See [The spool library](docs/qidi-box.md#the-spool-library) and [issue #859](https://github.com/thelegendtubaguy/valve-oil/issues/859).
+- For a spool without a tag on the external holder, press **New spool** when you put another one on, since the printer can't tell.
+- **Settings → Add-ons** in Valve Oil UI now has **Keep spools**, with **On the printer**, **Spoolman server**, and **Off**. A printer connected to Spoolman stays on it, and every other one uses the spool library. See [Where spools are kept](docs/spoolman.md#where-spools-are-kept).
+- **Library** in Valve Oil UI's sidebar has every spool the printer knows, where you can set a spool's weight or delete it without putting it in a slot, and the filament library that the disc button on the Box card opens. The VO screen has the spools under **Spools**.
+- The filament library in Valve Oil UI is now sorted by material, with the filaments in your slots and the ones you have a spool of first. Filter it by material, brand, the colors of your spools, and more. See [The filament library](docs/qidi-box.md#the-filament-library).
+- Spools in Valve Oil UI and on the VO screen now show how much filament is left, filled clockwise from the top like a clock, once their weight is known. That includes picking a slot for a print or after a runout, and spools in Spoolman. The grams turn amber below 100 g.
+- `VO_SPOOLMAN_SLOT` is now `VO_SPOOL_LIBRARY`. The old name still works.
+- A spool deleted in Spoolman now leaves the slot it was in, and its tags.
+- An open Valve Oil UI page no longer floods the printer with requests while Valve Oil's status service isn't answering. Before, it asked for the clock again as soon as each try failed.
+
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
 - Home and Tune in Valve Oil UI now show a camera set to **MJPEG Adaptive** in a new way, meant to stop it flickering in Firefox. 26.12.27.1 didn't stop it for everyone.

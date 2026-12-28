@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, Clock, Layers, Play, Trash2 } from 'lucide-react'
 import { Dialog, HoldButton, Notice, Segmented, Toggle } from './ui'
 import { attempt, toast } from './toast'
-import { Spool } from './Spool'
+import { DrawnSlotSpool } from './spoolman/DrawnSlotSpool'
 import { client, runGcode, usePrinter } from '../state/printer'
 import { PRINT_CHOICE_CLEAR, polarCoolerOffered, printChoiceCommand, printChoiceDefaults, type PrintChoice } from '../state/print-choice'
 import { deleteItem, fetchMeta, thumbnailUrl, type FileMeta } from '../state/files'
@@ -263,8 +263,8 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
                     <>
                       <div className="flex flex-wrap gap-1.5">
                         {options.map((s) => (
-                          <button key={s.index} type="button" className={`choice pl-1.5! ${on(s.index) ? 'on' : ''}`} aria-pressed={on(s.index)} onClick={() => pick(s.index)} title={[s.vendor, s.name].filter(Boolean).join(' ')}>
-                            <Spool slot={s} size={20} label={false} />
+                          <button key={s.index} type="button" className={`choice pl-1! ${on(s.index) ? 'on' : ''}`} aria-pressed={on(s.index)} onClick={() => pick(s.index)} title={[s.vendor, s.name].filter(Boolean).join(' ')}>
+                            <DrawnSlotSpool index={s.index} slot={s} size={26} label={false} />
                             {s.label}
                             <span className="font-medium text-ink-3">{s.name ?? s.type}</span>
                           </button>

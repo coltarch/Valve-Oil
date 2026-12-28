@@ -30,6 +30,15 @@ pub fn title(ui: &mut Ui<Action>, r: Rect, edit: &Edit) {
     let w = r.right() - x;
     let heading = match &edit.what {
         Editing::Name => ui.tr("Printer name").to_string(),
+        Editing::Address => ui.tr("Add by address").to_string(),
+        Editing::ItemName { printer, .. } => match ui.locale() {
+            crate::data::i18n::Language::English => format!("New name for {printer}'s"),
+            crate::data::i18n::Language::French => format!("Nouveau nom pour celui de {printer}"),
+            crate::data::i18n::Language::Hungarian => format!("Új név a másiknak ({printer})"),
+            crate::data::i18n::Language::Russian => format!("Новое имя для элемента с {printer}"),
+            crate::data::i18n::Language::Chinese => format!("{printer} 上那一项的新名称"),
+            crate::data::i18n::Language::Japanese => format!("{printer} 側の新しい名前"),
+        },
         Editing::Password { ssid } => match ui.locale() {
             crate::data::i18n::Language::Hungarian => format!("Kapcsolódás · {ssid}"),
             crate::data::i18n::Language::English => format!("Join {ssid}"),
@@ -62,7 +71,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, edit: &Edit) {
     let t = ui.theme;
     let (inset, accent, accent_ink, ink, ink_3) = (t.inset, t.accent, t.accent_ink, t.ink, t.ink_3);
     let secret = matches!(edit.what, Editing::Password { .. });
-    let label = ui.tr(if secret { "Join" } else { "Save" });
+    let label = ui.tr(match edit.what {
+        Editing::Password { .. } => "Join",
+        Editing::Address => "Pair",
+        _ => "Save",
+    });
     let done_w = (ui.measure(label, &TextStyle::new(16.0, widgets::CONTROL)) + 32.0).max(110.0);
     let field_row = Rect::new(c.x, c.y, c.w, 52.0);
     let done = Rect::new(field_row.right() - done_w, field_row.y, done_w, 52.0);
@@ -101,7 +114,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, edit: &Edit) {
         fill: accent_ink,
         ring: None,
     });
-    let pending = s.system.network.join_pending && secret;
+    let pending = (s.system.network.join_pending && secret) || (s.peers_sending && edit.what == Editing::Address);
     widgets::button(ui, done, ButtonKind::Primary, Label::new(label, 16.0), Action::Settings(Act::Done), !pending);
 
     let keys = Rect::new(c.x, field_row.bottom() + 10.0, c.w, c.bottom() - field_row.bottom() - 10.0);

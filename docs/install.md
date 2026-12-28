@@ -265,6 +265,8 @@ Turn automatic updates on or off with the **Automatic updates** switch in Fluidd
 
 Automatic updates don't need the `qidi` password, so they keep working after you [change it](#the-qidi-password).
 
+[Paired printers](paired-printers.md#choose-what-to-share) tell each other about a new release and copy it from the first one that downloaded it. If the copy can't be had or doesn't match GitHub's checksum, the printer downloads it from GitHub.
+
 #### Experimental updates
 
 **Receive experimental updates**, on Valve Oil UI's **Updates** screen, switches the update check and **Update now** from releases to the development builds published from the `dev` branch. It's off by default. **Automatic updates** still decides whether the check installs anything. Development builds haven't had a release's testing. See [Running the dev branch](../DEVELOPMENT.md).

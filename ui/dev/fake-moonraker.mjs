@@ -453,6 +453,7 @@ async function runGcodeHooks(C, p, words, line) {
   for (const h of gcodeHooks) if (await h(C, p, words, line)) return true
   return false
 }
+const upgradeHooks = []
 const fake = {
   args,
   /** QIDI's filament list the Box reads; plugins that add filaments add them here. */
@@ -497,6 +498,8 @@ const fake = {
   gcode: (fn) => gcodeHooks.push(fn),
   /** (req, res, path, url) => true when it answered the request. Runs before the built-in routes. */
   http: (fn) => httpRoutes.push(fn),
+  /** (req, socket, head, path) => true when it took the connection. Runs before the websockets below. */
+  upgrade: (fn) => upgradeHooks.push(fn),
   /** Serves a websocket at `path`: onConnection(ws, req) for each client. */
   websocket: (path, onConnection) => wsRoutes.set(path, { server: new WebSocketServer({ noServer: true }), onConnection }),
   /** (status, scenarioName) => void: adds Klipper objects to the status for every scenario. */
@@ -1482,6 +1485,7 @@ const server = createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true })
 server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url, 'http://x').pathname
+  if (upgradeHooks.some((h) => h(req, socket, head, path))) return
   const extra = wsRoutes.get(path)
   if (extra) return extra.server.handleUpgrade(req, socket, head, (ws) => extra.onConnection(ws, req))
   if (path !== '/websocket') return socket.destroy()

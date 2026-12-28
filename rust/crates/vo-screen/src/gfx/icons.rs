@@ -31,6 +31,7 @@ pub enum Icon {
     CircleCheck,
     CircleX,
     Delete,
+    Disc3,
     Droplets,
     Eject,
     Eye,
@@ -74,6 +75,7 @@ pub enum Icon {
     Square,
     SquareCheck,
     Thermometer,
+    Trash,
     Wifi,
     WifiHigh,
     WifiLow,
@@ -137,6 +139,10 @@ const DATA: &[(Icon, &str)] = &[
     (
         Icon::Delete,
         r#"<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>"#,
+    ),
+    (
+        Icon::Disc3,
+        r#"<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>"#,
     ),
     (
         Icon::Droplets,
@@ -267,6 +273,10 @@ const DATA: &[(Icon, &str)] = &[
     ),
     (Icon::SquareCheck, r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m16 9-5.5 5.5L8 12"/>"#),
     (Icon::Thermometer, r#"<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>"#),
+    (
+        Icon::Trash,
+        r#"<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#,
+    ),
     (
         Icon::Wifi,
         r#"<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>"#,

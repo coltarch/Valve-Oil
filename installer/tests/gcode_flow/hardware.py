@@ -693,12 +693,22 @@ class WebRequest:
         return value
 
 
+class MoonrakerConnection:
+    closed = False
+
+    def is_closed(self):
+        return self.closed
+
+
 class Webhooks:
     def __init__(self, printer):
         self.printer = printer
         self._endpoints = {}
+        self._remote_methods = {}
         # Each call_remote_method sent to Moonraker: (method, its parameters).
         self.remote_calls = []
+        self.connection = None
+        self.connect_moonraker()
         # Klipper's GCodeHelper: Moonraker sends the operator's G-code here, from Valve Oil UI, the VO screen, QIDI's
         # touchscreen, and Fluidd's console.
         self.register_endpoint("gcode/script",
@@ -716,11 +726,27 @@ class Webhooks:
     # github.com/QIDITECH/QIDI_Q2 3f6bcc8, moonraker/components/timelapse.py, register_remote_method).
     REMOTE_METHODS = ("timelapse_newframe", "timelapse_saveFrames", "timelapse_render")
 
+    def connect_moonraker(self, *methods):
+        """Moonraker connecting, or connecting again after a restart, with METHODS beside its timelapse component's."""
+        self.disconnect_moonraker()
+        connection = self.connection = MoonrakerConnection()
+        for method in (*self.REMOTE_METHODS, *methods):
+            self._remote_methods.setdefault(method, {})[connection] = {"method": method}
+
+    def disconnect_moonraker(self):
+        if self.connection is not None:
+            self.connection.closed = True
+
     def call_remote_method(self, method, **kwargs):
-        """Klipper's webhooks.call_remote_method with Moonraker connected: sends the call on to Moonraker, which runs
-        it on its own, and raises Klipper's error for a method Moonraker didn't register."""
-        if method not in self.REMOTE_METHODS:
+        """Klipper's webhooks.call_remote_method: sends the call on to Moonraker, which runs it on its own, and raises
+        Klipper's error for a method no open connection registered, which it only then forgets."""
+        if method not in self._remote_methods:
             raise self.printer.command_error("Remote method '%s' not registered" % (method,))
+        self._remote_methods[method] = {connection: template for connection, template
+                                        in self._remote_methods[method].items() if not connection.is_closed()}
+        if not self._remote_methods[method]:
+            del self._remote_methods[method]
+            raise self.printer.command_error("No active connections for method '%s'" % (method,))
         self.remote_calls.append((method, kwargs))
 
     def get_status(self, eventtime):

@@ -3,9 +3,10 @@ import { Camera, Pencil, Plus, Trash2, VideoOff } from 'lucide-react'
 import { Choices, confirm, Dialog, DialogActions, Empty, Loading, Spinner } from '../ui'
 import { attempt } from '../toast'
 import { useBusy } from '../../lib/browser'
+import { resolveAddress } from '../../lib/page'
 import { client, useConnected } from '../../state/printer'
 import { InputRow, Row, SettingsCard, TextField, ToggleRow } from './common'
-import { stillEveryMs, useSnapshots } from '../camera-stills'
+import { passesThrough, stillEveryMs, useSnapshots } from '../camera-stills'
 import { stopOnRemove, useOnScreen, usePageVisible, useReconnectKey } from '../visibility'
 import { withCacheBust } from './snapshots'
 import { t } from '../../i18n'
@@ -81,7 +82,7 @@ export function useWebcams(): Webcam[] | null {
 /** A webcam's address as this page reaches it: relative ones are on the printer's web server. */
 export const camUrl = (url: string) => {
   try {
-    return new URL(url, client.httpBase + '/').toString()
+    return resolveAddress(url, client.httpBase)
   } catch {
     return url
   }
@@ -268,7 +269,7 @@ function NumberInput({ value, onChange, label }: { value: number; onChange: (v: 
 /** The camera as the form has it now: a stream, snapshots at the FPS target, a video, or the page. */
 export function CameraPreview({ cam }: { cam: Webcam }) {
   const [failed, setFailed] = useState(false)
-  const adaptive = cam.service === 'mjpegstreamer-adaptive'
+  const adaptive = cam.service === 'mjpegstreamer-adaptive' || (['mjpegstreamer', 'uv4l-mjpeg', 'ipstream'].includes(cam.service) && passesThrough(camUrl(cam.stream_url)))
   const url = camUrl(adaptive ? cam.snapshot_url : cam.stream_url)
   // Another address or service tries again.
   const source = JSON.stringify([url, cam.service])

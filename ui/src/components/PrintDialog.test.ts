@@ -35,6 +35,8 @@ vi.mock('../state/box', async () => {
   const slot = { index: 2, label: '1C', present: true, filamentId: null, name: 'QIDI PLA', type: 'PLA', vendor: 'QIDI', color: '#000000', minTemp: null, maxTemp: null, boxMaxTemp: null, reading: false }
   return { QIDI_BOX_EXTERNAL_SLOT, useBox: () => ({ boxCount: 1, enabled: true, slots: [slot], toolheadFilament: true }) }
 })
+const left = vi.hoisted(() => ({ value: undefined as number | undefined }))
+vi.mock('./spoolman/slot-left', () => ({ useSlotLeft: (slot: number) => (slot === 2 ? left.value : undefined) }))
 vi.mock('./toast', async () => {
   const real = await vi.importActual<typeof import('./toast')>('./toast')
   return { ...real, toast: (...[text, tone]: Parameters<typeof real.toast>) => (toasts.push(text), real.toast(text, tone)) }
@@ -89,6 +91,18 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   shown = null
+})
+
+describe('print dialog slots', () => {
+  // The filament's highlight is a wedge on a used spool and a whole circle on a full one.
+  const drawn = (el: HTMLElement) => button(el, '1CQIDI PLA')!.querySelector('svg [fill^="url"]')!.tagName.toLowerCase()
+
+  it("draws what's left on each slot's spool", async () => {
+    left.value = 0.25
+    expect(drawn(await dialog())).toBe('path')
+    left.value = undefined
+    expect(drawn(await dialog())).toBe('circle')
+  })
 })
 
 describe('print dialog Later', () => {

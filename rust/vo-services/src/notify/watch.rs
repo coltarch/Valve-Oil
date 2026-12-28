@@ -121,6 +121,12 @@ impl Watch {
         self.seen.as_ref()
     }
 
+    /// The file of the running or last print, empty when it was cleared; None while Klipper doesn't say.
+    pub fn file(&self) -> Option<&str> {
+        self.status.get("print_stats")?;
+        (self.text("webhooks", "state") == "ready").then(|| self.text("print_stats", "filename"))
+    }
+
     /// When [`Watch::look`] is due without a change.
     pub fn due(&self) -> Option<f64> {
         self.pending.as_ref().map(|pending| pending.due)

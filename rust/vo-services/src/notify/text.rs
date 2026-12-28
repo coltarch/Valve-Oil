@@ -130,6 +130,24 @@ impl Voice {
         self.titled(title, body)
     }
 
+    /// Why `event` needs the operator, for the page of a paired printer, which says itself what happened and where.
+    pub fn why(&self, event: &Event) -> String {
+        let language = self.language;
+        let said = match &event.what {
+            What::Attention { error: Some(error), .. } => error.clone(),
+            What::Attention { reason, .. } => pause(language, reason).0.to_string(),
+            What::Interrupted => say(language, INTERRUPTED).to_string(),
+            What::Slipped => text(language, "A motor slipped").to_string(),
+            What::Error { message } | What::Stopped { message } => reason(message),
+            _ => String::new(),
+        };
+        if said.is_empty() && !event.file.is_empty() {
+            display_name(&event.file)
+        } else {
+            said
+        }
+    }
+
     pub fn test(&self) -> Text {
         self.titled(say(self.language, TEST), say(self.language, TEST_BODY).to_string())
     }

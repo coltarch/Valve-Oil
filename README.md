@@ -75,6 +75,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 - Edit QIDI's filament list from Fluidd, including brands such as Bambu, Overture, and Polymaker.
 - Read Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, OpenTag3D, OpenSpool, and Snapmaker spool tags, with Anycubic's, Elegoo's, Bambu Lab's, Creality's, and Snapmaker's filaments in QIDI's list, and [write your own spool tags](docs/qidi-box.md#writing-spool-tags).
 - Read the external spool's tag on a [USB NFC reader](docs/usb-tag-reader.md), from [Valve Tag](https://github.com/brandonblock/valve-tag).
+- See how much filament each spool has used and what's left, with a [spool library](docs/qidi-box.md#the-spool-library) on the printer that remembers every tagged spool.
 
 [QIDI Box →](docs/qidi-box.md)
 
@@ -83,6 +84,12 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 - [FilaMan](docs/spoolman.md#using-filaman) works in place of Spoolman.
 
 [Spoolman →](docs/spoolman.md)
+
+### Paired printers
+- Control every Valve Oil printer on your network from one address.
+- Share your filaments, spools, temperature presets, and notification services between them, and download each update once.
+
+[Paired printers →](docs/paired-printers.md)
 
 ### Current Fluidd
 - [This project's build of current Fluidd](https://github.com/thelegendtubaguy/fluidd), replacing the old Fluidd QIDI ships (1.30.5 on the Max 4), which QIDI no longer updates. Your settings carry over.

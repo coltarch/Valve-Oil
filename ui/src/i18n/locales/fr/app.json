@@ -3,6 +3,7 @@
   "nav": {
     "home": "Accueil",
     "files": "Fichiers",
+    "library": "Bibliothèque",
     "control": "Contrôle",
     "console": "Console",
     "tune": "Réglages fins",

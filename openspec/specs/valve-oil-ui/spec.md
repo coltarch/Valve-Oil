@@ -764,6 +764,29 @@ VO UI's Filaments page SHALL open on every printer, with or without a Box, and S
 - **WHEN** the install imported no filament, left none out, and found every saved slot's filament
 - **THEN** the Filaments page shows no migration report
 
+### Requirement: Finding a filament on the Filaments page
+VO UI's Filaments page SHALL group the library's entries by material and SHALL filter them by search, material, brand, color, and what or where they are, such as in a slot. An entry's colors SHALL be those of the operator's spools of it and of the slots holding it, as the library has none.
+
+#### Scenario: Finding a filament
+- **WHEN** an operator picks two brands and a material
+- **THEN** the page lists that material's entries of either brand, says how many there are, and shows each pick with a way to take it off
+
+#### Scenario: Options that find nothing
+- **WHEN** no entry the other filters leave has a filter's option
+- **THEN** that option isn't offered, unless it is picked, and the others show how many entries they would find
+
+#### Scenario: Finding a filament by color
+- **WHEN** an operator picks red
+- **THEN** the page lists the entries with a red spool or in a slot with red filament
+
+#### Scenario: Filaments at hand come first
+- **WHEN** the page lists a material's entries
+- **THEN** those in a slot come first, then those with a spool, then the rest by brand
+
+#### Scenario: Colors without the printer's spools
+- **WHEN** spools are kept on a Spoolman server or nowhere
+- **THEN** only the slots give the entries colors
+
 ### Requirement: Box slot materials come from the filament library by family
 VO UI's filament and spool tag dialogs SHALL offer the filament library's materials as families, and SHALL show the chosen family's types under it when it has more than one. Each support filament SHALL sit in the family it supports, and every nylon type in PA.
 

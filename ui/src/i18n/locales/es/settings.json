@@ -93,6 +93,10 @@
       "label": "Red",
       "sub": "Wi-Fi y Ethernet"
     },
+    "printers": {
+      "label": "Impresoras emparejadas",
+      "sub": "Filamentos, bobinas y actualizaciones compartidos"
+    },
     "touchscreen": {
       "label": "Pantalla táctil",
       "sub": "Brillo, reposo y salvapantallas"
@@ -224,6 +228,7 @@
     "remove": "Quitar preajuste",
     "empty": "Aún no hay preajustes. Añade uno para cada material que imprimes, como PLA o PETG.",
     "remove_confirm": "¿Seguro que quieres quitar el preajuste {{name}}?",
+    "removed": "Este preajuste se quitó.",
     "sets_nothing": "No fija nada",
     "move_up": "Subir",
     "move_down": "Bajar",
