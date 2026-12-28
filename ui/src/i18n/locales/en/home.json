@@ -89,7 +89,7 @@
     },
     "z_offset": {
       "title": "The Z offset couldn't be measured",
-      "body": "The console says why. Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over."
+      "body": "Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over."
     },
     "paused_by_print": {
       "title": "The print paused itself",

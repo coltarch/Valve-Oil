@@ -133,7 +133,7 @@ pub fn chinese(source: &str) -> &str {
         "Measure Z offset before each print" => "每次打印前测量 Z 偏移",
         "Pause if the Z offset can't be measured" => "无法测量 Z 偏移时暂停",
         "The Z offset couldn't be measured" => "无法测量 Z 偏移",
-        "The console says why. Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over." => "原因见控制台。继续将使用已保存的 Z 偏移打印，请先检查。要重新测量，请取消并重新开始打印。",
+        "Resume prints with your saved Z offset, so check it first. To measure again, cancel and start over." => "继续将使用已保存的 Z 偏移打印，请先检查。要重新测量，请取消并重新开始打印。",
         "Measuring the Z offset" => "正在测量 Z 偏移",
         "Measuring {name}" => "正在测量 {name}",
         "Measuring the filament" => "正在测量耗材",
