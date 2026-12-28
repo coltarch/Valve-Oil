@@ -33,7 +33,9 @@ class Queue:
 
 
 package.bulk_sensor = types.SimpleNamespace(BulkDataQueue=Queue)
-module = load_source("extras.vo_pressure_curve", EXTRAS / "pressure_curve.py", stand_ins={"extras": package})
+measure = load_source("extras.vo_measure_z_offset", EXTRAS / "measure_z_offset.py")
+module = load_source("extras.vo_pressure_curve", EXTRAS / "pressure_curve.py",
+                     stand_ins={"extras": package, "extras.vo_measure_z_offset": measure})
 
 
 class Printer:

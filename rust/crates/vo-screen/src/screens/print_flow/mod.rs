@@ -121,6 +121,8 @@ pub struct PrintView {
     pub cancel_hold: Option<Instant>,
     /// Resume was sent and Moonraker hasn't answered.
     pub resume_sent: Option<Instant>,
+    /// Skip was touched, until the filament's measurement ends.
+    pub skipping: bool,
     pub recovery: runout::Recovery,
     /// The toolhead on Objects' plate, read from Klipper once a second while it shows (None: as Klipper has it).
     pub toolhead: Option<((f64, f64), Instant)>,
@@ -140,6 +142,7 @@ impl Default for PrintView {
             drag_from: None,
             cancel_hold: None,
             resume_sent: None,
+            skipping: false,
             recovery: runout::Recovery::default(),
             toolhead: None,
             plate: PlateView::default(),
@@ -362,7 +365,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job) -> bool
 /// [`draw`], for the print screen [`screen`] gave.
 pub fn draw_screen(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job, screen: Option<&Screen>) -> bool {
     match screen {
-        Some(Screen::Start(stages)) => start::draw(ui, s, job, stages),
+        Some(Screen::Start(stages)) => start::draw(ui, s, view, job, stages),
         Some(Screen::Tune) => tune::draw(ui, s, view),
         Some(Screen::Objects) => objects::draw(ui, s, view),
         Some(Screen::Runout(r)) => runout::draw(ui, s, view, r),
@@ -613,7 +616,7 @@ pub fn warm(ui: &mut Ui<Action>, s: &State) {
     let job = Job::read(&s.printer);
     let view = PrintView::default();
     let stages = vec![Stage { name: "level".into(), state: start_stages::StageState::Now, detail: None }];
-    start::draw(ui, s, &job, &stages);
+    start::draw(ui, s, &view, &job, &stages);
     tune::draw(ui, s, &view);
     objects::draw(ui, s, &view);
     let r = Runout { slot: 0, choices: vec![EXTERNAL_SLOT], ..Runout::default() };

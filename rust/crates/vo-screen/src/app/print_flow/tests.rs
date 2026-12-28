@@ -587,3 +587,33 @@ fn a_tool_with_no_slot_offers_box_slots_and_never_resume() {
     tap(&mut a, PrintAction::Continue(3));
     assert!(a.view.print.recovery.pending.is_some_and(|q| q.slot == 3 && q.load));
 }
+
+/// A print measures a new filament itself, at its start and at a filament change, and Skip ends either.
+#[test]
+fn skip_ends_a_prints_measurement_and_is_ready_for_the_next() {
+    use crate::screens::filament_measure::Act;
+    for (fixture, paused) in
+        [("printing-measuring.json", false), ("print-start-measuring.json", false), ("printing-measuring.json", true)]
+    {
+        let mut a = app();
+        (a.state, a.view) = crate::fixture::load(&Path::new("tests/fixtures").join(fixture)).unwrap();
+        let skip = Action::FilamentMeasure(Act::Stop);
+        let offers = |a: &App| frame(a).hits.iter().any(|(_, act)| *act == skip);
+        if paused {
+            a.state.printer.merge(&json!({"print_stats": {"state": "paused"}}));
+            assert!(!offers(&a), "the pause's own card has its place");
+            continue;
+        }
+        assert!(offers(&a) && labels(&a).contains("Measuring QIDI PLA Matte"), "{fixture}");
+        a.act(skip.clone());
+        assert_eq!(a.pending.values().filter(|r| matches!(r, Req::Action)).count(), 1);
+        assert!(!offers(&a), "once is enough");
+        a.print_tick(Instant::now());
+        assert!(!offers(&a), "until it ends");
+        for running in [false, true] {
+            a.state.printer.merge(&json!({"vo_pressure_curve": {"running": running}}));
+            a.print_tick(Instant::now());
+            assert_eq!(offers(&a), running, "{fixture}");
+        }
+    }
+}

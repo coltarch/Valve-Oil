@@ -1,10 +1,10 @@
 //! The print start (mockup `print-start`, approved 2026-12-06): the print card with the start's stages beside the
 //! slicer's faded picture, done ones ticked and the current one marked with its detail, Tune and Cancel, and the
-//! heaters' column as Printing has it.
+//! heaters' column as Printing has it. While it measures a new filament, Skip is under the picture.
 
 use super::super::frame::content;
-use super::super::printing;
-use super::Action;
+use super::super::{filament_measure, printing};
+use super::{Action, PrintView};
 use crate::data::job::Job;
 use crate::data::start_stages::{Stage, StageState};
 use crate::data::state::State;
@@ -21,6 +21,8 @@ use std::rc::Rc;
 const GAP: f32 = 12.0;
 const COLUMN: f32 = 232.0;
 const THUMB: f32 = 150.0;
+/// The measuring bar and Skip under the picture, with the gap between them.
+const MEASURE_H: f32 = 8.0 + 12.0 + 52.0;
 const ROW: f32 = 26.0;
 const NOW_ROW: f32 = 34.0;
 const ROW_GAP: f32 = 5.0;
@@ -38,7 +40,7 @@ pub fn forget() {
     GRAY.with(|g| g.borrow_mut().take());
 }
 
-pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, stages: &[Stage]) {
+pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job, stages: &[Stage]) {
     let (card, column) = content().split_right(COLUMN, GAP);
     widgets::card(ui, card);
     let inner = card.inset(16.0);
@@ -48,23 +50,33 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, stages: &[Stage]) {
     printing::tune_cancel(ui, buttons, s);
 
     let top = inner.y + printing::TITLE_H + GAP;
-    let pic = Rect::new(inner.x, top, THUMB, THUMB);
+    // While a filament is measured, the picture leaves room under it for the bar and Skip, smaller on a short panel.
+    let measuring = filament_measure::running(s);
+    let side = if measuring { (buttons.y - GAP - top - GAP - MEASURE_H).clamp(96.0, THUMB).floor() } else { THUMB };
+    let pic = Rect::new(inner.x, top, side, side);
     let inset = ui.theme.inset;
     ui.push(Step::Box { r: pic, radius: 12.0, fill: inset, ring: None });
     if let Some(thumb) = s.thumbs.get(&job.filename) {
+        let image = if side < THUMB { &thumb.small } else { &thumb.image };
         let gray = GRAY.with(|g| {
             let mut g = g.borrow_mut();
             match g.as_ref() {
-                Some((id, img)) if *id == thumb.image.id => img.clone(),
+                Some((id, img)) if *id == image.id => img.clone(),
                 _ => {
-                    let img = Rc::new(gray(&thumb.image, inset));
-                    *g = Some((thumb.image.id, img.clone()));
+                    let img = Rc::new(gray(image, inset));
+                    *g = Some((image.id, img.clone()));
                     img
                 }
             }
         });
-        let (x, y) = (pic.x.round() as i32, pic.y.round() as i32);
+        let x = (pic.center_x() - gray.width as f32 / 2.0).round() as i32;
+        let y = (pic.center_y() - gray.height as f32 / 2.0).round() as i32;
         ui.push(Step::Image { image: gray, x, y, clip: pic, radii: [12.0; 4], opacity: 1.0 });
+    }
+
+    if measuring {
+        let room = Rect::new(pic.x, pic.bottom() + GAP, pic.w, buttons.y - GAP - pic.bottom() - GAP);
+        filament_measure::during_start(ui, room, s, view.skipping);
     }
 
     let list = Rect::new(pic.right() + 16.0, top, inner.right() - pic.right() - 16.0, buttons.y - GAP - top);
