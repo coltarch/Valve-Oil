@@ -451,6 +451,32 @@ class RunoutContinueTests(checks.FlowTestCase):
                 self.assertEqual(printer.variables()["last_load_slot"], "slot0")
                 self.assertEqual(printer.status("extruder")["target"], PRINT_TEMPERATURE)
 
+    def test_the_slot_that_ran_out_grabs_its_new_spool(self):
+        """The slot is still saved as loaded after its runout, while the print is paused and once it's cancelled."""
+        def grab(printer):
+            motor = printer.vendor.steppers["slot0"].stepper
+            before = motor.travel(printer.reactor.monotonic())
+            printer.vendor.insert("slot0")
+            self.settle(printer, 2.9)
+            return motor.travel(printer.reactor.monotonic()) - before
+
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest("paused", printer=printer_id):
+                printer, _ = self.runout(printer_id)
+                self.settle(printer)
+                self.assertAlmostEqual(grab(printer), 50.)
+                self.continue_from(printer, 0)
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+            with self.subTest("cancelled", printer=printer_id):
+                printer, _ = self.runout(printer_id, variables={"auto_read_rfid": 0})
+                self.settle(printer)
+                printer.command("CANCEL_PRINT")
+                self.settle(printer)
+                self.assertEqual(printer.variables()["last_load_slot"], "slot0")
+                self.assertAlmostEqual(grab(printer), 50.)
+                checks.assert_no_errors(self, printer)
+
     def test_refused_without_a_runout_pause_or_filament_in_the_slot(self):
         """Nothing saves, heats, or moves when the command is refused."""
         cases = {

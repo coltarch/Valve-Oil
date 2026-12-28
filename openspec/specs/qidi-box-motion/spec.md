@@ -51,6 +51,14 @@ When filament is inserted at a slot's inlet, Valve Oil SHALL grab it 50 mm into 
 - **WHEN** filament is inserted between prints with tag reads on insertion off, or with filament at the hub
 - **THEN** the slot grabs its filament and stays saved with filament at its inlet
 
+#### Scenario: A new spool in the slot that ran out
+- **WHEN** filament is inserted at the slot still saved as loaded, and neither the toolhead sensor nor the hub sensor detects filament
+- **THEN** the slot grabs it as any other slot does, during a print, while one is paused, and between prints
+
+#### Scenario: Filament moves at the inlet of the loaded slot
+- **WHEN** the inlet of the slot saved as loaded detects filament again while the toolhead sensor or the hub sensor detects filament
+- **THEN** the slot doesn't grab
+
 #### Scenario: Klipper restarts before a grab or hub run
 - **WHEN** Klipper restarts or shuts down before a queued grab or hub run starts
 - **THEN** it is dropped, and the slot stays saved with filament at its inlet
