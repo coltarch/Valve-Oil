@@ -131,7 +131,7 @@ On a printer whose chamber keeps the Box warm, or in a warm room, a higher tempe
 
 Heating and slot motors still run the fans. RS-485 Boxes are unchanged.
 
-Don't change the temperature in `box.cfg`. Valve Oil stops updating an edited `box.cfg` when you connect or disconnect a Box.
+Don't change the temperature in `box.cfg`. Valve Oil stops updating an edited `box.cfg` when you connect or disconnect a Box. If you changed it there, the next install or update moves your temperature to this setting, or `45` if yours was higher, and puts `box.cfg` back.
 
 ### Box humidity
 
@@ -603,7 +603,7 @@ With Valve Oil:
 - **Klipper restarts only while the printer is idle,** and the heaters are never turned off for it. Otherwise a printer warning says `A USB Box was connected or disconnected.`, and Klipper restarts once the printer is idle.
 - **A Box is [left out](#a-box-thats-left-out)** until it has the Valve Oil Box firmware, and Klipper still starts with your other Boxes.
 
-This applies to Max 4 firmware `01.01.07.01` and `01.01.07.02`, Plus 5 firmware `01.01.02.01` and `01.01.02.02`, Smart 5 firmware `01.01.02.01`, and Q2 firmware `01.01.03.04`. A `box.cfg` you've edited out of QIDI's layout is left as it is. RS-485 Boxes aren't affected.
+This applies to Max 4 firmware `01.01.07.01` and `01.01.07.02`, Plus 5 firmware `01.01.02.01` and `01.01.02.02`, Smart 5 firmware `01.01.02.01`, and Q2 firmware `01.01.03.04`. A `box.cfg` you've edited out of QIDI's layout is left as it is, except for [the fan temperature](#box-fans-on-a-warm-printer), and on a Q2 or Q2C for the `[box_autofeed]` section the Box needs to load. RS-485 Boxes aren't affected.
 
 ### A Box that's left out
 
@@ -612,7 +612,9 @@ Valve Oil uses a USB Box only with the [Valve Oil Box firmware](firmware.md#qidi
 - **`Box N is left out until it has the Valve Oil Box firmware.`** Klipper can still reach this Box, such as one on QIDI's `02.03.01.21`. You can unload and eject its slots, so its filament can come out. They don't load, tool changes don't use them, they aren't offered after a runout, their spool tags aren't read, and the Box doesn't feed a print.
 - **`Box N is left out because of its firmware.`** Klipper can't use this Box's firmware, such as QIDI's `02.03.01.13`, which Q2 Boxes come with, or the board maker's own. Its slots aren't there at all, and it's numbered after your other Boxes. The VO screen's Box tab shows it on a tab of its own.
 
-Run `./box-firmware.sh install --box N` over SSH from `~/valve-oil`. It reads that Box and flashes it if this release supports what it runs, and the Box is then used like any other. If not, it gives you a prefilled support issue to open. With [automatic updates](install.md#automatic-updates) on, the update check does the same while the printer is idle, except for a Box you put back on QIDI's firmware yourself.
+If the warning is **`box.cfg is missing what the QIDI Box needs to load.`**, the Box's firmware is fine. Delete everything in `box.cfg` and restart the printer, and Valve Oil writes the file again within a minute or two.
+
+For the other two, run `./box-firmware.sh install --box N` over SSH from `~/valve-oil`. It reads that Box and flashes it if this release supports what it runs, and the Box is then used like any other. If not, it gives you a prefilled support issue to open. With [automatic updates](install.md#automatic-updates) on, the update check does the same while the printer is idle, except for a Box you put back on QIDI's firmware yourself.
 
 ## Box disconnects
 
