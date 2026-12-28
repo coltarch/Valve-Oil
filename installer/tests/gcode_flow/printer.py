@@ -25,7 +25,6 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from installer.tests.gcode_flow import hardware, qidi, sdcard
 from installer.tests.helpers import (
     REPO_ROOT,
     build_env,
@@ -64,11 +63,15 @@ def _import_klipper_toolhead():
 
 _import_klipper_toolhead()
 
+from installer.tests.gcode_flow import box_hardware, gcode_senders, hardware, qidi, qidi_modules, sdcard  # noqa: E402
+
 import chelper  # noqa: E402  (Klipper's)
 import configfile  # noqa: E402  (Klipper's)
+import pins as klipper_pins  # noqa: E402  (Klipper's)
 import gcode as klipper_gcode  # noqa: E402  (Klipper's)
 import greenlet  # noqa: E402
 import jinja2  # noqa: E402
+from kinematics.extruder import PrinterExtruder  # noqa: E402  (Klipper's)
 
 _jinja_compile = jinja2.Environment.compile
 _compiled: dict[tuple, object] = {}
@@ -94,14 +97,14 @@ def _cached_compile(env, source, name=None, filename=None, raw=False, defer_init
 
 jinja2.Environment.compile = _cached_compile
 
-FIRMWARE = {"max4": "01.01.07.02", "plus5": "01.01.02.02", "smart5": "smart5-01.01.02.01"}
-# The Q2's, which only the flows that name the Q2 run on.
-Q2_FIRMWARE = "q2-01.01.03.04"
+Q2_FIRMWARE = qidi_modules.Q2_FIRMWARE
+# The Q2's runs only the flows that name the Q2.
+FIRMWARE = {printer: firmware for printer, firmware in qidi_modules.FIRMWARE.items() if printer != "q2"}
 # Klipper modules loaded from klipper/klippy/extras for their sections, or when another module loads them.
 KLIPPER_MODULES = {
     "gcode_macro", "save_variables", "pause_resume", "exclude_object", "respond", "gcode_arcs",
     "homing_override", "print_stats_manager", "delayed_gcode", "display_status", "filament_switch_sensor",
-    "tuning_tower", "print_stats", "idle_timeout", "skew_correction",
+    "tuning_tower", "print_stats", "idle_timeout", "skew_correction", "query_endstops",
 }
 
 # Sections whose objects these flows never reach, and what they are on the printer.
@@ -121,9 +124,6 @@ IGNORED_SECTIONS = {
     "cl_interface": "the Max 4's closed-loop driver link, looked up only when present",
     "smart_output_pin": "QIDI's light and camera pins",
     "motor_constants": "the Q2's stepper motor constants",
-    "box2base": "the Q2's Box base board",
-    "box485": "the Q2's RS-485 Box link",
-    "ai_func_manager": "the Q2's camera detection",
 }
 
 # Valve Oil's modules an install loads that the harness doesn't, and why: each changes the test process itself, not
@@ -138,28 +138,6 @@ VO_NOT_LOADED = {
 }
 # Objects Valve Oil's modules load that only report, with the status they give.
 REPORTING_OBJECTS = {"query_adc": {}, "error_mcu": {}}
-
-def q2_builds() -> dict:
-    """{file: sha256} of QIDI's files on Q2 firmware 01.01.03.04. The fixture installer/tests/fixtures/qidi_box/q2.json
-    was recorded on a Q2 with QIDI's earlier 01.01.03.02, so the files 01.01.03.04 changed replace those builds."""
-    builds = json.loads((REPO_ROOT / "installer/tests/fixtures/qidi_box/q2.json").read_text(encoding="utf-8"))
-    return {**builds["sha256"], **builds["sha256_01.01.03.04"]}
-
-
-@lru_cache(maxsize=None)
-def qidi_module_builds(firmware: str) -> dict:
-    """{path under klippy/: sha256} of QIDI's compiled modules on a firmware, as installer/package.yaml pins them for
-    Valve Oil's Klipper; qidi.py's stand-ins pick their behaviour by these builds."""
-    from installer.runtime.manifest import load_manifest
-
-    if firmware == Q2_FIRMWARE:
-        # package.yaml pins none for the Q2, which isn't offered Valve Oil's Klipper; these are the Q2's own builds.
-        return {"extras/" + name: sha256 for name, sha256 in q2_builds().items()}
-    manifest = load_manifest(REPO_ROOT / "installer/package.yaml")
-    for key, files in manifest.system_optimizations.klipper_tree.qidi_modules:
-        if key == firmware:
-            return {path: pin.sha256 for path, pin in files}
-    raise KeyError(f"installer/package.yaml pins no QIDI modules for {firmware}")
 
 
 def stock_printer(printer_id: str) -> Path:
@@ -219,6 +197,10 @@ class _TracingHandlers(dict):
         return traced
 
 
+class Extruder(hardware.Extruder, PrinterExtruder):
+    """Klipper's own class too, which ExtruderStepper.sync_to_extruder asks for."""
+
+
 @dataclass
 class Command:
     name: str
@@ -247,7 +229,7 @@ def close_printers():
 
 
 class FlowPrinter:
-    """Klipper's Printer for the harness: objects, events, and config, with the hardware and QIDI stand-ins."""
+    """Klipper's Printer for the harness: objects, events, and config, with the simulated hardware and QIDI's modules."""
 
     config_error = configfile.error
     command_error = klipper_gcode.CommandError
@@ -262,9 +244,8 @@ class FlowPrinter:
         beside printer_data, as the printer does). firmware: the stock firmware the printer runs. shared: entries of
         printer_data nothing writes while the printer runs, such as its klipper folder, linked rather than copied."""
         self.printer_id = printer_id
-        # The stock firmware installed into, and its QIDI module builds, which pick the stand-ins' behaviour.
+        # The stock firmware installed into, whose QIDI modules run.
         self.firmware = firmware or {**FIRMWARE, "q2": Q2_FIRMWARE}[printer_id]
-        self.qidi_builds = qidi_module_builds(self.firmware)
         hardware.GAPS.clear()
         self.root = temp_path(f"gcode-flow-{printer_id}-") / "printer_data"
         source = printer_data or installed_printer_data(printer_id)
@@ -358,6 +339,9 @@ class FlowPrinter:
             return self.objects[section]
         if section.split()[0] in KLIPPER_MODULES:
             return self._load(config, section)
+        if section.split()[0] in qidi.SECTIONS:
+            self.vendor.load(config, section)
+            return self.objects[section]
         if section in REPORTING_OBJECTS:
             self.add_object(section, hardware.StatusOnly(REPORTING_OBJECTS[section]))
             return self.objects[section]
@@ -369,6 +353,8 @@ class FlowPrinter:
             return default
         if section == "buttons":
             return self.objects.setdefault(section, hardware.Buttons(config))
+        if section == "buttons_irq":
+            return self.objects.setdefault(section, hardware.IrqButtons(config))
         raise self.config_error("harness: load_object(%r) has no stand-in" % (section,))
 
     def register_event_handler(self, event, callback):
@@ -405,7 +391,7 @@ class FlowPrinter:
 
     # Building the printer
     def _build(self, filament_detected):
-        gcode = klipper_gcode.GCodeDispatch(self)
+        gcode = gcode_senders.watched(klipper_gcode.GCodeDispatch)(self)
         gcode.base_gcode_handlers = gcode.gcode_handlers = _TracingHandlers(self, gcode.base_gcode_handlers)
         gcode.ready_gcode_handlers = _TracingHandlers(self, gcode.ready_gcode_handlers)
         gcode.register_output_handler(self.responses.lines.append)
@@ -423,6 +409,7 @@ class FlowPrinter:
         config = pconfig.read_main_config()
         self._redirect_paths(config)
         self.config = config
+        self.add_object("pins", klipper_pins.PrinterPins())
         self.toolhead = hardware.Toolhead(config, self)
         self.toolhead.stack_source = lambda: tuple(self.stack)
         self.add_object("toolhead", self.toolhead)
@@ -441,6 +428,7 @@ class FlowPrinter:
         self.add_object("motion_queuing", self.step_generation)
         chelper.get_ffi = lambda: (self.step_generation, self.step_generation)
         self.vendor = qidi.Vendor(self, config)
+        self._add_boards(config)
         if self.printer_id == "q2":
             # QIDI's Q2 Klipper's; QIDI's Q2 PRINT_END sends it to forget the last file printed, which no flow reads.
             gcode.register_command("CLEAR_LAST_FILE", lambda gcmd: None)
@@ -449,9 +437,13 @@ class FlowPrinter:
         self._build_settings(pconfig, config)
         sensor = self.lookup_object("filament_switch_sensor filament_switch_sensor", None)
         self.send_event("klippy:mcu_identify")
+        for board in self.boards:
+            board.connect()
         for cb in self.event_handlers.get("klippy:connect", []):
             hardware.handling(cb)
         # The MCUs report each button's state as soon as they're configured, before klippy:ready.
+        if self.vendor.steppers:
+            self.vendor.hardware.report_buttons()
         if sensor is not None:
             self.set_filament_detected(filament_detected)
         self.state_message = "Printer is ready"
@@ -459,6 +451,20 @@ class FlowPrinter:
             hardware.handling(cb)
         # delayed_gcode and the macros' startup work (INIT_GLOBALS and the like) run in Klipper's first seconds.
         self.reactor.advance(self.reactor.monotonic() + 10.)
+
+    def _add_boards(self, config):
+        """The boards, as Klipper adds them before any section, for QIDI's modules to set up pins on."""
+        chips = self.lookup_object("pins")
+        self.boards = []
+        # The boards' own sections are in MCU_ID.cfg with their serial numbers, which this repository keeps none of.
+        names = ["mcu", "mcu THR"] + [section.get_name() for section in config.get_prefix_sections("mcu")]
+        for name in dict.fromkeys(names):
+            short = name.split()[-1]
+            board = (self.vendor.hardware.add_box(short, self.box_setup.box_firmware) if short.startswith("mcu_box")
+                     else box_hardware.Board(self, short))
+            self.boards.append(board)
+            chips.register_chip(short, board)
+            self.add_object(name, board)
 
     def _build_settings(self, pconfig, config):
         """configfile's settings: Klipper lists each option its modules parsed, typed as they parsed it. The
@@ -497,7 +503,7 @@ class FlowPrinter:
         elif module == "printer":
             pass
         elif module == "extruder":
-            self.toolhead.set_extruder(hardware.Extruder(config.getsection(section), self.lookup_object("heaters")),
+            self.toolhead.set_extruder(Extruder(config.getsection(section), self.lookup_object("heaters")),
                                        0.)
             self.add_object(section, self.toolhead.extruder)
         elif module == "heater_bed":

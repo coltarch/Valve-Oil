@@ -1224,7 +1224,9 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
         let x0 = row.x + 16.0;
         ui.push(Step::Icon { icon, x: x0, y: mid - 10.0, size: 20.0, color: if on { accent_ink } else { ink_3 } });
         let name_x = x0 + 20.0 + 16.0;
-        widgets::text_fit(
+        let mpc = heaters::on_mpc(&p.settings, object);
+        let chip = if mpc { 6.0 + widgets::chip_width(ui, "MPC") } else { 0.0 };
+        let name_w = widgets::text_fit(
             ui,
             name_x,
             mid - lh(17.0) / 2.0,
@@ -1232,8 +1234,11 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             &crate::data::printer::heater_label(&heater.object, s.language()),
             TextStyle::new(17.0, SEMIBOLD),
             ink,
-            100.0,
+            if mpc { 110.0 - chip } else { 100.0 },
         );
+        if mpc {
+            widgets::chip(ui, name_x + name_w + 6.0, mid, "MPC");
+        }
         let temp = p.num(object, "temperature");
         let reading = temp.map_or("—".to_string(), |v| format!("{v:.0}°"));
         let temp_x = name_x + 100.0 + 16.0;

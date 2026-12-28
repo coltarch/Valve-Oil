@@ -30,6 +30,7 @@ from pathlib import Path
 
 from installer.tests.helpers import REPO_ROOT
 from installer.tests.safety.report import Options, Report
+from scripts import printer_python
 
 PATCHES = REPO_ROOT / "installer/tests/safety/regressions/rank1"
 NOT_EXPRESSIBLE = {
@@ -99,7 +100,9 @@ def run(options: Options = Options(), *, names=None, out=sys.stdout) -> Report:
 
 def check(regression: Regression, jobs: int) -> tuple[list[str], list[str], str]:
     """The property's failures in the selected cases without the patch and with it, and the runs' output."""
-    folder = Path(tempfile.mkdtemp(prefix="vo-regression-"))
+    # In build/, as Docker on a Mac mounts only the home folder.
+    (REPO_ROOT / "build").mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="vo-regression-", dir=REPO_ROOT / "build"))
     worktree = folder / "tree"
     try:
         subprocess.run(["git", "worktree", "add", "--detach", "--quiet", str(worktree), "HEAD"], cwd=REPO_ROOT,
@@ -117,9 +120,10 @@ def check(regression: Regression, jobs: int) -> tuple[list[str], list[str], str]
 
 
 def _find_in(tree: Path, regression: Regression, jobs: int) -> tuple[list[str], list[str], str]:
-    result = subprocess.run([sys.executable, "-m", "installer.tests.safety.crash_regressions", "--find",
-                             regression.scenario, "--property", regression.property, "--cuts", regression.cuts,
-                             "--jobs", str(jobs)], cwd=tree, capture_output=True, text=True)
+    result = subprocess.run(printer_python.command(
+        ["-m", "installer.tests.safety.crash_regressions", "--find", regression.scenario, "--property",
+         regression.property, "--cuts", regression.cuts, "--jobs", str(jobs)], tree),
+        cwd=tree, capture_output=True, text=True)
     output = result.stdout + result.stderr
     for line in reversed(result.stdout.splitlines()):
         if line.startswith("{"):

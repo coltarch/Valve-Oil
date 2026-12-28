@@ -104,7 +104,7 @@ class BoxFeedTests(checks.FlowTestCase):
                 self.assertEqual({key: starts[0][key] for key in ("v", "lmax", "dir", "enable")},
                                  {"v": 6118, "lmax": 4235, "dir": 1, "enable": 47})
                 self.assertIn(1, [params["state"] for params in sent(box, "set_limit_a")])
-                self.assertGreater(printer.vendor.autofeed.feeds, 0)
+                self.assertGreater(printer.vendor.hardware.feeds.feeds, 0)
                 self.assertEqual(sent(box, "mcb_auto_abort"), [])
                 self.assertEqual(feed(printer).armed[1], 0)
                 checks.assert_no_errors(self, printer)
@@ -121,15 +121,15 @@ class BoxFeedTests(checks.FlowTestCase):
                         self.assertEqual(printer.status("print_stats")["state"], state)
                     settle(printer)
                     self.assertEqual(feed(printer).armed[1], 0)
-                    before = printer.vendor.autofeed.feeds
+                    before = printer.vendor.hardware.feeds.feeds
                     box.set_buffer(asking=True)
                     settle(printer, 1.)
                     box.set_buffer(asking=False)
                     settle(printer)
-                    fed = printer.vendor.autofeed.feeds - before
+                    fed = printer.vendor.hardware.feeds.feeds - before
                     self.assertIn(fed, (2, 3))
                     settle(printer, 10.)
-                    self.assertEqual(printer.vendor.autofeed.feeds - before, fed)
+                    self.assertEqual(printer.vendor.hardware.feeds.feeds - before, fed)
                     self.assertEqual(printer.status("print_stats")["state"], state if script else "standby")
                     checks.assert_no_errors(self, printer)
 
@@ -146,8 +146,8 @@ class BoxFeedTests(checks.FlowTestCase):
                         self.assertEqual(state == "paused", paused)
                         settle(printer)
                         self.assertEqual(feed(printer).armed[1], 0)
-                        autofeed = printer.vendor.autofeed
-                        before = autofeed.feeds
+                        feeds = printer.vendor.hardware.feeds
+                        before = feeds.feeds
                         box.mcus[0].sent.clear()
                         steps, armed = [], []
 
@@ -158,7 +158,7 @@ class BoxFeedTests(checks.FlowTestCase):
                                 steps.append((step, armed_on[1]))
                             if armed_on is not None and armed_on[1] == 1:
                                 # The purge draws from the buffer, which fills with the third push.
-                                asking = not (fills and autofeed.feeds - before >= 3)
+                                asking = not (fills and feeds.feeds - before >= 3)
                                 if asking != bool(armed):
                                     armed[:] = [True] if asking else []
                                     box.set_buffer(asking=asking)
@@ -174,7 +174,7 @@ class BoxFeedTests(checks.FlowTestCase):
                         starts = box.commands("mcb_auto_start")
                         self.assertEqual([start.params["enable"] for start in starts], [32])
                         # A buffer that never fills stops the feed after eight pushes, in the ninth, with no error.
-                        self.assertEqual(autofeed.feeds - before, 3 if fills else 9)
+                        self.assertEqual(feeds.feeds - before, 3 if fills else 9)
                         self.assertEqual(feed(printer).armed is not None, fills)
                         self.assertEqual(len([command for command in printer.trace if command.name == "PAUSE"]),
                                          int(paused))
@@ -270,8 +270,8 @@ class BoxFeedTests(checks.FlowTestCase):
                     # pause from.
                     runout = printer.status("vo_box_runout_continue")
                     self.assertEqual((runout["cause"], runout["tangled"]), ("tangled", [0]))
-                # Valve Oil reports the code, not QIDI's Box code.
-                self.assertEqual(printer.vendor.codes, [])
+                # Valve Oil reports the code, and QIDI's Box code doesn't too.
+                self.assertEqual(printer.vendor.codes, [WRAP])
                 printer.responses.lines[:] = [line for line in printer.responses.lines if WRAP not in line]
                 checks.assert_no_errors(self, printer)
 

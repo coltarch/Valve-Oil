@@ -465,6 +465,17 @@ Once Klipper has shut down, a failed read of a Box heater's AHT20 SHALL stop tha
 - **WHEN** Klipper shuts down while a Box running the shutdown-fix firmware stays connected and refuses sensor reads
 - **THEN** Klipper remains in its shutdown state showing the original reason and does not restart itself
 
+### Requirement: Box heaters turn off while their sensor can't be read
+While a USB QIDI Box heater's AHT20 can't be read, Valve Oil's configuration SHALL keep that heater off and SHALL NOT take QIDI's 0 °C for the failed read as the Box's temperature. The next good reading SHALL resume the heat to its target. Klipper's heater check SHALL still end the heat of a Box whose sensor stays unreadable. A Box that really is at 0 °C SHALL heat.
+
+#### Scenario: One read fails while a Box heats
+- **WHEN** a Box holds 50 °C and one read of its sensor fails
+- **THEN** its heater is off until the next good reading, then holds 50 °C again
+
+#### Scenario: The sensor stays unreadable
+- **WHEN** a Box holds 50 °C and its sensor can't be read again
+- **THEN** its heater stays off, and its target drops to 0 with QIDI's `QDE_005_001` message
+
 ### Requirement: QIDI Box reads vendor spool tags
 On a USB Box running the Valve Oil Box firmware, Valve Oil configuration SHALL answer QIDI's RFID reads by reading the tag according to its type, decoding Anycubic, Elegoo, Bambu Lab, Creality, TigerTag, OpenTag3D, OpenSpool, and Snapmaker tags to a filament database ID and colors, and handing QIDI's parser the result in QIDI's v1 layout. QIDI's confirmation, slot saving, and clients SHALL stay unchanged, and a Box on any other firmware SHALL keep QIDI's read.
 

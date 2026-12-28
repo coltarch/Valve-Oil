@@ -18,7 +18,7 @@ The checks hold the project's rules, and a failing check says what to fix. Branc
 - QIDI's stock config for the printer and firmware: `installer/stock/qidi-<printer>-defaults/`.
 - The area's spec: `openspec/specs/<area>/spec.md` (rules in `openspec/config.yaml`).
 - For a G-code path (start print, end print, filament change, runout, homing, Z offset, fans): its contract and generated view in `openspec/contracts/gcode-paths/`, and `openspec/contracts/README.md` for changing them.
-- Vendor behavior: `openspec/observations/` (`README.md`) and the stand-ins in `installer/tests/gcode_flow/qidi.py`. `scripts/box_trace/` traces QIDI's Box code on a live printer.
+- Vendor behavior: `openspec/observations/` (`README.md`) and the flow tests, which run QIDI's own compiled modules on simulated hardware (`installer/tests/gcode_flow/box_hardware.py`). `scripts/box_trace/` traces QIDI's Box code on a live printer.
 
 ## Product rules
 
@@ -41,7 +41,8 @@ The maintainer's standing decisions. A change that breaks one says why, and the 
 - Behavior that runs around prints or over a connection handles a paused print, the time between prints, a lost Klipper or Moonraker connection, and a service restart.
 - Merge the latest `origin/dev` before asking for review. Dev moves fast, and what it already covers comes out of the change.
 - Prove behavior with targeted tests or replays of field logs. Add no overnight or soak test runners.
-- QIDI behavior a test can run goes into a stand-in and a test, not prose in `openspec/observations/`. Agents miss docs, and a test runs every time.
+- QIDI behavior a test can run goes into a flow test, not prose in `openspec/observations/`. Agents miss docs, and a test runs every time. Never write a stand-in for QIDI's compiled modules. The tests run the printers' own files (`installer/tests/gcode_flow/qidi_modules.py`), and only hardware is simulated.
+- A Klipper module that sends G-code gets a flow test that has it send some. Add nothing to `NOT_RUN` in `installer/tests/gcode_flow/gcode_senders.py`.
 - Copy no code under a licence GPLv3 can't take, such as PolyForm Strict. Reimplement the idea once it has shown it works.
 
 ## Pull requests and issues

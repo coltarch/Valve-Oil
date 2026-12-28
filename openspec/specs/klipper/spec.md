@@ -109,6 +109,10 @@ Valve Oil's Klipper SHALL offer model predictive control (MPC) of the nozzle's h
 - **AND** the nozzle is off and the part fan is at its earlier speed when it ends, whether it finished, failed, or was stopped
 - **AND** a stray sensor reading doesn't spoil the result, and temperatures the model can't match save nothing
 
+#### Scenario: The nozzle runs on a saved calibration
+- **WHEN** Klipper starts with MPC chosen and its calibration complete
+- **THEN** Valve Oil UI shows **MPC** beside the nozzle's name on its temperature charts, Home's Temperatures card, and Control's heaters, and the VO screen shows it on Control's Temperatures
+
 #### Scenario: Calibrating during a print
 - **WHEN** `MPC_CALIBRATE` is sent while a print runs or is paused
 - **THEN** it is refused as the other calibrations are
@@ -124,6 +128,7 @@ Valve Oil's Klipper SHALL offer model predictive control (MPC) of the nozzle's h
 #### Scenario: An incomplete calibration
 - **WHEN** Klipper starts with MPC chosen and one of the calibrated values missing
 - **THEN** the nozzle runs on PID, Klipper starts, and a warning says to run `MPC_CALIBRATE`
+- **AND** Valve Oil UI and the VO screen don't say the nozzle is on MPC
 
 #### Scenario: Uninstalling with MPC in use
 - **WHEN** Valve Oil is uninstalled while the nozzle runs on MPC

@@ -124,7 +124,7 @@ git log --oneline --grep 'firmware' -- installer/stock/qidi-$PRINTER-defaults | 
 
 ## Follow behavior changes
 
-- Start print, end print, filament change, runout, homing, Z offset, or fans changed: read the path's contract in `openspec/contracts/gcode-paths/` and `openspec/contracts/README.md` before editing. Update the QIDI stand-ins in `installer/tests/gcode_flow/qidi.py` to the new firmware.
+- Start print, end print, filament change, runout, homing, Z offset, or fans changed: read the path's contract in `openspec/contracts/gcode-paths/` and `openspec/contracts/README.md` before editing. Point the flow tests at the new firmware's compiled modules in `installer/tests/gcode_flow/qidi_modules.py`. `FIRMWARE` names the newest firmware of each printer, and `SOURCES` has the commit of its `Qidi-*-Defaults` repository. `installer/package.yaml` pins the modules' sha256, and `installer/tests/fixtures/qidi_box/q2.json` pins the Q2's.
 - Cancel ordering changed: compare QIDI's `CANCEL_PRINT` with `VO_CANCEL_PRINT_ON_ERROR`, and keep Valve Oil's cancel behavior unless the user approves a change.
 - Filament names or IDs changed: update `openspec/observations/qidi-box/material-metadata.md`, the catalog generator, and the tests that assert QIDI's material metadata.
 - Vendor behavior learned from the release goes in `openspec/observations/` with the qualifiers its `README.md` lists. Behavior Valve Oil owns goes in the area's `openspec/specs/<area>/spec.md`.

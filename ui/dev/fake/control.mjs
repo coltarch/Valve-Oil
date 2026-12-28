@@ -63,9 +63,10 @@ export function install(fake) {
     if (scenario === 'printing') s.stepper_enable.steppers = Object.fromEntries(Object.keys(s.stepper_enable.steppers).map((k) => [k, true]))
   })
 
+  const mpc = { control: 'mpc', heater_power: 50, heater_power_drop: 0.002, block_heat_capacity: 9.5, metal_heat_capacity: 6.1, metal_transfer: 0.21, sensor_responsiveness: 0.9, ambient_transfer: 0.09 }
   fake.settings({
     printer: { kinematics: 'corexy', max_velocity: 565, max_accel: 20000, minimum_cruise_ratio: 0.5, square_corner_velocity: 8, max_z_velocity: 10, max_z_accel: 500 },
-    extruder: { min_temp: 0, max_temp: 375, target_min_temp: 0, target_max_temp: 999, min_extrude_temp: 135, control: 'pid', nozzle_diameter: 0.4, filament_diameter: 1.75, max_extrude_only_velocity: 5000, max_extrude_only_distance: 1000, pressure_advance: 0.032, pressure_advance_smooth_time: 0.03 },
+    extruder: { min_temp: 0, max_temp: 375, target_min_temp: 0, target_max_temp: 999, min_extrude_temp: 135, control: 'pid', nozzle_diameter: 0.4, filament_diameter: 1.75, max_extrude_only_velocity: 5000, max_extrude_only_distance: 1000, pressure_advance: 0.032, pressure_advance_smooth_time: 0.03, ...(fake.args['nozzle-control'] === 'mpc' && mpc) },
     heater_bed: { min_temp: -100, max_temp: 125, target_min_temp: 0, target_max_temp: 999, control: 'pid' },
     'heater_generic chamber': { min_temp: -100, max_temp: 68, target_min_temp: 0, target_max_temp: 999, control: 'pid' },
     'heater_generic heater_box1': { min_temp: -100, max_temp: 100, target_min_temp: 0, target_max_temp: 65, control: 'pid' },

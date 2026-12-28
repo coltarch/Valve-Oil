@@ -861,7 +861,9 @@ class BoxRunoutContinue:
                          and i.get("index") == index]
                 info = found[0] if found else (
                     infos[index] if index < len(infos) else None)
-        if hasattr(info, "get") and _text(info.get("filament_type")):
+        # QIDI types an external spool's filament it doesn't know "Unknown".
+        if hasattr(info, "get") and _text(
+                info.get("filament_type")) not in ("", "Unknown"):
             color = info.get("color_rgb_str")
             if isinstance(color, list):
                 color = color[0] if color else ""
