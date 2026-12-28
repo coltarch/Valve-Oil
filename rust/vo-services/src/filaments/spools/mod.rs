@@ -726,8 +726,8 @@ mod tests {
         let served = Served::new("spools-loose");
         assert_eq!(served.slot(0, "start", None, None), Some(1));
         assert_eq!(served.slot(1, "start", None, None), Some(2));
-        assert_eq!(served.listed(), [] as [i64; 0]);
-        assert_eq!(served.get("material"), json!([]));
+        // Listed while it's the slot's, since it's what the slot counts on.
+        assert_eq!(served.listed(), [2, 1]);
         assert_eq!(served.get("color"), json!({}));
         // The slot's next one takes its place, and no other slot's, with a number of its own.
         assert_eq!(served.slot(0, "new", None, None), Some(3));
@@ -735,11 +735,11 @@ mod tests {
         // A weight keeps it.
         served.call("PATCH", "spool/3", json!({"initial_weight": 1000}));
         assert_eq!(served.slot(0, "start", None, None), Some(4));
-        assert_eq!(served.listed(), [3]);
+        assert_eq!(served.listed(), [4, 3, 2]);
         // So does a tag.
         assert_eq!(served.slot(0, "find", Some(4), Some("04AABBCC")), Some(4));
         assert_eq!(served.slot(0, "start", None, None), Some(5));
-        assert_eq!(served.listed(), [4, 3]);
+        assert_eq!(served.listed(), [5, 4, 3, 2]);
         // Given to another slot, it takes that slot's place.
         assert_eq!(served.slot(1, "give", Some(5), None), Some(5));
         assert_eq!(served.status(2), 404);

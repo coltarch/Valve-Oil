@@ -12,6 +12,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::CONTENT;
+use crate::screens::measure_charts::{facts, pills};
 use crate::screens::{settings, Action};
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
@@ -132,12 +133,16 @@ fn header(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, spool: Option<
     let at = spool.filter(|_| p.slot.is_none()).and_then(|sp| s.slots()?.of(sp.id)).map(slot_label);
     let chip = at.as_ref().map_or(0.0, |at| pill_width(ui, at, 13.0) + 10.0);
     let below = if sub.is_empty() { 0.0 } else { lh(14.0) };
-    let y = inner.center_y() - (lh(19.0) + below) / 2.0;
+    let id = spool.map_or_else(|| slot?.filament_id.as_deref(), |sp| sp.filament_id.as_deref());
+    let measured = facts(ui, s, id, true);
+    let pills_h = if measured.is_empty() { 0.0 } else { 6.0 + 23.0 };
+    let y = inner.center_y() - (lh(19.0) + below + pills_h) / 2.0;
     let w = widgets::text_fit(ui, x, y, lh(19.0), &name, TextStyle::new(19.0, BOLD), t.ink, right - x - chip);
     if let Some(at) = &at {
         pill(ui, x + w + 10.0, y + (lh(19.0) - lh(13.0) - 8.0) / 2.0, at, 13.0, t.inset, t.ink);
     }
     widgets::text_fit(ui, x, y + lh(19.0), lh(14.0), &sub, TextStyle::new(14.0, REGULAR), t.ink_2, right - x);
+    pills(ui, (x, y + lh(19.0) + below + 6.0), right - x, &measured);
 }
 
 fn weight(ui: &mut Ui<Action>, s: &State, r: Rect, name: &'static str, grams: Option<f64>, act: SpoolAct) {

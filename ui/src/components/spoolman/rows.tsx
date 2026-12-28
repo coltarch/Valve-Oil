@@ -40,7 +40,7 @@ export function MaterialChips({ materials, value, onChange }: { materials: strin
 }
 
 /** A spool, with the slot that has it and what's left on it (`amount`), as on the VO screen. */
-export function SpoolRow({ spool, name = spool.filament_name, amount, current = false, slot, disabled, onClick }: { spool: Spool; name?: string; amount: ReactNode; current?: boolean; slot: number | null; disabled: boolean; onClick: () => void }) {
+export function SpoolRow({ spool, name = spool.filament_name, amount, badges, current = false, slot, disabled, onClick }: { spool: Spool; name?: string; amount: ReactNode; badges?: ReactNode; current?: boolean; slot: number | null; disabled: boolean; onClick: () => void }) {
   const nameOf = usePrinterNames()
   const details = [spoolNumber(spool, nameOf), spool.filament.material, spool.location, spool.last_used ? t('spoolman.select.last_used', { ago: fmtAgo(spool.last_used / 1000) }) : t('spoolman.select.never_used')].filter(Boolean)
   return (
@@ -56,9 +56,10 @@ export function SpoolRow({ spool, name = spool.filament_name, amount, current = 
         <SpoolIcon spool={spool} size={40} />
       </span>
       <span className="min-w-0 max-sm:col-span-2">
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{name}</span>
           {slot != null && <span className={`pill pill-xs ${current ? 'tone-accent' : 'border border-line'}`}>{qidiBoxSlotLabel(slot)}</span>}
+          {badges}
         </span>
         <span className="block truncate text-[12px] text-ink-3">
           {details.join(' · ')}

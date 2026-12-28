@@ -40,16 +40,14 @@ const SPOOL: &str = spool_where!("s.id = ?1");
 const TAGGED: &str = "SELECT s.id FROM tag t CROSS JOIN spool s ON s.id = t.spool WHERE t.uid = ?1";
 const CHARGE: &str = "UPDATE spool SET used = used + ?2, first = COALESCE(first, ?3), last = ?3 WHERE id = ?1";
 /// The newest spools before a place in the list, which is a last use and an ID.
-const PAGE: &str = spool_where!(
-    "(s.last, s.id) < (?1, ?2) AND s.id NOT IN (SELECT spool FROM loose) ORDER BY s.last DESC, s.id DESC LIMIT ?3"
-);
+const PAGE: &str = spool_where!("(s.last, s.id) < (?1, ?2) ORDER BY s.last DESC, s.id DESC LIMIT ?3");
 /// One filament's newest spool before a place in the list.
 const NEXT_OF_FILAMENT: &str = "SELECT last, id FROM spool WHERE filament = ?1 AND (last, id) < (?2, ?3) \
-     AND id NOT IN (SELECT spool FROM loose) ORDER BY last DESC, id DESC LIMIT 1";
+     ORDER BY last DESC, id DESC LIMIT 1";
 const NUMBERED: &str = "SELECT s.last, s.id, s.filament, f.material FROM spool s CROSS JOIN filament f \
-     ON f.id = s.filament WHERE s.id = ?1 AND s.id NOT IN (SELECT spool FROM loose)";
+     ON f.id = s.filament WHERE s.id = ?1";
 const MATERIALS: &str = "SELECT DISTINCT f.material FROM filament f WHERE f.material IS NOT NULL AND EXISTS \
-     (SELECT 1 FROM spool s WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose)) ORDER BY f.material";
+     (SELECT 1 FROM spool s WHERE s.filament = f.id) ORDER BY f.material";
 /// The colors of every library filament earlier spools have, the last used first.
 const COLORS: &str = "SELECT library, colors FROM (SELECT f.library, f.colors, (SELECT s.last FROM spool s \
      WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose) ORDER BY s.last DESC LIMIT 1) AS newest \

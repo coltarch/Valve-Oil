@@ -10,7 +10,7 @@ mod backups;
 pub(crate) mod edit;
 mod heater;
 pub mod library;
-mod parts;
+pub(super) mod parts;
 mod slots;
 pub mod spool;
 pub mod tag;

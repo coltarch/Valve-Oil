@@ -83,6 +83,9 @@ pub struct Printer {
     pub logs: HashMap<String, TempLog>,
     /// Samples taken so far on the shared clock.
     pub clock: u64,
+    /// The extruder's last speed above 0 in mm/s, which a travel move or retraction keeps, so what shows the flow being
+    /// printed doesn't blink out many times a second.
+    pub extruding: f64,
     /// `configfile.settings` for the sections the screens read (lower-case names).
     pub settings: Map<String, Value>,
     /// Objects (and their fields, or null for all) a screen on show needs besides [`SUBSCRIBE`], such as the
@@ -148,6 +151,12 @@ const SUBSCRIBE_FIELDS: &[(&str, &[&str])] = &[
     ("vo_step_loss_monitor", &["cancellation", "slipped_cycles"]),
     ("fan", &["speed"]),
     ("motion_report", &["live_velocity", "live_extruder_velocity"]),
+    // What was measured of each filament, which prints, Tune, spools, and Filament's page show, and a measurement's
+    // progress.
+    (
+        super::measured::OBJECT,
+        &["supported", "running", "kind", "stage", "progress", "steps", "result", "filament", "curves", "flows"],
+    ),
     // The print's speed, flow, and Z offset, not the positions that change with every move.
     ("gcode_move", &["speed_factor", "extrude_factor", "homing_origin"]),
     // Whether a file prints and how far through it is, not the file position that changes with every line.
@@ -356,6 +365,10 @@ impl Printer {
         let Value::Object(objects) = status else { return };
         for (name, fields) in objects {
             let Value::Object(fields) = fields else { continue };
+            if name == "motion_report" {
+                let speed = fields.get("live_extruder_velocity").and_then(Value::as_f64);
+                self.extruding = speed.filter(|speed| *speed > 0.0).unwrap_or(self.extruding);
+            }
             if name == "webhooks" {
                 if let Some(state) = fields.get("state").and_then(Value::as_str) {
                     self.klippy = Klippy::parse(state);

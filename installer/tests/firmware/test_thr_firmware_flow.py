@@ -25,6 +25,16 @@ from scripts import flash_thr_firmware as protocol
 OPEN_IMAGE = thr_firmware.thr_image(REPO_ROOT, json.loads((REPO_ROOT / 'firmware/thr-02.02.01.08.json').read_text()))
 
 
+def superseded_index(version):
+    """The place of the earlier image `version` in the Max 4 manifest's `superseded`."""
+    manifest = json.loads((REPO_ROOT / 'firmware/thr-02.02.01.08.json').read_text())
+    return [entry['version'] for entry in manifest['thr']['superseded']].index(version)
+
+
+PATCHED = superseded_index('02.02.01.08-valve-oil.2')  # the last image made by patching QIDI's
+FIRST_FIX = superseded_index('02.02.01.08')  # reports QIDI's own version
+
+
 class Printer(harness.Host):
     """A printer whose THR answers the THR tool, behind Moonraker.
 
@@ -405,7 +415,7 @@ class ThrFirmwareFlowTests(unittest.TestCase):
         directory = paths.printer_data_root / '.vo_thr_firmware_backups/thr-1'
         (directory / 'before').mkdir(parents=True)
         protocol.save_snapshot(directory / 'before', printer.boot, printer.stock)
-        (directory / 'patched-thr.bin').write_bytes(harness.earlier_thr_image(printer.stock, printer.manifest['thr'], 1))
+        (directory / 'patched-thr.bin').write_bytes(harness.earlier_thr_image(printer.stock, printer.manifest['thr'], PATCHED))
         record = self.record(paths)
         record['rescue']['manifest'] = 'max4-thr-valve-oil-v2.json'
         marker = paths.printer_data_root / THR_RECOVERY_MARKER

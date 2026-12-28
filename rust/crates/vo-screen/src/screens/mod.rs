@@ -10,10 +10,12 @@ pub mod blank_tag;
 pub mod calibration;
 pub mod control;
 pub mod dry;
+pub mod filament_measure;
 pub mod files;
 pub mod frame;
 pub mod home;
 pub mod klipper;
+pub mod measure_charts;
 pub mod peers;
 pub mod preheat;
 pub mod print_flow;
@@ -62,6 +64,8 @@ pub enum Dialog {
     Calibration(calibration::Step),
     /// Ask before Bed screws moves the printer.
     BedScrews(bed_screws::Ask),
+    /// Ask before Pressure advance measures or removes a filament's result.
+    FilamentMeasure(filament_measure::Ask),
     /// Resume the print a power cut or a Klipper stop interrupted.
     ResumePrint,
     /// Discard that print, so it isn't offered again.
@@ -145,6 +149,8 @@ pub enum Action {
     Calibration(calibration::Act),
     /// A touch on Settings → Calibration → Bed screws.
     BedScrews(bed_screws::Act),
+    /// A touch on Settings → Calibration → Pressure advance.
+    FilamentMeasure(filament_measure::Act),
     /// Klipper stopped's restarts.
     Klipper(klipper::Act),
     /// Something in Settings.
@@ -509,6 +515,24 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
                 (Label::new(start, 16.0), ButtonKind::Primary),
                 Action::Dismiss,
                 Action::BedScrews(confirm),
+            )
+        }
+        Some(Dialog::FilamentMeasure(ask)) => {
+            let (question, detail, confirm) = filament_measure::question(s, &view.settings.filament_measure, ask);
+            let (back, confirm) = (ui.tr("Back"), ui.tr(confirm));
+            let kind = match ask {
+                filament_measure::Ask::Measure(_) => ButtonKind::Primary,
+                filament_measure::Ask::Remove => ButtonKind::Danger,
+            };
+            widgets::confirm_body(
+                &mut ui,
+                screen,
+                &question,
+                &detail,
+                Label::new(back, 16.0),
+                (Label::new(confirm, 16.0), kind),
+                Action::Dismiss,
+                Action::FilamentMeasure(filament_measure::Act::Confirm(ask)),
             )
         }
         // VO UI's confirmations for the power-loss resume; Resume keeps VO UI's safety check.

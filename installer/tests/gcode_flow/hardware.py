@@ -920,6 +920,7 @@ class Extruder:
         # Klipper's ExtruderStepper, given its motor by the Box hardware (box_hardware.ExtruderMotor).
         self.extruder_stepper = None
         self.last_position = 0.
+        self.max_flow, self.max_flow_moves = 0., 0
         self.trapq = Trapq("extruder")
         gcode = self.printer.lookup_object("gcode")
         gcode.register_command("M104", self.cmd_M104)
@@ -969,6 +970,10 @@ class Extruder:
             raise self.printer.command_error(
                 "Extrude only move too long (%.3fmm vs %.3fmm)\n"
                 "See the 'max_extrude_only_distance' config option for details" % (axis_d, self.max_e_dist))
+
+    def set_max_flow(self, flow):
+        """The flow Valve Oil's Klipper holds printing moves to, which slows none here."""
+        self.max_flow = flow
 
     def cmd_M104(self, gcmd):
         self.printer.lookup_object("heaters").set_temperature(self.heater, gcmd.get_float("S", 0.))
