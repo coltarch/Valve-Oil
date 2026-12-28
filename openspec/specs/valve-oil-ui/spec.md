@@ -758,6 +758,11 @@ VO UI's Filaments page SHALL open on every printer, with or without a Box, and S
 #### Scenario: Migration report
 - **WHEN** VO UI opens after the install that migrated QIDI's filament files
 - **THEN** the Filaments page says how many filaments were imported and lists any clash or file it couldn't import, until the operator dismisses it
+- **AND** it names the install's backup only while that file is on the printer
+
+#### Scenario: Nothing to report from the migration
+- **WHEN** the install imported no filament, left none out, and found every saved slot's filament
+- **THEN** the Filaments page shows no migration report
 
 ### Requirement: Box slot materials come from the filament library by family
 VO UI's filament and spool tag dialogs SHALL offer the filament library's materials as families, and SHALL show the chosen family's types under it when it has more than one. Each support filament SHALL sit in the family it supports, and every nylon type in PA.

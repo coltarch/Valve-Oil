@@ -302,7 +302,6 @@
       "title": "来自 QIDI 耗材文件的你的耗材现已加入库中。",
       "imported_other": "已添加 {{count}} 个你的耗材。",
       "edited_other": "已保留你对库中耗材的 {{count}} 处更改。",
-      "nothing": "在 QIDI 耗材文件中未找到你的耗材。",
       "clashes": "与同名或同 ID 的 Valve Oil 耗材并存，保留为你的：",
       "skipped": "未导入：",
       "returned": "在 QIDI 文件丢失后恢复为 Valve Oil 的耗材：",

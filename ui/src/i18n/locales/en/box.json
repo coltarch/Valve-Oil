@@ -304,7 +304,6 @@
       "imported_other": "Added {{count}} filaments of yours.",
       "edited_one": "Kept {{count}} change you made to a listed filament.",
       "edited_other": "Kept {{count}} changes you made to listed filaments.",
-      "nothing": "Valve Oil found no filaments of yours in QIDI's filament files.",
       "clashes": "Kept as yours beside a Valve Oil filament with the same name or ID:",
       "skipped": "Not imported:",
       "returned": "Back as Valve Oil's after QIDI's files had lost them:",

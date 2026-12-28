@@ -304,7 +304,6 @@
       "imported_other": "Se añadieron {{count}} filamentos tuyos.",
       "edited_one": "Se conservó {{count}} cambio que hiciste en un filamento de la lista.",
       "edited_other": "Se conservaron {{count}} cambios que hiciste en filamentos de la lista.",
-      "nothing": "Valve Oil no encontró filamentos tuyos en los archivos de filamentos de QIDI.",
       "clashes": "Se conservan como tuyos junto a un filamento de Valve Oil con el mismo nombre o ID:",
       "skipped": "No importados:",
       "returned": "Vuelven como de Valve Oil porque faltaban en los archivos de QIDI:",
