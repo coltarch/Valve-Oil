@@ -331,7 +331,6 @@ pub fn chinese(source: &str) -> &str {
         "Load filament first" => "请先加载耗材",
         "Loaded" => "已加载",
         "Loading Valve Oil's status…" => "正在加载 Valve Oil 的状态…",
-        "Loading and unloading are unavailable while printing." => "打印期间无法加载和卸载。",
         "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting." => "加载和卸载需要工具头的耗材传感器，而 Klipper 未报告它。",
         "Loading filament" => "正在加载耗材",
         "Loading…" => "正在加载…",

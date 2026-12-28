@@ -621,7 +621,6 @@ pub fn text(language: Language, source: &str) -> &str {
             "Если с другой стороны катушки есть метка, переверните катушку перед повторной записью."
         }
         "Klipper reports no lights Valve Oil controls." => "Klipper не сообщает об источниках света, которыми может управлять Valve Oil.",
-        "Loading and unloading are unavailable while printing." => "Загрузка и выгрузка недоступны во время печати.",
         "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting." => {
             "Для загрузки и выгрузки нужен датчик филамента в печатающей головке, но Klipper не сообщает о нём."
         }
@@ -1386,7 +1385,6 @@ fn hungarian(source: &str) -> &str {
         "Gripping the external spool's filament" => "Külső szál befogása",
         "If the spool has a tag on the other side, flip it over before writing again." => "Ha a túloldalon is van címke, újraírás előtt fordítsd meg a tekercset.",
         "Klipper reports no lights Valve Oil controls." => "A Klipper nem jelez vezérelhető fényt.",
-        "Loading and unloading are unavailable while printing." => "Nyomtatás közben a betöltés és a visszahúzás nem érhető el.",
         "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting." => "Betöltéshez és visszahúzáshoz kell a fej szálérzékelője, de a Klipper nem látja.",
         "Measure the print’s area" => "Nyomtatási terület mérése",
         "New spool" => "Új tekercs",

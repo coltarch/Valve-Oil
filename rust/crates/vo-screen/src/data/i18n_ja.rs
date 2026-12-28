@@ -331,7 +331,6 @@ pub fn japanese(source: &str) -> &str {
         "Load filament first" => "先にフィラメントをロードしてください",
         "Loaded" => "ロード済み",
         "Loading Valve Oil's status…" => "Valve Oil の状態を読み込んでいます…",
-        "Loading and unloading are unavailable while printing." => "印刷中はロードとアンロードができません。",
         "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting." => "ロードとアンロードにはツールヘッドのフィラメントセンサーが必要ですが、Klipper から値が報告されていません。",
         "Loading filament" => "フィラメントをロード中",
         "Loading…" => "読み込み中…",

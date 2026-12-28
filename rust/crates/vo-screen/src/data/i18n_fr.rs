@@ -317,7 +317,6 @@ pub fn french(source: &str) -> &str {
         "Load filament first" => "Chargez d’abord du filament",
         "Loaded" => "Chargé",
         "Loading Valve Oil's status…" => "Chargement de l’état de Valve Oil…",
-        "Loading and unloading are unavailable while printing." => "Charger et décharger sont indisponibles pendant l’impression.",
         "Loading and unloading need the toolhead filament sensor, which Klipper isn’t reporting." => "Charger et décharger demandent le capteur de filament de la tête, que Klipper ne signale pas.",
         "Loading filament" => "Chargement du filament",
         "Loading…" => "Chargement…",
