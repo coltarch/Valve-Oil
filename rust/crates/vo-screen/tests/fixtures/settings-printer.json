@@ -16,7 +16,8 @@
     "vo_box_runout_continue",
     "vo_load_alert",
     "vo_finish_light",
-    "neopixel RGB"
+    "neopixel RGB",
+    "vo_pressure_curve"
   ],
   "identity": {
     "name": "",
@@ -84,6 +85,9 @@
           11
         ]
       }
+    },
+    "vo_pressure_curve": {
+      "supported": true
     }
   },
   "vo_screen": {

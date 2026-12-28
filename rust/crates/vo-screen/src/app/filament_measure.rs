@@ -27,6 +27,7 @@ impl App {
             // A command would wait for the measurement to end, since it holds Klipper's G-code queue.
             Act::Stop if filament_measure::running(&self.state) => {
                 view.stopping = true;
+                self.view.print.skipping = true;
                 let call = Call { method: "printer.vo_pressure_curve.stop", params: json!({}) };
                 self.request(call.method, call.params, Req::Action);
             }

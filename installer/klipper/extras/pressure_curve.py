@@ -40,6 +40,19 @@
 # off, as Valve Oil UI's "Use the print file's" does, holds until the print is
 # over. A pressure advance test prints with its own values, and a curve a
 # print file turned on itself goes off when the print is over.
+#
+# With the saved variable vo_measure_new_filaments on, a print measures what is
+# missing of each filament as it first loads it: the first one from print
+# start's filament prep (_VO_MEASURE_NEW_FILAMENT), and the others from their
+# first tool change (measure_new, called by vo_box_motion_print). Both run at
+# the chute right after the load, so the flush and wipe that follow every load
+# clean the nozzle. _VO_FIND_NEW_FILAMENTS, at the top of print start, marks
+# the print as one that measures, so one with QIDI's start G-code, a
+# power-loss resume, and a print after a Klipper restart never do. A print's
+# measurement never raises. The operator's skip or pause, a cancel, and
+# filament running out end it, and one that fails is saved in
+# vo_unmeasured_filaments and isn't tried again until the operator measures
+# the filament or removes its results.
 
 import json
 import logging
@@ -52,9 +65,17 @@ import sys
 import time
 
 from . import bulk_sensor
+from .vo_measure_z_offset import read_settings
 
 VARIABLE = "vo_pressure_curves"
 FLOW_VARIABLE = "vo_max_flows"
+FAILED_VARIABLE = "vo_unmeasured_filaments"
+SETTING = "vo_measure_new_filaments"
+TRUE_WORDS = ("1", "true", "yes", "on")
+# What is measured, in the order a print does it, and what each is called
+KINDS = {"advance": "pressure advance", "flow": "max flow"}
+LOWEST_TEMP, HIGHEST_TEMP = 170., 350.
+TOOLHEAD_SENSOR = "filament_switch_sensor filament_switch_sensor"
 EXTERNAL_SLOT = 16
 PERCENT = "\u2030"
 RUNNING = ("printing", "paused", "extracting")
@@ -82,8 +103,11 @@ MIN_FLOWS = 4
 FORCE_POWER = .8
 # X travel for each mm of filament, and the extruder's acceleration (mm/s2)
 CREEP = 1. / 31.4
+CREEP_ROOM = 5.  # mm of X, more than a flow's longest move creeps
 EXTRUDER_ACCEL = 300.
 PRIME = 80.
+# What a print purges of the filament before, at the hotter one's temperature
+PURGE, PURGE_SPEED = 100., 300.
 SETTLE_TIME, SETTLE_FLOW = 40., 1.5
 # What a wipe may let hang below the nozzle, in mm of filament
 WASTE = 85.
@@ -116,7 +140,8 @@ class NotMeasured(Exception):
 
 
 class Stopped(Exception):
-    """The operator stopped the calibration."""
+    """The operator stopped the calibration, or the print can't go on with
+    it."""
 
 
 def decode(data):
@@ -148,6 +173,11 @@ def is_flow(saved):
     """Whether a saved max flow holds one."""
     return isinstance(saved, dict) \
         and isinstance(saved.get("flow"), (int, float))
+
+
+def is_failure(saved):
+    """Whether a saved failure says what couldn't be measured."""
+    return isinstance(saved, dict) and isinstance(saved.get("kinds"), list)
 
 
 def usable(curve):
@@ -303,6 +333,11 @@ class PressureCurve:
         self.slowed_moves, self.slowed_at = 0, None
         self.unlimited = False  # this print isn't held to the max flow
         self.pending = False
+        self.new_slots = []  # with something this print would measure
+        self.temperatures = None  # the print file's, for each tool
+        self.measures = False  # the print ran Valve Oil's print start
+        self.tried = set()  # filaments this print has measured or tried to
+        self.epoch = None  # the abort counter, in a print's measurement
         self.gcode.register_command(
             "VO_PRESSURE_CURVE_CALIBRATE", self.cmd_CALIBRATE,
             desc="Measure the loaded filament's pressure curve at the waste"
@@ -319,6 +354,8 @@ class PressureCurve:
             desc="Hold this print to the loaded filament's max flow, or don't")
         self.gcode.register_command("_VO_PRESSURE_CURVE_FOLLOW",
                                     self.cmd_FOLLOW)
+        self.gcode.register_command("_VO_FIND_NEW_FILAMENTS", self.cmd_FIND)
+        self.gcode.register_command("_VO_MEASURE_NEW_FILAMENT", self.cmd_NEW)
         self.printer.lookup_object("webhooks").register_endpoint(
             "vo_pressure_curve/stop", self._handle_stop)
         self.printer.register_event_handler("klippy:ready", self._ready)
@@ -373,6 +410,8 @@ class PressureCurve:
                 "stage": self.stage,
                 "progress": round(self.progress, 3), "result": self.result,
                 "steps": self.steps,
+                # The slots whose filament the print that starts measures
+                "new_slots": self.new_slots,
                 # The flow prints are held to, whether this print isn't, and
                 # whether it slows this print
                 "limit": limit or None,
@@ -399,6 +438,9 @@ class PressureCurve:
 
     def flows(self):
         return self._saved(FLOW_VARIABLE, is_flow)
+
+    def _failures(self):
+        return self._saved(FAILED_VARIABLE, is_failure)
 
     def _filament_now(self, key, curve):
         """The ID now of the filament a saved curve is for, or None."""
@@ -486,7 +528,8 @@ class PressureCurve:
     def _print_over(self):
         # Runs as a print starts and when it's over or cancelled. A curve this
         # module turned on goes on, so nothing changes as the print starts.
-        self.unlimited = False
+        self.unlimited = self.measures = False
+        self.new_slots, self.temperatures, self.tried = [], None, set()
         if self.held or self._curve_in_use() is not self.applied:
             self.held, self.applied = False, None
             self.following = "print over"
@@ -593,7 +636,8 @@ class PressureCurve:
         filament = gcmd.get("FILAMENT")
         found = False
         for variable, saved in ((VARIABLE, self.curves()),
-                                (FLOW_VARIABLE, self.flows())):
+                                (FLOW_VARIABLE, self.flows()),
+                                (FAILED_VARIABLE, self._failures())):
             # The ID it was saved with, or the filament's ID now
             gone = [filament] if filament in saved else [
                 key for key, each in saved.items()
@@ -632,8 +676,22 @@ class PressureCurve:
     def _check(self):
         if self.stopping:
             raise Stopped()
+        if self.epoch is not None:
+            self._check_print()
         if self.recording is not None and self.recording.failed:
             raise NotMeasured("the load cell stopped answering")
+
+    def _cancelled(self):
+        # Klipper ends the scripts that ran at a cancel, not ones sent after
+        return self.epoch is not None and self.gcode.abort_epoch != self.epoch
+
+    def _check_print(self):
+        # The operator's pause waits for the G-code queue, which is held here
+        alert = self.printer.lookup_object("vo_load_alert", None)
+        if self._cancelled() or getattr(alert, "operator", 0):
+            raise Stopped()
+        if self._status(TOOLHEAD_SENSOR).get("filament_detected") is False:
+            raise Stopped("the filament ran out")
 
     def _script(self, *lines):
         self._check()
@@ -664,11 +722,12 @@ class PressureCurve:
 
     def _creep(self, moves):
         """G1 lines for (filament mm, extruder mm/s) moves, X going back and
-        forth around where it stands."""
+        forth on one side of the chute's position."""
         x, lines = self._x(), []
-        way = -1. if x > self.park else 1.
         for length, speed in moves:
-            x += way * length * CREEP
+            step = length * CREEP
+            x += self.side * (step if (x - self.park) * self.side < step
+                              else -step)
             lines.append("G1 X%.6f E%.6f F%.5f"
                          % (x, length, speed * CREEP * 60.))
         return lines
@@ -832,7 +891,18 @@ class PressureCurve:
         # The last recording stays, to look into a curve that came out wrong
         return os.path.join(folder, "last.jsonl")
 
-    def _run(self, temperature, measure):
+    def _purge(self, temperature):
+        """Push the filament before out while the nozzle is hot enough for
+        both."""
+        self.stage = "heating"
+        self._script("M104 S%g" % temperature)
+        heater = self._extruder().get_heater()
+        while heater.get_temp(self.reactor.monotonic())[0] < temperature - 3.:
+            self._pause(1.)
+        self._script("G1 E%g F%g" % (PURGE, PURGE_SPEED), "VO_WIPE_NOZZLE_DROP",
+                     "G90", "M83", "G1 X%.3f F6000" % self.park, "M400")
+
+    def _run(self, temperature, measure, purge):
         diameter = self._status("configfile")["settings"]["extruder"][
             "filament_diameter"]
         area = math.pi * (diameter / 2.) ** 2
@@ -843,6 +913,13 @@ class PressureCurve:
                      "M221 S100", "M106 S0", "OPTIMIZED_MOVE_TO_TRASH",
                      "_VO_KNOWN_FRAME", "M83", "M400")
         self.park = self._x()
+        # Which way X creeps from there. The Smart 5's chute is at the right
+        # end of its rear window, and the Q2's at the left end.
+        right = self.printer.lookup_object("gcode_macro _vo_printer"
+                                           ).variables["chute_window_max_x"]
+        self.side = 1. if self.park + CREEP_ROOM < float(right) else -1.
+        if purge:
+            self._purge(purge)
         self._heat(temperature)
         self._script("G1 E%g F240" % PRIME, "VO_WIPE_NOZZLE_DROP", "G90",
                      "M83", "G1 X%.3f F6000" % self.park, "M400")
@@ -860,87 +937,256 @@ class PressureCurve:
         return found or self._analyze(path)
 
     def cmd_CALIBRATE(self, gcmd):
-        curve, filament, saved = self._calibrate(
-            gcmd, "advance", "pressure advance", self._measure_curve)
-        self._keep(VARIABLE, self.curves(), filament, dict(
-            saved, highest=curve["highest"], flow=curve["flow"],
-            extra=curve["extra"], points=curve["points"]))
-        gcmd.respond_info(
-            "Pressure curve for %s saved, measured at %d C up to %g mm3/s."
-            % (saved["name"], saved["temp"], curve["highest"]))
-        self.cmd_FOLLOW(gcmd)
+        self._calibrate(gcmd, "advance")
 
     def cmd_MAX_FLOW(self, gcmd):
-        (flow, least), filament, saved = self._calibrate(
-            gcmd, "flow", "max flow", self._measure_flow)
-        self._keep(FLOW_VARIABLE, self.flows(), filament,
-                   dict(saved, flow=flow, least=least, steps=self.steps))
-        gcmd.respond_info("Max flow for %s saved, %s%g mm3/s at %d C."
-                          % (saved["name"], "at least " if least else "",
-                             flow, saved["temp"]))
+        self._calibrate(gcmd, "flow")
+
+    def _calibrate(self, gcmd, kind):
+        refusal = self._refusal()
+        if refusal is not None:
+            raise gcmd.error(refusal)
+        temperature = gcmd.get_float("TEMP", minval=LOWEST_TEMP,
+                                     maxval=HIGHEST_TEMP)
+        problem, _ = self._measure(kind, temperature)
+        if problem is not None:
+            raise gcmd.error(problem)
         self.cmd_FOLLOW(gcmd)
 
-    def _keep(self, variable, saved, filament, found):
+    def _keep(self, kind, filament, found):
+        """Save what was found, in place of what was known of the filament."""
+        variable, saved = ((FLOW_VARIABLE, self.flows()) if kind == "flow"
+                           else (VARIABLE, self.curves()))
         saved = {key: each for key, each in saved.items()
                  if self._filament_now(key, each) != filament}
         saved[filament] = found
         self._save(variable, saved)
-        self.progress = 1.
-        self.result = {"filament": filament, "kind": self.kind,
-                       "problem": None}
+        self._note_failure(kind, filament, None)
 
-    def _calibrate(self, gcmd, kind, what, measure):
-        """(what was found, filament ID, what to save with it)."""
-        refusal = self._refusal()
-        if refusal is not None:
-            raise gcmd.error(refusal)
-        temperature = gcmd.get_float("TEMP", minval=170., maxval=350.)
+    def _note_failure(self, kind, filament, name):
+        """Save under NAME that KIND couldn't be measured, or without one
+        that it was."""
+        failures = self._failures()
+        known = self._of(filament, failures)
+        kinds = [each for each in (known["kinds"] if known else ())
+                 if each != kind]
+        if name is None and known is None:
+            return
+        saved = {key: each for key, each in failures.items()
+                 if self._filament_now(key, each) != filament}
+        if name is not None:
+            kinds.append(kind)
+        if kinds:
+            saved[filament] = {"name": name or known["name"], "kinds": kinds}
+        self._save(FAILED_VARIABLE, saved)
+
+    def _measure(self, kind, temperature, purge=0.):
+        """Measure KIND of the loaded filament and save it. (why it wasn't
+        measured or None, whether it was stopped rather than failed)."""
+        what, printing = KINDS[kind], self.epoch is not None
         filament, name = self.loaded()
         now = self.reactor.monotonic()
         limits = self.printer.lookup_object("toolhead").get_status(now)
         advance = self._status("extruder")["pressure_advance"]
+        target = self._extruder().get_heater().get_temp(now)[1]
         self.limits = (
             "SET_VELOCITY_LIMIT ACCEL=%.3f MINIMUM_CRUISE_RATIO=%.3f"
             % (limits["max_accel"], limits["minimum_cruise_ratio"]))
         self.running, self.stopping, self.kind = True, False, kind
         self.progress, self.result, self.waste = 0., None, 0.
         self.steps = []
-        problem = None
+        problem, stopped = None, False
         self.gcode.run_script_from_command(
             "SAVE_GCODE_STATE NAME=vo_pressure_curve")
         try:
-            found = self._run(temperature, measure)
-        except Stopped:
-            problem = "The measurement was stopped"
+            found = self._run(temperature, self._measure_flow if kind == "flow"
+                              else self._measure_curve, purge)
+        except Stopped as reason:
+            problem, stopped = "The measurement was stopped", True
+            if str(reason):
+                problem += ", because %s" % (reason,)
         except NotMeasured as error:
             problem = "The %s wasn't measured, because %s" % (what, error)
         except (self.printer.command_error, OSError) as error:
             problem = "The %s wasn't measured. %s" % (what, error)
         finally:
             self._end()
-            self._finish(advance)
+            self._finish(advance, target if printing else 0.)
             self.running, self.stage = False, ""
             self.following = "print over"
+        self.result = {"filament": filament, "kind": kind, "problem": problem}
         if problem is not None:
-            self.result = {"filament": filament, "kind": kind,
-                           "problem": problem}
-            raise gcmd.error(problem)
-        return found, filament, {"name": name, "temp": round(temperature),
-                                 "at": int(time.time())}
+            return problem, stopped
+        saved = {"name": name, "temp": round(temperature),
+                 "at": int(time.time())}
+        if kind == "flow":
+            flow, least = found
+            saved.update(flow=flow, least=least, steps=self.steps)
+            said = "Max flow for %s saved, %s%g mm3/s at %d C." % (
+                name, "at least " if least else "", flow, saved["temp"])
+        else:
+            saved.update((key, found[key]) for key in (
+                "highest", "flow", "extra", "points"))
+            said = ("Pressure curve for %s saved, measured at %d C up to %g"
+                    " mm3/s." % (name, saved["temp"], found["highest"]))
+        self._keep(kind, filament, saved)
+        self.progress = 1.
+        self.gcode.respond_info(said)
+        return None, False
 
-    def _finish(self, advance):
-        """Put back what the calibration changed, however it ended."""
+    def _finish(self, advance, target):
+        """Put back what the calibration changed, however it ended. A print's
+        ends at the chute, where the load before it did."""
         if self.printer.is_shutdown():
             return
         self.stage = "finishing"
-        for lines in (("M104 S0",), (self.limits,),
-                      ("SET_PRESSURE_ADVANCE ADVANCE=%.6f" % advance,),
-                      ("VO_WIPE_NOZZLE_DROP", "_VO_PARK_CLEAR_OF_CHUTE"),
+        wipe = ["VO_WIPE_NOZZLE_DROP"]
+        if self.epoch is None:
+            wipe.append("_VO_PARK_CLEAR_OF_CHUTE")
+        elif self._cancelled():
+            target = 0.
+        for lines in (("M104 S%g" % target,), (self.limits,),
+                      ("SET_PRESSURE_ADVANCE ADVANCE=%.6f" % advance,), wipe,
                       ("RESTORE_GCODE_STATE NAME=vo_pressure_curve",)):
             try:
                 self.gcode.run_script_from_command("\n".join(lines))
             except self.printer.command_error:
                 logging.exception("vo_pressure_curve: %s failed", lines[0])
+
+    # ----------------------------------------------- a print's new filaments
+    def _missing(self, filament):
+        """What a print would measure of FILAMENT, an ID."""
+        library = self.printer.lookup_object("vo_filament_library", None)
+        found = library.by_id(filament) if library is not None else None
+        # One Generic entry stands for spools of many brands
+        if found is None or filament in self.tried \
+                or found["entry"].get("filament_vendor") == "Generic":
+            return []
+        failed = self._of(filament, self._failures())
+        saved = {"advance": self.curves(), "flow": self.flows()}
+        return [kind for kind in KINDS
+                if self._of(filament, saved[kind]) is None
+                and not (failed and kind in failed["kinds"])]
+
+    def _measuring_on(self):
+        return self.load_cell is not None and str(self._variables().get(
+            SETTING)).strip().lower() in TRUE_WORDS
+
+    def _find_new(self):
+        variables, new = self._variables(), []
+        if self._measuring_on() and self._testing() is None:
+            for slot in range(EXTERNAL_SLOT + 1):
+                filament = variables.get("filament_slot%d" % slot)
+                if isinstance(filament, str) and self._missing(filament):
+                    new.append(slot)
+        self.new_slots = new
+
+    def cmd_FIND(self, gcmd):
+        self.measures = self._in_print()
+        self._find_new()
+
+    def _file_temperatures(self):
+        """The print file's nozzle temperature and highest one, by tool."""
+        if self.temperatures is None:
+            names = "nozzle_temperature", "nozzle_temperature_range_high"
+            handle = getattr(self.printer.lookup_object("virtual_sdcard", None),
+                             "current_file", None)
+            try:
+                found = read_settings(handle.fileno(), names)
+            except (AttributeError, OSError, ValueError):
+                logging.exception("vo_pressure_curve: the print file's"
+                                  " temperatures couldn't be read")
+                found = {}
+            self.temperatures = []
+            for name in names:
+                values = re.findall(r"[\d.]+", found.get(name, ""))
+                try:
+                    self.temperatures.append([float(each) for each in values])
+                except ValueError:
+                    self.temperatures.append([])
+        return self.temperatures
+
+    def cmd_NEW(self, gcmd):
+        tool = gcmd.get_int("T", minval=0)
+        filament = self.loaded()
+        if self.measures and self._measuring_on() and filament is not None \
+                and self._testing() is None and self._missing(filament[0]):
+            self.gcode.run_script_from_command(
+                "_VO_START_STAGE STAGE=measure_filament")
+            self.measure_new(tool, usual=gcmd.get_float("TEMP", 0.))
+
+    def measure_new(self, tool, previous=None, usual=0.):
+        """Measure what is missing of the filament a print just loaded for
+        TOOL, after PREVIOUS. Only a shutdown raises."""
+        filament = self.loaded()
+        if not self.measures or not self._measuring_on() or filament is None \
+                or not self._in_print() or self._testing() is not None \
+                or not self._status(TOOLHEAD_SENSOR).get("filament_detected"):
+            return
+        kinds = self._missing(filament[0])
+        if not kinds:
+            return
+
+        def of(values, each):
+            return values[each] if each is not None and each < len(values) \
+                else 0.
+        temps, highs = self._file_temperatures()
+        temperature = of(temps, tool) or usual \
+            or self._usual_temp(filament[0]) or 0.
+        if not LOWEST_TEMP <= temperature <= HIGHEST_TEMP:
+            logging.info("vo_pressure_curve: no temperature to measure %s at",
+                         filament[1])
+            return
+        heater = self._extruder().get_heater()
+        purge = min(heater.max_temp, max(
+            temperature, of(highs, tool), of(highs, previous),
+            heater.get_temp(self.reactor.monotonic())[1]))
+        self.tried.add(filament[0])
+        self.gcode.respond_info(
+            "Measuring the %s of %s before the print goes on, since this"
+            " printer hasn't yet." % (
+                " and ".join(KINDS[kind] for kind in kinds), filament[1]))
+        self.epoch = self.gcode.abort_epoch
+        try:
+            self._measure_each(kinds, filament, temperature, purge)
+        except Exception:
+            # What it left is put back by then, and the print goes on
+            if self.printer.is_shutdown():
+                raise
+            logging.exception("vo_pressure_curve: measuring for the print"
+                              " failed")
+        finally:
+            self.epoch = None
+        try:
+            self._find_new()
+            if not self.held:
+                self.cmd_FOLLOW(self.gcode.create_gcode_command(
+                    "_VO_PRESSURE_CURVE_FOLLOW", "_VO_PRESSURE_CURVE_FOLLOW",
+                    {}))
+            self._hold_to_limit()
+        except Exception:
+            logging.exception("vo_pressure_curve: using what was measured"
+                              " failed")
+
+    def _measure_each(self, kinds, filament, temperature, purge):
+        for kind in kinds:
+            problem, stopped = self._measure(kind, temperature, purge)
+            if self.printer.is_shutdown():
+                raise self.printer.command_error(
+                    problem or "Klipper shut down")
+            if self._cancelled():
+                return
+            if problem is not None:
+                self.gcode.respond_info(
+                    "%s. The print goes on with the print file's values."
+                    % (problem.rstrip("."),))
+                if not stopped:
+                    self._note_failure(kind, *filament)
+            # Also a stop that came once this one was measured
+            if stopped or self.stopping:
+                return
+            # The filament before is out of the nozzle now
+            purge = 0.
 
 
 def load_config(config):
