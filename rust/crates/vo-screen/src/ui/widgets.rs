@@ -352,6 +352,19 @@ pub fn pill<A: Clone + PartialEq>(ui: &mut Ui<A>, x: f32, y: f32, s: &str, tone:
     w
 }
 
+/// The width `.chip-xs` takes for `s`: 5 px each side of 11 px text.
+pub fn chip_width<A: Clone + PartialEq>(ui: &Ui<A>, s: &str) -> f32 {
+    ui.measure(s, &TextStyle::new(11.0, SEMIBOLD)) + 10.0
+}
+
+/// `.chip-xs`, a small tag beside a name, with its middle at `mid`.
+pub fn chip<A: Clone + PartialEq>(ui: &mut Ui<A>, x: f32, mid: f32, s: &str) {
+    let t = ui.theme;
+    let r = Rect::new(x, mid - 8.0, chip_width(ui, s), 16.0);
+    ui.push(Step::Box { r, radius: 4.0, fill: t.inset, ring: Some(Ring::inset(t.line, 1.0)) });
+    text(ui, x + 5.0, mid - lh(11.0) / 2.0, lh(11.0), s, TextStyle::new(11.0, SEMIBOLD), t.ink_2);
+}
+
 /// `.rail-item`: an icon over its name, in the accent on its tint when it's the screen shown.
 pub fn rail_item<A: Clone + PartialEq>(ui: &mut Ui<A>, r: Rect, icon: Icon, name: &str, on: bool, action: A) {
     let t = ui.theme;
