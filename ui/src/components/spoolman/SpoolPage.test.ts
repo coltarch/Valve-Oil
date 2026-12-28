@@ -471,3 +471,18 @@ it.each([
   // The filaments show the colors of the spools the printer keeps.
   expect(p.requests.some((r) => r.path === '/v1/color')).toBe(place === 'library' && !spools)
 })
+
+it("clears what the printer measured of the spool's filament after asking, and leaves the spool", async () => {
+  const p = await start(FULL, { slot0: 2 })
+  const { printer } = await import('../../state/printer')
+  const measured = (flows: unknown[]) => act(() => printer.set((s) => ({ ...s, status: { ...s.status, vo_pressure_curve: { supported: true, curves: [], flows } } })))
+  await p.show('page')
+  measured([{ id: 'QFB02', key: 'QFB02', name: 'Fennec PETG Pro', flow: 12 }])
+  expect(button(document.body, 'Clear')).toBeUndefined()
+  measured([{ id: 'QFA01', key: 'QFA01', name: 'QIDI PLA Basic', flow: 8 }])
+  await click(button(document.body, 'Clear')!)
+  expect(p.scripts).toEqual([])
+  await click([...document.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Clear').at(-1)!)
+  expect(p.scripts).toEqual(['VO_PRESSURE_CURVE_REMOVE FILAMENT=QFA01'])
+  expect(p.requests.some((r) => r.method === 'DELETE')).toBe(false)
+})

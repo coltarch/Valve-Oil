@@ -23,6 +23,7 @@ use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
+use crate::screens::filament_measure;
 use crate::screens::frame::{content, RAIL};
 use crate::screens::measure_charts::facts;
 use crate::screens::{scroll, settings, Action};
@@ -132,6 +133,9 @@ pub enum SpoolAct {
     /// Ask before deleting this spool.
     Delete(u64),
     DeleteAnswer(bool),
+    /// Ask before clearing what this printer measured of this filament of the library's.
+    Clear(String),
+    ClearAnswer(bool),
 }
 
 impl From<SpoolAct> for Action {
@@ -206,7 +210,7 @@ impl SpoolPage {
             || self.picker.is_some()
             || self.ask.is_some()
             || self.weight.is_some()
-            || self.own.as_ref().is_some_and(|own| own.delete.is_some())
+            || self.own.as_ref().is_some_and(|own| own.delete.is_some() || own.clear.is_some())
     }
 
     /// The place this page was opened for still keeps the spools.
@@ -247,6 +251,7 @@ impl SpoolPage {
         self.ask = None;
         if let Some(own) = &mut self.own {
             own.delete = None;
+            own.clear = None;
         }
     }
 }
@@ -526,6 +531,17 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
         SpoolAct::DeleteAnswer(go) => {
             if let Some(id) = p.own.as_mut().and_then(|own| own.delete.take()).filter(|_| go) {
                 return vec![Effect::DeleteSpool(id)];
+            }
+        }
+        SpoolAct::Clear(id) => {
+            if let Some(own) = p.own.as_mut().filter(|_| filament_measure::removal(s, &id).is_some()) {
+                own.clear = Some(id);
+            }
+        }
+        SpoolAct::ClearAnswer(go) => {
+            let id = p.own.as_mut().and_then(|own| own.clear.take()).filter(|_| go);
+            if let Some(call) = id.and_then(|id| filament_measure::removal(s, &id)) {
+                return vec![Effect::Send(call)];
             }
         }
         SpoolAct::WeighKey(key) => {
@@ -1186,6 +1202,9 @@ pub fn over(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     }
     if let Some(id) = p.own.as_ref().and_then(|own| own.delete) {
         library::ask_delete(ui, s, id);
+    }
+    if p.own.as_ref().is_some_and(|own| own.clear.is_some()) {
+        library::ask_clear(ui, s, p);
     }
     if let Some((_, left)) = &p.ask {
         if let Some(check) = left.first() {

@@ -158,12 +158,25 @@ pub fn blocked(s: &State) -> Option<&'static str> {
     None
 }
 
-/// The command an answered question sends.
-pub fn call(s: &State, view: &MeasureView, ask: Ask) -> Option<Call> {
+/// The command that clears what was measured of the filament with this ID in the library, once there is something and
+/// nothing prints, runs, or measures.
+pub fn removal(s: &State, id: &str) -> Option<Call> {
     if blocked(s).is_some() || running(s) {
         return None;
     }
+    let key = measured::key(&s.printer, id)?;
+    Some(Call::gcode(format!("VO_PRESSURE_CURVE_REMOVE FILAMENT={key}")))
+}
+
+/// The command an answered question sends.
+pub fn call(s: &State, view: &MeasureView, ask: Ask) -> Option<Call> {
     let filament = loaded(s)?;
+    if ask == Ask::Remove {
+        return removal(s, &filament.id);
+    }
+    if blocked(s).is_some() || running(s) {
+        return None;
+    }
     let script = match ask {
         Ask::Measure(kind) if supported(s) => {
             let command = match kind {
@@ -172,8 +185,7 @@ pub fn call(s: &State, view: &MeasureView, ask: Ask) -> Option<Call> {
             };
             format!("{command} TEMP={}", temp(s, view, &filament))
         }
-        Ask::Measure(_) => return None,
-        Ask::Remove => format!("VO_PRESSURE_CURVE_REMOVE FILAMENT={}", filament.key?),
+        _ => return None,
     };
     Some(Call::gcode(script))
 }

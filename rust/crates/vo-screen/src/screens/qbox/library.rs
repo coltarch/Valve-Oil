@@ -4,6 +4,7 @@
 
 use super::parts::{pill, pill_width};
 use super::spool::{self, grams_ink, SpoolAct, SpoolPage};
+use crate::data::measured;
 use crate::data::qbox::slot_label;
 use crate::data::spool_library::{count, used};
 use crate::data::spoolman::Spool;
@@ -13,7 +14,7 @@ use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::content;
 use crate::screens::measure_charts::{facts, pills};
-use crate::screens::{settings, Action};
+use crate::screens::{filament_measure, settings, Action};
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, REGULAR, SEMIBOLD};
@@ -27,6 +28,8 @@ pub struct Own {
     pub opened: Option<u64>,
     /// The spool Delete asks about.
     pub delete: Option<u64>,
+    /// The filament whose measurements Clear asks about.
+    pub clear: Option<String>,
     /// The keypad's weight is on its way. It stays open until the library has it.
     pub saving: bool,
 }
@@ -34,6 +37,7 @@ pub struct Own {
 const GAP: f32 = 12.0;
 const HEAD_H: f32 = 104.0;
 const ROW_H: f32 = 68.0;
+const SHORT_ROW_H: f32 = 60.0;
 const BUTTON_H: f32 = 56.0;
 
 /// The page's spool, None when nothing has been counted for its slot, or why it can't be shown.
@@ -57,12 +61,29 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
     let waiting = s.library.waiting.is_some();
     let (head, rest) = content().split_top(HEAD_H, GAP);
     header(ui, s, p, head, spool);
-    if let Some(sp) = spool {
-        let (rows, _) = rest.split_top(2.0 * ROW_H, 0.0);
-        widgets::card(ui, rows);
-        let (first, second) = rows.split_top(ROW_H, 0.0);
+    let clear = filament(s, p, spool).0.filter(|id| filament_measure::removal(s, id).is_some());
+    // The third row leaves the buttons their room on the Q2's shorter screen.
+    let row_h = if clear.is_some() { SHORT_ROW_H } else { ROW_H };
+    let n = if spool.is_some() { 2 } else { 0 } + usize::from(clear.is_some());
+    if n > 0 {
+        widgets::card(ui, rest.split_top(n as f32 * row_h, 0.0).0);
+    }
+    let mut rows = (0..n).map(|i| Rect::new(rest.x, rest.y + i as f32 * row_h, rest.w, row_h));
+    if let (Some(sp), Some(first), Some(second)) = (spool, spool.and(rows.next()), spool.and(rows.next())) {
         weight(ui, s, first, "Starting weight", sp.initial_weight, SpoolAct::WeighStart(sp.id));
         weight(ui, s, second, "Left", sp.remaining_weight, SpoolAct::Weigh(sp.id));
+    }
+    if let (Some(id), Some(r)) = (clear, rows.next()) {
+        let name = match (measured::advance(&s.printer, &id).is_some(), measured::max_flow(&s.printer, &id).is_some()) {
+            (true, true) => "PA curve and max flow",
+            (true, false) => "PA curve",
+            _ => "Max flow",
+        };
+        let inner = settings::row(ui, r, name, None, n == 1);
+        let label = Label::new(ui.tr("Clear"), 17.0);
+        let w = label.width(ui).max(96.0);
+        let button = Rect::new(inner.right() - w, inner.center_y() - 22.0, w, 44.0);
+        widgets::button(ui, button, ButtonKind::Plain, label, SpoolAct::Clear(id).into(), true);
     }
     let mut buttons = Vec::new();
     // Both go through Klipper.
@@ -84,6 +105,17 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         let r = Rect::new(row.x + i as f32 * (w + GAP), row.y, w, row.h);
         widgets::button(ui, r, kind, Label::new(ui.tr(name), 17.0).icon(icon, 19.0), act.into(), !waiting);
     }
+}
+
+/// The page's filament, by its ID in the filament library and its name: the spool's, or the slot's while nothing is
+/// counted.
+fn filament(s: &State, p: &SpoolPage, spool: Option<&Spool>) -> (Option<String>, Option<String>) {
+    if let Some(sp) = spool {
+        return (sp.filament_id.clone(), Some(sp.name.clone()));
+    }
+    let b = crate::data::box_model::derive(s);
+    let Some(slot) = p.slot.and_then(|slot| b.slot(slot)) else { return (None, None) };
+    (slot.filament_id.clone(), crate::data::box_model::filament_name(slot, s.language()))
 }
 
 /// The spool, or the slot's filament while nothing is counted, with the count at the right.
@@ -173,6 +205,17 @@ fn unavailable(ui: &mut Ui<Action>, s: &State, why: Option<&str>) {
         let label = Label::new(ui.tr("Try again"), 17.0).icon(Icon::RefreshCw, 18.0);
         widgets::button(ui, r, ButtonKind::Plain, label, SpoolAct::Refresh.into(), true);
     }
+}
+
+/// Clear's question. The measurements are the filament's, so every spool of it loses them.
+pub fn ask_clear(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
+    let name = filament(s, p, spool_of(s, p).ok().flatten()).1.unwrap_or_default();
+    let question = ui.tr("Clear the measurements?");
+    let body = ui.tr("Prints with {name} go by the print file until you measure it again.").replace("{name}", &name);
+    let (keep, act) = (Label::new(ui.tr("Cancel"), 17.0), Label::new(ui.tr("Clear"), 17.0));
+    let (on_keep, on_act) = (SpoolAct::ClearAnswer(false).into(), SpoolAct::ClearAnswer(true).into());
+    let screen = crate::screens::frame::screen();
+    widgets::confirm_body(ui, screen, question, &body, keep, (act, ButtonKind::Danger), on_keep, on_act);
 }
 
 /// Delete's question, with the spool's name under it.

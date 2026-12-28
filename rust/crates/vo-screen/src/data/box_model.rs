@@ -99,6 +99,10 @@ pub struct BoxModel {
     /// (`canTimeHeat`).
     pub can_time_heat: bool,
     pub can_cut: bool,
+    pub can_jog: bool,
+    /// Valve Oil's slot jog runs: no print printing and nothing in the Box moving. A paused print or a failed Box step
+    /// waits.
+    pub jog_free: bool,
     /// `VO_BOX_RFID_WRITE` with QIDI's controller and its filament database (`canWriteTag`).
     pub can_write_tag: bool,
     /// `VO_BOX_RFID_BLANK_TAG` with QIDI's controller and its filament database: a blank spool tag can be answered.
@@ -762,6 +766,7 @@ pub fn derive(s: &State) -> BoxModel {
         && stranded;
     let external_at_toolhead = toolhead_filament == Some(true) && hub.is_some_and(|h| h != 0.0) && out_of_print(p);
     let flow_paused = t.as_ref().is_some_and(|t| t.paused);
+    let jog_free = ready && print_state != "printing" && !motion_busy && (t.is_none() || flow_paused);
     let last = if flow_paused { error_text(p, &s.console) } else { None };
     let warns = warnings(p.get("multi_color_controller", "box_warning_info"));
     let mut problems: Vec<String> = last.into_iter().collect();
@@ -835,6 +840,8 @@ pub fn derive(s: &State) -> BoxModel {
         can_cold: has("VO_CUT_FILAMENT"),
         can_time_heat: p.has("vo_box_heat") && has("BOX_START_DRYING"),
         can_cut: has("VO_CUT_FILAMENT"),
+        can_jog: has("VO_BOX_SLOT_JOG"),
+        jog_free,
         can_write_tag: has("VO_BOX_RFID_WRITE") && has_controller && database_ok,
         can_answer_blank_tag: has("VO_BOX_RFID_BLANK_TAG") && has_controller && database_ok,
         from_tag,
@@ -1020,6 +1027,8 @@ pub struct SlotActions {
     pub edit: bool,
     pub write_tag: bool,
     pub cut: bool,
+    /// Move the slot's filament by hand.
+    pub jog: bool,
     /// The slot is marked Tangled, and `VO_BOX_TANGLE_CLEAR` clears the mark.
     pub clear_tangled: bool,
     /// The slot's Box is left out until it has the Valve Oil Box firmware, so it only unloads and ejects.
@@ -1048,6 +1057,7 @@ pub fn slot_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         edit: false,
         write_tag: false,
         cut: false,
+        jog: false,
         ..a
     }
 }
@@ -1094,6 +1104,7 @@ pub fn fitting_actions(b: &BoxModel, slot: &Slot) -> SlotActions {
         // A spool on an empty slot's rollers can be tagged before its filament is fed.
         write_tag: b.can_write_tag && is_box && !b.busy && !left_out,
         cut: b.can_cut && !b.mapping_locked,
+        jog: b.can_jog && is_box && b.jog_free,
         clear_tangled: tangled && b.ready,
         left_out,
         hint: b.stranded_recovery.then(|| stranded_hint(b, slot, crate::data::i18n::Language::English)),
@@ -1577,6 +1588,11 @@ pub mod cmd {
 
     pub fn stop() -> String {
         "FLOW_STOP".into()
+    }
+
+    /// Moves a slot's filament by `mm`, toward the toolhead, or back toward the spool when negative.
+    pub fn jog(slot: usize, mm: i32) -> String {
+        format!("VO_BOX_SLOT_JOG SLOT={slot} DISTANCE={mm}")
     }
 
     /// Clears a slot's Tangled mark.

@@ -33,7 +33,7 @@
   "heater_generic heater_box2": {"temperature": 24.6, "target": 0, "power": 0},
   "vo_spool_library": {"place": "library", "loaded_slot": "slot1", "spools": {"slot1": 17, "slot2": 12}, "needs_spool": [], "auto_create": false, "starting_weight": 0}
  },
- "commands": ["VO_CUT_FILAMENT", "BOX_START_DRYING", "BOX_STOP_DRYING"],
+ "commands": ["VO_CUT_FILAMENT","VO_BOX_SLOT_JOG", "BOX_START_DRYING", "BOX_STOP_DRYING"],
  "filament_database": {
   "QIDI PLA Basic": {"filament_id": "QFA01", "type": "PLA", "filament_vendor": "QIDI"},
   "QIDI PLA Matte": {"filament_id": "QFA02", "type": "PLA", "filament_vendor": "QIDI"},
