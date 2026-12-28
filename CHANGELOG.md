@@ -18,6 +18,7 @@
 - `VO_SPOOLMAN_SLOT` is now `VO_SPOOL_LIBRARY`. The old name still works.
 - A spool deleted in Spoolman now leaves the slot it was in, and its tags.
 - An open Valve Oil UI page no longer floods the printer with requests while Valve Oil's status service isn't answering. Before, it asked for the clock again as soon as each try failed.
+- Homing and filament changes are a little quicker, by an estimated 0.8 seconds a QIDI Box filament change and 0.4 seconds a Home All. Klipper now goes on as soon as the toolhead's moves end. Before, each wait for them could last up to 0.1 seconds longer.
 
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
