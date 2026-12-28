@@ -1,5 +1,8 @@
 # Changelog
 
+## 26.12.27.2
+- The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
+
 ## 26.12.27.1
 - On the QIDI Q2 and Q2C, a QIDI Box slot that was loaded when the printer or Klipper restarted can be unloaded and ejected again. Before, it stopped with `Box slot 1C not moved because it is geared to the extruder`. The next print from that slot is also fed whenever the buffer asks again, and a tangled spool pauses it.
 - The QIDI Box's spool tag read at startup now begins at the same time on every printer, after the rest of the startup is done. Before, it began first on the Q2 and Q2C, and held back the rest until it finished. `INIT_RFID_READ` in the console now does nothing. To read one slot, use `READ_RFID SLOT=<n>`, where 1A is 0.
