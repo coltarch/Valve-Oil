@@ -15,7 +15,9 @@ UID, TAG = "60F20C3B", "1a2b3c4d"
 # The last release that wrote each version of the file, the fixture its lookup is in, and the SHA-256 of the whole file
 # it wrote over STOCK.
 RELEASED = {
-    "26.12.26.1": ("moonraker_spoolman_26_12_23_1_lookup.py",
+    "26.12.27.1": ("moonraker_spoolman_26_12_27_1_lookup.py",
+                   "dfb3021256d753a5b0e8b8d441a4fc6611bdc74627777f1c1e1a1ab00e0c1181"),
+    "26.12.26.2": ("moonraker_spoolman_26_12_26_2_lookup.py",
                    "a19f2e194d548564e5342b8a14ef649211f6df43bfbd40ad9a1d25ab7d951ad4"),
     "26.12.22.4": ("moonraker_spoolman_26_12_21_1_lookup.py",
                    "f4c6303eb12d945d41504ab86b1abde565427c970f8148d5fc5c72cb978ed659"),
@@ -49,8 +51,9 @@ def released_files(stock):
         if release == "26.12.06.1":
             lookup = lookup.replace(', "openspool"):', "):", 1)
         text = stock.replace(find, lookup + find, 1)
+        remote = moonraker_spoolman.LOCATIONS_REMOTE if release == "26.12.27.1" else moonraker_spoolman.SCAN_REMOTE
         files[release] = with_blocks(text, moonraker_spoolman.RELEASED_BLOCKS + (
-            (moonraker_spoolman.REMOTE_STOCK, moonraker_spoolman.SCAN_REMOTE),))
+            (moonraker_spoolman.REMOTE_STOCK, remote),))
         assert sha256(files[release]) == written, f"{release} wrote another file"
     return files
 
@@ -154,6 +157,8 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
             moonraker_spoolman.patch_spoolman(first_lookup.replace("0 <= slot <= 16", "0 <= slot < 16", 1))
         with self.assertRaises(moonraker_spoolman.MoonrakerSpoolmanError):
             moonraker_spoolman.patch_spoolman(patched.replace("_vo_scan", "_custom_scan", 1))
+        with self.assertRaises(moonraker_spoolman.MoonrakerSpoolmanError):
+            moonraker_spoolman.patch_spoolman(patched.replace("_vo_locate", "_custom_locate", 1))
         crlf = STOCK.replace("\n", "\r\n")
         self.assertEqual(moonraker_spoolman.patch_spoolman(crlf), patched.replace("\n", "\r\n"))
         partial = STOCK.replace("\n".join(moonraker_spoolman.PING_STOCK), "\n".join(moonraker_spoolman.PING_PATCHED))
@@ -161,8 +166,9 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
             moonraker_spoolman.patch_spoolman(partial)
 
     def test_an_install_written_by_a_recent_release_upgrades_to_this_generation(self):
-        """Releases 26.12.23.1 through 26.12.26.1 wrote a scan that names Klipper's module for Spoolman and doesn't
-        tell it of a deleted spool, 26.12.21.1 through 26.12.22.4 one that doesn't name Snapmaker tags, 26.12.19.1 and
+        """Release 26.12.27.1 wrote a scan that names Klipper's module for Spoolman and doesn't tell it of a deleted
+        spool, 26.12.23.1 through 26.12.26.2 one without spool locations too, 26.12.21.1 through 26.12.22.4 one that
+        doesn't name Snapmaker tags, 26.12.19.1 and
         26.12.20.1 wrote a lookup that let a failed spool-list check pass, 26.12.17.2 and 26.12.18.1 wrote one
         without card_uids, releases back to 26.12.14.1 wrote one that also refused slot 16, and 26.12.06.1 wrote
         that one without OpenSpool tags. The whole file each release wrote is recognized and upgraded, not refused."""
@@ -178,7 +184,7 @@ class MoonrakerSpoolmanTests(unittest.TestCase):
         """An update refuses a file an earlier release wrote once the patch no longer recognizes it."""
         self.assertEqual(
             sha256(moonraker_spoolman.patch_spoolman(STOCK)),
-            "b298b82ed17bd75c644e8366c514dee92723de1b753ea5c003d86dc6d45998e5",
+            "0a7c2c3357be8eb1a5d9bc642921e8a9a4fd7488ee2067c9164845d1bcf67bab",
             "The patch writes a different file. If a release wrote the one it replaces, add that one to GENERATIONS in "
             "moonraker_spoolman.py and to RELEASED here, then update this hash and SPOOLMAN_SHA256 in "
             "vo_moonraker_fixes.py.")
@@ -360,3 +366,111 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LocationTests(unittest.IsolatedAsyncioTestCase):
+    """The locations of the slots' spools, against a Spoolman holding each spool's location."""
+
+    async def asyncSetUp(self):
+        self.server = Server(asyncio.get_running_loop(), None)
+        self.slots, self.on, self.name = {"slot0": 12, "slot5": 14, "slot16": 9}, True, " Garage "
+        self.locations = {12: "Shelf", 14: None, 9: None, 30: "Dry box"}
+        self.kept, self.failing, self.patches = {}, set(), []
+        setattr(self.server.klippy_apis, "query_objects", self.query)
+        setattr(self.server.http_client, "request", self.request)
+        config = types.SimpleNamespace(get_server=lambda: self.server, get=lambda name: "https://spoolman.example",
+                                       getint=lambda name, default=None, minval=None: default)
+        self.manager = MoonrakerSpoolmanTests.component.SpoolManager(config)
+        self.manager.ws_connected = True
+        self.manager.database = self
+
+    async def query(self, objects, default):
+        return {"vo_spool_library": {"spools": dict(self.slots), "locations": self.on}}
+
+    async def get_item(self, namespace, key, default):
+        return self.name if namespace == "fluidd" else json.loads(json.dumps(self.kept.get(key, default)))
+
+    async def insert_item(self, namespace, key, value):
+        self.kept[key] = value
+
+    async def request(self, method, url, body, **kwargs):
+        spool = int(url.rsplit("/", 1)[1])
+        if spool not in self.locations or spool in self.failing:
+            return Response(503 if spool in self.failing else 404)
+        if method == "PATCH":
+            self.patches.append((spool, body["location"]))
+            self.locations[spool] = body["location"]
+        return Response(body={"id": spool, "location": self.locations[spool]})
+
+    async def sync(self, **slots):
+        for slot, spool in slots.items():
+            self.slots.pop(slot, None)
+            if spool:
+                self.slots[slot] = spool
+        self.patches = []
+        self.server.remote_methods["vo_spoolman_locations"]()
+        await asyncio.gather(*self.manager._vo_slot_tasks)
+        return self.patches
+
+    async def test_a_spool_has_its_slot_as_location_and_gets_its_own_back(self):
+        await self.sync()
+        placed = {12: "Garage \u00b7 1A", 14: "Garage \u00b7 2B", 9: "Garage \u00b7 External spool", 30: "Dry box"}
+        self.assertEqual(self.locations, placed)
+        self.assertEqual(await self.sync(), [], "nothing changed")
+        await self.sync(slot0=30, slot3=12)
+        self.assertEqual((self.locations[30], self.locations[12]), ("Garage \u00b7 1A", "Garage \u00b7 1D"))
+        await self.sync(slot0=None, slot3=None)
+        self.assertEqual((self.locations[30], self.locations[12]), ("Dry box", "Shelf"))
+        self.on = False
+        await self.sync()
+        self.assertEqual(self.locations, {12: "Shelf", 14: None, 9: None, 30: "Dry box"})
+        self.assertEqual(list(self.kept.values()), [{}])
+
+    async def test_a_location_changed_by_hand_stays(self):
+        await self.sync()
+        self.locations[12] = "Lent out"
+        self.assertEqual(await self.sync(), [])
+        await self.sync(slot0=None)
+        self.assertEqual(self.locations[12], "Lent out")
+
+    async def test_off_or_an_older_klipper_module_changes_nothing(self):
+        for self.on in (False, None):
+            self.assertEqual(await self.sync(), [])
+        self.assertEqual(self.locations[12], "Shelf")
+
+    async def test_a_spool_spoolman_fails_on_or_lost_keeps_the_rest_and_is_tried_again(self):
+        self.failing = {12}
+        await self.sync(slot1=77)  # 77 isn't in Spoolman
+        self.assertEqual((self.locations[12], self.locations[14]), ("Shelf", "Garage \u00b7 2B"))
+        self.failing = set()
+        await self.sync()
+        self.failing = {12}
+        await self.sync(slot0=None)
+        self.assertEqual(self.locations[12], "Garage \u00b7 1A")
+        self.failing = set()
+        await self.sync()
+        self.assertEqual(self.locations[12], "Shelf")
+
+    async def test_another_printers_slot_is_not_a_location_to_go_back_to(self):
+        self.locations[12] = "Attic \u00b7 1C"
+        await self.sync()
+        self.assertEqual(self.locations[12], "Garage \u00b7 1A")
+        await self.sync(slot0=None)
+        self.assertIsNone(self.locations[12])
+
+    async def test_a_lost_connection_waits_for_the_next_one(self):
+        self.manager.ws_connected = False
+        self.assertEqual(await self.sync(), [])
+        self.manager.ws_connected = True
+        self.manager._vo_locations_changed({"spoolman_connected": True})
+        await asyncio.gather(*self.manager._vo_slot_tasks)
+        self.assertEqual(self.locations[12], "Garage \u00b7 1A")
+
+    async def test_a_printer_with_no_name_uses_its_host_name_within_spoolmans_limit(self):
+        import socket
+        self.name = None
+        await self.sync()
+        self.assertEqual(self.locations[14], f"{socket.gethostname()[:45]} \u00b7 2B")
+        self.name = "x" * 90
+        await self.sync()
+        self.assertLessEqual(max(len(place or "") for place in self.locations.values()), 64)

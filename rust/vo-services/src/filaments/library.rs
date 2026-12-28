@@ -323,6 +323,21 @@ fn report_time(report: &Value) -> String {
     }
 }
 
+/// The report as the Filaments page shows it, or `None` when it has nothing the operator needs to know: no filament of
+/// theirs brought over or left out, and no slot without one. Its backup is left out once a later install has pruned it.
+fn shown_report(mut report: Value) -> Option<Value> {
+    let needed = ["imported", "edited", "clashes", "skipped", "unresolved_slots"]
+        .iter()
+        .any(|key| report[key].as_array().is_some_and(|items| !items.is_empty()));
+    if !needed {
+        return None;
+    }
+    if !report["backup"].as_str().is_some_and(|path| Path::new(path).exists()) {
+        report["backup"] = Value::Null;
+    }
+    Some(report)
+}
+
 /// `GET /api/library`.
 pub fn library(
     connection: &Connection,
@@ -334,7 +349,9 @@ pub fn library(
     let operator = operator(connection)?;
     let report = meta(connection, "report")?.and_then(|text| serde_json::from_str::<Value>(&text).ok());
     let dismissed = meta(connection, "report_dismissed")?;
-    let report = report.filter(|report| dismissed.as_deref() != Some(report_time(report).as_str()));
+    let report = report
+        .filter(|report| dismissed.as_deref() != Some(report_time(report).as_str()))
+        .and_then(shown_report);
     let next_id = allocate(&taken_ids(&filaments, &shipped, &operator, registry));
     let items: Vec<Value> = filaments
         .into_iter()
@@ -1291,25 +1308,72 @@ pub(crate) mod tests {
         ));
     }
 
+    fn set_report(connection: &Connection, report: Value) {
+        connection
+            .execute(
+                "INSERT INTO meta (key, value) VALUES ('report', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [report.to_string()],
+            )
+            .unwrap();
+    }
+
     #[test]
     fn the_report_shows_until_dismissed_and_a_new_one_shows_again() {
         let connection = setup("report");
-        connection
-            .execute(
-                "INSERT INTO meta (key, value) VALUES ('report', ?1)",
-                [json!({"time": "2026-12-14T10:00:00Z", "imported": 2}).to_string()],
-            )
-            .unwrap();
-        assert_eq!(library_of(&connection)["report"]["imported"], 2);
+        set_report(
+            &connection,
+            json!({"time": "2026-12-14T10:00:00Z", "imported": ["Fennec PETG Pro"]}),
+        );
+        assert_eq!(
+            library_of(&connection)["report"]["imported"],
+            json!(["Fennec PETG Pro"])
+        );
         dismiss_report(&connection).unwrap();
         assert_eq!(library_of(&connection)["report"], Value::Null);
-        connection
-            .execute(
-                "UPDATE meta SET value = ?1 WHERE key = 'report'",
-                [json!({"time": "2026-12-20T10:00:00Z", "imported": 0}).to_string()],
-            )
-            .unwrap();
-        assert_eq!(library_of(&connection)["report"]["imported"], 0);
+        set_report(
+            &connection,
+            json!({"time": "2026-12-20T10:00:00Z", "edited": ["Generic PETG"]}),
+        );
+        assert_eq!(library_of(&connection)["report"]["edited"], json!(["Generic PETG"]));
+    }
+
+    #[test]
+    fn a_report_shows_only_what_the_operator_needs_to_know() {
+        let connection = setup("report-needed");
+        let backup = temp("report-backup").join("vo-before-install.zip");
+        std::fs::write(&backup, "").unwrap();
+        // As the installer writes it (`Report.to_json` in `installer/runtime/filament_library.py`).
+        let empty = json!({
+            "time": "2026-12-15T16:52:27Z", "imported": [], "edited": [], "clashes": [], "skipped": [],
+            "returned": [], "unresolved_slots": [], "backup": backup,
+        });
+        let with = |key: &str, items: Value| {
+            let mut report = empty.clone();
+            report[key] = items;
+            report
+        };
+        set_report(&connection, empty.clone());
+        assert_eq!(library_of(&connection)["report"], Value::Null);
+        set_report(&connection, with("returned", json!(["QIDI PLA Basic"])));
+        assert_eq!(library_of(&connection)["report"], Value::Null);
+        for (key, items) in [
+            ("imported", json!(["Fennec PETG Pro"])),
+            ("edited", json!(["Generic PETG"])),
+            (
+                "clashes",
+                json!([{"id": "QFJ00", "name": "Fennec PETG Pro", "reason": "same name"}]),
+            ),
+            ("skipped", json!([{"name": "Spare PLA", "reason": "no temperatures"}])),
+            ("unresolved_slots", json!(["QFZ99"])),
+        ] {
+            let report = with(key, items);
+            set_report(&connection, report.clone());
+            assert_eq!(library_of(&connection)["report"], report, "{key}");
+        }
+        std::fs::remove_file(&backup).unwrap();
+        let report = library_of(&connection)["report"].clone();
+        assert_eq!(report["unresolved_slots"], json!(["QFZ99"]));
+        assert_eq!(report["backup"], Value::Null);
     }
 
     #[test]

@@ -18,6 +18,10 @@ class Response:
         self.status_code, self.body = status_code, body
         self.error = f"HTTP {status_code}" if self.has_error() else None
 
+    def raise_for_status(self):
+        if self.has_error():
+            raise OSError(self.status_code)
+
     def has_error(self):
         return self.status_code >= 400
 

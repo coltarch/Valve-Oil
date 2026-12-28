@@ -115,6 +115,8 @@ pub enum SpoolAct {
     /// Open the keypad for the filament left on this spool.
     Weigh(u64),
     AutoCreate(bool),
+    /// Show each slot as its spool's location in Spoolman.
+    Locations(bool),
     StartingWeight,
     WeighKey(keypad::Key),
     // The printer's own library.
@@ -362,6 +364,11 @@ fn registration(s: &State) -> Option<(bool, u64)> {
     Some((st["auto_create"].as_bool()?, st["starting_weight"].as_u64().filter(|g| *g <= 100_000)?))
 }
 
+/// Whether each slot's spool has the slot as its location in Spoolman, on printers that report it.
+fn locations(s: &State) -> Option<bool> {
+    s.printer.status.get(sm::OBJECT)?["locations"].as_bool()
+}
+
 /// VO UI's `registrationCommand`: the switch alone keeps the saved starting weight, and a weight of 0 uses the
 /// catalog's.
 fn configure(on: bool, weight: Option<u32>) -> Effect {
@@ -462,6 +469,11 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
         SpoolAct::AutoCreate(on) => {
             if registration(s).is_some_and(|(current, _)| current != on) {
                 return vec![configure(on, None)];
+            }
+        }
+        SpoolAct::Locations(on) => {
+            if registration(s).is_some() && locations(s).is_some_and(|current| current != on) {
+                return vec![super::gcode(format!("VO_SPOOL_LIBRARY LOCATIONS={}", u8::from(on)))];
             }
         }
         SpoolAct::StartingWeight => {
@@ -573,7 +585,7 @@ const GAP: f32 = 12.0;
 const TOP_H: f32 = 44.0;
 const ROW_H: f32 = 64.0;
 const ACTION_H: f32 = 48.0;
-const ACTION_W: f32 = 208.0;
+const ACTION_W: f32 = 232.0;
 const ROW_GAP: f32 = 6.0;
 const CHIP_GAP: f32 = 8.0;
 const CHIP_STYLE: TextStyle = TextStyle::new(15.0, CONTROL);
@@ -757,7 +769,7 @@ fn registration_button(ui: &mut Ui<Action>, r: Rect) {
         ui,
         r,
         ButtonKind::Plain,
-        Label::new(ui.tr("RFID settings"), 16.0).icon(Icon::SlidersHorizontal, 19.0),
+        Label::new(ui.tr("Spool settings"), 16.0).icon(Icon::SlidersHorizontal, 19.0),
         SpoolAct::Pick(Picker::Registration).into(),
         true,
     );
@@ -766,9 +778,10 @@ fn registration_button(ui: &mut Ui<Action>, r: Rect) {
 fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
     let config = registration(s);
     let row_h = 68.0;
-    let rows = if matches!(config, Some((true, _))) { 3.0 } else { 2.0 };
+    let located = config.and_then(|_| locations(s));
+    let rows = 2.0 + f32::from(u8::from(matches!(config, Some((true, _))))) + f32::from(u8::from(located.is_some()));
     // The switch stays under the finger when the weight row appears.
-    let card = screen.center(480.0, row_h * 3.0).split_top(row_h * rows, 0.0).0;
+    let card = screen.center(480.0, row_h * 4.0).split_top(row_h * rows, 0.0).0;
     let (header, body) = card.split_top(row_h, 0.0);
     widgets::dim(ui, screen);
     ui.hit(screen, SpoolAct::ClosePicker.into());
@@ -779,7 +792,7 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
         inner.x,
         inner.center_y() - lh(20.0) / 2.0,
         lh(20.0),
-        ui.tr("RFID · All slots"),
+        ui.tr("Spools · All slots"),
         TextStyle::new(20.0, BOLD),
         ui.theme.ink,
     );
@@ -795,14 +808,15 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
         widgets::centered_label(
             ui,
             body,
-            &Label::new(ui.tr("RFID settings unavailable"), 16.0),
+            &Label::new(ui.tr("Spool settings unavailable"), 16.0),
             SEMIBOLD,
             0.0,
             ui.theme.ink_2,
         );
         return;
     };
-    let (auto, weight) = body.split_top(row_h, 0.0);
+    let (auto, rest) = body.split_top(row_h, 0.0);
+    let (weight, last) = if on { rest.split_top(row_h, 0.0) } else { (rest, rest) };
     let r = settings::row(ui, auto, "Auto-create spools from tags", None, false);
     toggle::toggle(
         ui,
@@ -826,6 +840,18 @@ fn registration_picker(ui: &mut Ui<Action>, s: &State, screen: Rect) {
         let r = settings::row(ui, weight, "Starting weight", None, false);
         ui.hit(weight, SpoolAct::StartingWeight.into());
         settings::open_button(ui, r.right(), r.center_y(), &value, SpoolAct::StartingWeight.into(), true);
+    }
+    if let Some(on) = located {
+        let r = settings::row(ui, last, "Show slots as locations in Spoolman", None, false);
+        toggle::toggle(
+            ui,
+            r.right() - toggle::WIDTH,
+            r.center_y() - toggle::HEIGHT / 2.0,
+            on,
+            last,
+            SpoolAct::Locations(!on).into(),
+            true,
+        );
     }
 }
 

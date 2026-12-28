@@ -34,8 +34,8 @@ SAVED_VARIABLE_VERIFY_MARKER = ".vo_saved_variables_verify_pending"
 # after it (recover_saved_variables).
 SAVED_VARIABLES_BEFORE_SAVE = ".vo_saved_variables_before_save.json"
 UrlOpenFn = Callable[..., object]
-# QIDI's start-up macro (INIT_GLOBALS) runs its Box check and RFID read 5 s after Klipper is ready and holds Klipper's
-# G-code queue until they finish, over a minute with one Box and spools loaded (issue 331). A SAVE_VARIABLE sent
+# The start-up Box tag read begins a few seconds after Klipper is ready and holds Klipper's
+# G-code queue until it finishes, over a minute with one Box and spools loaded (issue 331). A SAVE_VARIABLE sent
 # meanwhile stays queued in Moonraker and runs afterwards, so a reply that is slow to come is waited for in the saved
 # variables.
 SAVE_VARIABLE_REPLY_SECONDS = 10
@@ -216,6 +216,7 @@ BOX_MOTION_SETTINGS = frozenset({
     "vo_box_park_speed",
     "vo_box_park_accel",
     "vo_box_feed_speed",
+    "vo_box_feed_accel",
     "vo_box_feed_length",
 })
 # The Max 4's two-stage speeds, which this release retires, by the single setting each pair is carried over to.

@@ -737,11 +737,12 @@ describe('voSupportBundle', () => {
 
     vi.stubGlobal('fetch', fetch)
 
-    const bundle = await voSupportBundle('/vo-status/api')
+    const bundle = await voSupportBundle('/vo-status/api', '26.12.27.1')
 
     expect(bundle.name).toBe('valve-oil-support-max4-20261116T150300Z.zip')
     expect(fetch.mock.calls[0][0]).toBe('/vo-status/api/support-bundle')
-    await expect(voSupportBundle('/vo-status/api')).rejects.toMatchObject({ status: 409, message: 'A support bundle is already being made.' })
+    expect(fetch.mock.calls[0][1].headers).toEqual({ 'X-Valve-Oil-UI': '26.12.27.1' })
+    await expect(voSupportBundle('/vo-status/api', '26.12.27.1')).rejects.toMatchObject({ status: 409, message: 'A support bundle is already being made.' })
   })
 })
 

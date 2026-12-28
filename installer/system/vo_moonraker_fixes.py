@@ -137,7 +137,7 @@ SPOOL_LIBRARY_CHOICE = ("valve_oil", "spool_library.json")
 # spoolman.py as Valve Oil's patch writes it over QIDI's, by sha256 with LF
 # line endings. QIDI ships the same file on every printer, some with CRLF.
 SPOOLMAN_SHA256 = (
-    "b298b82ed17bd75c644e8366c514dee92723de1b753ea5c003d86dc6d45998e5")
+    "0a7c2c3357be8eb1a5d9bc642921e8a9a4fd7488ee2067c9164845d1bcf67bab")
 # QIDI's config table key: (the value it is kept at, what the log says when a
 # write is answered with it).
 PINNED = {

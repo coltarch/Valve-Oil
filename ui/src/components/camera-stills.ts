@@ -20,19 +20,19 @@ const SLOW_STILL_MS = 1000
 
 /** Stills from a snapshot address (startSnapshots), none while the tab is hidden. A still that doesn't load says so
  * until one does. */
-export function useSnapshots(url: string | null, everyMs: number): { src: string | null; failed: boolean } {
+export function useSnapshots(url: string | null, everyMs: number): { src: string | null; image: HTMLImageElement | null; failed: boolean } {
   const shown = usePageVisible()
   const slow = useSlowStills()
   const ms = slow && url && passesThrough(url) ? Math.max(everyMs, SLOW_STILL_MS) : everyMs
-  const [frame, setFrame] = useState<{ url: string | null; src: string | null; failed: boolean }>({ url, src: null, failed: false })
+  const [frame, setFrame] = useState<{ url: string | null; src: string | null; image: HTMLImageElement | null; failed: boolean }>({ url, src: null, image: null, failed: false })
   useEffect(() => {
     if (!url || !shown) return
     return startSnapshots(
       url,
       ms,
-      (src) => setFrame({ url, src, failed: false }),
-      () => setFrame((f) => ({ url, src: f.url === url ? f.src : null, failed: true })),
+      (src, image) => setFrame({ url, src, image, failed: false }),
+      () => setFrame((f) => ({ url, src: f.url === url ? f.src : null, image: f.url === url ? f.image : null, failed: true })),
     )
   }, [url, ms, shown])
-  return frame.url === url ? { src: frame.src, failed: frame.failed } : { src: null, failed: false }
+  return frame.url === url ? { src: frame.src, image: frame.image, failed: frame.failed } : { src: null, image: null, failed: false }
 }

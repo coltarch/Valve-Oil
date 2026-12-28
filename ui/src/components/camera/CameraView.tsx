@@ -66,6 +66,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const [measured, setMeasured] = useState<number | null>(() => savedShape(cam))
   const [shapeRead, setShapeRead] = useState(false)
   const img = useRef<HTMLImageElement | null>(null)
+  const canvas = useRef<HTMLCanvasElement | null>(null)
   const fs = useFullScreen()
   // The stream runs only while someone can see it, with the tab shown and the camera on screen. Each stream keeps the
   // camera capturing at full rate on the printer and sends every frame over its Wi-Fi.
@@ -112,7 +113,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const adaptive = cam.service === 'mjpegstreamer-adaptive' || passesThrough(streamUrl)
   const focused = useWindowFocused()
   const stills = useSnapshots(adaptive && live ? resolveAddress(cam.snapshot_url, client.httpBase) : null, stillEveryMs((focused ? cam.target_fps : cam.target_fps_idle) || (cam.service === 'mjpegstreamer-adaptive' ? undefined : STREAM_STILLS_FPS)))
-  const still = live && !stills.failed ? stills.src : null
+  const still = live && !stills.failed ? stills.image : null
   const unavailable = adaptive ? live && stills.failed : failed
   const readShape = (el: HTMLImageElement | null) => {
     if (!el?.naturalWidth || !el.naturalHeight) return false
@@ -123,7 +124,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     return true
   }
   // Not every browser reports a stream's first frame as loaded, so its size is looked for until it arrives.
-  const showing = adaptive ? still != null : live && !failed
+  const showing = !adaptive && live && !failed
   useEffect(() => {
     if (!fit || shapeRead || !showing) return
     const t = setInterval(() => readShape(img.current) && clearInterval(t), 250)
@@ -133,7 +134,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   }, [fit, shapeRead, showing, cam.stream_url])
   const srcUrl = new URL(streamUrl)
   if (retryKey) srcUrl.searchParams.set('vo_retry', String(retryKey))
-  const src = adaptive ? still ?? '' : srcUrl.toString()
+  const src = srcUrl.toString()
   // An image created during an abandoned render would start a stream without ever running its cleanup.
   useLayoutEffect(() => {
     const el = img.current
@@ -141,26 +142,37 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     el.src = src
     return () => stopImage(el)
   }, [showing, src])
+  // Stills are drawn on a canvas, which keeps the last one until the next is drawn over it. In an <img>, a camera can
+  // strobe in Firefox as each still takes the last one's place. Setting a canvas's size clears it, so only a new size is set.
+  useLayoutEffect(() => {
+    const el = canvas.current
+    if (!still || !el) return
+    if (el.width !== still.naturalWidth) el.width = still.naturalWidth
+    if (el.height !== still.naturalHeight) el.height = still.naturalHeight
+    el.getContext('2d')?.drawImage(still, 0, 0)
+    if (fit && !shapeRead) readShape(still)
+    // readShape is made anew each render, and what it reads changes only with the still, which is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [still, fit, shapeRead])
   const transform = [cam.flip_horizontal ? 'scaleX(-1)' : '', cam.flip_vertical ? 'scaleY(-1)' : '', cam.rotation ? `rotate(${cam.rotation}deg)` : ''].join(' ')
   const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 flex-(--cam-flex) rounded-[10px] @max-[480px]:w-full @max-[480px]:flex-none' : 'relative aspect-video rounded-[10px] wide:aspect-auto wide:min-h-0 wide:flex-1'
   const ratio = cameraRatio(cam, measured)
   return (
     <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, '--cam-flex': `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } as CSSProperties : undefined} onDoubleClick={fs.toggle}>
-      {(adaptive ? !!still : live && !failed) && (
+      {still && <canvas ref={canvas} role="img" aria-label={cam.name} className="absolute inset-0 h-full w-full object-contain" style={{ transform }} />}
+      {showing && (
         <img
           ref={img}
           alt={cam.name}
           className="absolute inset-0 h-full w-full object-contain"
           style={{ transform }}
           onLoad={(e) => {
-            if (!adaptive) {
-              clearRetry()
-              failures.current = 0
-              setExhausted(false)
-            }
+            clearRetry()
+            failures.current = 0
+            setExhausted(false)
             if (fit && !shapeRead) readShape(e.currentTarget)
           }}
-          onError={adaptive ? undefined : () => {
+          onError={() => {
             clearRetry()
             const attempt = ++failures.current
             setFailed(true)

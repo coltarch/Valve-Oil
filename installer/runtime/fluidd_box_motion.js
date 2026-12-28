@@ -19,6 +19,7 @@ const VoBoxMotion = (() => {
     park_speed: "Park speed",
     park_accel: "Park accel",
     feed_speed: "Feed speed",
+    feed_accel: "Feed accel",
     feed_length: "Feed length"
   };
   const UNAVAILABLE = "Box motion settings unavailable";

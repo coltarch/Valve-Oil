@@ -11,6 +11,8 @@ export interface VoPrinterWarning {
   message: string;
   /** A board's prefilled Valve Oil support issue. */
   url?: string;
+  /** The installed release, when the warning is that it has to be installed again. */
+  reinstall?: string;
 }
 
 const isVoPrinterWarning = (value: unknown): value is VoPrinterWarning => (
@@ -36,13 +38,14 @@ const voPrinterWarnings = (state: unknown): VoPrinterWarning[] => {
   }
 
   return uniqueById(state.warnings.filter(isVoPrinterWarning))
-    .map(({ id, level, title, message, url }) => ({
+    .map(({ id, level, title, message, url, reinstall }) => ({
       id,
       level,
       title,
       message,
       // A board's prefilled support issue, only when it is this project's issue form.
-      ...(voIssueUrlValid(url) ? { url } : {})
+      ...(voIssueUrlValid(url) ? { url } : {}),
+      ...(typeof reinstall === 'string' && reinstall !== '' ? { reinstall } : {})
     }))
 }
 

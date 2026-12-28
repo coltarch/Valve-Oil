@@ -157,7 +157,7 @@ DECODE_STOCK = (
     "            return",
     '        if self.spool_id is not None and event.get("type") == "deleted":',
 )
-# As releases through 26.12.26.1 wrote it.
+# As releases through 26.12.27.1 wrote it.
 DECODE_RELEASED = DECODE_STOCK[:2] + (
     '        self.server.send_event("vo_spoolman:spool_changed", event)',
 ) + DECODE_STOCK[2:]
@@ -405,6 +405,97 @@ SCAN_PATCHED = tuple(r'''
 
 '''.splitlines()[1:]) + FIND_STOCK
 SCAN_REMOTE = REMOTE_PATCHED + ("        self._vo_registration = asyncio.Lock()",)
+# With VO_SPOOL_LIBRARY LOCATIONS=1, each slot's spool has the slot as its location in Spoolman. The location a spool
+# had is kept in Moonraker's database, for each Spoolman, before it is changed, and put back once no slot has the spool
+# or the choice is off. A location changed by hand meanwhile stays. While Klipper has the slots of the printer's own
+# library, it reports no choice, so none of that library's numbers reach Spoolman.
+LOCATIONS_PATCHED = tuple(r'''
+    def _vo_locations_changed(self, *args):
+        task = self.eventloop.create_task(self._vo_sync_locations())
+        self._vo_slot_tasks.add(task)
+        task.add_done_callback(self._vo_slot_tasks.discard)
+
+    async def _vo_sync_locations(self):
+        import hashlib
+        import socket
+        async with self._vo_locating:
+            if not self.ws_connected or self.is_closing:
+                return
+            try:
+                state = await self.klippy_apis.query_objects({"vo_spool_library": ["spools", "locations"]}, default={})
+                state = state.get("vo_spool_library", {})
+                if type(state.get("locations")) is not bool:  # Klipper has not restarted since the update
+                    return
+                key = "vo_locations_" + hashlib.sha256(self.spoolman_url.encode()).hexdigest()
+                kept = dict(await self.database.get_item(DB_NAMESPACE, key, None) or {})
+                places = {}
+                if state["locations"]:
+                    name = await self.database.get_item("fluidd", "uiSettings.general.instanceName", None)
+                    name = (name.strip() if isinstance(name, str) else "") or socket.gethostname()
+                    for slot, spool in state["spools"].items():
+                        slot = int(slot[4:])
+                        slot = "External spool" if slot == 16 else f"{slot // 4 + 1}{'ABCD'[slot % 4]}"
+                        places[str(spool)] = f"{name[:45]} \u00b7 {slot}"  # Spoolman takes 64 characters
+            except Exception:
+                logging.exception("Unable to read the QIDI Box slots' spools")
+                return
+            for spool in sorted({*places, *kept}):
+                try:
+                    await self._vo_locate(spool, places.get(spool), kept, key)
+                except Exception:
+                    logging.warning("Could not set the location of Spoolman spool %s", spool)
+
+    async def _vo_locate(self, spool, place, kept, key):
+        async def request(method, body=None):
+            return await self.http_client.request(
+                method=method, url=f"{self.spoolman_url}/v1/spool/{spool}", body=body,
+                connect_timeout=1., request_timeout=3., enable_cache=False
+            )
+
+        async def keep(entry):
+            if entry is None:
+                kept.pop(spool, None)
+            else:
+                kept[spool] = entry
+            await self.database.insert_item(DB_NAMESPACE, key, dict(kept))
+
+        async def move(location):
+            (await request("PATCH", {"location": location})).raise_for_status()
+
+        response = await request("GET")
+        if response.status_code == 404:
+            if spool in kept:
+                await keep(None)
+            return
+        response.raise_for_status()
+        here = response.json().get("location") or None
+        ours, before = kept.get(spool, (None, here))
+        if place is None:
+            if here == ours:
+                await move(before)
+            await keep(None)
+            return
+        if here not in (ours, before, place):  # moved by hand, or by another printer
+            if ours == place:
+                return
+            before = here
+        if before is not None and re.search(" \u00b7 (\\d[A-D]|External spool)$", before):
+            before = None  # a slot the spool is no longer in
+        if kept.get(spool) != [place, before]:
+            await keep([place, before])
+        if here != place:
+            await move(place)
+
+'''.splitlines()[1:])
+# The lock comes last, so an earlier release's lines are never part of these.
+LOCATIONS_REMOTE = REMOTE_PATCHED + (
+    "        # vo: each slot's spool has the slot as its location, when chosen",
+    '        self.server.register_remote_method("vo_spoolman_locations", self._vo_locations_changed)',
+    '        for event in ("server:klippy_ready", "spoolman:spoolman_status_changed"):',
+    "            self.server.register_event_handler(event, self._vo_locations_changed)",
+    "        self._vo_locating = asyncio.Lock()",
+    "        self._vo_registration = asyncio.Lock()",
+)
 _SCANS_LF = "\n".join(SCAN_PATCHED) + "\n"
 
 
@@ -436,13 +527,13 @@ _EXTRA_LIST_19_1 = '''        try:
 
 
 def _spoolman_names(text: str) -> str:
-    """TEXT with the names Klipper's module and commands had through 26.12.26.1, before the printer's spool library."""
+    """TEXT with the names Klipper's module and commands had through 26.12.27.1, before the printer's spool library."""
     return (text.replace("_VO_SPOOL_LIBRARY_TAG", "_VO_SPOOLMAN_TAG").replace("VO_SPOOL_LIBRARY", "VO_SPOOLMAN_SLOT")
             .replace("vo_spool_library", "vo_spoolman"))
 
 
 def _earlier_scans() -> tuple[str, ...]:
-    """The scan generations earlier releases installed. 26.12.23.1 through 26.12.26.1 installed one with Spoolman's
+    """The scan generations earlier releases installed. 26.12.23.1 through 26.12.27.1 installed one with Spoolman's
     names that tells Klipper of no deleted spool, 26.12.21.1 through 26.12.22.4 one that doesn't name Snapmaker tags,
     26.12.19.1 and 26.12.20.1 one, 26.12.17.2 and 26.12.18.1 one without card_uids that still accepts slot 16,
     26.12.14.1 through 26.12.17.1 one that rejects it, and 26.12.06.1 one that doesn't know OpenSpool tags either.
@@ -484,7 +575,7 @@ EARLIER_BLOCKS = (
     (SET_STOCK, SET_PATCHED),
     (REQUEST_STOCK, tuple(map(_spoolman_names, REQUEST_PATCHED))),
 )
-# The blocks beside the scan in releases through 26.12.26.1.
+# The blocks beside the scan in releases through 26.12.27.1.
 RELEASED_BLOCKS = EARLIER_BLOCKS + (
     (NOTIFY_STOCK, tuple(map(_spoolman_names, NOTIFY_PATCHED))),
     (DECODE_STOCK, DECODE_RELEASED),
@@ -496,12 +587,15 @@ BLOCKS = EARLIER_BLOCKS[:-1] + (
     (NOTIFY_STOCK, NOTIFY_PATCHED),
     (DECODE_STOCK, DECODE_PATCHED),
     (CHANGES_STOCK, CHANGES_PATCHED),
-    (REMOTE_STOCK, SCAN_REMOTE),
-    (FIND_STOCK, SCAN_PATCHED),
+    (REMOTE_STOCK, LOCATIONS_REMOTE),
+    (FIND_STOCK, LOCATIONS_PATCHED + SCAN_PATCHED),
 )
 # What a file can hold: this patch, one an earlier version wrote, or QIDI's source.
 GENERATIONS = (
     BLOCKS,
+    # 26.12.27.1, the first with spool locations.
+    RELEASED_BLOCKS + ((REMOTE_STOCK, LOCATIONS_REMOTE), (FIND_STOCK, (
+        *map(_spoolman_names, LOCATIONS_PATCHED), *_earlier_scans()[0][:-1].split("\n")))),
     *(RELEASED_BLOCKS + ((REMOTE_STOCK, SCAN_REMOTE), (FIND_STOCK, tuple(scan[:-1].split("\n"))))
       for scan in _earlier_scans()),
     RELEASED_BLOCKS + FIRST_LOOKUP,

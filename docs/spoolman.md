@@ -34,6 +34,19 @@ server: http://<spoolman computer's address>:7912
 ```
 Then restart Moonraker from Fluidd's power menu. The **Spoolman** card appears on the dashboard.
 
+## Using FilaMan
+
+[FilaMan](https://www.filaman.app/) works in place of Spoolman through its own **Spoolman API** plugin. Everything on this page then works with FilaMan's spools, including each slot's spool, spool tags, and adding new spools from tags.
+
+1. Run FilaMan on a computer the printer can reach. In FilaMan's plugin catalog, install **Spoolman API**.
+2. In Valve Oil, open **Settings → Add-ons → Spoolman** and enter FilaMan's address with `/spoolman` at the end, for example `http://filaman.local:8000/spoolman`. Choose **Save and connect**.
+
+Don't install FilaMan's Moonraker component on the printer. It charges filament to one spool per extruder, so it doesn't follow QIDI Box slots. If you already did, delete its `[filaman]` section from `moonraker.conf` before saving the address.
+
+For Valve Oil to show how full a spool is and offer the pencil under [Setting the filament left](#setting-the-filament-left), set the filament's weight in FilaMan, or both the spool's full weight and its empty weight.
+
+Assign spools to slots in Valve Oil, not in FilaMan. To see in FilaMan which slot each spool is in, turn on [slot locations](#seeing-each-spools-slot-in-spoolman).
+
 ## Giving each slot its spool
 
 - **In Fluidd:** with a slot loaded, choose **Change spool** on the Spoolman card. The spool becomes that slot's spool, and the console shows, for example, `Spoolman: 1B is spool 12.` With no Box slot loaded, it becomes the external spool's spool.
@@ -57,6 +70,16 @@ Giving a slot its spool in Valve Oil UI or on the VO screen also sets the slot's
 
 The spools are saved, so they survive restarts and updates.
 
+## Seeing each spool's slot in Spoolman
+
+Valve Oil can set the location of each slot's spool in Spoolman or FilaMan to the printer and slot it's in, for example `Garage Q2 · 1A`. It's off by default, since it replaces the location you gave the spool while the spool is in a slot.
+
+Open a slot's spool picker and turn on **Show slots as locations in Spoolman**. On the VO screen, it's under **Spool settings** there. It applies to every slot and the external spool. In the console, `VO_SPOOL_LIBRARY LOCATIONS=1` turns it on and `LOCATIONS=0` turns it off.
+
+- A spool gets its earlier location back when it leaves its slot, or when you turn this off. Turn it off before uninstalling Valve Oil, changing to another Spoolman server, or keeping spools on the printer instead.
+- If you change a spool's location yourself while it's in a slot, your change stays.
+- The name is the printer's name from **Settings**, or its host name, such as `qidi-plus5`, if you haven't set one. If you have two printers of the same model, give each its own name.
+
 ## Setting the filament left
 
 After weighing a spool, you can correct how much filament Spoolman has left on it. Open the slot's spool list as above, in Valve Oil UI or on the VO screen, and tap the pencil on the slot's own spool. Enter the grams of filament left, without the empty spool's weight, and choose **Set**. It can't be more than the spool's filament weight in Spoolman. The pencil shows only for a spool whose filament weight is set in Spoolman.
@@ -77,7 +100,7 @@ With Spoolman 0.27 or later, the first confirmed read sends the tag's serial num
 
 If you linked a tag only on the printer before turning on automatic creation, it isn't linked in Spoolman yet. Link it there too, or another printer may add the same spool as a new one. Register a new tag on one printer at a time. Spoolman creates the spool and links its tag in separate steps.
 
-1. Open a slot's spool picker. On the VO screen, tap **RFID settings**. Turn on **Auto-create spools from tags**. The printer saves this choice for all slots.
+1. Open a slot's spool picker. On the VO screen, tap **Spool settings**. Turn on **Auto-create spools from tags**. The printer saves this choice for all slots.
 2. Leave **Starting weight** at **Catalog** to use the matching filament's weight in Spoolman. To use a fixed weight instead, enter the filament weight in grams without the empty spool. Enter `0` to go back to the catalog.
 3. Read the tag. Valve Oil looks up the spool first. For a new tag with a known filament and weight, it adds any missing brand and filament, creates a spool and links the tag. Without a weight, the slot stays at **New spool**. Choose an existing spool or set a starting weight and read the tag again.
 

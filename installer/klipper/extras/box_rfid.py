@@ -104,7 +104,7 @@
 # passes the UID only to where spools are kept, the printer's spool library or
 # Spoolman. Logs and saved variables name tags by the hash.
 #
-# vo_box_motion's insert part runs the start-up read (INIT_RFID_READ), which
+# vo_box_motion's insert part runs the start-up read (_VO_BOX_START_UP), which
 # keeps Klipper busy until it ends, about 30 s for each slot with filament
 # whose tag can't be read. While it runs, get_status's init_read is true, so
 # the installer can say what it waits for. While a Valve Oil install runs it

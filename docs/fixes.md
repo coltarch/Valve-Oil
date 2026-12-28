@@ -144,7 +144,7 @@ Loading a slot whose saved filament isn't in QIDI's list no longer shuts Klipper
 
 ## Klipper shutting down at startup on `INIT_RFID_READ`
 
-On a slow start, with or without a Box, Klipper could shut down with `Internal error on command:"INIT_RFID_READ"` until a firmware restart. `INIT_RFID_READ` now waits for QIDI's Box code to start. If that takes more than a minute, the startup tag read is skipped.
+On a slow start, with or without a Box, Klipper could shut down with `Internal error on command:"INIT_RFID_READ"` until a firmware restart. Valve Oil now reads the tags itself at startup, once the rest of the startup is done, and `INIT_RFID_READ` does nothing.
 
 ## Box loads stuck at `无法识别到已进料耗材`
 

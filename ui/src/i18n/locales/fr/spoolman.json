@@ -39,6 +39,7 @@
   },
   "select": {
     "auto_create": "Créer les bobines à partir des étiquettes",
+    "locations": "Emplacements Box dans Spoolman",
     "starting_weight": "Poids de départ (g)",
     "catalog": "Catalogue",
     "grams_range": "Entrez un nombre entier de 0 à 100000. Mettez 0 pour le poids du catalogue.",

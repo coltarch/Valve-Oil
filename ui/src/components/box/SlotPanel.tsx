@@ -141,7 +141,6 @@ function SlotActions({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
       {a.tangled && <TangledNotice slot={slot.index} ready={ready} />}
       {a.hint && <Notice tone="warn" icon={false} className="mt-2.5 text-[12.5px]">{a.hint}</Notice>}
       {!isBox && externalSpoolLoads(box) && !box.busy && box.toolheadFilament == null && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.no_toolhead_sensor')}</div>}
-      {box.printState === 'printing' && loads && <div className="mt-2 text-[12.5px] text-ink-3">{t('box.slot.printing_hint')}</div>}
       {!box.canEditFilament && box.filamentDatabaseInvalid && <div className="mt-2 text-[12.5px] text-bad">{t('box.slot.database_invalid')}</div>}
     </div>
   )

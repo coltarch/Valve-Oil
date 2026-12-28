@@ -629,6 +629,12 @@ While a release, a firmware update, or a board flash is waiting, `vo_printer_war
 - **THEN** the warning and the Valve Oil section say that Valve Oil needs to be installed again, without naming it as a newer release
 - **AND** an install of that release ends the wait without waiting for the next check
 
+#### Scenario: The operator dismisses the reinstall warning
+- **WHEN** the operator dismisses the warning that Valve Oil needs to be installed again in Valve Oil UI, such as after changing its files on purpose
+- **THEN** that browser hides it on every screen, and the Updates screen still says that Valve Oil needs to be installed again
+- **AND** other warnings, a newer release's included, still show and can't be dismissed
+- **AND** the warning shows again when it is about another release, or when it returns after the printer stopped reporting it
+
 #### Scenario: Only authorized same-origin requests change settings
 - **WHEN** a client reads the Valve Oil section's data or changes a setting in it
 - **THEN** the request is served only under the same authorization and same-origin rules as the add-ons route
@@ -648,7 +654,7 @@ While a release, a firmware update, or a board flash is waiting, `vo_printer_war
 - **THEN** a dialog says the support bundle will be downloaded and must be attached to the issue, and offers its download
 - **AND** the issue can't be opened from the dialog until its download has been asked for and has finished, whether or not it succeeded
 - **AND** this project's bug report form then opens with the printer, its details, and the install channel filled in
-- **AND** the browser downloads a support bundle holding the newest part of `klippy.log` and `moonraker.log` and of their last rotated copies, the Box link log, the kernel's messages about USB devices, hubs, and drives and its warnings and errors since the printer started, each of its out-of-memory reports whole, what the board firmware tools printed and reported in their three newest runs, the printer's Klipper config files, the last print's record and its slicer settings, the printer's uptime, load, free disk space, and service states and restarts, the last Update now, add-on change, and QIDI firmware update logs, the USB hand-off's log, the newest install and uninstall logs, Valve Oil's status, and the printer details
+- **AND** the browser downloads a support bundle holding the newest part of `klippy.log` and `moonraker.log` and of their last rotated copies, the Box link log, the kernel's messages about USB devices, hubs, and drives and its warnings and errors since the printer started, each of its out-of-memory reports whole, what the board firmware tools printed and reported in their three newest runs, the printer's Klipper config files, the camera service's config and log, each camera's settings, the browser that asked for the bundle and the Valve Oil UI version its tab runs, the last print's record and its slicer settings, the printer's uptime, load, free disk space, and service states and restarts, the last Update now, add-on change, and QIDI firmware update logs, the USB hand-off's log, the newest install and uninstall logs, Valve Oil's status, and the printer details
 - **AND** the bundle is fetched under the same authorization as the section's data, one at a time, and changes nothing on the printer
 - **AND** the form's logs field says the bundle was downloaded to the browser's downloads folder and asks for it to be attached
 
