@@ -78,9 +78,16 @@
 # starts the print without the video, Klipper calls vo_timelapse_stop, which
 # ends that ffmpeg. The video and the frames are saved as before.
 #
+# Moonraker loads the printer's own spool library (vo_spool_library.py, beside
+# this module) after its core components, without a section for it in
+# moonraker.conf. It isn't loaded when moonraker.conf has a [spoolman] section,
+# when the operator turned it off (SPOOL_LIBRARY_CHOICE), or when Moonraker's
+# Spoolman component, which it builds on, isn't the one Valve Oil's patch
+# writes (SPOOLMAN_SHA256). Moonraker starts the same without it.
+#
 # The .pth file imports this module in every Python started from Moonraker's
 # virtualenv, so importing it only registers import hooks for Moonraker's
-# MQTT component and for moonraker.components.database,
+# MQTT component and for moonraker.server, moonraker.components.database,
 # moonraker.components.extensions, moonraker.components.dbus_manager,
 # moonraker.components.file_manager.file_manager,
 # moonraker.components.moonraker_status_update,
@@ -91,6 +98,8 @@
 import sys
 
 MQTT_MODULE = "moonraker.components.mqtt"
+SERVER_MODULE = "moonraker.server"
+SPOOLMAN_MODULE = "moonraker.components.spoolman"
 DATABASE_MODULE = "moonraker.components.database"
 EXTENSIONS_MODULE = "moonraker.components.extensions"
 DBUS_MODULE = "moonraker.components.dbus_manager"
@@ -138,6 +147,14 @@ FILE_LIST_THREAD_NAMES = frozenset({
 FILE_LIST_THREAD_METHODS = ("get_file_list", "get_path_info",
                             "check_reserved_path")
 MQTT_FILE_NAME = "vo_moonraker_mqtt.py"
+# The spool library's module, and its name among Moonraker's components.
+SPOOL_LIBRARY = "vo_spool_library"
+# Where the operator keeps spools, under printer_data. Without it, here.
+SPOOL_LIBRARY_CHOICE = ("valve_oil", "spool_library.json")
+# spoolman.py as Valve Oil's patch writes it over QIDI's, by sha256 with LF
+# line endings. QIDI ships the same file on every printer, some with CRLF.
+SPOOLMAN_SHA256 = (
+    "0a7c2c3357be8eb1a5d9bc642921e8a9a4fd7488ee2067c9164845d1bcf67bab")
 # QIDI's config table key: (the value it is kept at, what the log says when a
 # write is answered with it).
 PINNED = {
@@ -1155,6 +1172,79 @@ def apply_timelapse(module):
     return True
 
 
+# ---- Spool library ----------------------------------------------------------
+
+def _spool_library_on(server):
+    """Whether the operator keeps spools on the printer: unless they chose
+    not to."""
+    import json
+    path = os.path.join(server.get_app_args()["data_path"],
+                        *SPOOL_LIBRARY_CHOICE)
+    try:
+        with open(path, encoding="utf-8") as choice:
+            return json.load(choice).get("enabled") is not False
+    except Exception:
+        return True
+
+
+def _spoolman_reviewed():
+    import hashlib
+    import importlib.util
+    with open(importlib.util.find_spec(SPOOLMAN_MODULE).origin, "rb") as file:
+        source = file.read().replace(b"\r\n", b"\n")
+    return hashlib.sha256(source).hexdigest() == SPOOLMAN_SHA256
+
+
+def _load_spool_library(server, config):
+    if config.has_section("spoolman") or not _spool_library_on(server):
+        return
+    if not _spoolman_reviewed():
+        logging.info("vo_moonraker_fixes: the printer's spool library isn't "
+                     "loaded; Moonraker's spoolman.py differs from the "
+                     "version it is for")
+        return
+    import importlib
+    module = importlib.import_module(SPOOL_LIBRARY)
+    server.register_component(SPOOL_LIBRARY, module.load_component(config))
+    logging.info("vo_moonraker_fixes: the printer's spool library loaded")
+
+
+def _then_spool_library(load, core):
+    """Server.load_component: the spool library loads once the core
+    components, which it uses, all have."""
+    def load_component(self, config, component_name, *args, **kwargs):
+        component = load(self, config, component_name, *args, **kwargs)
+        if not self.__dict__.get("_vo_spool_library_tried") \
+                and all(name in self.components for name in core):
+            self._vo_spool_library_tried = True
+            try:
+                _load_spool_library(self, config)
+            except Exception:
+                logging.exception("vo_moonraker_fixes: the printer's spool "
+                                  "library failed to load")
+        return component
+    load_component._vo_spool_library = load
+    return load_component
+
+
+def apply_server(module):
+    """Patch Moonraker's moonraker.server after it is imported."""
+    _imports()
+    server_class = getattr(module, "Server", None)
+    load = vars(server_class).get("load_component") \
+        if isinstance(server_class, type) else None
+    core = getattr(module, "CORE_COMPONENTS", None)
+    if hasattr(load, "_vo_spool_library"):
+        return True
+    if not callable(load) or not core:
+        logging.info("vo_moonraker_fixes: the printer's spool library isn't "
+                     "loaded; Moonraker's server code differs from the "
+                     "version this is for")
+        return False
+    server_class.load_component = _then_spool_library(load, core)
+    return True
+
+
 class _Finder:
     """Patches one of QIDI's Moonraker modules once, when Moonraker imports
     it."""
@@ -1200,7 +1290,8 @@ def install():
                                (FILE_MANAGER_MODULE, apply_file_manager),
                                (STATUS_UPDATE_MODULE, apply_status_update),
                                (SHELL_COMMAND_MODULE, apply_shell_command),
-                               (TIMELAPSE_MODULE, apply_timelapse)):
+                               (TIMELAPSE_MODULE, apply_timelapse),
+                               (SERVER_MODULE, apply_server)):
         if module_name not in installed:
             sys.meta_path.insert(0, _Finder(module_name, patch))
 

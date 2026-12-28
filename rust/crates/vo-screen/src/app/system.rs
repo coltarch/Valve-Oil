@@ -459,6 +459,7 @@ impl App {
                 || settings.ask.is_some()
                 || settings.time_zone.is_some()
                 || settings.timelapse.is_some()
+                || settings.peers.is_some()
                 || settings.choose.is_some()
                 || settings.quiet_hours.is_some())
         {
@@ -466,12 +467,14 @@ impl App {
             self.view.settings.ask = None;
             self.view.settings.time_zone = None;
             self.view.settings.timelapse = None;
+            self.view.settings.peers = None;
             self.view.settings.choose = None;
             self.view.settings.quiet_hours = None;
             self.state.system.time_zone.error.clear();
         }
         if self.view.tab != Tab::Settings {
             self.view.settings.bed_screws.open = false;
+            self.view.settings.filament_measure.open = false;
         }
         // Out of Settings, its zone list and the zones' clocks go; About reads them again when it shows.
         if self.view.tab != Tab::Settings {
@@ -551,6 +554,7 @@ impl App {
             self.state.system.prefs.sleep_during_print,
         ) && !self.probe_notice_shown()
             && !self.view.settings.calibration.active()
+            && !crate::screens::filament_measure::running(&self.state)
             && !self.bed_screws_awake();
         if !can_sleep {
             self.sys.active_at = now;
@@ -975,10 +979,12 @@ impl App {
                 local.page = 0;
                 local.time_zone = None;
                 local.timelapse = None;
+                local.peers = None;
                 local.choose = None;
                 local.mesh_keypad = None;
                 local.quiet_hours = None;
                 local.bed_screws.open = false;
+                local.filament_measure.open = false;
             }
             Act::TimeZone => {
                 let Some(info) = &self.state.system.time_zone.info else { return };
@@ -1304,6 +1310,14 @@ impl App {
             }
             Act::Back => {
                 local.bed_screws.open = false;
+                local.filament_measure.open = false;
+                if local.edit.is_none() {
+                    // From the items that look the same to the printers, and from those to Network.
+                    local.peers = local.peers.take().filter(|page| page.same.is_some());
+                    if let Some(page) = local.peers.as_mut() {
+                        (page.same, page.top) = (None, 0);
+                    }
+                }
                 local.edit = None;
                 local.time_zone = None;
                 local.timelapse = None;
@@ -1385,6 +1399,8 @@ impl App {
                 let password = edit.keys.text.clone();
                 self.join(&ssid, Some(password));
             }
+            Editing::Address => self.peers_add(),
+            Editing::ItemName { kind, id, .. } => self.peers_named(kind, id),
         }
     }
 

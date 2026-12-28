@@ -237,13 +237,35 @@
   },
   "filaments": {
     "title": "Филаменты",
+    "sections": "Разделы библиотеки",
     "import_button": "Импорт",
     "export": "Экспорт",
     "search_label": "Поиск филаментов",
-    "yours": "Ваши",
+    "filter": {
+      "show": "Показать",
+      "color_hint": "Цвета ваших катушек",
+      "count_one": "{{count}} филамент",
+      "count_few": "{{count}} филамента",
+      "count_many": "{{count}} филаментов",
+      "count_other": "{{count}} филамента",
+      "found": "{{found}} из {{total}}",
+      "show_count_one": "Показать {{count}} филамент",
+      "show_count_few": "Показать {{count}} филамента",
+      "show_count_many": "Показать {{count}} филаментов",
+      "show_count_other": "Показать {{count}} филамента",
+      "remove": "Убрать фильтр «{{name}}»"
+    },
+    "show": {
+      "spool": "Есть катушка",
+      "slot": "В слоте",
+      "yours": "Ваши",
+      "fiber": "С волокном",
+      "support": "Поддержка",
+      "flexible": "Гибкие",
+      "heats_box": "С нагревом Box"
+    },
+    "your_spools": "Ваши катушки",
     "no_match": "Филаменты не найдены.",
-    "no_heating": "Без нагрева",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C, {{hours}} ч",
     "origin": {
       "edited": "Изменён",
@@ -314,8 +336,7 @@
       "item": "{{name}} ({{reason}})",
       "backup": "Файлы QIDI в прежнем виде сохранены в {{path}}."
     },
-    "library_title": "Библиотека филаментов",
-    "back_home": "Назад на главную"
+    "library_title": "Библиотека филаментов"
   },
   "tag": {
     "title": "Запись метки катушки {{slot}}",

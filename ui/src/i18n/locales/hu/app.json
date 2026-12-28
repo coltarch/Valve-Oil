@@ -3,6 +3,7 @@
   "nav": {
     "home": "Kezdőlap",
     "files": "Fájlok",
+    "library": "Tár",
     "control": "Vezérlés",
     "console": "Konzol",
     "tune": "Finomhangolás",

@@ -21,13 +21,15 @@ export function usePrinterFlags() {
 /**
  * A tool's command once the operator confirms it, homing first where the printer isn't homed. Both are read from the
  * printer as it is when the confirm resolves, not when it opened, since a print can start while the dialog waits. Null
- * when the operator cancels, a print runs or is paused, commands still run, or Klipper isn't ready.
+ * when the operator cancels, a print runs or is paused, commands still run, or Klipper isn't ready. A command that homes
+ * what it needs itself passes `home` false.
  */
-export async function confirmedMove(confirmed: Promise<boolean>, command: string): Promise<string | null> {
+export async function confirmedMove(confirmed: Promise<boolean>, command: string, home = true): Promise<string | null> {
   if (!(await confirmed)) return null
   const state = printer.get()
   const block = calibrationBlock(state, false)
   if (block && block !== 'pending') return null
+  if (!home) return command
   const axes = (state.status.toolhead?.homed_axes as string | undefined) ?? ''
   return `${['x', 'y', 'z'].every((a) => axes.includes(a)) ? '' : 'G28\n'}${command}`
 }

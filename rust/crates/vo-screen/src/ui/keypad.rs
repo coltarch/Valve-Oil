@@ -28,6 +28,8 @@ pub struct KeypadLook<'s> {
     pub range: &'s str,
     /// The entry: digits, or "Off".
     pub entry: &'s str,
+    /// Shown faint while nothing is entered: what the value would usually be.
+    pub hint: &'s str,
     /// The entry is the value the keypad opened with, which the first digit replaces (drawn selected).
     pub selected: bool,
     /// The entry was refused: the range shows in red, as VO UI refuses a target with the range in a message.
@@ -106,6 +108,10 @@ pub fn keypad<A: Clone + PartialEq>(ui: &mut Ui<A>, screen: Rect, look: &KeypadL
         widgets::rounded(ui, sel, 6.0, tint);
     }
     widgets::text(ui, cursor_x - 2.0 - tw, text_top, lh(ENTRY_SIZE), look.entry, style, ink);
+    if look.entry.is_empty() && !look.hint.is_empty() {
+        let w = ui.measure(look.hint, &style);
+        widgets::text(ui, cursor_x - 6.0 - w, text_top, lh(ENTRY_SIZE), look.hint, style, ink_3.with_alpha(0.6));
+    }
     ui.push(Step::Box {
         r: Rect::new(cursor_x, entry.center_y() - 17.0, 3.0, 34.0),
         radius: 0.0,

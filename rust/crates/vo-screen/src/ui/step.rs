@@ -1,7 +1,7 @@
 //! Drawing steps: a frame is the list of these, in paint order. Each knows the pixels it can touch and, for flat
 //! boxes, the area it paints in one color, which is what lets a change be redrawn without redrawing its card.
 
-use crate::gfx::canvas::{rrect_path, Canvas};
+use crate::gfx::canvas::{rrect_path, Canvas, Wedge};
 use crate::gfx::color::Color;
 use crate::gfx::geom::{IRect, Rect, Scale};
 use crate::gfx::icons::Icon;
@@ -48,6 +48,8 @@ pub enum Step {
     Image { image: Rc<Image>, x: i32, y: i32, clip: Rect, radii: [f32; 4], opacity: f32 },
     /// A line through points, `width` wide, solid or dashed (on, off).
     Polyline { points: Rc<[(f32, f32)]>, color: Color, width: f32, dash: Option<(f32, f32)> },
+    /// The area under a line through points, each right of the one before, down to `floor`, fading towards it.
+    Fade { points: Rc<[(f32, f32)]>, floor: f32, color: Color },
     /// A circle, filled and/or stroked (color, width, dash).
     Circle { cx: f32, cy: f32, r: f32, fill: Option<Color>, stroke: Option<(Color, f32, Option<(f32, f32)>)> },
     /// A filament spool as VO UI's `SpoolGlyph` draws it.
@@ -110,12 +112,24 @@ pub struct SpoolLook {
     pub present: bool,
     /// The slot feeding the toolhead: a dashed accent ring around it.
     pub loaded: bool,
+    /// How far round the filament goes ([`filament_degrees`]).
+    pub degrees: u16,
     pub surface: Color,
     pub ink_3: Color,
     pub line_strong: Color,
     pub accent: Color,
     /// Device pixels to a CSS px, for the glyph's fixed insets, strokes and dashes.
     pub scale: f32,
+}
+
+/// How far round the filament goes on a spool with `left` of it, 0 to 1, clockwise from noon in degrees, by the rule of
+/// VO UI's `SpoolGlyph`: half is noon to 6, and never less than a fifth, so its color can always be told. One whose use
+/// isn't known is full.
+///
+/// In whole degrees, about half a pixel at a Box slot's edge, so a print draws its spool again only when it looks
+/// different.
+pub fn filament_degrees(left: Option<f32>) -> u16 {
+    (left.unwrap_or(1.0).clamp(0.2, 1.0) * 360.0).round() as u16
 }
 
 fn hash_f32<H: Hasher>(v: f32, h: &mut H) {
@@ -168,6 +182,14 @@ impl Step {
                     hash_f32(*b, h);
                 }
             }
+            Step::Fade { points, floor, color } => {
+                for (x, y) in points.iter() {
+                    hash_f32(*x, h);
+                    hash_f32(*y, h);
+                }
+                hash_f32(*floor, h);
+                hash_color(color, h);
+            }
             Step::Circle { cx, cy, r, fill, stroke } => {
                 [*cx, *cy, *r].iter().for_each(|v| hash_f32(*v, h));
                 fill.hash(h);
@@ -182,7 +204,7 @@ impl Step {
             }
             Step::Spool(s) => {
                 [s.cx, s.cy, s.r].iter().for_each(|v| hash_f32(*v, h));
-                (s.color, s.present, s.loaded, s.surface, s.ink_3, s.line_strong, s.accent).hash(h);
+                (s.color, s.present, s.loaded, s.degrees, s.surface, s.ink_3, s.line_strong, s.accent).hash(h);
                 hash_f32(s.scale, h);
             }
             Step::Polygon { points, fill, stroke } => {
@@ -238,6 +260,11 @@ impl Step {
                     return IRect::default();
                 }
                 Rect::new(x0, y0, x1 - x0, y1 - y0).inset(-width).outer().grow(1)
+            }
+            Step::Fade { points, floor, .. } => {
+                let (Some(first), Some(last)) = (points.first(), points.last()) else { return IRect::default() };
+                let top = points.iter().fold(*floor, |top, p| top.min(p.1));
+                Rect::new(first.0, top, last.0 - first.0, floor - top).outer()
             }
             Step::Circle { cx, cy, r, stroke, .. } => {
                 let w = stroke.map_or(0.0, |(_, w, _)| w);
@@ -390,6 +417,9 @@ impl Step {
                 width: stroke(*width),
                 dash: dash(*d),
             },
+            Step::Fade { points, floor, color } => {
+                Step::Fade { points: points.iter().map(point).collect(), floor: scale.y(*floor), color: *color }
+            }
             Step::Circle { cx, cy, r, fill, stroke: o } => {
                 Step::Circle { cx: scale.x(*cx), cy: scale.y(*cy), r: scale.len(*r), fill: *fill, stroke: outline(*o) }
             }
@@ -400,6 +430,7 @@ impl Step {
                 color,
                 present,
                 loaded,
+                degrees,
                 surface,
                 ink_3,
                 line_strong,
@@ -412,6 +443,7 @@ impl Step {
                 color: *color,
                 present: *present,
                 loaded: *loaded,
+                degrees: *degrees,
                 surface: *surface,
                 ink_3: *ink_3,
                 line_strong: *line_strong,
@@ -449,17 +481,20 @@ impl Step {
             Step::Image { image, x, y, clip, radii, opacity } => c.image(image, *x, *y, *clip, *radii, *opacity),
             // Sparklines move every few seconds, so a cached layer would mostly be drawn and thrown away.
             Step::Polyline { points, color, width, dash } => c.polyline(points, *width, *color, *dash),
+            Step::Fade { points, floor, color } => c.fade_under(points, *floor, *color),
             Step::Circle { cx, cy, r, fill, stroke } => c.circle(*cx, *cy, *r, *fill, *stroke),
             Step::Spool(s) => {
                 // Kept by its look and where it sits inside a pixel, not where it is: a scrolling column of spools
                 // moves by whole pixels, and each is drawn once rather than in every frame of the scroll.
                 let bounds = self.bounds(c.fonts);
-                let (fx, fy) = (s.cx - s.cx.floor(), s.cy - s.cy.floor());
+                // On the smaller panel a scroll lands anywhere in a pixel, so that's taken to a quarter of one.
+                let within = |v: f32| ((v - v.floor()) * 4.0).round() / 4.0;
+                let (fx, fy) = (within(s.cx), within(s.cy));
                 let (kx, ky) = (s.cx.floor() as i32 - bounds.x, s.cy.floor() as i32 - bounds.y);
                 let mut h = crate::gfx::hash::FxHasher::default();
                 "spool".hash(&mut h);
                 hash_f32(s.r, &mut h);
-                (s.color, s.present, s.loaded, s.surface, s.ink_3, s.line_strong, s.accent).hash(&mut h);
+                (s.color, s.present, s.loaded, s.degrees, s.surface, s.ink_3, s.line_strong, s.accent).hash(&mut h);
                 (fx.to_bits(), fy.to_bits(), kx, ky, bounds.w, bounds.h).hash(&mut h);
                 let at = SpoolLook { cx: fx + kx as f32, cy: fy + ky as f32, ..*s };
                 c.layer(h.finish(), bounds, |c| draw_spool(c, &at))
@@ -516,19 +551,30 @@ fn draw_spool(c: &mut Canvas, s: &SpoolLook) {
         c.circle(cx, cy, r - 2.0 * k, None, Some((stroke, line(1.5), dash)));
         return;
     };
+    let (hub, full) = (r * 0.38, r - 3.0 * k);
     let light = ((color.r as u32) << 16 | (color.g as u32) << 8 | color.b as u32) > 0x999999;
-    let outline = color.luma() < 0.25;
-    c.circle(cx, cy, r - 3.0 * k, Some(color), outline.then_some((s.ink_3, line(1.2), None)));
-    // The highlight: white from 0.5 to 0 across the first 60% of a gradient centred up and left of the middle, drawn
-    // at 0.5. In the circle's bounding box: centre at (0.35, 0.3), radius 0.8 of its side.
-    let side = 2.0 * (r - 3.0 * k);
-    let (fx, fy, gr) = (cx - side / 2.0 + 0.35 * side, cy - side / 2.0 + 0.3 * side, 0.8 * side);
-    c.highlight(cx, cy, r - 3.0 * k, (fx, fy, gr), 0.25, 0.6);
-    let ring = if light { Color::hex_alpha(0x000000, 2.0 / 15.0) } else { Color::hex_alpha(0xffffff, 2.0 / 15.0) };
-    for i in 0..4 {
-        c.circle(cx, cy, r * 0.44 + i as f32 * r * 0.11, None, Some((ring, line(1.0), None)));
+    let outline = (color.luma() < 0.25).then_some((s.ink_3, line(1.2), None));
+    let part = (s.degrees < 360).then(|| Wedge::new(cx, cy, s.degrees as f32));
+    if part.is_some() {
+        c.circle(cx, cy, full, Some(s.surface), Some((s.line_strong, line(1.5), None)));
     }
-    c.circle(cx, cy, r * 0.38, Some(s.surface), None);
+    c.within(part, |c| {
+        c.circle(cx, cy, full, Some(color), outline);
+        // The highlight: white from 0.5 to 0 across the first 60% of a gradient centred up and left of the middle,
+        // drawn at 0.5. In the circle's bounding box: centre at (0.35, 0.3), radius 0.8 of its side.
+        let side = 2.0 * full;
+        let (fx, fy, gr) = (cx - full + 0.35 * side, cy - full + 0.3 * side, 0.8 * side);
+        c.highlight(cx, cy, full, (fx, fy, gr), 0.25, 0.6);
+        let ring = if light { Color::hex_alpha(0x000000, 2.0 / 15.0) } else { Color::hex_alpha(0xffffff, 2.0 / 15.0) };
+        for at in (0..4).map(|i| r * 0.44 + i as f32 * r * 0.11).filter(|at| *at < full) {
+            c.circle(cx, cy, at, None, Some((ring, line(1.0), None)));
+        }
+    });
+    if let (Some(part), Some((ink, width, _))) = (part, outline) {
+        // The two straight edges, meeting under the hub.
+        c.polyline(&[(cx, cy - full), (cx, cy), (cx + part.end.0 * full, cy + part.end.1 * full)], width, ink, None);
+    }
+    c.circle(cx, cy, hub, Some(s.surface), None);
     if s.loaded {
         c.circle(cx, cy, r + k, None, Some((s.accent, line(1.5), Some((3.0 * k, 3.0 * k)))));
     }
@@ -663,6 +709,7 @@ mod tests {
             color: Some(Color::hex(0xd03030)),
             present: true,
             loaded: true,
+            degrees: 360,
             surface: Color::hex(0x161c25),
             ink_3: Color::hex(0x808080),
             line_strong: Color::hex(0x404040),
@@ -697,6 +744,7 @@ mod tests {
                 opacity: 1.0,
             },
             Step::Polyline { points: points.clone(), color: Color::WHITE, width: 2.0, dash: Some((4.0, 4.0)) },
+            Step::Fade { points: points.clone(), floor: 60.0, color: Color::WHITE },
             Step::Circle {
                 cx: 200.0,
                 cy: 100.0,
@@ -951,6 +999,68 @@ mod tests {
         assert_ne!(Step::Spool(spool(1.0)).key(), Step::Spool(spool(0.5625)).key());
     }
 
+    #[test]
+    fn a_spool_fills_like_a_clock() {
+        for (left, degrees) in [
+            (Some(1.0), 360),
+            (Some(0.75), 270),
+            (Some(0.5), 180),
+            (Some(0.25), 90),
+            (Some(0.2), 72),
+            (Some(0.02), 72),
+            (Some(0.0), 72),
+            (Some(-0.1), 72),
+            (Some(1.2), 360),
+            (None, 360),
+        ] {
+            assert_eq!(filament_degrees(left), degrees, "{left:?}");
+        }
+    }
+
+    /// At each hour, halfway between the hub and the rim: the filament up to where it ends, and the surface after it.
+    #[test]
+    fn the_filament_goes_round_from_noon_without_a_seam_when_full() {
+        for scale in [1.0, 0.5625] {
+            for color in [0xd03030, 0xf0f0f0, 0x101010] {
+                let r = 31.0 * scale;
+                let drawn = |left: Option<f32>| {
+                    let color = Some(Color::hex(color));
+                    let look = SpoolLook { r, color, loaded: false, degrees: filament_degrees(left), ..spool(scale) };
+                    let bounds = Step::Spool(look).bounds(&Fonts::new());
+                    let pixels = pixels(&Step::Spool(look), bounds);
+                    move |degrees: f32, out: f32| {
+                        let (sin, cos) = degrees.to_radians().sin_cos();
+                        let (x, y) = ((look.cx + out * sin).floor() as i32, (look.cy - out * cos).floor() as i32);
+                        pixels[((y - bounds.y) * bounds.w + x - bounds.x) as usize]
+                    }
+                };
+                let surface = pixels(
+                    &Step::Box { r: Rect::new(0.0, 0.0, 4.0, 4.0), radius: 0.0, fill: spool(1.0).surface, ring: None },
+                    IRect::new(1, 1, 1, 1),
+                )[0];
+                for (left, end) in
+                    [(Some(0.75), 270.0), (Some(0.5), 180.0), (Some(0.25), 90.0), (Some(0.2), 72.0), (Some(0.0), 72.0)]
+                {
+                    let at = drawn(left);
+                    for degrees in (0..12).map(|hour| hour as f32 * 30.0 + 20.0) {
+                        let filled = at(degrees, r * 0.66) != surface;
+                        assert_eq!(filled, degrees < end, "{left:?} at {degrees} of {color:06x} at {scale}");
+                    }
+                }
+                // Full is the same whether that's known or not, and noon looks like the rest of the ring.
+                let (full, unknown) = (drawn(Some(1.0)), drawn(None));
+                for degrees in 0..360 {
+                    assert_eq!(full(degrees as f32, r * 0.66), unknown(degrees as f32, r * 0.66));
+                }
+                let near =
+                    |a: u32, b: u32| a.to_le_bytes().iter().zip(b.to_le_bytes()).all(|(a, b)| a.abs_diff(b) < 24);
+                for out in [r * 0.5, r * 0.66, r * 0.8] {
+                    assert!(near(full(359.0, out), full(352.0, out)) && near(full(1.0, out), full(8.0, out)));
+                }
+            }
+        }
+    }
+
     /// A scaled spool, drawn without the layer that clips it to its bounds, changes no pixel outside them.
     #[test]
     fn scaled_spools_stay_in_their_bounds() {
@@ -966,8 +1076,17 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            for r in [12.0, 24.0, 33.0] {
-                let look = SpoolLook { cx: 100.0 + i as f32 * 0.3, cy: 60.25, r, color, present, loaded, ..spool(1.0) };
+            for (r, left) in [(12.0, 1.0), (24.0, 1.0), (33.0, 1.0), (12.0, 0.02), (24.0, 0.4), (33.0, 0.5)] {
+                let look = SpoolLook {
+                    cx: 100.0 + i as f32 * 0.3,
+                    cy: 60.25,
+                    r,
+                    color,
+                    present,
+                    loaded,
+                    degrees: filament_degrees(Some(left)),
+                    ..spool(1.0)
+                };
                 let step = Step::Spool(look).scaled(&SMALL, &Fonts::new(), &mut resize);
                 let Step::Spool(look) = &step else { panic!() };
                 let bounds = step.bounds(&fonts);

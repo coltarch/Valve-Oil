@@ -237,13 +237,33 @@
   },
   "filaments": {
     "title": "Filaments",
+    "sections": "Sections de la bibliothèque",
     "import_button": "Importer",
     "export": "Exporter",
     "search_label": "Rechercher un filament",
-    "yours": "Les vôtres",
+    "filter": {
+      "show": "Afficher",
+      "color_hint": "Couleurs des bobines que vous avez",
+      "count_one": "{{count}} filament",
+      "count_many": "{{count}} filaments",
+      "count_other": "{{count}} filaments",
+      "found": "{{found}} sur {{total}}",
+      "show_count_one": "Afficher {{count}} filament",
+      "show_count_many": "Afficher {{count}} filaments",
+      "show_count_other": "Afficher {{count}} filaments",
+      "remove": "Ne plus filtrer par {{name}}"
+    },
+    "show": {
+      "spool": "Avec une bobine",
+      "slot": "Dans un emplacement",
+      "yours": "Les vôtres",
+      "fiber": "Chargé en fibres",
+      "support": "Support",
+      "flexible": "Flexible",
+      "heats_box": "Chauffe la Box"
+    },
+    "your_spools": "Vos bobines",
     "no_match": "Aucun filament ne correspond.",
-    "no_heating": "Pas de chauffe",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C, {{hours}} h",
     "origin": {
       "edited": "Modifié",
@@ -310,8 +330,7 @@
       "item": "{{name}} ({{reason}})",
       "backup": "Les fichiers QIDI d’origine sont conservés dans {{path}}."
     },
-    "library_title": "Bibliothèque de filaments",
-    "back_home": "Retour à l’Accueil"
+    "library_title": "Bibliothèque de filaments"
   },
   "tag": {
     "title": "Écrire l’étiquette de la bobine de {{slot}}",

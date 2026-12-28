@@ -537,6 +537,16 @@
       "title": "Corrección de escuadra",
       "what": "Corrige las impresiones que salen un poco inclinadas porque los ejes de la impresora no están perfectamente a escuadra.",
       "use": "Ponla en Apagado, imprime una prueba de escuadra como la Calilantern e introduce tus medidas en su calculadora. Agrega un perfil con la línea SET_SKEW que te da."
+    },
+    "pressure_advance": {
+      "title": "Pressure advance",
+      "what": "Extruye el filamento cargado por la rampa de desechos a distintos flujos y mide la presión en el hotend con la celda de carga de la boquilla. Mientras ese filamento está cargado, la impresora usa lo que midió e ignora el pressure advance del archivo de impresión. Las pruebas de pressure advance se siguen imprimiendo con sus propios valores.",
+      "use": "Mide cada filamento a la temperatura a la que lo imprimes, y otra vez después de cambiar a otra boquilla."
+    },
+    "max_flow": {
+      "title": "Flujo máximo",
+      "what": "Extruye el filamento cargado por la rampa de desechos con un flujo cada vez mayor y encuentra el más alto que el hotend puede mantener.",
+      "use": "Las partes más rápidas de una impresión se ralentizan hasta él, salvo si el resultado lleva ≥, porque el hotend aún podía con más. Pon también ese valor como velocidad volumétrica máxima del filamento en tu slicer, para que el tiempo de impresión que muestra sea correcto. Mide de nuevo para otra temperatura u otra boquilla."
     }
   },
   "chopper": {
@@ -827,5 +837,45 @@
     "remove_chosen": "Las impresiones no se corrigen hasta que elijas otro perfil.",
     "remove_body": "Para volver a usarlo, agrega de nuevo su línea SET_SKEW.",
     "needs_start": "Requiere el G-code de inicio de Valve Oil en tu laminador."
+  },
+  "filament": {
+    "loaded": "Filamento cargado",
+    "uses_file": "Se usa el pressure advance del archivo de impresión.",
+    "needs_load": "Carga un filamento para medirlo.",
+    "measure": "Medir",
+    "again": "Medir de nuevo",
+    "confirm_title": "¿Medir {{name}}?",
+    "heating": "Calentando la boquilla",
+    "settling": "Cebando",
+    "measuring": "Midiendo",
+    "analyzing": "Calculando el resultado",
+    "finishing": "Terminando",
+    "remove_body": "Las impresiones con este filamento usan el pressure advance del archivo de impresión hasta que lo midas de nuevo.",
+    "remove_flow_body": "Las impresiones con este filamento no se ralentizan a su flujo máximo hasta que lo midas de nuevo.",
+    "confirm_advance": "La impresora hace home de X e Y, calienta la boquilla a {{temp}} °C y extruye unos 2 g de filamento por la rampa de desechos. Tarda unos 7 minutos.",
+    "confirm_flow": "La impresora hace home de X e Y, calienta la boquilla a {{temp}} °C y extruye unos 2 g de filamento por la rampa de desechos. Tarda unos 5 minutos.",
+    "measured_here": "Medidos en esta impresora",
+    "not_here": "Sin medir en esta impresora",
+    "in_use": "En uso",
+    "off": "Se usa el del archivo",
+    "has_curve": "Curva de PA",
+    "no_curve": "Sin curva de PA en esta impresora",
+    "flow_held": "Las partes más rápidas de una impresión se ralentizan hasta este flujo.",
+    "flow_least": "El hotend mantuvo todos los flujos probados, así que las impresiones no se ralentizan.",
+    "curve_chart": "Pressure advance con cada flujo",
+    "force_chart": "Fuerza en la boquilla con cada flujo",
+    "axis_flow": "Flujo (mm³/s)",
+    "at_flow": "A {{flow}} mm³/s",
+    "pushed": "{{mm}} mm adelantados",
+    "key_curve": "Curva medida",
+    "key_single": "Un solo valor para todos los flujos, PA {{pa}}",
+    "now": "Ahora {{flow}} mm³/s",
+    "force_limit": "Límite de fuerza",
+    "of_limit": "{{pct}} % del límite de fuerza",
+    "slipped": "El extrusor patinó",
+    "at_limit": "Llegó al límite de fuerza",
+    "climbed": "La fuerza siguió subiendo",
+    "axis_extra": "Filamento adelantado (mm)",
+    "axis_force": "Fuerza en la boquilla"
   }
 }

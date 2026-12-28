@@ -12,7 +12,7 @@ use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
 use crate::gfx::text::TextStyle;
 use crate::screens::frame::CONTENT;
-use crate::screens::Action;
+use crate::screens::{peers, Action};
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::toggle;
@@ -75,7 +75,8 @@ fn notices(n: &Network, w: &Wifi, s: &State, theme: &crate::gfx::color::Theme) -
 }
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local) {
-    let c = CONTENT;
+    let (c, paired) = CONTENT.split_bottom(peers::ROW, GAP);
+    peers::settings_row(ui, s, paired);
     let n = &s.system.network;
     let t = ui.theme.clone();
     let Some(w) = n.wifi.as_ref().filter(|_| !n.absent) else {

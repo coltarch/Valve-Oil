@@ -253,6 +253,8 @@ impl App {
                     self.send(Call::gcode(crate::data::control::polar_cooler_switch(on)));
                 }
             }
+            PrintAction::CurveOff => self.send(Call::gcode(cmd::CURVE_OFF.to_string())),
+            PrintAction::HoldToFlow(on) => self.send(Call::gcode(cmd::hold_to_flow(on))),
             PrintAction::Ask(name) => self.view.print.overlay = Some(Overlay::LeaveOut(name)),
             PrintAction::LeaveOut(name) => {
                 self.view.print.overlay = None;

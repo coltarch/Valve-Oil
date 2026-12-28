@@ -47,7 +47,7 @@ function entryIndex() {
   const stored = state[historyKey]
   const fresh = typeof stored !== 'number' || stored === acceptedIndex && location.hash !== accepted
   const index = fresh ? acceptedIndex + 1 : stored as number
-  if (fresh) history.replaceState({ ...state, [historyKey]: index }, '', location.href)
+  if (fresh) history.replaceState({ ...state, [historyKey]: index }, '')
   return index
 }
 // A screen with unsaved changes (the macro editor) decides whether a route change goes ahead: it returns true to let it,
