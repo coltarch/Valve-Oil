@@ -27,7 +27,7 @@ const IDLE_STOP: f64 = 30.0;
 pub enum What {
     Started,
     /// The print paused without the operator asking, with `vo_load_alert`'s reason, when it paused, and the Box's own
-    /// words when the Box paused it.
+    /// words when the Box paused it, or why the Z offset wasn't measured.
     Attention {
         reason: String,
         since: f64,
@@ -215,9 +215,13 @@ impl Watch {
         ))
     }
 
-    /// Why the Box paused the print with no failed step to retry, as Home's pause card says it. A pause with a screen
-    /// of its own keeps its reason.
-    fn box_error(&self, reason: &str) -> Option<String> {
+    /// Why the Box paused the print with no failed step to retry, or why the Z offset wasn't measured, as Home's pause
+    /// card says it. A pause with a screen of its own keeps its reason.
+    fn error(&self, reason: &str) -> Option<String> {
+        if reason == "z_offset" {
+            let error = self.status.get("vo_load_alert")?.get("pause")?.get("error")?.as_str()?;
+            return (!error.is_empty()).then(|| error.to_string());
+        }
         if matches!(reason, "spool_choice" | "tangled" | "box_runout" | "box_step") {
             return None;
         }
@@ -350,7 +354,7 @@ impl Watch {
         match (state, self.pause()) {
             ("paused", Some((since, reason))) if seen.pause != Some(since) => {
                 seen.pause = Some(since);
-                let error = self.box_error(&reason);
+                let error = self.error(&reason);
                 events.push(Event {
                     what: What::Attention { reason, since, error },
                     file,
@@ -513,7 +517,8 @@ mod tests {
                 json!({"print_stats": {"state": "paused"},
                        "vo_box_motion": {"task": {"is_paused": false, "pause_error":
                            {"code": "QDE_004_017", "message": "Slot 1A is empty."}}},
-                       "vo_load_alert": {"pause": {"reason": reason, "step": "", "since": 100.5}}}),
+                       "vo_load_alert": {"pause": {"reason": reason, "step": "", "error": "The test line is uneven.",
+                                                   "since": 100.5}}}),
             );
             match &events[..] {
                 [What::Attention { error, .. }] => error.clone(),
@@ -530,6 +535,7 @@ mod tests {
         );
         assert_eq!(pause("tangled"), None);
         assert_eq!(pause("box_step"), None);
+        assert_eq!(pause("z_offset").as_deref(), Some("The test line is uneven."));
     }
 
     #[test]
