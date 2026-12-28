@@ -225,7 +225,18 @@ Valve Oil SHALL write `box.cfg` in one layout on every printer, with `[box_autof
 
 #### Scenario: box.cfg in another layout
 - **WHEN** `box.cfg` is in neither Valve Oil's layout, nor the layout any printer's QIDI app writes, nor lists no Box, such as a file edited by hand
-- **THEN** Valve Oil leaves it as it is, leaves no Box out of it, and restarts nothing
+- **THEN** Valve Oil leaves it as it is, leaves no Box out of it, and restarts nothing, except as the next two scenarios say
+- **AND** while it gives a USB Box no feed, loads of that Box's slots are refused with `box.cfg` as the reason, never the Box's firmware, and a printer warning says how to have `box.cfg` written again
+
+#### Scenario: An edited box.cfg in QIDI's Q2 layout
+- **WHEN** an edited `box.cfg` has QIDI's Q2 `[box_extras] buffer_pin` and no `[box_autofeed]`, and every Box it lists has the Valve Oil Box firmware's USB product
+- **THEN** Valve Oil puts `[box_autofeed]` in place of `buffer_pin`, keeps every other line, and restarts Klipper as for any Box change
+
+#### Scenario: A Box fan temperature set in box.cfg
+- **WHEN** an install or update finds a Box fan temperature in `box.cfg` other than the 35 °C every `box.cfg` has
+- **THEN** it saves it as `vo_box_fan_threshold` in whole degrees within that setting's 35 to 45 °C, the lowest where the fans differ, unless that setting is already saved, and then puts `box.cfg`'s temperatures back to 35 °C and leaves its other lines as they are
+- **AND** the output says what the setting is now, and an install that fails puts `box.cfg` back as it was
+- **AND** once the run ends, Valve Oil brings `box.cfg` up to date as for any Box change
 
 #### Scenario: A Q2's box.cfg in QIDI's Q2 layout
 - **WHEN** a Q2 or Q2C's `box.cfg` is in the layout QIDI's Q2 app writes, with `[box_extras] buffer_pin` and no `[box_autofeed]`
