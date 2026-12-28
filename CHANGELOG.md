@@ -2,6 +2,7 @@
 
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
+- Home and Tune in Valve Oil UI now show a camera set to **MJPEG Adaptive** in a new way, meant to stop it flickering in Firefox. 26.12.27.1 didn't stop it for everyone.
 - The **Filaments** page no longer says **Valve Oil found no filaments of yours in QIDI's filament files.** when you have nothing to do about it. The note about your filaments also no longer names a backup that a later install has removed.
 - A QIDI Box slot and the external spool no longer say **Loading and unloading are unavailable while printing.** in Valve Oil UI and on the VO screen.
 
