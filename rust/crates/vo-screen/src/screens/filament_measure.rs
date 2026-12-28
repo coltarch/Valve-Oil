@@ -4,7 +4,7 @@
 //! Valve Oil UI's Tune → Filament does the same with the same charts (`super::measure_charts`), and also lists every
 //! measured filament, which has no room here.
 
-use super::frame::CONTENT;
+use super::frame::content;
 use super::measure_charts as charts;
 use super::qbox::parts::{self, pill_width};
 use super::settings::Act as SettingsAct;
@@ -228,10 +228,10 @@ const BUTTON_H: f32 = 48.0;
 pub fn title(ui: &mut Ui<Action>, r: Rect) {
     let ink = ui.theme.ink;
     let back = Rect::new(r.x, r.center_y() - 19.0, 44.0, 38.0);
-    let label = Label::new("", 15.0).icon(Icon::ArrowLeft, 20.0);
+    let label = Label::new("", 16.0).icon(Icon::ArrowLeft, 20.0);
     widgets::button(ui, back, ButtonKind::Plain, label, Action::Settings(SettingsAct::Back), true);
-    let (x, style) = (back.right() + 8.0, TextStyle::new(18.0, BOLD));
-    widgets::text(ui, x, r.center_y() - lh(18.0) / 2.0, lh(18.0), ui.tr("Filament"), style, ink);
+    let (x, style) = (back.right() + 8.0, TextStyle::new(19.0, BOLD));
+    widgets::text(ui, x, r.center_y() - lh(19.0) / 2.0, lh(19.0), ui.tr("Filament"), style, ink);
 }
 
 fn stage(s: &State) -> &'static str {
@@ -257,7 +257,7 @@ fn lines(ui: &mut Ui<Action>, at: (f32, f32, f32), text: &str, style: TextStyle,
 
 pub fn draw(ui: &mut Ui<Action>, s: &State, view: &MeasureView) {
     let (warn, warn_tint) = (ui.theme.warn, ui.theme.warn_tint);
-    let (top, mut rest) = CONTENT.split_top(TOP, GAP);
+    let (top, mut rest) = content().split_top(TOP, GAP);
     let running = running(s);
     let filament = loaded(s);
     let blocked = blocked(s);
@@ -270,7 +270,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &MeasureView) {
     let result = s.printer.get(OBJECT, "result");
     let problem = result["problem"].as_str().filter(|_| result["filament"].as_str() == Some(&filament.id));
     if let Some(text) = blocked.map(|why| ui.tr(why)).or(problem) {
-        let style = TextStyle::new(13.0, SEMIBOLD);
+        let style = TextStyle::new(14.0, SEMIBOLD);
         let count = widgets::wrap(ui, text, &style, rest.w - 2.0 * PAD, 3).len() as f32;
         let (notice, below) = rest.split_top(count * lh(style.size) + 14.0, GAP);
         widgets::rounded(ui, notice, 10.0, warn_tint);
@@ -288,8 +288,8 @@ fn hero(ui: &mut Ui<Action>, s: &State, view: &MeasureView, r: Rect, filament: O
     let (surface, ink, ink_2, inset) = (t.surface, t.ink, t.ink_2, t.inset);
     widgets::card(ui, r);
     let Some(filament) = filament else {
-        let style = TextStyle::new(16.0, SEMIBOLD);
-        let y = r.center_y() - lh(16.0) / 2.0;
+        let style = TextStyle::new(17.0, SEMIBOLD);
+        let y = r.center_y() - lh(17.0) / 2.0;
         lines(ui, (r.x + PAD, y, r.w - 2.0 * PAD), ui.tr("Load a filament to measure it."), style, ink_2, 1);
         return;
     };
@@ -317,34 +317,34 @@ fn hero(ui: &mut Ui<Action>, s: &State, view: &MeasureView, r: Rect, filament: O
         let (less, more) = (side.split_left(54.0, 0.0).0, side.split_right(54.0, 0.0).1);
         widgets::button(ui, less, ButtonKind::Plain, Label::new("−", 24.0), action(Act::Step(false)), temp > TEMP.0);
         widgets::button(ui, more, ButtonKind::Plain, Label::new("+", 24.0), action(Act::Step(true)), temp < highest(s));
-        let (value, style) = (format!("{temp} °C"), TextStyle::new(20.0, BOLD));
+        let (value, style) = (format!("{temp} °C"), TextStyle::new(21.0, BOLD));
         let at = side.center_x() - ui.measure(&value, &style) / 2.0;
-        widgets::text(ui, at, side.center_y() - lh(20.0) / 2.0, lh(20.0), &value, style, ink);
+        widgets::text(ui, at, side.center_y() - lh(21.0) / 2.0, lh(21.0), &value, style, ink);
         right = side.x - GAP;
     }
     if can && filament.key.is_some() {
         let button = Rect::new(right - 54.0, r.center_y() - 27.0, 54.0, 54.0);
-        let label = Label::new("", 15.0).icon(Icon::Trash, 20.0);
+        let label = Label::new("", 16.0).icon(Icon::Trash, 20.0);
         widgets::button(ui, button, ButtonKind::Plain, label, action(Act::Ask(Ask::Remove)), true);
         right = button.x - GAP;
     }
-    let (style, w) = (TextStyle::new(20.0, BOLD), right - x);
+    let (style, w) = (TextStyle::new(21.0, BOLD), right - x);
     let pill = slot.map(|slot| slot.label.clone());
     let pill_w = pill.as_ref().map_or(0.0, |l| pill_width(ui, l, 12.0) + 8.0);
     let label = ui.tr("Loaded filament");
     // A long name takes a second line in place of the label over it.
     if ui.measure(&filament.name, &style) + pill_w > w {
         let count = widgets::wrap(ui, &filament.name, &style, w, 2).len() as f32;
-        lines(ui, (x, r.center_y() - count * lh(20.0) / 2.0, w), &filament.name, style, ink, 2);
+        lines(ui, (x, r.center_y() - count * lh(21.0) / 2.0, w), &filament.name, style, ink, 2);
         return;
     }
-    let y = r.center_y() - (lh(11.0) + 4.0 + lh(20.0)) / 2.0;
+    let y = r.center_y() - (lh(12.5) + 4.0 + lh(21.0)) / 2.0;
     widgets::section_label(ui, x, y, label);
-    let y = y + lh(11.0) + 4.0;
-    let nw = widgets::text(ui, x, y, lh(20.0), &filament.name, style, ink);
+    let y = y + lh(12.5) + 4.0;
+    let nw = widgets::text(ui, x, y, lh(21.0), &filament.name, style, ink);
     if let Some(label) = pill {
         let fill = inset.mix(surface, 0.2);
-        parts::pill(ui, x + nw + 8.0, y + (lh(20.0) - lh(12.0) - 8.0) / 2.0, &label, 12.0, fill, ink);
+        parts::pill(ui, x + nw + 8.0, y + (lh(21.0) - lh(13.5) - 8.0) / 2.0, &label, 12.0, fill, ink);
     }
 }
 
@@ -358,33 +358,34 @@ fn panel(ui: &mut Ui<Action>, r: Rect, kind: Kind, temp: Option<Option<i64>>, ca
         ui,
         inner.x,
         inner.y - 2.0,
-        lh(16.0),
+        lh(17.0),
         ui.tr(kind.title()),
-        TextStyle::new(16.0, BOLD),
+        TextStyle::new(17.0, BOLD),
         ink,
         inner.w,
     );
-    inner = inner.split_top(lh(16.0), 0.0).1;
+    inner = inner.split_top(lh(17.0), 0.0).1;
     let at = temp.flatten().map(|t| ui.tr("Measured at {temp} °C").replace("{temp}", &t.to_string()));
     if !can && at.is_none() {
         return inner;
     }
-    let (body, foot) = inner.split_bottom(if can { BUTTON_H } else { lh(13.0) }, 8.0);
+    let (body, foot) = inner.split_bottom(if can { BUTTON_H } else { lh(14.0) }, 8.0);
     let mut w = foot.w;
     if can {
         let (style, name) = match temp {
             Some(_) => (ButtonKind::Plain, "Measure again"),
             None => (ButtonKind::Primary, "Measure"),
         };
-        let label = Label::new(ui.tr(name), 15.0);
+        let label = Label::new(ui.tr(name), 16.0);
         let button = foot.split_right((label.width(ui) + 32.0).max(120.0), 0.0).1;
         widgets::button(ui, button, style, label, action(Act::Ask(Ask::Measure(kind))), true);
         w = button.x - foot.x - 8.0;
     }
     if let Some(at) = at {
-        let style = TextStyle::new(13.0, 400);
+        // On one line at VO UI's size where it takes two at the VO screen's.
+        let style = widgets::one_line(ui, &at, TextStyle::new(14.0, 400), w);
         let count = widgets::wrap(ui, &at, &style, w, 2).len() as f32;
-        lines(ui, (foot.x, foot.center_y() - count * lh(13.0) / 2.0, w), &at, style, ink_2, 2);
+        lines(ui, (foot.x, foot.center_y() - count * lh(style.size) / 2.0, w), &at, style, ink_2, 2);
     }
     body
 }
@@ -392,14 +393,22 @@ fn panel(ui: &mut Ui<Action>, r: Rect, kind: Kind, temp: Option<Option<i64>>, ca
 /// Where a measurement's chart goes once there is one.
 fn unmeasured(ui: &mut Ui<Action>, r: Rect, kind: Kind, hint: Option<&str>) {
     let (ink, ink_2) = (ui.theme.ink, ui.theme.ink_2);
-    let (style, small) = (TextStyle::new(15.0, SEMIBOLD), TextStyle::new(13.0, 400));
+    let (style, small) = (TextStyle::new(16.0, SEMIBOLD), TextStyle::new(14.0, 400));
+    // The title on one line at VO UI's size where it takes two at the VO screen's.
+    let style = widgets::one_line(ui, ui.tr("Not measured on this printer"), style, r.w - 24.0);
     let title = widgets::wrap(ui, ui.tr("Not measured on this printer"), &style, r.w - 24.0, 2);
     let mut hint = hint.map_or(Vec::new(), |hint| widgets::wrap(ui, hint, &small, r.w - 24.0, 3));
-    let chart = Rect::new(r.center_x() - 66.0, 0.0, 132.0, 62.0);
-    let mut height = chart.h + 14.0 + title.len() as f32 * lh(15.0) + hint.len() as f32 * lh(13.0);
+    let mut chart = Rect::new(r.center_x() - 66.0, 0.0, 132.0, 62.0);
+    let mut height = chart.h + 14.0 + title.len() as f32 * lh(style.size) + hint.len() as f32 * lh(14.0);
     if height + 16.0 > r.h {
-        height -= hint.len() as f32 * lh(13.0);
+        height -= hint.len() as f32 * lh(14.0);
         hint.clear();
+    }
+    // A lower chart where the card is still too short for it (the Q2's screen).
+    if height + 8.0 > r.h {
+        let lower = (chart.h - (height + 8.0 - r.h)).max(30.0);
+        height -= chart.h - lower;
+        chart.h = lower;
     }
     let mut y = r.center_y() - height / 2.0;
     charts::ghost(ui, Rect { y, ..chart }, kind == Kind::Flow);
@@ -424,7 +433,7 @@ fn advance_card(ui: &mut Ui<Action>, s: &State, r: Rect, own: Option<&Advance>, 
     } else {
         ("Pressure advance in the print file is used.", ink_2)
     };
-    let y = lines(ui, (body.x, body.y, body.w), ui.tr(line), TextStyle::new(13.0, SEMIBOLD), color, 2) + 6.0;
+    let y = lines(ui, (body.x, body.y, body.w), ui.tr(line), TextStyle::new(14.0, SEMIBOLD), color, 2) + 6.0;
     let chart = Rect::new(body.x, y, body.w, body.bottom() - y);
     let advance = s.printer.num("extruder", "pressure_advance");
     charts::curve(ui, chart, &own.curve, advance, measured::flow_now(s));
@@ -435,18 +444,18 @@ fn flow_card(ui: &mut Ui<Action>, r: Rect, own: Option<&MaxFlow>, can: bool) {
     let (ink, ink_2, ink_3) = (ui.theme.ink, ui.theme.ink_2, ui.theme.ink_3);
     let body = panel(ui, r, Kind::Flow, own.map(|f| f.temp), can);
     let Some(own) = own else { return unmeasured(ui, body, Kind::Flow, None) };
-    let hint = TextStyle::new(13.0, 400);
+    let hint = TextStyle::new(14.0, 400);
     let text = ui.tr(if own.least {
         "The hotend kept up with every flow tried, so prints aren't slowed."
     } else {
         "Faster parts of a print slow down to this flow."
     });
-    let hint_h = widgets::wrap(ui, text, &hint, body.w, 3).len() as f32 * lh(13.0);
+    let hint_h = widgets::wrap(ui, text, &hint, body.w, 3).len() as f32 * lh(14.0);
     let charted = !own.forces.is_empty();
     // The number stands at the title's right over its chart, and has the card to itself without one.
     let size = if charted { 32.0 } else { 56.0 };
     let number = own.number();
-    let unit = (ui.tr("mm³/s"), TextStyle::new(16.0, SEMIBOLD), ink_3, 7.0);
+    let unit = (ui.tr("mm³/s"), TextStyle::new(17.0, SEMIBOLD), ink_3, 7.0);
     let runs = [(&*number, TextStyle::new(size, BOLD), ink, 0.0), unit];
     let (x, top) = if charted {
         (body.right() - widgets::runs_width(ui, &runs), r.y + 8.0)
@@ -468,13 +477,13 @@ fn draw_running(ui: &mut Ui<Action>, s: &State, view: &MeasureView, r: Rect) {
     widgets::card(ui, r);
     let inner = r.inset(PAD);
     let (head, chart) = inner.split_top(54.0, 12.0);
-    let label = Label::new(ui.tr(if view.stopping { "Stopping…" } else { "Stop" }), 16.0);
+    let label = Label::new(ui.tr(if view.stopping { "Stopping…" } else { "Stop" }), 17.0);
     let button = head.split_right((label.width(ui) + 40.0).max(140.0), 0.0).1;
     widgets::button(ui, button, ButtonKind::Danger, label, action(Act::Stop), !view.stopping);
     let kind = Kind::of(s.printer.text(OBJECT, "kind"));
     let doing = doing(ui, s);
     let w = button.x - head.x - 16.0;
-    let style = TextStyle::new(18.0, BOLD);
+    let style = TextStyle::new(19.0, BOLD);
     // The nozzle's temperature now, and what it's heating to.
     let mut temp_w = 0.0;
     if let Some(now) = s.printer.num("extruder", "temperature") {
@@ -482,10 +491,10 @@ fn draw_running(ui: &mut Ui<Action>, s: &State, view: &MeasureView, r: Rect) {
         let (now, target) = (format!("{now:.0}°"), target.map_or(String::new(), |target| format!("→ {target:.0}°")));
         let runs = [(&*now, style, ink, 0.0), (&*target, style, ink_3, if target.is_empty() { 0.0 } else { 6.0 })];
         let wide = widgets::runs_width(ui, &runs);
-        widgets::text_runs(ui, head.x + w - wide, baseline(head.y + 2.0, lh(18.0), 18.0), &runs);
+        widgets::text_runs(ui, head.x + w - wide, baseline(head.y + 2.0, lh(19.0), 19.0), &runs);
         temp_w = wide + 14.0;
     }
-    widgets::text_fit(ui, head.x, head.y + 2.0, lh(18.0), &doing, style, accent_ink, w - temp_w);
+    widgets::text_fit(ui, head.x, head.y + 2.0, lh(19.0), &doing, style, accent_ink, w - temp_w);
     widgets::bar(ui, Rect::new(head.x, head.bottom() - 14.0, w, 10.0), progress(s));
     let forces = measured::forces(s.printer.get(OBJECT, "steps"));
     charts::force(ui, chart, &forces, None, kind == Some(Kind::Flow));
@@ -508,7 +517,7 @@ fn progress(s: &State) -> f32 {
 pub fn during_print(ui: &mut Ui<Action>, r: Rect, s: &State, skipping: bool) {
     let (inset, ink, ink_2) = (ui.theme.inset, ui.theme.ink, ui.theme.ink_2);
     ui.push(Step::Box { r, radius: 10.0, fill: inset, ring: None });
-    let label = Label::new(ui.tr("Skip"), 16.0).icon(Icon::SkipForward, 18.0);
+    let label = Label::new(ui.tr("Skip"), 17.0).icon(Icon::SkipForward, 18.0);
     let inner = r.inset(12.0);
     let button = inner.split_right((label.width(ui) + 32.0).max(120.0), 0.0).1;
     widgets::button(ui, button, ButtonKind::Plain, label, action(Act::Stop), !skipping);
@@ -516,9 +525,9 @@ pub fn during_print(ui: &mut Ui<Action>, r: Rect, s: &State, skipping: bool) {
     let name = s.printer.get(OBJECT, "filament")["name"].as_str().unwrap_or("").to_string();
     let title = ui.tr("Measuring {name}").replace("{name}", &name);
     let y = inner.y - 5.0;
-    widgets::text_fit(ui, inner.x, y, lh(15.0), &title, TextStyle::new(15.0, BOLD), ink, w);
+    widgets::text_fit(ui, inner.x, y, lh(16.0), &title, TextStyle::new(16.0, BOLD), ink, w);
     let doing = doing(ui, s);
-    widgets::text_fit(ui, inner.x, y + lh(15.0), lh(13.0), &doing, TextStyle::new(13.0, 400), ink_2, w);
+    widgets::text_fit(ui, inner.x, y + lh(16.0), lh(14.0), &doing, TextStyle::new(14.0, 400), ink_2, w);
     track(ui, Rect::new(inner.x, inner.bottom() - 6.0, w, 8.0), s);
 }
 
@@ -534,7 +543,7 @@ fn track(ui: &mut Ui<Action>, r: Rect, s: &State) {
 
 /// The same at print start, where the stage list names the filament: how far it is over Skip.
 pub fn during_start(ui: &mut Ui<Action>, r: Rect, s: &State, skipping: bool) {
-    let label = Label::new(ui.tr("Skip"), 16.0).icon(Icon::SkipForward, 18.0);
+    let label = Label::new(ui.tr("Skip"), 17.0).icon(Icon::SkipForward, 18.0);
     widgets::bar(ui, Rect::new(r.x, r.y, r.w, 8.0), progress(s));
     let button = r.split_bottom(52.0, 0.0).1;
     widgets::button(ui, button, ButtonKind::Plain, label, action(Act::Stop), !skipping);
@@ -542,7 +551,7 @@ pub fn during_start(ui: &mut Ui<Action>, r: Rect, s: &State, skipping: bool) {
 
 /// Calibration's way in, beside Bed screws at the foot of its page.
 pub fn entry(ui: &mut Ui<Action>, x: f32, bottom: f32) {
-    let label = Label::new(ui.tr("Filament"), 15.0);
+    let label = Label::new(ui.tr("Filament"), 16.0);
     let r = Rect::new(x, bottom - 48.0, label.width(ui) + 32.0, 48.0);
     widgets::button(ui, r, ButtonKind::Plain, label, action(Act::Open), true);
 }

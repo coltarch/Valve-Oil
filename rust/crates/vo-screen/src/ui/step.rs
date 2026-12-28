@@ -681,6 +681,15 @@ mod tests {
 
     const SMALL: Scale = Scale::of_480x272();
 
+    /// Equal within a thousandth of a pixel, as 0.6 is in floating point.
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-3
+    }
+
+    fn near_rect(a: Rect, b: Rect) -> bool {
+        near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
+    }
+
     fn resize(image: &Rc<Image>, w: usize, h: usize) -> Rc<Image> {
         Rc::new(image.resized(w, h))
     }
@@ -815,17 +824,17 @@ mod tests {
             fill: Color::WHITE,
             ring: Some(Ring::outset(Color::BLACK, 3.0)),
         };
-        // 100 -> 71.25, 56 -> 32.5, 300 -> 183.75; 156.5 isn't whole, so it stays at 89.03125.
+        // 100 -> 60, 56 -> 33.6, 300 -> 180; 156.5 isn't whole, so it stays at 93.9.
         let Step::Box { r, radius, fill, ring } = step.scaled(&SMALL, &Fonts::new(), &mut resize) else { panic!() };
-        assert_eq!(r, Rect::new(71.0, 33.0, 113.0, 89.03125 - 33.0));
-        assert_eq!((radius, fill), (7.875, Color::WHITE));
+        assert!(near_rect(r, Rect::new(60.0, 34.0, 120.0, 93.9 - 34.0)), "{r:?}");
+        assert!(near(radius, 8.4) && fill == Color::WHITE);
         assert_eq!(ring, Some(Ring::outset(Color::BLACK, 2.0)));
         let screen = Step::Box { r: Rect::new(0.0, 0.0, 800.0, 480.0), radius: 0.0, fill: Color::WHITE, ring: None };
         let Step::Box { r, .. } = screen.scaled(&SMALL, &Fonts::new(), &mut resize) else { panic!() };
         assert_eq!(r, Rect::new(0.0, 0.0, 480.0, 272.0));
-        let rail = Step::Box { r: Rect::new(-1.0, 0.0, 85.0, 481.0), radius: 0.0, fill: Color::WHITE, ring: None };
+        let rail = Step::Box { r: Rect::new(-1.0, 0.0, 85.0, 454.0), radius: 0.0, fill: Color::WHITE, ring: None };
         let Step::Box { r, .. } = rail.scaled(&SMALL, &Fonts::new(), &mut resize) else { panic!() };
-        assert_eq!(r, Rect::new(0.0, 0.0, 62.0, 272.0));
+        assert_eq!(r, Rect::new(0.0, 0.0, 50.0, 272.0));
     }
 
     /// An empty box, or one wholly off the screen, stays out of sight: it neither grows to a pixel nor reaches into
@@ -894,31 +903,31 @@ mod tests {
         let scaled = |text: &str, style: TextStyle| {
             let step = Step::Text { x: 10.0, baseline: 20.0, text: text.into(), style, color: Color::WHITE };
             let Step::Text { style: device, .. } = step.scaled(&SMALL, &fonts, &mut resize) else { panic!() };
-            let (planned, drawn) = (fonts.measure(text, &style) * 9.0 / 16.0, fonts.measure(text, &device));
+            let (planned, drawn) = (fonts.measure(text, &style) * SMALL.s, fonts.measure(text, &device));
             (device, planned, drawn)
         };
-        for style in [TextStyle::new(13.0, 700).tracking(0.07), TextStyle::new(14.0, 600)] {
+        for style in [TextStyle::new(13.0, 700).tracking(0.07), TextStyle::new(13.0, 600)] {
             let (device, planned, drawn) = scaled("EXTRUDER", style);
             assert_eq!(device.size, MIN_TEXT);
             assert!(device.tracking < style.tracking && device.tracking > MIN_TRACKING, "{device:?}");
             assert!(drawn <= planned + 1e-3 && planned - drawn < 0.5, "{drawn} for {planned}");
         }
         // A section label would need tracking tighter than the bound: it stops there and is raised less.
-        let label = crate::ui::widgets::SECTION_LABEL;
+        let label = TextStyle::new(11.0, 700).tracking(0.07);
         let (device, planned, drawn) = scaled("EXTRUDER", label);
         assert_eq!(device.tracking, MIN_TRACKING);
-        assert!(device.size > label.size * 9.0 / 16.0 && device.size < MIN_TEXT, "{device:?}");
+        assert!(device.size > label.size * SMALL.s && device.size < MIN_TEXT, "{device:?}");
         assert!(drawn <= planned + 0.001 && planned - drawn < 0.5, "{drawn} for {planned}");
         // Text tracked tighter than the bound already has no room to be raised: it is only scaled.
         let tight = TextStyle::new(11.0, 700).tracking(-0.06);
         let (device, planned, drawn) = scaled("EXTRUDER", tight);
-        assert_eq!((device.size, device.tracking), (11.0 * 9.0 / 16.0, -0.06));
+        assert_eq!((device.size, device.tracking), (11.0 * SMALL.s, -0.06));
         assert!(drawn <= planned + 1e-3, "{drawn} for {planned}");
         // Empty text is only scaled.
-        assert_eq!(scaled("", tight).0.size, 11.0 * 9.0 / 16.0);
+        assert_eq!(scaled("", tight).0.size, 11.0 * SMALL.s);
         // Text that scales to the smallest size or more is only scaled.
         let (device, ..) = scaled("EXTRUDER", TextStyle::new(15.0, 700).tracking(0.07));
-        assert_eq!((device.size, device.tracking), (15.0 * 9.0 / 16.0, 0.07));
+        assert_eq!((device.size, device.tracking), (15.0 * SMALL.s, 0.07));
     }
 
     #[test]
@@ -931,14 +940,15 @@ mod tests {
             color: Color::WHITE,
         };
         let Step::Text { x, baseline, style, .. } = text.scaled(&SMALL, &Fonts::new(), &mut resize) else { panic!() };
-        assert_eq!((x, baseline, style.size, style.weight, style.tracking), (79.125, 74.6875, 18.0, 700, 0.05));
+        assert!(near(x, 68.4) && near(baseline, 78.6) && near(style.size, 19.2), "{x} {baseline} {style:?}");
+        assert_eq!((style.weight, style.tracking), (700, 0.05));
         let icon = Step::Icon { icon: Icon::ArrowDown, x: 101.0, y: 33.0, size: 22.0, color: Color::WHITE };
         let scaled = icon.scaled(&SMALL, &Fonts::new(), &mut resize);
         let Step::Icon { x, y, size, .. } = scaled else { panic!() };
-        // 71.8125, 19.5625, 12.375, each rounded.
-        assert_eq!((x, y, size), (72.0, 20.0, 12.0));
+        // 60.6, 19.8, 13.2, each rounded.
+        assert_eq!((x, y, size), (61.0, 20.0, 13.0));
         let fonts = Fonts::new();
-        assert_eq!(scaled.bounds(&fonts), IRect::new(72, 20, 12, 12));
+        assert_eq!(scaled.bounds(&fonts), IRect::new(61, 20, 13, 13));
         let region = IRect::new(60, 10, 40, 40);
         let px = pixels(&scaled, region);
         let drawn = (0..px.len()).filter(|&i| px[i] != px[0]).fold(IRect::default(), |acc, i| {
@@ -966,12 +976,12 @@ mod tests {
         let Step::Image { image, x, y, clip, radii, opacity } = step.scaled(&SMALL, &Fonts::new(), &mut cache) else {
             panic!()
         };
-        // The picture is 71.8125 to 94.3125 across and 29.125 to 46 down; the clip snaps as a box does, to 71..95 and
-        // 29..46, inside the picture's whole pixels.
-        assert_eq!(asked, [(7, 24, 18)]);
-        assert_eq!((image.width, image.height, x, y), (24, 18, 71, 29));
-        assert_eq!(clip, Rect::new(71.0, 29.0, 24.0, 17.0));
-        assert_eq!((radii, opacity), ([6.75, 0.0, 6.75, 0.0], 0.5));
+        // The picture is 60.6 to 84.6 across and 30 to 48 down; the clip snaps as a box does, to 59..86 and 30..48,
+        // and is held inside the picture's whole pixels, 60..85 and 30..49.
+        assert_eq!(asked, [(7, 25, 19)]);
+        assert_eq!((image.width, image.height, x, y), (25, 19, 60, 30));
+        assert_eq!(clip, Rect::new(60.0, 30.0, 25.0, 18.0));
+        assert!(near(radii[0], 7.2) && radii[1] == 0.0 && near(radii[2], 7.2) && opacity == 0.5);
     }
 
     #[test]
@@ -1000,7 +1010,7 @@ mod tests {
             assert!(clip.w >= 22.0 && clip.h >= 16.0, "{clip:?}");
         }
         asked.dedup();
-        assert_eq!(asked, [(24, 18)]);
+        assert_eq!(asked, [(25, 19)]);
     }
 
     #[test]
@@ -1010,25 +1020,29 @@ mod tests {
         let Step::Polyline { points: p, width, dash, .. } = line.scaled(&SMALL, &Fonts::new(), &mut resize) else {
             panic!()
         };
-        assert_eq!((&p[..], width, dash), (&[(15.0, 10.0), (33.0, 28.0)][..], 1.0, Some((4.5, 2.25))));
+        let (a, b) = (p[0], p[1]);
+        assert!(near(a.0, 0.0) && near(a.1, 9.6) && near(b.0, 19.2) && near(b.1, 28.8), "{p:?}");
+        let (on, off) = dash.unwrap();
+        assert!(width == 1.0 && near(on, 4.8) && near(off, 2.4));
         let shape = Step::Polygon { points, fill: None, stroke: Some((Color::WHITE, 4.0, None)) };
         let Step::Polygon { stroke, .. } = shape.scaled(&SMALL, &Fonts::new(), &mut resize) else { panic!() };
-        assert_eq!(stroke, Some((Color::WHITE, 2.25, None)));
+        assert!(matches!(stroke, Some((Color::WHITE, w, None)) if near(w, 2.4)), "{stroke:?}");
         let circle = Step::Circle { cx: 16.0, cy: 0.0, r: 32.0, fill: None, stroke: Some((Color::WHITE, 0.5, None)) };
         let Step::Circle { cx, cy, r, stroke, .. } = circle.scaled(&SMALL, &Fonts::new(), &mut resize) else {
             panic!()
         };
-        assert_eq!((cx, cy, r, stroke), (24.0, 1.0, 18.0, Some((Color::WHITE, 1.0, None))));
+        assert!(near(cx, 9.6) && near(cy, 0.0) && near(r, 19.2), "{cx} {cy} {r}");
+        assert_eq!(stroke, Some((Color::WHITE, 1.0, None)));
         let Step::Spool(s) = Step::Spool(spool(1.0)).scaled(&SMALL, &Fonts::new(), &mut resize) else { panic!() };
-        // Its strokes keep a whole pixel, as other strokes do: an empty slot's dashed ring is 1 px, not 0.84.
-        let region = IRect::new(50, 15, 45, 40);
+        // Its strokes keep a whole pixel, as other strokes do: an empty slot's dashed ring is 1 px, not 0.9.
+        let region = IRect::new(40, 15, 45, 45);
         let empty = SpoolLook { present: false, color: None, ..s };
         let ring = Step::Circle {
             cx: s.cx,
             cy: s.cy,
             r: s.r - 2.0 * s.scale,
             fill: None,
-            stroke: Some((s.line_strong, 1.0, Some((2.25, 2.25)))),
+            stroke: Some((s.line_strong, 1.0, Some((4.0 * s.scale, 4.0 * s.scale)))),
         };
         let fonts = Fonts::new();
         let icons = crate::gfx::icons::Icons::default();
@@ -1037,8 +1051,8 @@ mod tests {
         c.clear(Color::BLACK);
         draw_spool(&mut c, &empty);
         assert!(buf == pixels(&ring, region));
-        assert_eq!((s.cx, s.cy, s.r, s.scale), (71.25, 34.75, 13.5, 0.5625));
-        assert_ne!(Step::Spool(spool(1.0)).key(), Step::Spool(spool(0.5625)).key());
+        assert!(near(s.cx, 60.0) && near(s.cy, 36.0) && near(s.r, 14.4) && near(s.scale, 0.6), "{s:?}");
+        assert_ne!(Step::Spool(spool(1.0)).key(), Step::Spool(spool(0.6)).key());
     }
 
     #[test]
