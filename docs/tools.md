@@ -327,6 +327,20 @@ Like the pressure advance, the result belongs to the filament and to the printer
 
 It takes about 5 minutes and 2 g of filament, and needs the same [toolhead firmware](firmware.md) as pressure advance. Measure again for another temperature or nozzle.
 
+## Measure new filaments during prints
+
+The printer can measure a filament by itself the first time a print uses it. Turn on **Measure new filaments during prints** under **Settings → Printer** in Valve Oil UI or on the VO screen. It's off by default, and needs Valve Oil's start G-code in your slicer. Files you already sliced with it work.
+
+The print's first filament is measured at print start, after it loads and before the nozzle is cleaned. Every other filament is measured at the print's first change to it. The printer measures [pressure advance](#pressure-advance) and [max flow](#max-flow) at the temperature the print file has for that filament, leaves out what it already knows, and uses the results from there on.
+
+**Each new filament adds about 12 minutes and 4 g of filament.** At a filament change the part waits that long with the bed and chamber hot. When a filament first appears high up in the part, that can leave a visible line or a weaker layer there, like a long pause does. To avoid it, [measure the filament](#pressure-advance) before you print.
+
+**Skip**, on the running print in Valve Oil UI and on the VO screen, ends the measurement and goes on with the print file's values. The next print with that filament measures it. Pausing or canceling the print ends it too.
+
+**If a filament can't be measured**, the print goes on with the print file's values and the console says why. The printer doesn't try that measurement again by itself. Measure the filament by hand once you've fixed the cause.
+
+**What isn't measured:** Generic filaments, because one entry stands for spools of many brands, slots with no filament from the library, the slot a runout moves to, and slicer tests of pressure advance or max flow.
+
 From the console:
 
 ```gcode

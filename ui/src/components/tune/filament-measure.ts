@@ -2,12 +2,23 @@
 // advance, which prints then use, and max flow, which they're held to. Its status read into what Tune → Filament draws,
 // and its commands.
 import { num, oneOf, optionalText, record, records } from '../../lib/json'
+import type { MessageKey } from '../../i18n'
 import type { Curve, ForceStep } from './curve-math'
 
 export type MeasureKind = 'advance' | 'flow'
 const KINDS: readonly MeasureKind[] = ['advance', 'flow']
 export type MeasureStage = 'homing' | 'heating' | 'settling' | 'measuring' | 'analyzing' | 'finishing'
 const STAGES: readonly MeasureStage[] = ['homing', 'heating', 'settling', 'measuring', 'analyzing', 'finishing']
+
+export const STAGE_TEXT: Record<MeasureStage, MessageKey> = {
+  homing: 'tune.full.homing',
+  heating: 'tune.filament.heating',
+  settling: 'tune.filament.settling',
+  measuring: 'tune.filament.measuring',
+  analyzing: 'tune.filament.analyzing',
+  finishing: 'tune.filament.finishing',
+}
+export const KIND_TEXT: Record<MeasureKind, MessageKey> = { advance: 'tune.help.pressure_advance.title', flow: 'tune.help.max_flow.title' }
 
 /** One measurement of a filament: the nozzle temperature and when. */
 export type Measured = { temp: number | null; at: number | null }

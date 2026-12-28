@@ -667,6 +667,8 @@
     "vo_measure_z_offset": "Medir el offset Z antes de cada impresión",
     "vo_measure_z_offset_sub": "Requiere el G-code de inicio de Valve Oil en tu laminador.",
     "vo_measure_z_offset_pause": "Pausar si no se puede medir el offset Z",
+    "vo_measure_new_filaments": "Medir los filamentos nuevos durante las impresiones",
+    "vo_measure_new_filaments_sub": "Añade unos 12 minutos la primera vez que una impresión usa uno.",
     "vo_keep_loaded_between_prints": "Dejar cargado el filamento del Box al terminar",
     "vo_motors_off_minutes": "Apagar los motores en reposo",
     "vo_motors_off_minutes_sub": "Salvo con una impresión en curso o en pausa.",

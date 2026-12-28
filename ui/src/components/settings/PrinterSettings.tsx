@@ -44,7 +44,8 @@ export function PrinterSettings() {
   const ready = useKlippyReady()
   const gridStatus = usePrinter((s) => s.status.vo_bed_mesh_grid)
   const grid = useMemo(() => meshGridStatus(gridStatus), [gridStatus])
-  const context: VoSettingContext = { objects, closedLoop, stepLoss, box, meshGrid: !!grid }
+  const measuresFilament = usePrinter((s) => s.status.vo_pressure_curve?.supported === true)
+  const context: VoSettingContext = { objects, closedLoop, stepLoss, box, meshGrid: !!grid, measuresFilament }
   const shown = VO_SETTINGS.filter((s) => !s.when || s.when(context))
   const value = (name: string) => {
     const setting = VO_SETTINGS.find((s) => s.name === name)
