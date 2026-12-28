@@ -719,7 +719,7 @@ class Status(StatusCase):
         self.printer.write(f"{PRINTER_DATA}/.vo_thr_firmware_pending.json", "")
         state = body()
         self.assertEqual(state["update_now"]["blocked_by"], [{"code": "recovery_required", "message":
-                         "a THR firmware flash didn't finish; turn the printer off and on, or run ./install.sh, and "
+                         "a board firmware flash didn't finish; turn the printer off and on, or run ./install.sh, and "
                          "Valve Oil finishes it; an earlier install's recovery didn't complete; restore a backup with "
                          "./restore.sh first"}])
         self.write_json(FIRMWARE_RECORD, {"schema": 1, "id": "kept", "state": "failed"})

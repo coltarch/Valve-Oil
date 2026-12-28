@@ -58,6 +58,7 @@ ALLOWED_FILES = [
     "scripts/flash_mcu_firmware.py",
     "scripts/build_mcu_firmware.py",
     "firmware/max4-mcu-valve-oil-v1.json",
+    "firmware/smart5-mcu-valve-oil-v1.json",
     "firmware/MAINBOARD_FIRMWARE.md",
     "firmware/FLASHING.md",
     "scripts/build_kernel_modules.py",

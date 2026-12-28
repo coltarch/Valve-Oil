@@ -80,6 +80,7 @@ def _shared(name):
 
 
 accel_capture = _shared("accel_capture")
+mainboard_ram = _shared("mainboard_ram")
 
 ANALYZER = "/usr/local/lib/valve-oil/vo-services"
 RESULTS_FOLDER = "vo_phase_correction"
@@ -167,7 +168,8 @@ DRIVER_CHECK_SECONDS = 5.
 DRIVER_CHECKS = 12
 CL_SET_RUN_CURRENT = 0x83
 
-# The Smart 5's mainboard, whose memory layout is known only for this firmware.
+# The Smart 5's mainboard, whose memory layout is known only for this firmware
+# and Valve Oil's builds of it, which move none of it.
 # Each motor's struct is found by its step pin. The coil currents follow
 # sine and cosine tables of 1024 entries at (step count * scale) mod 1024, and
 # the scale is 256 / microsteps, so 128 steps a cycle at QIDI's 32 microsteps.
@@ -175,9 +177,9 @@ CUC_DRIVER = "qidi-cuc"
 CUC_FIRMWARE = "02.01.01.110"
 CUC_MOTORS = {"GPIO2.23": 0x200021dc, "GPIO4.25": 0x200020a8}
 CUC_POSITION, CUC_SCALE, CUC_CURRENT = 0x28, 0x2c, 0x3c
-# The sine and cosine tables and the function that looks them up, which show
-# the struct is where this firmware has it.
-CUC_LAYOUT = ((0x30, 0x20000044), (0x34, 0x20001044), (0x120, 0x2d41))
+# The sine and cosine tables and the function that samples the current, which
+# show the struct is where this firmware has it.
+CUC_LAYOUT = ((0x30, 0x20000044), (0x34, 0x20001044), (0x11c, 0x2e51))
 CUC_NEEDS_SCALE = 8
 CUC_PHASES = 128
 
@@ -545,19 +547,6 @@ class ClosedLoopAngle:
                 return read
             problem = "its reads didn't agree"
         raise DriverError(problem)
-
-
-class MotorRam:
-    """Reads words of a mainboard's memory with Klipper's debug_read. Its reply
-    names no request, so requests go one at a time. It never writes."""
-    def __init__(self, printer, mcu):
-        self.lock = printer.get_reactor().mutex()
-        self.cmd = mcu.lookup_query_command("debug_read order=%c addr=%u",
-                                            "debug_result val=%u")
-
-    def word(self, addr):
-        with self.lock:
-            return self.cmd.send([2, addr])["val"] & 0xffffffff
 
 
 class CucAngle:
@@ -958,7 +947,8 @@ class PhaseCorrection:
         the mainboard isn't the one known."""
         mcu = stepper.get_mcu()
         version = mcu.get_status().get("mcu_version")
-        if version != CUC_FIRMWARE:
+        if version != CUC_FIRMWARE and not str(version).startswith(
+                CUC_FIRMWARE + "-valve-oil."):
             raise SessionError(
                 "The mainboard runs firmware %s. Phase correction knows where"
                 " only %s keeps the X/Y motors' angle." % (
@@ -968,7 +958,7 @@ class PhaseCorrection:
             raise SessionError("%s isn't on the mainboard's X or Y step pin."
                                % (name,))
         if self.motor_ram is None:
-            self.motor_ram = MotorRam(self.printer, mcu)
+            self.motor_ram = mainboard_ram.reader(self.printer, mcu)
         try:
             source.open(self.motor_ram, base)
         except (DriverError, self.printer.command_error) as e:
