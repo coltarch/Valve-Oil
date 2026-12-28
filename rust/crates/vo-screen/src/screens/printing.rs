@@ -22,8 +22,9 @@ use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, SEMIBOLD};
 use serde_json::Value;
 
-const GAP: f32 = 12.0;
-const COLUMN: f32 = 232.0;
+pub(super) const GAP: f32 = 12.0;
+/// The temperatures' column.
+pub(super) const COLUMN: f32 = 232.0;
 const THUMB: f32 = 150.0;
 /// Filament diameter when Klipper's configuration doesn't say.
 const FILAMENT_DIAMETER: f64 = 1.75;
@@ -90,7 +91,8 @@ fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: O
     widgets::text_fit(ui, inner.x, inner.y + lh(20.0), lh(14.0), &sub, TextStyle::new(14.0, 400), ink_2, text_w);
     match slot.filter(|_| right.is_none()) {
         Some(sl) => {
-            widgets::spool(ui, inner.right() - 23.0, inner.y + 23.0, 40.0, sl.color, sl.present, false);
+            let left = s.loaded_spool(sl.index).and_then(|sp| sp.left()).map(|left| left as f32);
+            widgets::spool_left(ui, (inner.right() - 23.0, inner.y + 23.0), 46.0, sl.color, sl.present, false, left);
             inner.right() - 46.0 - 12.0
         }
         None => inner.right(),

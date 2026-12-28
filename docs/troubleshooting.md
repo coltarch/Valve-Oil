@@ -115,6 +115,10 @@ On the Max 4, the update stopped with `The closed-loop motor driver update faile
 
 If the pages load but can't connect, Moonraker isn't running. Over SSH, `systemctl status moonraker` shows why, and the end of `~/printer_data/logs/moonraker.log` usually names the error. If only the touchscreen is frozen, [restart it](fluidd.md#restart-the-touchscreen-app).
 
+## A paired printer isn't found or isn't answering
+
+See [A printer isn't found or isn't answering](paired-printers.md#a-printer-isnt-found-or-isnt-answering), and [Network and ports](paired-printers.md#network-and-ports) for what to allow in a firewall.
+
 ## Klipper says `Can not update MCU 'mcu' config as it is shutdown`
 
 Klipper restarted while a heater was on, and the board running that heater shut down. Tap **Firmware restart** on the touchscreen, or run `FIRMWARE_RESTART` from Fluidd's console.

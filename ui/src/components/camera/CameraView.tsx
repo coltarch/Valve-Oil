@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Camera, RotateCcw } from 'lucide-react'
 import { stopImage, useOnScreen, usePageVisible, useWindowFocused } from '../visibility'
-import { stillEveryMs, useSnapshots } from '../camera-stills'
+import { passesThrough, stillEveryMs, useSnapshots } from '../camera-stills'
 import { client } from '../../state/printer'
 import { readLocal, saveLocal } from '../../lib/browser'
+import { resolveAddress } from '../../lib/page'
 import { t } from '../../i18n'
 import type { Webcam } from './webcams'
 
@@ -34,6 +35,9 @@ function useFullScreen() {
 
 /** The widest a camera of this shape can be and stay under the height Home's layout caps it at, if any. */
 export const camMaxWidth = (ratio: number) => `calc(var(--cam-max-h, 100000px) * ${ratio})`
+
+/** How often a camera without an FPS target is asked for stills in place of its stream. */
+const STREAM_STILLS_FPS = 5
 
 const shapeKey = (cam: Webcam) => `vo-camera-shape:${cam.stream_url}`
 /** The width over height this browser last measured in the camera's stream. */
@@ -103,10 +107,12 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     if (!live) clearRetry()
   }, [live])
   // An adaptive camera shows stills at its FPS target, and at its target for an unfocused page while this one isn't
-  // focused, as Fluidd does, rather than its full-rate stream.
-  const adaptive = cam.service === 'mjpegstreamer-adaptive'
+  // focused, as Fluidd does, rather than its full-rate stream. So does one whose stream would pass through another
+  // printer.
+  const streamUrl = resolveAddress(cam.stream_url, client.httpBase)
+  const adaptive = cam.service === 'mjpegstreamer-adaptive' || passesThrough(streamUrl)
   const focused = useWindowFocused()
-  const stills = useSnapshots(adaptive && live ? new URL(cam.snapshot_url, client.httpBase + '/').toString() : null, stillEveryMs(focused ? cam.target_fps : cam.target_fps_idle))
+  const stills = useSnapshots(adaptive && live ? resolveAddress(cam.snapshot_url, client.httpBase) : null, stillEveryMs((focused ? cam.target_fps : cam.target_fps_idle) || (cam.service === 'mjpegstreamer-adaptive' ? undefined : STREAM_STILLS_FPS)))
   const still = live && !stills.failed ? stills.image : null
   const unavailable = adaptive ? live && stills.failed : failed
   const readShape = (el: HTMLImageElement | null) => {
@@ -126,7 +132,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     // readShape is made anew each render, and what it reads changes only with the stream, which is listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fit, shapeRead, showing, cam.stream_url])
-  const srcUrl = new URL(cam.stream_url, client.httpBase + '/')
+  const srcUrl = new URL(streamUrl)
   if (retryKey) srcUrl.searchParams.set('vo_retry', String(retryKey))
   const src = srcUrl.toString()
   // An image created during an abandoned render would start a stream without ever running its cleanup.

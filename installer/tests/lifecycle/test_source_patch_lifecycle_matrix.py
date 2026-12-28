@@ -746,7 +746,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             with self.subTest(section=section):
                 text = (config / "vo-macros/filament.cfg").read_text(encoding="utf-8")
                 self.assertNotIn("_CG28", klipper_cfg.resolve_unique_section(text, section).text)
-        self.assertLessEqual({"box_rfid.cfg", "box485_monitor.cfg", "macro_status.cfg", "spoolman.cfg",
+        self.assertLessEqual({"box_rfid.cfg", "box485_monitor.cfg", "macro_status.cfg", "spool_library.cfg",
                               "klipper_fixes.cfg", "klipper_health.cfg",
                               "box_watch.cfg", "box_filament_guard.cfg", "box_motion.cfg", "box_heater_refresh.cfg",
                               "save_variables_fast.cfg", "box_link_monitor.cfg", "box_mcu_temperature.cfg",
@@ -2432,6 +2432,149 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         self.assertEqual(installed, ["2" * 64])
         self.assertEqual(sum(url.endswith(".sha256") for url in state["opened"]), 1)
 
+    def test_a_check_waits_for_a_paired_printer_without_the_installer_lock(self):
+        # While a paired printer still downloads the release, the hourly check waits up to 10 minutes for it, and then
+        # copies 74 MB. Holding the installer lock for that would refuse every print start (vo_print_guard), so prints,
+        # installs, and Update now go ahead of both, and the check decides again after them, under the lock.
+        from installer.runtime import peers_service
+        from installer.runtime.locking import acquire_shared
+
+        release = b"the release" * 1000
+        first, newer = hashlib.sha256(release).hexdigest(), "9" * 64
+        for case, action in (("nothing", "installed"), ("a newer release", "installed"), ("a print", "waits"),
+                             ("the window closes", "waits"), ("an install by hand", "gave way"),
+                             ("an install still running", "gave way"), ("another check", "installed"),
+                             ("a print during the copy", "waits"), ("an install during the copy", "gave way")):
+            with self.subTest(case):
+                printer_root, paths, moonraker, forbidden, state = self._waiting_printer()
+                paths.restart_marker_path.unlink()
+                enrollment_path(paths).write_text("1\n", encoding="utf-8")
+                group = printer_root / peers_service.GROUP_FILE
+                group.parent.mkdir()
+                group.write_text("{}", encoding="utf-8")
+                bundle = dataclasses.replace(paths, bundle_root=temp_path("vo-wait-bundle-"))
+                env = build_env(printer_root, moonraker_url="http://moonraker.invalid/printer/objects/query?print_stats")
+                env["VO_AUTO_UPDATE_CHECKSUM_URL"] = "https://example.invalid/latest.sha256"
+                asked, slept, reads, installed, output = [], [], [], [], io.StringIO()
+                running = contextlib.ExitStack()
+                self.addCleanup(running.close)
+                published = [first]
+                copied = printer_root.parent / auto_update.PEER_COPY
+                copied.parent.mkdir(parents=True, exist_ok=True)
+                copied.write_bytes(b"what a power cut left")
+
+                class Archive(_BytesResponse):
+                    def read1(self, _size):
+                        if self.body.tell():
+                            self.outer.assertTrue(copied.is_file())
+                            if case != "an install still running":
+                                with acquire(paths.lock_path):
+                                    pass
+                            if case == "a print during the copy":
+                                state["print"] = "printing"
+                            elif case == "an install during the copy":
+                                (bundle.bundle_root / "installed").write_text("by hand", encoding="utf-8")
+                        reads.append(state["print"])
+                        return self.body.read(1000)
+
+                    def fileno(self):
+                        return self.outer.descriptor
+
+                self.descriptor = os.open(os.devnull, os.O_RDONLY)
+                self.addCleanup(os.close, self.descriptor)
+                Archive.outer = self
+
+                def urlopen(request, timeout=0):
+                    url = getattr(request, "full_url", str(request))
+                    if not url.startswith(auto_update.PEER_RELEASE_URL):
+                        return moonraker(request, timeout)
+                    asked.append(url.rpartition("/")[2])
+                    answer = Archive(release)
+                    answer.status, answer.headers = 202 if len(asked) < 3 else 200, {auto_update.KEEP_HEADER: "1"}
+                    return answer
+
+                def check(**kwargs):
+                    return run_auto_update_check(**kwargs, urlopen=urlopen, run=forbidden, start_firmware=forbidden,
+                                                 deliver=forbidden, read_session=forbidden)
+
+                def timer_run(*extra, stream) -> None:
+                    self.assertEqual(main(["auto-update", "--run", "--plain", *extra], bundle_root=REPO_ROOT,
+                                          environ=env, stream=stream), 0, stream.getvalue())
+
+                def sleep(seconds) -> None:
+                    slept.append(seconds)
+                    with acquire_shared(paths.lock_path), acquire_shared(paths.lock_path):
+                        pass  # a print start
+                    with acquire(paths.lock_path):
+                        pass  # an install
+                    if case == "a newer release":
+                        published[0] = newer
+                    elif case == "a print":
+                        state["print"] = "printing"
+                    elif case == "the window closes":
+                        zone = update_window.zone(update_window.load_settings(paths).timezone)
+                        hour = datetime.now(zone or timezone.utc).hour
+                        update_window.set_window(paths, update_window.Window((hour + 1) % 24, hour))
+                    elif case == "an install by hand":
+                        (bundle.bundle_root / "installed").write_text("by hand", encoding="utf-8")
+                    elif case == "an install still running" and len(slept) == 2:
+                        running.enter_context(acquire(paths.lock_path))
+                    elif case == "another check":
+                        # Check now looks and publishes; another automatic run leaves the release to this one.
+                        looked, second = io.StringIO(), io.StringIO()
+                        timer_run("--check-only", stream=looked)
+                        self.assertIn(messages.AUTO_UPDATE_CHECKED_ONLY, looked.getvalue())
+                        timer_run(stream=second)
+                        self.assertIn(messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN, second.getvalue())
+
+                installation = auto_update.installation
+                before = installation(bundle)
+
+                def install(**kwargs) -> None:
+                    with self.assertRaises(errors.LockAcquisitionError), acquire(paths.lock_path):
+                        pass
+                    installed.append((kwargs["expected_checksum"], kwargs["copy"].checksum,
+                                      kwargs["copy"].file.read_bytes()))
+
+                fake_time = types.SimpleNamespace(**{**vars(auto_update.time), "sleep": sleep})
+                nothing = mock.Mock(return_value=None)
+                with contextlib.ExitStack() as stack:
+                    stack.enter_context(mock.patch.object(auto_update, "PEER_PIECE_BYTES", 1000))
+                    for target, seam in (
+                            ("cli.prefetch_latest_release", lambda *_a, **_k: (published[0], "99.1.1.1")),
+                            ("cli.copy_before_update", lambda *args: auto_update.copy_before_update(*args, urlopen=urlopen)),
+                            ("cli.run_auto_update_check", check),
+                            ("cli.installation", lambda _paths: installation(bundle)),
+                            ("auto_update.installation", lambda _paths: installation(bundle)),
+                            ("cli.repair_installer_ownership", nothing), ("cli.recover_pending_system_optimization", nothing),
+                            ("cli.maybe_reconcile_tool_slots_after_box_count_change", nothing),
+                            ("cli._verify_completed_host_reboot", nothing), ("cli.maybe_schedule_host_reboot", nothing),
+                            ("cli.maybe_schedule_recommended_reboot", nothing),
+                            ("auto_update.run_latest_installer", install), ("auto_update.time", fake_time),
+                            ("auto_update._installation_requires_reconciliation", lambda _paths: False)):
+                        stack.enter_context(mock.patch(f"installer.runtime.{target}", seam))
+                    timer_run(stream=output)
+                self.assertEqual(asked[0], first)
+                if case.endswith("during the copy"):
+                    self.assertEqual(len(reads), 2)  # the piece after which it started, and no other
+                self.assertFalse(copied.exists())
+                self.assertFalse(staging_root(paths).exists())
+                with auto_update.release_wait(paths) as alone:
+                    self.assertTrue(alone)
+                if action == "installed":
+                    self.assertEqual(slept, [10, 10])
+                    self.assertEqual(installed, [(published[0], first, release)], output.getvalue())
+                    continue
+                self.assertEqual(installed, [], output.getvalue())
+                if action == "gave way":
+                    self.assertIn(messages.AUTO_UPDATE_SKIPPED_ANOTHER_RUN, output.getvalue())
+                    self.assertEqual(auto_update.installation(bundle) == before, case == "an install still running")
+                    continue
+                self.assertEqual(slept, [10, 10] if "copy" in case else [10])
+                [waiting] = [item for item in valve_oil_status.load_status(paths).pending if item.kind == "release"]
+                self.assertEqual([blocker.code for blocker in waiting.blocked_by],
+                                 ["outside_window" if case == "the window closes" else "printing"])
+
     def test_a_waiting_release_shows_what_changed_since_the_installed_one(self):
         # The Updates page lists each newer release's What's Changed lines, as the maintainer edited them on GitHub.
         from installer.runtime import release_notes
@@ -2635,6 +2778,9 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         # As the hourly unit runs it: the check stays at the unit's low priority, off Klipper's CPUs.
         env[INSTALL_NICE_ENV] = str(auto_update.INSTALL_NICE)
         before = snapshot_tree(printer_root)
+        copied = printer_root.parent / auto_update.PEER_COPY  # an update a power cut stopped while it copied
+        copied.parent.mkdir(parents=True, exist_ok=True)
+        copied.write_bytes(b"half")
         lock_free_while_fetching = []
 
         def prefetch(environ, **kwargs):
@@ -2664,6 +2810,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                 mock.patch("os.sched_setaffinity", side_effect=forbidden, create=True):
             self.assertEqual(main(["auto-update", "--run", "--plain"], bundle_root=REPO_ROOT, environ=env,
                                   stream=io.StringIO()), 0)
+            self.assertFalse(copied.exists())
             self.assertEqual(lock_free_while_fetching, [True])
             # A check that finds an install, uninstall, or update running skips without failing its service. Without
             # GitHub's last answer, this run asks again.

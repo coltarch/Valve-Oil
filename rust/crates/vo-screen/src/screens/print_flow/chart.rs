@@ -229,6 +229,7 @@ pub fn keypad(ui: &mut Ui<Action>, s: &State, screen: Rect, heater: &str, entry:
     let (title, span, _, _) = keypad_state(s, heater, entry);
     let on = |k: Key| Action::Print(PrintAction::Key(k));
     let look = keypad::KeypadLook {
+        hint: "",
         title: &title,
         range: &span,
         entry,

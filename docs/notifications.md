@@ -23,6 +23,10 @@ Messages carry the [printer's name](valve-oil-ui.md#telling-printers-apart) and 
 
 **Send a camera photo** adds a picture from the camera. It's offered only for services that take one, and the picture goes to that service.
 
+## On several printers
+
+[Paired printers](paired-printers.md#choose-what-to-share) share their notification services, so you set each up once. Every printer sends its own messages, with its name. A printer holds at most 10 services.
+
 ## When messages don't arrive
 
 **Settings → Notifications** shows why the last message to a service failed. The printer tries a failed message again for about 20 minutes, so one sent while Wi-Fi was away still arrives. The printer needs to reach the service, so most of them need an internet connection.
@@ -31,4 +35,4 @@ If you get two messages for each event, [OctoEverywhere or Obico](addons.md) may
 
 ## Where your tokens are kept
 
-The address of a service holds its token or password. It stays on the printer, in a file only the printer's own user can read, and Valve Oil UI never shows it again. It isn't in the support bundle. Uninstalling leaves the file, so the services are still set up if you install again. To delete them, remove each service first.
+The address of a service holds its token or password. It stays on the printer, in a file only the printer's own user can read, and Valve Oil UI never shows it again. [Paired printers](paired-printers.md) that share notification services send it to each other encrypted. It isn't in the support bundle. Uninstalling leaves the file, so the services are still set up if you install again. To delete them, remove each service first.

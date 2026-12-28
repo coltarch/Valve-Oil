@@ -9,6 +9,7 @@
 mod backups;
 pub(crate) mod edit;
 mod heater;
+pub mod library;
 mod parts;
 mod slots;
 pub mod spool;
@@ -52,7 +53,7 @@ pub enum Page {
     /// A slot's ordered backups.
     Backup(BackupEditor),
     Heater(HeaterSetup),
-    /// A slot's Spoolman spool.
+    /// A slot's spool.
     Spool(spool::SpoolPage),
 }
 
@@ -140,7 +141,7 @@ pub enum BoxAction {
     /// Heat as chosen: start, change the target, or set or clear the time.
     StartHeat,
     HeatOff,
-    /// A slot's Spoolman spool page (Home's Loaded card and the slot's spool button).
+    /// A slot's spool page (Home's Loaded card and the slot's spool button).
     OpenSpool(usize),
     /// On the spool page.
     Spool(spool::SpoolAct),
@@ -172,6 +173,14 @@ pub enum Effect {
     SpoolRows,
     /// Set the filament left on a spool, in grams.
     SpoolWeight(u64, u32),
+    /// Set a library spool's starting weight, in grams.
+    StartingWeight(u64, u32),
+    /// Give the slot this spool of the library's, or None for a new one, and wait for Klipper to report it.
+    GiveSpool(usize, Option<crate::data::spoolman::Spool>),
+    /// Delete a spool from the library.
+    DeleteSpool(u64),
+    /// Read the library's spools for the page's search and material, from the newest.
+    LibraryPages,
     /// Sort the spool list this way, and save it as VO UI does.
     Sort(crate::data::spoolman::SortOrder),
     /// A blank spool tag's answer for the slot and tag, whose refusal asks again.
@@ -235,13 +244,18 @@ pub fn under_frame(v: &BoxView) -> bool {
     matches!(v.page, Page::Edit(_) | Page::Spool(_) | Page::Backup(_))
 }
 
+/// The Box's pages, and the Spools tab, show the view's page.
+pub fn shows(tab: Tab) -> bool {
+    matches!(tab, Tab::Box | Tab::Spools)
+}
+
 /// Draws the Box tab.
 pub fn draw(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
     let b = model::derive(s);
     match &v.page {
         Page::Edit(e) if b.slot(e.slot).is_some() => edit::draw(ui, s, &b, e),
         Page::Heater(h) if b.climate(h.number).is_some_and(|c| c.heater.is_some()) => heater::draw(ui, s, &b, h),
-        Page::Spool(p) if s.spoolman => spool::draw(ui, s, p),
+        Page::Spool(p) if p.shows(s) => spool::draw(ui, s, p),
         Page::Backup(editor) => {
             let current = b.ready && backups::source(&s.printer, editor.source).as_ref() == Some(&editor.original);
             backups::draw(ui, &b, editor, current);
@@ -253,7 +267,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
 /// What the Box tab draws over the frame: a tag write's card over the filament page.
 pub fn over(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
     if let Page::Spool(p) = &v.page {
-        if s.spoolman {
+        if p.shows(s) {
             spool::over(ui, s, p);
         }
     }
@@ -261,7 +275,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
         if let Some(run) = &e.tag {
             let b = model::derive(s);
             if b.slot(e.slot).is_some() {
-                tag::draw(ui, &s.printer, run, !b.busy && b.can_write_tag, s.tag_format);
+                tag::draw(ui, s, run, !b.busy && b.can_write_tag);
             }
         }
     }
@@ -271,6 +285,7 @@ pub fn over(ui: &mut Ui<Action>, s: &State, v: &BoxView) {
 pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<String> {
     match &v.page {
         Page::Slots => None,
+        Page::Spool(p) => spool::page_title(p, language),
         Page::Edit(Edit { slot, step: Some(step), .. }) => Some(format!(
             "{} · {}",
             crate::data::qbox::slot_label(*slot),
@@ -347,7 +362,6 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
             crate::data::i18n::Language::Japanese => format!("Box {} ヒーター", h.number),
             crate::data::i18n::Language::Russian => format!("Нагрев Box {}", h.number),
         }),
-        Page::Spool(p) => Some(spool::title(p.slot, language)),
         Page::Backup(_) => Some(crate::data::i18n::text(language, "Backups").into()),
     }
 }
@@ -355,7 +369,7 @@ pub fn title(v: &BoxView, language: crate::data::i18n::Language) -> Option<Strin
 /// The button a Box page puts in the top bar: the spool page's search, while its list shows.
 pub fn bar_action(s: &State, v: &BoxView) -> Option<Action> {
     match &v.page {
-        Page::Spool(p) if s.spoolman && p.keys.is_none() && spool::available(s) > 0 => {
+        Page::Spool(p) if p.shows(s) && p.keys.is_none() && spool::searchable(s, p) => {
             Some(BoxAction::Spool(spool::SpoolAct::Search).into())
         }
         _ => None,
@@ -394,7 +408,7 @@ pub fn draw_switch(ui: &mut Ui<Action>, right: f32, mid: f32, on: bool, enabled:
 }
 
 /// What opening the Box tab needs: the heaters' limits, once Klipper has said what they are, and the slots' spools
-/// read again, since Spoolman may have changed them.
+/// read again, since they may have changed.
 pub fn on_show(s: &State) -> Vec<Effect> {
     let has_heater = s.printer.objects.iter().any(|o| o.starts_with("heater_generic heater_box"));
     let known = s.printer.settings.keys().any(|k| k.starts_with("heater_generic heater_box"));
@@ -402,7 +416,7 @@ pub fn on_show(s: &State) -> Vec<Effect> {
     if has_heater && !known {
         out.push(Effect::HeaterSettings);
     }
-    if s.spoolman {
+    if s.place.is_some() {
         out.push(Effect::SpoolRows);
     }
     out
@@ -597,16 +611,20 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
             Page::Spool(p) if p.covered() => {
                 p.back();
             }
+            Page::Spool(p) if p.slot.is_none() => p.close_opened(),
+            Page::Spool(p) if p.own.as_ref().is_some_and(|own| own.choosing) => {
+                p.own = Some(library::Own::default());
+            }
             _ => v.page = Page::Slots,
         },
         BoxAction::OpenSpool(i) => {
-            if s.spoolman && slot_of(i).is_some() {
+            if (s.spoolman() || (s.library.up && s.slots().is_some())) && slot_of(i).is_some() {
                 view.tab = Tab::Box;
                 view.dialog = None;
                 v.selected = Some(i);
                 v.unit = (i != EXTERNAL_SLOT).then_some(i / 4 + 1).or(v.unit);
                 v.page = Page::Spool(spool::SpoolPage::open(s, i));
-                return vec![Effect::SpoolPage];
+                return vec![if s.own_spools() { Effect::SpoolRows } else { Effect::SpoolPage }];
             }
         }
         BoxAction::Spool(a) => return spool::act(&mut v.page, s, a),
@@ -699,7 +717,7 @@ pub fn act(view: &mut View, s: &mut State, a: BoxAction) -> Vec<Effect> {
 
 /// A finger went down at (x, y): on the filament page, the strip or list it landed in is where a drag scrolls.
 pub fn press(view: &mut View, s: &State, x: f32, y: f32) {
-    if view.tab != Tab::Box || view.dialog.is_some() {
+    if !shows(view.tab) || view.dialog.is_some() {
         return;
     }
     match &mut view.qbox.page {
@@ -715,7 +733,7 @@ pub fn press(view: &mut View, s: &State, x: f32, y: f32) {
 
 /// A finger dragged from `from` to `to`: scrolls the strip or list the press landed in. Returns whether it moved.
 pub fn drag(view: &mut View, ui: &Ui<Action>, s: &State, from: (f32, f32), to: (f32, f32)) -> bool {
-    if view.tab != Tab::Box || view.dialog.is_some() {
+    if !shows(view.tab) || view.dialog.is_some() {
         return false;
     }
     match &mut view.qbox.page {
@@ -751,10 +769,11 @@ fn start_tag_write(s: &State, b: &BoxModel, e: &mut Edit, format: crate::data::b
 /// Picks the filament page's choices from a fixture: `{"page": "edit", "slot": 1, "color": "#rrggbb"}`, with
 /// `"blank": true` to answer the slot's blank spool tag, `"filament"` (an ID), `"step"` (`"material"`, `"brand"`, `"filament"`, or `"color"`), and the scroll offsets
 /// `"same_as_x"`, `"in_use_x"`, and `"list_y"` when given, `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`
-/// (`"hours": "never"` for Never), or `{"page": "spool", "slot": 1}` with `"material"`, `"search"`, `"list_y"`,
+/// (`"hours": "never"` for Never), or `{"page": "spool", "slot": 1}`, without a slot for the Spools tab's, with `"material"`, `"search"`, `"list_y"`,
 /// `"typing"` (the keyboard's text), `"picker"` (`"material"`, `"sort"` or `"registration"`), `"ask"` (`"mismatched_filament"`,
 /// `"no_spool"`, `"no_filament"`, or `"no_required_length"`) with its `"spool"`, and `"weigh"` (a spool ID) with its
-/// keypad `"entry"`.
+/// keypad `"entry"`. On the library's page, `"choosing": true` shows the list to choose from, `"weigh_start"` opens the starting
+/// weight's keypad, `"opened"` is the spool opened on the Spools tab, and `"delete"` asks before deleting that spool.
 pub fn view_from_json(v: &Value, s: &State) -> BoxView {
     let mut view = BoxView {
         unit: v["unit"].as_u64().map(|n| n as usize),
@@ -797,7 +816,10 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
             }
         }
         Some("spool") => {
-            let mut p = spool::SpoolPage::open(s, v["slot"].as_u64().unwrap_or(0) as usize);
+            let mut p = match v["slot"].as_u64() {
+                Some(slot) => spool::SpoolPage::open(s, slot as usize),
+                None => spool::SpoolPage::library(),
+            };
             p.material = v["material"].as_str().map(String::from);
             p.search = v["search"].as_str().unwrap_or("").to_string();
             p.list_y = v["list_y"].as_f64().unwrap_or(0.0) as f32;
@@ -819,6 +841,14 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
             }
             if let Some(id) = v["weigh"].as_u64() {
                 p.weight = Some((spool::Weight::Remaining(id), v["entry"].as_str().unwrap_or("").to_string(), false));
+            }
+            if let Some(id) = v["weigh_start"].as_u64() {
+                p.weight = Some((spool::Weight::Initial(id), v["entry"].as_str().unwrap_or("").to_string(), false));
+            }
+            if let Some(own) = &mut p.own {
+                own.choosing = v["choosing"].as_bool().unwrap_or(false);
+                own.opened = v["opened"].as_u64();
+                own.delete = v["delete"].as_u64();
             }
             view.page = Page::Spool(p);
         }
