@@ -1069,6 +1069,10 @@ From a slot or the external spool, Valve Oil UI and the VO screen SHALL each let
 - **WHEN** an operator opens the Spools page, or the list to choose a slot's spool from
 - **THEN** the most recently used come first, more follow as the operator scrolls, and a search by number, brand, name, or material covers all of them
 
+#### Scenario: A slot's spool with no tag and no weight
+- **WHEN** a slot counts on a spool that has neither a tag nor an entered weight
+- **THEN** the Spools page lists it while the slot has it
+
 #### Scenario: Deleting a spool
 - **WHEN** an operator deletes a spool and confirms
 - **THEN** it is gone from both UIs, and its number is never given to another spool

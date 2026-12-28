@@ -37,7 +37,8 @@
     "flow": "流量 {{pct}}%",
     "printing": "打印中",
     "slicer": "切片软件",
-    "print_again": "再次打印"
+    "print_again": "再次打印",
+    "measured_pa": "实测 PA"
   },
   "runout": {
     "title": "{{slot}} 已用尽",
@@ -170,6 +171,10 @@
     "title": "微调",
     "z_step": "Z 偏移步长",
     "flow": "流量",
+    "flow_slowed": "已减速至 {{flow}} mm³/s",
+    "flow_let": "不限制",
+    "flow_hold": "限制到 {{flow}} mm³/s",
+    "flow_off": "本次打印结束前不限制",
     "z_offset": "Z 偏移",
     "aux_fan": "辅助风扇",
     "exhaust_fan": "排风扇",

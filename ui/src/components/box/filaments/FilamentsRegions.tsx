@@ -16,6 +16,8 @@ import { FilamentReport } from './FilamentReport'
 import { ColorDot, FilterMenus, PickedFilters } from './FilterMenus'
 import { foundRows, libraryRows, NONE_PICKED, rowsByFamily, type LibraryRow, type Picked } from './library-filters'
 import { useSpoolColors } from './spool-colors'
+import { MeasuredChips } from '../../tune/MeasuredChips'
+import { useMeasuredHere, type MeasuredHere } from '../../tune/use-measured'
 
 // What the table needs for every column and its row buttons, in px. A narrower page has two lines for each filament.
 const TABLE_WIDTH = 940
@@ -42,6 +44,7 @@ export function FilamentLibrary({ editing }: { editing: FilamentEditing }) {
   const { library, unavailable } = useFilamentLibrary()
   const { slots } = useBox()
   const spools = useSpoolColors()
+  const here = useMeasuredHere()
   const [body, table] = useAtLeast(TABLE_WIDTH)
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<Picked>(NONE_PICKED)
@@ -88,7 +91,7 @@ export function FilamentLibrary({ editing }: { editing: FilamentEditing }) {
           {found.length === 0 ? (
             <NoRows title={t('box.filaments.no_match')} action={{ label: t('spoolman.select.clear_filters'), icon: <X size={16} />, run: clear }} />
           ) : (
-            <section className="card overflow-clip p-0!">{table ? <Table groups={groups} editing={editing} /> : <List groups={groups} editing={editing} />}</section>
+            <section className="card overflow-clip p-0!">{table ? <Table groups={groups} here={here} editing={editing} /> : <List groups={groups} here={here} editing={editing} />}</section>
           )}
         </>
       ) : (
@@ -116,7 +119,7 @@ function GroupName({ family, count }: { family: string; count: number }) {
   )
 }
 
-function Table({ groups, editing }: { groups: Groups; editing: FilamentEditing }) {
+function Table({ groups, here, editing }: { groups: Groups; here: MeasuredHere; editing: FilamentEditing }) {
   return (
     <table className="table [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_th]:whitespace-normal">
       <thead>
@@ -143,7 +146,7 @@ function Table({ groups, editing }: { groups: Groups; editing: FilamentEditing }
               <td>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="font-semibold">{row.d.name}</span>
-                  <Tags row={row} />
+                  <Tags row={row} here={here} />
                 </span>
               </td>
               <td className="text-ink-2">{row.d.vendor}</td>
@@ -167,7 +170,7 @@ function Table({ groups, editing }: { groups: Groups; editing: FilamentEditing }
   )
 }
 
-function List({ groups, editing }: { groups: Groups; editing: FilamentEditing }) {
+function List({ groups, here, editing }: { groups: Groups; here: MeasuredHere; editing: FilamentEditing }) {
   return (
     <div className="@container">
       {groups.map(({ family, rows }) => (
@@ -180,7 +183,7 @@ function List({ groups, editing }: { groups: Groups; editing: FilamentEditing })
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{nameOf(row)}</span>
-                  <Tags row={row} />
+                  <Tags row={row} here={here} />
                 </div>
                 <div className="text-[12.5px] text-ink-3">
                   {row.d.type} · {nozzle(row)}
@@ -206,7 +209,7 @@ function List({ groups, editing }: { groups: Groups; editing: FilamentEditing })
 }
 
 /** The slots holding the filament, and where it comes from. */
-function Tags({ row: { f, slots } }: { row: LibraryRow }) {
+function Tags({ row: { f, slots }, here }: { row: LibraryRow; here: MeasuredHere }) {
   const maxTemp = useNozzleLimit()
   return (
     <>
@@ -215,6 +218,7 @@ function Tags({ row: { f, slots } }: { row: LibraryRow }) {
           {slot}
         </span>
       ))}
+      <MeasuredChips here={here} filament={f.id} missing={slots.length > 0} />
       {f.origin !== 'valve_oil' && <span className="chip">{t(`box.filaments.origin.${f.origin}` as MessageKey)}</span>}
       {f.origin === 'edited' && f.shippedChanged && <span className="chip tone-info">{t('box.filaments.shipped_changed')}</span>}
       {beyondNozzle(f.entry, maxTemp) && (

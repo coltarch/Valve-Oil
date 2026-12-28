@@ -291,6 +291,12 @@
   /* Phase correction's live grid: a cell's before over its after, popping in once as its point finishes. */
   .pc-cell { grid-template-rows: 1fr 1fr; }
   .pc-cell-in { animation: pc-cell-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .curve-now { transition: transform 0.28s linear; }
+  .curve-pulse { transform-box: fill-box; transform-origin: center; animation: curve-pulse 1.8s ease-out infinite; }
+  @keyframes curve-pulse { from { transform: scale(0.6); opacity: 0.55; } to { transform: scale(2.1); opacity: 0; } }
+  .force-in { transform-box: fill-box; transform-origin: bottom; animation: force-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) backwards; }
+  @keyframes force-in { from { transform: scaleY(0); opacity: 0.2; } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .curve-now { transition: none; } .curve-pulse { animation: none; opacity: 0.25; } .force-in { animation: none; } }
   @keyframes pc-cell-in { from { transform: scale(0.55); opacity: 0; } to { transform: none; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .pc-cell-in { animation: none; } }
 

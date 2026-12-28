@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
-import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Spline, X } from 'lucide-react'
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
@@ -29,6 +29,7 @@ import { retryOffered } from '../state/runout'
 import { t } from '../i18n'
 import { tr } from '../i18n/rich'
 import { send } from '../components/control/common'
+import { usePressureCurve } from '../components/control/PressureCurve'
 
 const homeSession = new HomeSession()
 export function HomeScreen() {
@@ -89,6 +90,8 @@ export function JobCard() {
   // After a runout the job card's Resume carries on from the tool's slot, and shows only while that can help.
   const retry = !runout || retryOffered(runout, box)
   const pause = usePauseReason()
+  const curve = usePressureCurve()
+  const pa = usePrinter((s) => (typeof s.status.extruder?.pressure_advance === 'number' ? s.status.extruder.pressure_advance : null))
   const spoolChoice = useStartSpoolChoice()
   // While the print start runs, its stages stand in for the progress, which hasn't begun.
   const stages = useStartStages()
@@ -223,6 +226,19 @@ export function JobCard() {
               Z {job.zOffset >= 0 ? '+' : ''}
               {job.zOffset.toFixed(3)}
             </button>
+            {/* Whose pressure advance prints: the filament's, measured on this printer, or the print file's value. */}
+            {curve != null ? (
+              <button className="chip tone-accent cursor-pointer border-0 font-semibold" title={t('control.extruder.curve_ignores_file')} disabled={!ready} onClick={() => setTune(true)}>
+                <Spline size={12} /> {t('home.job.measured_pa')}
+              </button>
+            ) : (
+              pa != null && (
+                <button className={`num ${CHIP}`} title={t('control.extruder.pressure_advance')} disabled={!ready} onClick={() => setTune(true)}>
+                  {/* i18n-ignore: PA is pressure advance, which stays in English */}
+                  PA {pa.toFixed(3)}
+                </button>
+              )
+            )}
             <span className="flex-1" />
             <ExcludeObjectsButton className={CHIP} />
             <PauseAtLayerButton className={CHIP} />

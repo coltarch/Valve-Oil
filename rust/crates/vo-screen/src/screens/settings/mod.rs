@@ -146,6 +146,8 @@ pub struct Local {
     pub motion: super::calibration::Motion,
     /// Calibration's Bed screws page and the check it started, kept while the operator moves between pages.
     pub bed_screws: super::bed_screws::BedScrewsView,
+    /// Calibration's Pressure advance page.
+    pub filament_measure: super::filament_measure::MeasureView,
     pub edit: Option<Edit>,
     pub time_zone: Option<TimeZonePage>,
     pub ask: Option<Ask>,
@@ -274,6 +276,7 @@ impl Local {
             calibration: super::calibration::from_fixture(&v["calibration"]),
             motion: Default::default(),
             bed_screws: super::bed_screws::from_fixture(&v["bed_screws"]),
+            filament_measure: super::filament_measure::from_fixture(&v["filament_measure"]),
             edit,
             time_zone,
             ask,
@@ -450,6 +453,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
     if local.pane == Pane::Calibration && local.bed_screws.open {
         super::bed_screws::title(ui, title);
         super::bed_screws::draw(ui, s, &local.bed_screws);
+        return;
+    }
+    if local.pane == Pane::Calibration && local.filament_measure.open {
+        super::filament_measure::title(ui, title);
+        super::filament_measure::draw(ui, s, &local.filament_measure);
         return;
     }
     let tabs = PANES

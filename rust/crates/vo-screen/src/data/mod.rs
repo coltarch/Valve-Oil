@@ -16,6 +16,7 @@ pub mod i18n_ja;
 pub mod i18n_zh;
 pub mod job;
 pub mod lights;
+pub mod measured;
 pub mod mesh_grid;
 pub mod moonraker;
 pub mod peers;
