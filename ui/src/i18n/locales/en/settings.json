@@ -327,6 +327,7 @@
     "no_answer": "The notification service on the printer didn't answer.",
     "event": {
       "attention": "The print needs you",
+      "queue_runout": "A queued print's spool ran out",
       "finished": "The print finished",
       "failed": "The print failed or Klipper stopped",
       "started": "The print started",

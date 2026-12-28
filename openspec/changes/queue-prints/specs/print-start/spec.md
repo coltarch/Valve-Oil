@@ -213,11 +213,11 @@ Where the weights are known, both UIs SHALL warn when a queued print needs more 
 - **THEN** both UIs warn that the spool may be too short, and the print is queued
 
 #### Scenario: Weight not known
-- **WHEN** the slot has no spool with a known weight
+- **WHEN** the slot has no spool with a known weight, or the file doesn't say how much of its filament it uses
 - **THEN** nothing is said about it
 
 ### Requirement: The warning counts every copy and backup spool
-The short spool warning SHALL count all of a print's copies and the other loaded spools that would take over from its own. With several copies it SHALL say how many there is enough for, and SHALL follow the number as the operator changes it.
+The short spool warning SHALL count all of a print's copies, and with its own spool the loaded ones the print would go on to by itself at a runout. A spool the print wouldn't go on to SHALL NOT count, even with the same filament. With several copies it SHALL say how many there is enough for, and SHALL follow the number as the operator changes it.
 
 #### Scenario: More copies than filament
 - **WHEN** 1A has 45 g left, nothing takes over from it, and the operator sets 4 copies of a print that needs 14 g
@@ -226,6 +226,10 @@ The short spool warning SHALL count all of a print's copies and the other loaded
 #### Scenario: A backup spool covers the copies
 - **WHEN** 1A has 45 g left, its backup 1B has 500 g, and the operator sets 4 copies of a print that needs 14 g
 - **THEN** nothing is said about it
+
+#### Scenario: The same filament that wouldn't take over
+- **WHEN** 1A has 45 g left and no backup, a runout pauses the print, 1B has 500 g of the same filament, and the operator sets 4 copies of a print that needs 14 g
+- **THEN** the UI warns that there is enough for 3
 
 ### Requirement: A backup slot can be chosen from the plate question
 When the plate question warns about a spool, both UIs SHALL offer to choose a backup slot for it, and SHALL name the slot that takes over once one is set.

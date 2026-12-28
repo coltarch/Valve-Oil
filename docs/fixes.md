@@ -168,7 +168,7 @@ A print that started on a tool with no slot on the connected USB Boxes, such as 
 
 ## Multi-plate 3MF files
 
-A 3MF file started without a plate number, for example from Fluidd, a reprint, or the job queue, prints the plate it was sliced on instead of plate 1. Before, files exported from a plate other than plate 1 failed with `3MF processing error: [Errno 2] No such file or directory`.
+A 3MF file started without a plate number, for example from Fluidd, its job queue, or a reprint, prints the plate it was sliced on instead of plate 1. Before, files exported from a plate other than plate 1 failed with `3MF processing error: [Errno 2] No such file or directory`.
 
 ## Filaments a file uses
 

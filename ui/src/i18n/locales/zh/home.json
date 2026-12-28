@@ -123,7 +123,6 @@
     "starts": "{{time}} 开始",
     "cancel": "取消预约",
     "not_started": "{{file}} 未在 {{time}} 开始。",
-    "print_started": "另一个打印先开始了。",
     "missed": "当时打印机已关闭或 Klipper 已停止。"
   },
   "recent": {

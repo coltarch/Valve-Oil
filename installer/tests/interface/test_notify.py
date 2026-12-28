@@ -488,6 +488,52 @@ class NotifyCase:
         self.assertEqual(sorted(message["url"] for message in self.sent(3)[1:]),
                          ["ntfys://all-of-them", "ntfys://only-the-end"])
 
+    def queue(self, *ran_out: str) -> dict:
+        """vo_print_queue's status with a clip and a hook, and the IDs of those whose spool ran out."""
+        filament = {"type": "PLA", "name": "PLA Basic", "vendor": "QIDI", "color": "#D02020"}
+        entries = [{"id": name, "file": f"parts/{name}.gcode", "filaments": {"0": filament},
+                    "missing": ["0"] if name in ran_out else [], "ran_out": ["0"] if name in ran_out else []}
+                   for name in ("clip", "hook")]
+        return {"entries": entries, "next": next((one["id"] for one in entries if not one["missing"]), None)}
+
+    def test_a_queued_prints_spool_that_ran_out_is_told_once_and_the_end_names_the_next_print(self) -> None:
+        self.start()
+        self.add(events=["attention", "queue_runout", "finished"])
+        self.add(name="End", url="ntfys://only-the-end", events=["finished"])
+        printing = {"state": "printing", "filename": "cube.gcode", "message": ""}
+        self.moonraker.status_update({"print_stats": printing, "vo_print_queue": self.queue()})
+        self.moonraker.status_update({"vo_print_queue": self.queue("clip")})
+        [message] = self.sent(1)
+        self.assertEqual((message["url"], message["title"], message["kind"]),
+                         (f"ntfys://{SECRET}", "A queued print needs a spool", "warning"))
+        self.assertTrue(message["body"].startswith("clip\nQIDI PLA Basic ran out.\n"), message["body"])
+        # A service that restarts finds it in Klipper's status still, and the print over.
+        self.service.stop()
+        self.status.update(print_stats={**printing, "state": "complete"}, vo_print_queue=self.queue("clip"))
+        self.start()
+        messages = self.sent(3)[1:]
+        self.assertEqual([message["title"] for message in messages], ["Print finished"] * 2)
+        for message in messages:
+            self.assertTrue(message["body"].endswith("\nNext is hook, once the build plate is clear."), message["body"])
+
+    def test_a_service_saved_before_the_queue_gets_its_runouts_unless_turned_off(self) -> None:
+        self.pair()
+        saved = {"id": 1, "uuid": THEIRS, **service("Phone", SECRET), "events": ["attention", "finished"]}
+        self.printer.write(DESTINATIONS, json.dumps({"mark": None, "destinations": [saved]}))
+        self.start()
+        self.assertEqual(self.shown()[0]["events"], ["attention", "queue_runout", "finished"])
+        # Paired printers with the earlier release see no change.
+        self.assertEqual(self.changes()[THEIRS]["value"]["events"], ["attention", "finished"])
+        self.post("/api/save", {"id": 1, "name": "Phone", "url": None, "events": ["attention", "finished"],
+                                "photo": False})
+        self.service.stop()
+        self.start()
+        self.assertEqual(self.shown()[0]["events"], ["attention", "finished"])
+        # Off on the others too, which hold it as any event they don't know, also after an edit there.
+        value = self.changes()[THEIRS]["value"]
+        self.give({"id": THEIRS, "value": {**value, "events": ["attention", "failed", *value["events"][2:]]}})
+        self.assertEqual(self.shown()[0]["events"], ["attention", "failed"])
+
     def test_a_print_lost_to_a_power_cut_is_told_when_klipper_is_back(self) -> None:
         self.start()
         self.add()

@@ -123,7 +123,6 @@
     "starts": "{{time}} に開始",
     "cancel": "予約をキャンセル",
     "not_started": "{{file}} は {{time}} に開始されませんでした。",
-    "print_started": "先に別の印刷が開始されました。",
     "missed": "その時刻にプリンターの電源が切れていたか、Klipper が停止していました。"
   },
   "recent": {

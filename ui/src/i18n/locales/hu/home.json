@@ -123,7 +123,6 @@
     "starts": "Kezdés {{time}}",
     "cancel": "Ütemezés törlése",
     "not_started": "A(z) {{file}} nyomtatása nem indult el {{time}} időpontban.",
-    "print_started": "Előbb egy másik nyomtatás indult el.",
     "missed": "A nyomtató ki volt kapcsolva, vagy a Klipper le volt állítva abban az időpontban."
   },
   "recent": {

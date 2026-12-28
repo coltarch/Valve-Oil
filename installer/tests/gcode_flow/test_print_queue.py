@@ -337,6 +337,62 @@ class PrintQueueTests(checks.FlowTestCase):
                     self.start(printer, id="last")
                 self.assertEqual(self.printed(printer), [])
 
+    def runs_dry(self, printer, slot):
+        """The end of SLOT's spool passes its inlet, between two of Klipper's looks at the status."""
+        self.queue(printer)
+        printer.vendor.pull(slot)
+        printer.reactor.pause(printer.reactor.monotonic() + 1.)
+
+    def ran_out(self, printer):
+        return [(entry["missing"], entry["ran_out"]) for entry in self.queue(printer)["entries"]]
+
+    def test_a_spool_that_ran_out_during_a_print_is_told_from_one_taken_out(self):
+        """Only the first gives a notification. The print prints from 1A, and the operator pulls out 1B meanwhile."""
+        def during(printer):
+            self.change(printer, "add", file="one.gcode", slots={"0": 0})
+            self.change(printer, "add", file="two.gcode", slots={"0": 1})
+            self.runs_dry(printer, "slot1")
+            self.assertEqual(self.ran_out(printer), [([], []), (["0"], [])])
+            self.runs_dry(printer, "slot0")
+            self.assertEqual(self.ran_out(printer), [(["0"], ["0"]), (["0"], [])])
+
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = self.run_three(printer_id, during)
+                # It stays after the print, and until the operator has seen to the entry.
+                self.assertEqual(self.ran_out(printer), [(["0"], ["0"]), (["0"], [])])
+                saved = printer.lookup_object("save_variables").allVariables["vo_print_queue"]
+                self.change(printer, "edit", id=self.queue(printer)["entries"][0]["id"], slots={"0": 0})
+                self.assertEqual(self.ran_out(printer), [(["0"], []), (["0"], [])])
+                # A Klipper restart finds the slot empty, which is nothing new.
+                again = self.printer(printer_id, {"vo_print_queue": saved}, inlets=frozenset({"slot2"}))
+                self.wait(again, 1.)
+                self.assertEqual(self.ran_out(again), [(["0"], []), (["0"], [])])
+
+    def test_a_slot_changed_or_emptied_by_the_operator_did_not_run_out(self):
+        def edited(printer):
+            self.change(printer, "add", file="one.gcode", slots={"0": 0})
+            self.queue(printer)
+            printer.lookup_object("save_variables").allVariables["color_slot0"] = ["FF8000"]
+            self.assertEqual(self.ran_out(printer), [(["0"], [])])
+        self.run_three("max4", edited)
+        printer = self.printer("max4")
+        self.change(printer, "add", file="one.gcode", slots={"0": 0})
+        self.runs_dry(printer, "slot0")
+        self.assertEqual(self.ran_out(printer), [(["0"], [])])
+
+    def test_a_spool_with_the_same_filament_elsewhere_ran_out_only_with_the_last_of_them(self):
+        """1B and 1D hold the same black PLA, and the print goes from one to the other."""
+        def during(printer):
+            self.change(printer, "add", file="one.gcode", slots={"0": 1})
+            self.runs_dry(printer, "slot1")
+            self.assertEqual((self.slots(printer), self.ran_out(printer)), ([{"0": 3}], [([], [])]))
+            printer.lookup_object("save_variables").allVariables["last_load_slot"] = "slot3"
+            self.runs_dry(printer, "slot3")
+            self.assertEqual(self.ran_out(printer), [(["0"], ["0"])])
+        self.run_three("max4", during, loaded_slot="slot1", tools={0: "slot1", 1: "slot2"},
+                       inlets=frozenset({"slot0", "slot1", "slot2", "slot3"}))
+
     def test_the_last_print_is_known_after_a_restart_and_a_power_cut(self):
         for printer_id in PRINTERS:
             with self.subTest(printer=printer_id):

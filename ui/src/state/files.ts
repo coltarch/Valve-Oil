@@ -570,10 +570,6 @@ export async function rescanMeta(filename: string) {
   return m
 }
 
-export async function enqueueJobs(filenames: string[]) {
-  await client.call('server.job_queue.post_job', { filenames })
-}
-
 /** A file's contents as text, never cached, for the editor. */
 export async function readText(root: string, path: string): Promise<string> {
   const r = await fetch(client.fileUrl(root, path), { cache: 'no-store' })

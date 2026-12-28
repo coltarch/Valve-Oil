@@ -442,6 +442,8 @@ fn scrolling_redraws_exactly() {
         "print-setup-external",
         "files-grid",
         "files-list",
+        "queue-long",
+        "queue-item-missing",
         "spoolman-pick",
         "spool-library-choose",
         "settings-printer",
@@ -459,6 +461,10 @@ fn scrolling_redraws_exactly() {
                     (Some(setup), _) => setup.scroll = scroll,
                     (None, Page::Spool(p)) => p.list_y = scroll,
                     _ if name.starts_with("settings-") => view.settings.pane_scroll = scroll,
+                    _ if name.starts_with("queue-") => match view.queue.item.as_mut() {
+                        Some(item) => item.scroll = scroll,
+                        None => view.queue.scroll = scroll,
+                    },
                     _ => view.files.scroll = scroll,
                 }
                 let frame = screens::build(&state, &look, &view, &partial.fonts, None);

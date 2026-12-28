@@ -58,7 +58,8 @@
 #
 # The status reports the entries in order. Each has the slots it would start
 # from now, `filaments`, what each held when it was queued, `missing`, the
-# tools without their filament, and `problem`:
+# tools without their filament, `ran_out`, those of them whose spool ran out
+# while a print printed from it, and `problem`:
 # "file_missing", "file_changed", "box_on" or "box_off" (Use QIDI Box is now),
 # or "". `next` is the first that can start. `last` is the recorded print in
 # the same form, or None. `saving` is how far the timelapse is in percent, or
@@ -66,6 +67,12 @@
 # `error` why that print then didn't start. `takes_over` has, for each slot
 # with filament, the slots a print goes on to by itself when it runs out, in
 # order, for the UIs to work out whether the filament is enough.
+#
+# `ran_out` is for vo-services notify, which tells the operator about a spool
+# that ran out and not about one they took out. Once the print goes on from
+# another spool, nothing else says which it was. It is kept in memory until
+# the filament is back or the entry is edited, so a Klipper restart, after
+# which nothing is new, reports none.
 
 import importlib.util
 import logging
@@ -182,6 +189,8 @@ class PrintQueue:
         self.status_key = None
         self.status = {"entries": [], "next": None, "last": None,
                        "takes_over": {}}
+        # Entry ID -> its tools whose spool ran out during a print, as text.
+        self.ran_out = {}
         webhooks = self.printer.lookup_object("webhooks")
         webhooks.register_endpoint("vo_print_queue/change",
                                    self._handle_change)
@@ -353,9 +362,13 @@ class PrintQueue:
         if self.status_key is None or self.status_key[0] is not self.entries \
                 or self.status_key[1] is not self.last \
                 or self.status_key[2] != key:
+            if self.status_key is not None:
+                self._note_runout(self.status_key[2][0], loaded)
             self.status_key = (self.entries, self.last, key)
             entries = [self._entry_status(entry, loaded)
                        for entry in self.entries]
+            self.ran_out = {entry["id"]: set(entry["ran_out"])
+                            for entry in entries if entry["ran_out"]}
             ready = [entry["id"] for entry in entries
                      if not entry["problem"] and not entry["missing"]]
             self.status = {"entries": entries,
@@ -372,13 +385,36 @@ class PrintQueue:
             waiting=None if waiting is None else {
                 "id": waiting["id"], "file": waiting["file"]})
 
+    def _note_runout(self, before, loaded):
+        """Mark the queued prints that lost a filament because the spool that
+        prints ran out. A slot that prints can't be ejected, so its inlet
+        clears only at the end of its spool, a while before the print goes on
+        to another slot."""
+        slot = next((slot for slot in before if slot not in loaded
+                     and str(self._variables().get("last_load_slot"))
+                     == "slot%d" % (slot,)), None)
+        if slot is None or self._state() != "printing" \
+                or self.printer.lookup_object(
+                    "vo_box_runout_continue").inlet_filament(slot) \
+                is not False:
+            return
+        for entry in self.entries:
+            was = self._slots(entry, before)[0]
+            ran = {str(tool) for tool in self._slots(entry, loaded)[1]
+                   if was.get(tool) == slot}
+            if ran:
+                self.ran_out.setdefault(entry["id"], set()).update(ran)
+
     def _entry_status(self, entry, loaded):
         now, missing = self._slots(entry, loaded)
+        ran_out = self.ran_out.get(entry["id"], ())
         return {"id": entry["id"], "file": entry["file"],
                 "copies": entry["copies"],
                 "slots": {str(tool): now.get(tool, saved["slot"])
                           for tool, saved in entry["tools"].items()},
                 "missing": [str(tool) for tool in missing],
+                "ran_out": [str(tool) for tool in missing
+                            if str(tool) in ran_out],
                 "filaments": {str(tool): dict(zip(
                     ("type", "name", "vendor", "color"), saved["filament"]))
                               for tool, saved in entry["tools"].items()},
@@ -581,6 +617,8 @@ class PrintQueue:
             raise web_request.error(
                 "action is add, edit, move, remove, or more.")
         self._replace(entries)
+        if action == "edit":
+            self.ran_out.pop(entry["id"], None)
         logging.info("vo_print_queue: %s %s", action, entry["file"])
         web_request.send({"id": entry["id"]})
 

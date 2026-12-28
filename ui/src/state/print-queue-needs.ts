@@ -23,6 +23,12 @@ export type QueueNeeds = {
 
 const NOTHING: PrintQueue['entries'] = []
 
+/** The slots a print takes its filament from. One queued without any prints from the external spool. */
+function sourcesOf(meta: FileMeta | null | undefined, slots: Record<number, number | null>) {
+  if (!meta || Object.keys(slots).length) return slots
+  return Object.fromEntries(qidiBoxFileTools(boxMetadata(meta)).tools.map(({ tool }) => [tool, QIDI_BOX_EXTERNAL_SLOT]))
+}
+
 export function useQueueNeeds(queue: PrintQueue | null, draft?: DraftPrint | null): QueueNeeds {
   const left = useSlotGrams()
   const box = useBox()
@@ -43,7 +49,7 @@ export function useQueueNeeds(queue: PrintQueue | null, draft?: DraftPrint | nul
       const grams = gramsBySlot(meta, Object.fromEntries(tools.map((tool) => [tool, onBox ? (toolMap[tool] ?? null) : QIDI_BOX_EXTERNAL_SLOT])))
       needs.push({ copies: 1, grams: Object.fromEntries(Object.entries(grams).map(([slot, g]) => [slot, g == null ? null : g * (1 - progress)])) })
     }
-    const mine: Need | null = draft ? { copies: draft.copies, grams: gramsBySlot(draft.meta, draft.slots) } : null
+    const mine: Need | null = draft ? { copies: draft.copies, grams: gramsBySlot(draft.meta, sourcesOf(draft.meta, draft.slots)) } : null
     const places: (string | null)[] = []
     if (mine && draft?.at === 'first') places.push(null)
     for (const e of entries) places.push(mine && typeof draft?.at === 'object' && draft.at.entry === e.id ? null : e.id)
@@ -51,7 +57,7 @@ export function useQueueNeeds(queue: PrintQueue | null, draft?: DraftPrint | nul
     const byId = new Map(entries.map((e) => [e.id, e]))
     for (const id of places) {
       const e = id == null ? null : byId.get(id)!
-      needs.push(e ? { copies: e.copies, grams: gramsBySlot(metas[e.file], e.slots) } : mine!)
+      needs.push(e ? { copies: e.copies, grams: gramsBySlot(metas[e.file], sourcesOf(metas[e.file], e.slots)) } : mine!)
     }
     const results = spoolNeeds({ left, takesOver: queue?.takesOver ?? {} }, needs).slice(running ? 1 : 0)
     const out: QueueNeeds = { entries: {}, draft: null }

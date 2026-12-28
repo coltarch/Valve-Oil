@@ -68,6 +68,12 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 
 [Print start and end →](docs/print-start.md)
 
+### Print queue
+- Line up prints before or during a print, each with its Box slots, bed mesh, and number of copies.
+- When a print ends, start the next one with a tap once the build plate is clear. Nothing starts until you say so.
+
+[Queue prints →](docs/print-start.md#queue-prints)
+
 ### QIDI Box
 - Faster, tunable loading and unloading.
 - Cut, unload, and eject filament without heating the nozzle.
@@ -126,7 +132,7 @@ No computer handy? [Install from a USB drive](docs/install.md#install-from-a-usb
 ### Fixes for QIDI bugs
 - The real error instead of a bare `MCU shutdown`.
 - Fewer Boxes dropping with `Lost communication with MCU 'mcu_boxN'`.
-- Multi-plate 3MF files print the right plate from Fluidd, reprints, and the job queue.
+- Multi-plate 3MF files print the right plate from Fluidd, its job queue, and reprints.
 - On the Max 4, a top speed that keeps the X/Y motors from skipping on fast diagonal moves.
 - A probe point whose samples never agree fails the mesh instead of hanging print start.
 

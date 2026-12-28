@@ -1,8 +1,9 @@
-//! Files (mockups `files-grid`, `files-list`, and `files-folders`): the gcodes root a folder at a time, as a grid of
-//! slicer pictures or a list, switched in the corner and opening on the grid. The top bar has three tabs, as Control
-//! has: Files, the files at the top of the gcodes root; Folders, the folders in it; and USB, the drive's files and
-//! folders, shown only while a drive is in (QIDI mounts it as the `USB` folder). A fourth, Share, has the network
-//! share's, shown only while one is set up and the printer has nothing under way. Sort and the grid/list switch sit at
+//! Prints (mockups `files-grid`, `files-list`, and `files-folders`): the gcodes root a folder at a time, as a grid of
+//! slicer pictures or a list, switched in the corner and opening on the grid. The top bar has tabs, as Control has:
+//! Files, the files at the top of the gcodes root; Folders, the folders in it; Queue, the prints waiting for the build
+//! plate (`screens::queue`), on a printer that keeps them; Share, the network share's files and folders, shown only
+//! while one is set up and the printer has nothing under way; and USB, the drive's, shown only while a drive is in
+//! (QIDI mounts it as the `USB` folder). Sort and the grid/list switch sit at
 //! the bar's right. Inside a folder the bar has a back button and the folder's path in place of the tabs. Each file
 //! shows its picture, filament, the slicer's time, and its last result, and one on the share its size and date. Touching
 //! a file opens the print setup, and one on the share is copied to the printer first.
@@ -15,6 +16,8 @@ use super::{scroll, Action};
 use crate::app::shares::copying;
 use crate::data::files::{filament_summary, Entry, Outcome, PastPrint, Sort};
 use crate::data::format;
+use crate::data::print_queue;
+use crate::data::queue_text;
 use crate::data::shares::{self, on_share, Copy};
 use crate::data::state::State;
 use crate::gfx::color::Color;
@@ -38,6 +41,12 @@ pub const GRID_THUMB: u32 = 130;
 pub const LIST_THUMB: u32 = 46;
 /// The segmented grid/list switch: 3 padding around two 42 by 38 buttons 3 apart.
 const SEG_W: f32 = 3.0 + 42.0 + 3.0 + 42.0 + 3.0;
+/// Sort, an icon alone, which leaves the tabs their room in every language.
+const SORT_W: f32 = 46.0;
+/// The gap between the tabs, Sort, and the switch.
+const BAR_GAP: f32 = 8.0;
+/// The least padding either side of a tab's word.
+const TAB_PAD_LEAST: f32 = 6.0;
 /// The folder QIDI mounts a USB drive as.
 pub const USB: &str = "USB";
 
@@ -54,11 +63,13 @@ pub enum FilesTab {
     #[default]
     Files,
     Folders,
+    /// The prints waiting for the build plate (`screens::queue`).
+    Queue,
     Usb,
     Share,
 }
 
-/// What the operator is looking at on Files.
+/// What the operator is looking at on Prints.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct FilesView {
     pub tab: FilesTab,
@@ -78,7 +89,7 @@ impl FilesView {
         match tab {
             FilesTab::Usb => USB,
             FilesTab::Share => shares::ROOT,
-            FilesTab::Files | FilesTab::Folders => "",
+            FilesTab::Files | FilesTab::Folders | FilesTab::Queue => "",
         }
     }
 
@@ -131,13 +142,15 @@ pub enum FilesAction {
     PolarCooler(bool),
     /// Start's Later (true) or Now (false).
     Later(bool),
+    /// Start's Queue.
+    ToQueue,
     /// Later's date, a day later (true) or earlier.
     Day(bool),
     /// Later's hour, up or down.
     Hour(bool),
     /// Later's minute, up or down by five.
     Minute(bool),
-    /// Start print, or with Later, Schedule.
+    /// Start print, with Later, Schedule, or with Queue and while a print runs, Add to queue.
     Start,
 }
 
@@ -151,8 +164,6 @@ enum Item<'a> {
     Folder(&'a Entry),
     File(&'a Entry),
 }
-
-const CHIP_STYLE: TextStyle = TextStyle::new(15.0, CONTROL);
 
 fn folder_icon(path: &str) -> Icon {
     if path == USB {
@@ -177,6 +188,11 @@ pub fn usb_present(s: &State, view: &FilesView) -> bool {
 /// paused and no commands running, as the share's service has it (`shareWaits`).
 pub fn share_offered(s: &State) -> bool {
     s.share.set && !s.printer.job_active() && s.printer.text("idle_timeout", "state") != "Printing"
+}
+
+/// Whether the printer keeps a queue, which has a tab here.
+pub fn queue_offered(s: &State) -> bool {
+    print_queue::queue(&s.printer).is_some()
 }
 
 /// What the grid or list holds: the root's files on Files, its folders but USB on Folders, and elsewhere the
@@ -422,45 +438,47 @@ fn copy_progress(ui: &mut Ui<Action>, s: &State, copy: &Copy) {
     widgets::bar(ui, Rect::new(x, card.bottom() - 32.0, card.w - 40.0, 10.0), done);
 }
 
-/// The top bar for Files: the tabs, or inside a folder a back button and its path; then Sort and the grid/list
+/// The top bar for Prints: the tabs, or inside a folder a back button and its path; then Sort and the grid/list
 /// switch at the right of `area`, the bar's title area.
 pub fn title(ui: &mut Ui<Action>, s: &State, view: &FilesView, area: Rect) {
     let mid = area.center_y();
-    // While a file is copied from the share, nothing is listed to sort.
-    let mut right = area.right();
-    if view.tab != FilesTab::Share || s.share.copying().is_none() {
-        let switch = Rect::new(area.right() - SEG_W, mid - 22.0, SEG_W, 44.0);
+    let switch = Rect::new(area.right() - SEG_W, mid - 22.0, SEG_W, 44.0);
+    let sort = Rect::new(switch.x - BAR_GAP - SORT_W, mid - 21.0, SORT_W, 42.0);
+    // While a file is copied from the share, nothing is listed to sort. The queue has its own order.
+    let listed = view.tab != FilesTab::Queue && (view.tab != FilesTab::Share || s.share.copying().is_none());
+    if listed {
         segments_switch(ui, switch, view.layout);
-        let label = view.sort_shown().label(s.language());
-        let sort_w = 12.0 + 18.0 + 7.0 + ui.measure(label, &CHIP_STYLE) + 12.0;
-        let sort = Rect::new(switch.x - 8.0 - sort_w, mid - 20.0, sort_w, 40.0);
-        widgets::button(
-            ui,
-            sort,
-            ButtonKind::Plain,
-            Label::new(label, 15.0).icon(Icon::ArrowDownWideNarrow, 18.0),
-            act(FilesAction::SortMenu),
-            true,
-        );
-        right = sort.x;
+        let label = Label::new("", 15.0).icon(Icon::ArrowDownWideNarrow, 19.0);
+        widgets::button(ui, sort, ButtonKind::Plain, label, act(FilesAction::SortMenu), true);
     }
+    let right = if listed { sort.x } else { area.right() };
     if view.at_top() {
-        let tab = |text, t| Segment {
-            label: Label::new(text, 15.0),
-            on: view.tab == t,
-            action: act(FilesAction::Tab(t)),
-            enabled: true,
-        };
-        let mut options = vec![tab(ui.tr("Files"), FilesTab::Files), tab(ui.tr("Folders"), FilesTab::Folders)];
-        if usb_present(s, view) {
-            options.push(tab(ui.tr("USB"), FilesTab::Usb));
+        let queue = queue_text::text(s.language(), "title", &[]);
+        let mut names = vec![(ui.tr("Files"), FilesTab::Files), (ui.tr("Folders"), FilesTab::Folders)];
+        if queue_offered(s) {
+            names.push((queue.as_str(), FilesTab::Queue));
         }
         if share_offered(s) {
-            options.push(tab(ui.tr("Share"), FilesTab::Share));
+            names.push((ui.tr("Share"), FilesTab::Share));
         }
-        // With both USB and Share, French beside a 12-hour clock has room for no more.
-        let pad = if options.len() > 3 { 12.0 } else { 16.0 };
-        segments::segments(ui, area.x, mid - 22.0, 38.0, pad, options);
+        if usb_present(s, view) {
+            names.push((ui.tr("USB"), FilesTab::Usb));
+        }
+        let tabs = |size| -> Vec<Segment<Action>> {
+            let tab = |&(text, t): &(_, FilesTab)| Segment {
+                label: Label::new(text, size),
+                on: view.tab == t,
+                action: act(FilesAction::Tab(t)),
+                enabled: true,
+            };
+            names.iter().map(tab).collect()
+        };
+        // Every tab leaves Sort and the switch their room, so the tabs stay where they are from one to the next. Where
+        // the words are long or Stop shows, they stand closer, and are smaller before any is cut off.
+        let room = sort.x - BAR_GAP - area.x;
+        let size = if segments::width(ui, &tabs(15.0), TAB_PAD_LEAST) <= room { 15.0 } else { 13.0 };
+        let pad = segments::pad_for(ui, &tabs(size), room, TAB_PAD_LEAST, 16.0);
+        segments::segments(ui, area.x, mid - 22.0, 38.0, pad, tabs(size));
     } else {
         let back = Rect::new(area.x, mid - 19.0, 44.0, 38.0);
         let label = Label::new(ui.tr(""), 18.0).icon(Icon::ArrowLeft, 20.0);
@@ -691,7 +709,7 @@ fn grid_card(ui: &mut Ui<Action>, s: &State, item: Item, o: Outcome, r: Rect) {
 }
 
 /// How far a 14 px corner of `card` cuts into a line across it at `y`.
-fn corner_cut(card: Rect, y: f32) -> f32 {
+pub(super) fn corner_cut(card: Rect, y: f32) -> f32 {
     let r = 14.0;
     let dy = if y < card.y + r {
         card.y + r - y
@@ -857,5 +875,58 @@ mod tests {
         assert!(top.at_top());
         let folder = FilesView { tab: FilesTab::Folders, path: "Calibration".into(), ..FilesView::default() };
         assert_eq!(folder.parent(), "");
+    }
+
+    /// The top bar's touch targets.
+    fn bar(s: &State, view: &FilesView) -> Vec<(Rect, Action)> {
+        use crate::gfx::color::Theme;
+        use crate::gfx::text::Fonts;
+        let (fonts, theme) = (Fonts::new(), Theme::dark(None));
+        let mut ui: Ui<Action> = Ui::new(&fonts, &theme, None).language(s.language());
+        let area = super::super::frame::title_area(&ui, s);
+        title(&mut ui, s, view, area);
+        ui.finish().hits
+    }
+
+    #[test]
+    fn the_tabs_leave_sort_and_the_switch_their_room_in_every_language() {
+        use crate::data::i18n::Language;
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/prints-tabs-ru.json");
+        let (mut s, view) = crate::fixture::load(&path).unwrap();
+        s.twelve_hour = true;
+        for language in [
+            Language::English,
+            Language::Russian,
+            Language::Hungarian,
+            Language::Chinese,
+            Language::Japanese,
+            Language::French,
+        ] {
+            s.system.prefs.language = language;
+            for state in ["standby", "printing"] {
+                s.printer.merge(&serde_json::json!({"print_stats": {"state": state}}));
+                let hits = bar(&s, &view.files);
+                let sort = hits.iter().find(|(_, a)| *a == act(FilesAction::SortMenu)).unwrap().0;
+                let tabs: Vec<Rect> =
+                    hits.iter().filter(|(_, a)| matches!(a, Action::Files(FilesAction::Tab(_)))).map(|h| h.0).collect();
+                // The tab shown has no touch target, and Share is there only while the printer is free.
+                assert_eq!(tabs.len(), if state == "standby" { 4 } else { 3 }, "{language:?} {state}");
+                let last = tabs.iter().map(|r| r.right()).fold(0.0, f32::max);
+                assert!(last + 3.0 + BAR_GAP <= sort.x + 0.1, "{language:?} {state}: {last} and {}", sort.x);
+            }
+        }
+    }
+
+    #[test]
+    fn the_queue_has_a_tab_only_on_a_printer_that_keeps_one() {
+        let queue =
+            |s: &State| bar(s, &FilesView::default()).iter().any(|h| h.1 == act(FilesAction::Tab(FilesTab::Queue)));
+        let mut s = state(3);
+        assert!(!queue(&s));
+        s.printer.merge(&serde_json::json!({"vo_print_queue": {"entries": []}}));
+        assert!(queue(&s));
+        let view = FilesView { tab: FilesTab::Queue, ..FilesView::default() };
+        assert!(!bar(&s, &view).iter().any(|h| h.1 == act(FilesAction::SortMenu)), "the queue has its own order");
+        assert_eq!(item_count(&s, &view), 0);
     }
 }

@@ -33,6 +33,8 @@
 //! ```
 //!
 //! Dry goes in `view.dry` (see `screens::dry::from_fixture`), and its empty-bed question is `view.dialog` `dry_bed`.
+//! The build plate question shows from `status.vo_print_queue` once a print has ended, and `view.plate` has what the
+//! operator did with it (see `screens::plate::from_fixture`).
 //!
 //! The Box tab's page goes in `view.box`: `{"selected": 1, "page": "edit", "slot": 1}`,
 //! `{"page": "heater", "box": 1, "temp": 45, "hours": 4}`, or `{"page": "spool", "slot": 1}` (see
@@ -254,7 +256,14 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         let tone = if v["view"]["toast"]["tone"] == "error" { Tone::Error } else { Tone::Ok };
         Toast::new(text, tone, Instant::now())
     });
-    let print = print_view(&v["view"]["print"]);
+    let mut print = print_view(&v["view"]["print"]);
+    print.plate = crate::screens::plate::from_fixture(&v["view"]["plate"], &s);
+    for (file, size) in crate::screens::plate::pictures(&s) {
+        let path = v["thumbnails"][&file].as_str().map(|p| dir.join(p));
+        if let Some(image) = path.and_then(|p| crate::data::files::decode_thumb(&p, size)) {
+            s.queue_pictures.insert((file, size), std::rc::Rc::new(image));
+        }
+    }
     let preheat = crate::screens::preheat::from_fixture(&v["view"]["preheat"], &s);
     let dry = crate::screens::dry::from_fixture(&v["view"]["dry"], &s);
     let mut s = s;
@@ -280,6 +289,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             dialog,
             files,
             setup,
+            queue: crate::screens::queue::from_fixture(&v["view"]["queue"]),
             print,
             qbox,
             control,
@@ -299,9 +309,10 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
 /// `usb` for a drive that's in while the share shows,
 /// and the bed mesh `profiles`; results come from `history`, metadata from `metadata`, and pictures from
 /// `thumbnails`. `view.files` is `{path, layout: "grid" | "list", sort: "newest" | "name" | "time", scroll,
-/// sorting}`, `share` the network share as its service answers `state`, and `view.setup` is `{filename, from, mapping: {"0": 1}, mesh, polar_cooler, later, choosing_mesh,
-/// starting, error, scroll}`; without a mapping the slots are matched as the print setup matches them. `later` is
-/// `{"day": 1, "hour": 9, "minute": 30}`, `day` counted from `now`'s.
+/// sorting}`, `share` the network share as its service answers `state`, and `view.setup` is `{filename, from, mapping:
+/// {"0": 1}, mesh, polar_cooler, later, queue, choosing_mesh, starting, error, scroll}`; without a mapping the slots are matched as the print setup matches them.
+/// `later` is `{"day": 1, "hour": 9, "minute": 30}`, `day` counted from `now`'s. The queue is `status.vo_print_queue`,
+/// its tab `view.files.tab` `queue`, and a queued print's page `view.queue` (see `screens::queue::from_fixture`).
 fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Setup>) {
     use crate::data::files::{self, Sort};
     let f = &v["files"];
@@ -333,6 +344,7 @@ fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Set
     let view = FilesView {
         tab: match fv["tab"].as_str() {
             Some("folders") => crate::screens::files::FilesTab::Folders,
+            Some("queue") => crate::screens::files::FilesTab::Queue,
             Some("usb") => crate::screens::files::FilesTab::Usb,
             Some("share") => crate::screens::files::FilesTab::Share,
             _ => crate::screens::files::FilesTab::Files,
@@ -370,6 +382,7 @@ fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Set
         setup.matched = true;
         setup.mesh = sv["mesh"].as_str().map(String::from);
         setup.polar_cooler = sv["polar_cooler"].as_bool();
+        setup.queue = sv["queue"] == true;
         setup.later = sv["later"].as_object().map(|w| crate::data::schedule::When {
             day: crate::data::saver::local_day(s.now) + w.get("day").and_then(Value::as_i64).unwrap_or(0),
             hour: w.get("hour").and_then(Value::as_u64).unwrap_or(12) as u32,

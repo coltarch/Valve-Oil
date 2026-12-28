@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Layers, TriangleAlert } from 'lucide-react'
 import { DrawnSlotSpool } from '../spoolman/DrawnSlotSpool'
 import { Spool } from '../Spool'
+import { brandedName } from '../box/filament-choices'
 import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { useBox } from '../../state/box'
 import { thumbnailUrl, type FileMeta } from '../../state/files'
@@ -28,7 +29,7 @@ export function QueueSlots({ entry, names }: { entry: QueuedPrint; names?: boole
         const tool = Number(key)
         const filament = entry.filaments[tool]
         const held = slot == null || entry.missing.includes(tool) ? null : box.slots.find((s) => s.index === slot)
-        const name = held?.name ?? filamentName(filament)
+        const name = held?.name ? brandedName(held.vendor, held.name) : filamentName(filament)
         return (
           <span key={key} className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
             {held ? <DrawnSlotSpool index={held.index} slot={held} size={24} label={false} /> : <Spool slot={{ label: '', present: true, color: filament?.color ?? null, reading: false }} size={24} label={false} />}

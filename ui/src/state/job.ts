@@ -90,6 +90,9 @@ export function isActive(state: unknown) {
   return state === 'printing' || state === 'paused'
 }
 
+/** Nothing runs, is paused, or is being unpacked from a 3MF. */
+export const betweenPrints = (state: unknown) => state === 'standby' || state === 'complete' || state === 'cancelled' || state === 'error'
+
 /**
  * A paused print's RESUME while it runs, or null. Klipper reports the print paused until RESUME's
  * last step, after it heats the nozzle, purges, and wipes; Valve Oil's vo_pause_timeout reports
