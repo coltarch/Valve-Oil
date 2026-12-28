@@ -93,6 +93,10 @@
       "label": "Hálózat",
       "sub": "Wi-Fi és Ethernet"
     },
+    "printers": {
+      "label": "Párosított nyomtatók",
+      "sub": "Közös filamentek, tekercsek és frissítések"
+    },
     "touchscreen": {
       "label": "Érintőkijelző",
       "sub": "Fényerő, alvás, képernyővédő"
@@ -224,6 +228,7 @@
     "remove": "Profil eltávolítása",
     "empty": "Még nincs előbeállítás. Adj hozzá egyet minden anyaghoz, például PLA-hoz és PETG-hez.",
     "remove_confirm": "Eltávolítod ezt az előbeállítást: {{name}}?",
+    "removed": "Ezt a profilt eltávolították.",
     "sets_nothing": "Nem állít be semmit",
     "move_up": "Feljebb",
     "move_down": "Lejjebb",

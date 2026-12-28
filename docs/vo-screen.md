@@ -69,6 +69,8 @@ The screen stays awake while a step runs, even if you leave the tab. If Klipper 
 
 **Bed screws**, at the foot of the page, checks the bed screws and shows how far to turn each one. See [Bed screws](tools.md#bed-screws).
 
+**Filament**, beside it, measures the loaded filament's [pressure advance](tools.md#pressure-advance) and [max flow](tools.md#max-flow).
+
 ## Time zone
 
 The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **Settings → About** shows it with the printer's time, and tapping it lists the zones by region, each with its time now. Tapping one sets the printer's zone, and the clock follows. Under it, **Clock** picks the printer's [clock](settings.md#clock), 12-hour or 24-hour, or the one the time zone gives, for the VO screen, Valve Oil UI, and Fluidd.
@@ -83,7 +85,11 @@ A slot's **Filament** button on the VO screen's **Box** tab opens a page with th
 
 **Same as** along the top copies another slot's filament and color in one tap, for a spool that will run out into the next slot. **Color** shows **In use**, the colors the slots already hold, above the palette. Drag either row sideways when it runs past the edge. Nothing is saved until you tap **Save**.
 
-## A Box slot's Spoolman spool
+## Spools
+
+Each slot's card on the **Box** tab shows at its top right how much its spool has used, or has left once it has a weight. Tap it to set the weights, start a new spool, or choose another one, as in [the spool library](qidi-box.md#the-spool-library).
+
+The **Spools** tab lists every spool the printer knows, in a slot or not. Tap one to set its weights or delete it. To give a slot a spool, start from the slot's card. The tab shows only while [spools are kept on the printer](spoolman.md#where-spools-are-kept).
 
 With [Spoolman](spoolman.md) set up, each slot's card on the **Box** tab has a spool button at its top right with the slot's spool and how much is left on it. It opens Spoolman's spools, with the slot's own spool marked. Filter them by material, sort them, or search with the magnifier at the top. Tap a spool to make it the slot's spool, or **Unassign spool** below the list to clear it. During a print, a change to the loaded slot's spool asks first when the spool's material doesn't match the print's or it hasn't enough left, as Valve Oil UI does. The pencil on the slot's own spool [sets the filament left](spoolman.md#setting-the-filament-left) on it.
 
@@ -95,7 +101,7 @@ While the bed dries, Home shows the temperature, the time left, and **Stop** in 
 
 ## Tuning a print
 
-During a print, **Tune** sets the speed, flow, pressure advance, Z offset, and fans, as Valve Oil UI's **Tune** does. **Z step** under Z offset sets how far each tap moves it. Pressure advance changes by 0.001 a tap. If your filament profile in the slicer sets pressure advance, the print sets it again from the G-code, so turn it off there to tune it from the printer.
+During a print, **Tune** sets the speed, flow, pressure advance, Z offset, and fans, as Valve Oil UI's **Tune** does. **Z step** under Z offset sets how far each tap moves it. Pressure advance changes by 0.001 a tap. If your filament profile in the slicer sets pressure advance, the print sets it again from the G-code, so turn it off there to tune it from the printer. With a filament the printer has [measured](tools.md#pressure-advance), Tune shows its curve instead, and the print's card says **Measured PA**.
 
 Set the heater targets from the print screen. Tap a heater to open the temperature chart, then use − and + or tap the target to type one. In Valve Oil UI they're on Home's **Temperatures** card.
 

@@ -386,6 +386,23 @@ class SlotStepper:
         return found
 
 
+class CurveStepper:
+    """The extruder's motor with Valve Oil's SET_PRESSURE_CURVE (klipper/klippy/kinematics/extruder.py): each curve it
+    is given is a new object, and `curves` holds the (flows, extras, name) of each, None as one is turned off."""
+
+    def __init__(self, printer, stepper):
+        self.stepper, self.curve, self.curves = stepper, None, []
+        printer.lookup_object("gcode").register_command("SET_PRESSURE_CURVE", self.cmd_SET_PRESSURE_CURVE)
+
+    def cmd_SET_PRESSURE_CURVE(self, gcmd):
+        if not gcmd.get_int("ENABLE", 1):
+            self.curve = None
+        else:
+            flows, extras = ([float(value) for value in gcmd.get(name).split(",")] for name in ("FLOW", "EXTRA"))
+            self.curve = (flows, extras, gcmd.get("NAME", ""))
+        self.curves.append(self.curve)
+
+
 class ExtruderMotor(SlotStepper):
     """Klipper's MCU_stepper of the extruder, on the extruder's motion queue, whose moves are the toolhead's
     (BoxHardware._extruded), until a Valve Oil module hands it another. It counts as on throughout."""
@@ -991,7 +1008,7 @@ class BoxHardware:
         if self.mcus:
             extruder = self.printer.lookup_object("extruder")
             self.extruder = ExtruderMotor(self, extruder)
-            extruder.extruder_stepper = SimpleNamespace(stepper=self.extruder)
+            extruder.extruder_stepper = CurveStepper(self.printer, self.extruder)
         self.place_parked()
         handlers = self.printer.lookup_object("gcode").ready_gcode_handlers
         strike = handlers.get(CUTTER_STRIKE)

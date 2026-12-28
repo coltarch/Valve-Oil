@@ -26,7 +26,7 @@ from installer.runtime import fluidd_box_filaments as fluidd_patch
 from installer.runtime import moonraker_allowed_services, moonraker_spoolman, moonraker_used_extruders
 from installer.runtime import moonraker_speedups
 from installer.runtime import addons_service
-from installer.runtime import auto_update, filaments_service, notify_service, shares_service, ssh_console, status_service
+from installer.runtime import auto_update, filaments_service, notify_service, peers_service, shares_service, ssh_console, status_service
 from installer.runtime import remote_screen
 from installer.runtime import adb_usb_only
 from installer.runtime import cpu_governor
@@ -102,6 +102,7 @@ import yaml  # vendored, on the path once installer.runtime is imported
 # The Printer screen block in the Fluidd nginx site as each release that changed it wrote it, named for that release.
 # 26.11.22.3's is the block every release since wrote, up to the one that moved the route to /vo-remote-screen/.
 # 26.12.03.2's is the block before /vo-status/ passed WebSockets for the live accelerometer view.
+# 26.12.23.1's is the block before nginx kept /vo-filaments/spools/ to itself.
 EARLIER_SCREEN_BLOCKS = sorted((FIXTURES_ROOT / "nginx_screen_blocks").glob("*.conf"))
 # Valve Oil UI's routes as earlier releases wrote them, with the package Fluidd at the site's root.
 EARLIER_UI_BLOCKS = sorted((FIXTURES_ROOT / "nginx_valve_oil_ui_blocks").glob("*.conf"))
@@ -168,6 +169,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
         fixes_module = system_root / moonraker_fixes.MODULE_FILE.lstrip("/")
         fixes_path = system_root / moonraker_fixes.PATH_FILE.lstrip("/")
         fixes_mqtt = system_root / moonraker_fixes.MQTT_FILE.lstrip("/")
+        spool_library = system_root / moonraker_fixes.SPOOL_LIBRARY_FILE.lstrip("/")
         template_module = system_root / klipper_jinja_cache.MODULE_FILE.lstrip("/")
         template_path = system_root / klipper_jinja_cache.PATH_FILE.lstrip("/")
         screen_state = system_root / "systemd" / f"{remote_screen.UNIT}.json"
@@ -258,6 +260,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                 status_service.UNIT,
                 filaments_service.UNIT,
                 notify_service.UNIT,
+                peers_service.UNIT,
                 ssh_console.SOCKET,
                 shares_service.SOCKET,
                 auto_update.TIMER_NAME,
@@ -419,6 +422,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             # Moonraker's Python imports the fixes module through the path file, and it loads the MQTT component.
             self.assertEqual(fixes_module.read_bytes(), moonraker_fixes.MODULE_PAYLOAD.read_bytes())
             self.assertEqual(fixes_mqtt.read_bytes(), moonraker_fixes.MQTT_PAYLOAD.read_bytes())
+            self.assertEqual(spool_library.read_bytes(), moonraker_fixes.SPOOL_LIBRARY_PAYLOAD.read_bytes())
             self.assertEqual(fixes_path.read_text(encoding="utf-8"), moonraker_fixes.PATH_CONTENT)
             # Klipper's Python imports the template cache through its path file.
             self.assertEqual(template_module.read_bytes(), klipper_jinja_cache.MODULE_PAYLOAD.read_bytes())
@@ -662,6 +666,14 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             # The template cache Klipper wrote goes with the module that reads it.
             (paths.printer_data_root / klipper_jinja_cache.CACHE_NAME).write_bytes(b"cache")
 
+            # What another printer copied from this one goes, and its pairing stays for a later install.
+            kept = printer_root.parent / auto_update.RELEASE_DIRECTORY / f"{'a' * 64}.tar.gz"
+            kept.parent.mkdir(parents=True)
+            kept.write_bytes(b"archive")
+            group = printer_root / peers_service.GROUP_FILE
+            group.parent.mkdir(exist_ok=True)
+            group.write_text("{}", encoding="utf-8")
+
             # Enrollment goes before the check's timer, so a check that outlives the uninstall can't install anything.
             auto_update.enable_auto_updates(paths=paths, reporter=PlainReporter(io.StringIO()))
             enrolled_when_timer_stopped = []
@@ -734,10 +746,13 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             self.assertFalse(any((paths.printer_data_root / name).exists() for name in klipper_tree.STATE_FILES))
             self.assertFalse(any(path.exists() for path in monitor_files))
             self.assertFalse(check_service.exists() or check_timer.exists())
+            self.assertFalse(kept.parent.exists())
+            self.assertTrue(group.exists())
             self.assertEqual(enrolled_when_timer_stopped, [False])
             self.assertFalse(fixes_module.exists())
             self.assertFalse(fixes_path.exists())
             self.assertFalse(fixes_mqtt.exists())
+            self.assertFalse(spool_library.exists())
             self.assertFalse(template_module.exists() or template_path.exists())
             self.assertFalse((paths.printer_data_root / klipper_jinja_cache.CACHE_NAME).exists())
             self.assertEqual(json.loads(screen_state.read_text(encoding="utf-8"))["enabled"], "disabled")
@@ -1047,6 +1062,50 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             urlopen=moonraker_urlopen(), environ=env, run=host_run,
         )
         self.assertEqual(nginx_site.read_bytes(), q2)
+
+    def test_a_site_nginx_cant_use_is_taken_back_out(self):
+        """nginx would be stopped, and the printer without its web page, before a restart found the line it can't read."""
+        printer_root = copy_base_runtime(homing_patched=True)
+        root = fake_system_root(include_nginx_site=True)
+        site = root / remote_screen.NGINX_SITE.lstrip("/")
+        stock = site.read_bytes()
+        env = build_env(printer_root, moonraker_url="http://moonraker.invalid")
+        env[SYSTEM_ROOT_ENV] = str(root)
+        paths = resolve_runtime_paths(bundle_root=REPO_ROOT, environ=env)
+        manifest = with_valve_oil_ui(with_fluidd_build(load_manifest(REPO_ROOT / "installer/package.yaml")))
+        restarts, ledger = [], {"policy": {"system_optimizations": "disabled", "ai_detection": "unset"},
+                                "restore_preimages": {}, "actions": []}
+
+        def host(command, **kwargs):
+            if list(command)[-3:] == ["systemctl", "restart", "nginx.service"]:
+                restarts.append(site.read_bytes())
+            return fake_host_run(root)(command, **kwargs)
+
+        def apply(ledger):
+            output = io.StringIO()
+            ledger = apply_system_optimizations(
+                paths=paths, spec=manifest.system_optimizations, ledger=ledger, reporter=PlainReporter(output),
+                input_stream=None, environ=env, source="yes_install", run=host, urlopen=moonraker_urlopen())
+            return ledger, output.getvalue()
+
+        def rejected():
+            (root / "nginx.reject").write_text('nginx: [emerg] unknown directive "x" in fluidd:9\n', encoding="utf-8")
+
+        rejected()
+        ledger, said = apply(ledger)
+        # Its CPU priority, new too, restarts nginx on the site that works.
+        self.assertEqual((site.read_bytes(), restarts), (stock, [stock]))
+        self.assertIn('rejected the Fluidd nginx site (nginx: [emerg] unknown directive "x" in fluidd:9)', said)
+        self.assertNotIn(remote_screen.NGINX_OPERATION, ledger["restore_preimages"])
+        # The next run tries again, and an update whose site is rejected keeps the one that works.
+        (root / "nginx.reject").unlink()
+        with mock.patch.object(remote_screen, "NGINX_BLOCK", EARLIER_SCREEN_BLOCKS[-1].read_text(encoding="utf-8")):
+            ledger, _ = apply(ledger)
+        earlier = site.read_bytes()
+        self.assertEqual(restarts, [stock, earlier])
+        rejected()
+        apply(ledger)
+        self.assertEqual((site.read_bytes(), restarts), (earlier, [stock, earlier]))
 
     def test_dry_run_names_qidis_fluidd_files_only_when_the_run_would_leave_them_served(self):
         """An operator took "would preserve Fluidd service worker" for a problem to fix before installing, though the

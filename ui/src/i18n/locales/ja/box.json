@@ -237,13 +237,29 @@
   },
   "filaments": {
     "title": "フィラメント",
+    "sections": "ライブラリのセクション",
     "import_button": "インポート",
     "export": "エクスポート",
     "search_label": "フィラメントを検索",
-    "yours": "ユーザー定義",
+    "filter": {
+      "show": "表示",
+      "color_hint": "お持ちのスプールの色",
+      "count_other": "{{count}} 件のフィラメント",
+      "found": "{{total}} 件中 {{found}} 件",
+      "show_count_other": "{{count}} 件のフィラメントを表示",
+      "remove": "{{name}} の絞り込みを解除"
+    },
+    "show": {
+      "spool": "スプールあり",
+      "slot": "スロットにあり",
+      "yours": "ユーザー定義",
+      "fiber": "繊維入り",
+      "support": "サポート",
+      "flexible": "フレキシブル",
+      "heats_box": "Box を加熱"
+    },
+    "your_spools": "手持ちのスプール",
     "no_match": "一致するフィラメントはありません。",
-    "no_heating": "加熱なし",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C、{{hours}}時間",
     "origin": {
       "edited": "編集済み",
@@ -308,8 +324,7 @@
       "item": "{{name}}（{{reason}}）",
       "backup": "変更前の QIDI のファイルは {{path}} に保存されています。"
     },
-    "library_title": "フィラメントライブラリ",
-    "back_home": "ホームに戻る"
+    "library_title": "フィラメントライブラリ"
   },
   "tag": {
     "title": "{{slot}}のスプールのタグに書き込む",

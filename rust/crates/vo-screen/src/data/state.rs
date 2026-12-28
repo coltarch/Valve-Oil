@@ -112,13 +112,15 @@ pub struct State {
     pub meta: HashMap<String, FileMeta>,
     /// Thumbnails by file name.
     pub thumbs: HashMap<String, Thumb>,
-    /// Moonraker has its Spoolman component.
-    pub spoolman: bool,
+    /// Where spools are kept, or None when spools are off.
+    pub place: Option<super::spool_library::Place>,
+    /// The printer's own spool library.
+    pub library: super::spool_library::Library,
     /// moonraker-timelapse's settings and the webcams, for Settings → Printer's Timelapse page. A print with the
     /// timelapse enabled keeps the case light on for its frames.
     pub timelapse: super::timelapse::Timelapse,
     pub spool: Option<Spool>,
-    /// The spools the Box slots have (`vo_spoolman`), by ID, read one at a time.
+    /// The spools the Box slots have (`vo_spool_library`), by ID, read one at a time.
     pub slot_spools: std::collections::BTreeMap<u64, Spool>,
     /// Spoolman's list, while the Box tab's spool page shows.
     pub spool_list: SpoolList,
@@ -129,6 +131,10 @@ pub struct State {
     pub files: super::files::Files,
     /// The network share, for Files' Share tab, and whether a copy from it was asked for and hasn't begun.
     pub share: super::shares::Share,
+    /// The paired printers, or None while the pairing service can't be reached.
+    pub peers: Option<super::peers::Peers>,
+    /// A pairing, an answer to one, or an unpairing is on its way to that service.
+    pub peers_sending: bool,
     pub share_starting: bool,
     /// Valve Oil's status, the Wi-Fi, the VO screen's own settings, and versions, for Settings and Klipper stopped.
     pub system: super::system::System,
@@ -143,6 +149,48 @@ pub struct State {
 }
 
 impl State {
+    /// A spool's number: "#3", or "Max 4 #17" for one a paired printer started, as that printer has it.
+    pub fn spool_number(&self, spool: &Spool) -> String {
+        let shared = spool.started_on.as_ref().and_then(|from| {
+            let now = self.peers.as_ref().and_then(|p| p.name_of(&from.printer));
+            let name = now.or(Some(from.name.as_str()).filter(|name| !name.is_empty()))?;
+            Some(format!("{name} #{}", from.spool))
+        });
+        shared.unwrap_or_else(|| format!("#{}", spool.id))
+    }
+
+    /// Spools are kept on the printer.
+    pub fn own_spools(&self) -> bool {
+        self.place == Some(super::spool_library::Place::Printer)
+    }
+
+    /// A Spoolman server keeps the spools.
+    pub fn spoolman(&self) -> bool {
+        self.place == Some(super::spool_library::Place::Spoolman)
+    }
+
+    /// The spool feeding the toolhead from `slot`: the slot's in the printer's own library, or Spoolman's active one.
+    pub fn loaded_spool(&self, slot: usize) -> Option<&Spool> {
+        if self.spoolman() {
+            return self.spool.as_ref();
+        }
+        self.slot_spool(slot)
+    }
+
+    fn slot_spool(&self, slot: usize) -> Option<&Spool> {
+        self.slot_spools.get(self.slots()?.spools.get(&slot)?)
+    }
+
+    /// What's left on the slot's spool, 0 to 1, when that's known.
+    pub fn slot_left(&self, slot: usize) -> Option<f32> {
+        Some(self.slot_spool(slot)?.left()? as f32)
+    }
+
+    /// Each slot's spool, or None with spools off or no `vo_spool_library` in Klipper.
+    pub fn slots(&self) -> Option<super::spoolman::SlotSpools> {
+        super::spoolman::slot_spools(&self.printer, self.place?)
+    }
+
     pub fn language(&self) -> crate::data::i18n::Language {
         self.system.prefs.language
     }

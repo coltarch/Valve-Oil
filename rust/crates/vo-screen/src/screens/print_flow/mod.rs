@@ -185,6 +185,10 @@ pub enum PrintAction {
     ZStep(usize),
     /// The polar cooler's switch.
     PolarCooler,
+    /// Use the print file's pressure advance in place of the filament's curve.
+    CurveOff,
+    /// Hold this print to the filament's max flow, or don't.
+    HoldToFlow(bool),
     /// Ask whether to leave an object out.
     Ask(String),
     /// Leave it out, confirmed.

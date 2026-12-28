@@ -37,7 +37,8 @@
     "flow": "Anyagáram {{pct}}%",
     "printing": "Nyomtatás",
     "slicer": "Szeletelő",
-    "print_again": "Újranyomtatás"
+    "print_again": "Újranyomtatás",
+    "measured_pa": "Mért PA"
   },
   "runout": {
     "title": "{{slot}} kifogyott",
@@ -170,6 +171,10 @@
     "title": "Finomhangolás",
     "z_step": "Z-eltolás lépése",
     "flow": "Anyagáram",
+    "flow_slowed": "{{flow}} mm³/s-ra lassítva",
+    "flow_let": "Ne korlátozza",
+    "flow_hold": "Korlátozás: {{flow}} mm³/s",
+    "flow_off": "Nincs korlát a nyomtatás végéig",
     "z_offset": "Z-eltolás",
     "aux_fan": "Segédhűtő",
     "exhaust_fan": "Elszívó",

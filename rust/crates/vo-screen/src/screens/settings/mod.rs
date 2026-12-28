@@ -45,6 +45,10 @@ pub enum Editing {
     Name,
     /// A password for a Wi-Fi network.
     Password { ssid: String },
+    /// Another printer's address, to pair with it.
+    Address,
+    /// The new name of another printer's item kept beside this printer's.
+    ItemName { kind: crate::data::peers::Kind, id: String, printer: String },
 }
 
 /// The keyboard's screen: what it edits, what's typed, whether a password shows, and the printer's answer.
@@ -142,6 +146,8 @@ pub struct Local {
     pub motion: super::calibration::Motion,
     /// Calibration's Bed screws page and the check it started, kept while the operator moves between pages.
     pub bed_screws: super::bed_screws::BedScrewsView,
+    /// Calibration's Pressure advance page.
+    pub filament_measure: super::filament_measure::MeasureView,
     pub edit: Option<Edit>,
     pub time_zone: Option<TimeZonePage>,
     pub ask: Option<Ask>,
@@ -158,6 +164,8 @@ pub struct Local {
     pub pane_drag_from: Option<f32>,
     /// Printer's Timelapse page is open.
     pub timelapse: Option<TimelapsePage>,
+    /// Network's Paired printers page is open.
+    pub peers: Option<super::peers::Page>,
     /// A list of choices is open.
     pub choose: Option<Choose>,
     /// The keypad for a bed mesh value is open over Printer.
@@ -177,9 +185,13 @@ impl Local {
         self.scrolling_rows_visible() && self.ask.is_none() && self.choose.is_none() && self.mesh_keypad.is_none()
     }
 
-    /// The tab's own page shows, not the keyboard, the screensaver page, Time zone, or Timelapse.
+    /// The tab's own page shows, not the keyboard, the screensaver page, Time zone, Timelapse, or Paired printers.
     fn pane_visible(&self) -> bool {
-        self.edit.is_none() && self.time_zone.is_none() && self.timelapse.is_none() && !self.picker
+        self.edit.is_none()
+            && self.time_zone.is_none()
+            && self.timelapse.is_none()
+            && self.peers.is_none()
+            && !self.picker
     }
 
     /// From a state file's `view` (`vo-screen render`; see [`crate::fixture`]).
@@ -196,6 +208,12 @@ impl Local {
         let edit = e["what"].as_str().map(|what| {
             let what = match what {
                 "password" => Editing::Password { ssid: e["ssid"].as_str().unwrap_or("").to_string() },
+                "address" => Editing::Address,
+                "item_name" => Editing::ItemName {
+                    kind: crate::data::peers::Kind::Filaments,
+                    id: String::new(),
+                    printer: e["printer"].as_str().unwrap_or("").to_string(),
+                },
                 _ => Editing::Name,
             };
             Edit {
@@ -258,6 +276,7 @@ impl Local {
             calibration: super::calibration::from_fixture(&v["calibration"]),
             motion: Default::default(),
             bed_screws: super::bed_screws::from_fixture(&v["bed_screws"]),
+            filament_measure: super::filament_measure::from_fixture(&v["filament_measure"]),
             edit,
             time_zone,
             ask,
@@ -268,6 +287,8 @@ impl Local {
             pane_scroll: v["screen"]["scroll"].as_f64().unwrap_or(0.0) as f32,
             pane_drag_from: None,
             timelapse,
+            // From the state, by [`crate::fixture`].
+            peers: None,
             choose,
             mesh_keypad,
             // `quiet_hours`: `[8, 8]`, the start and end picked equal and not saved.
@@ -424,9 +445,19 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, local: &Local, title: Rect) {
         timelapse::choices(ui, s, local.choose);
         return;
     }
+    if let Some(page) = &local.peers {
+        super::peers::title(ui, s, title, page);
+        super::peers::draw(ui, s, page);
+        return;
+    }
     if local.pane == Pane::Calibration && local.bed_screws.open {
         super::bed_screws::title(ui, title);
         super::bed_screws::draw(ui, s, &local.bed_screws);
+        return;
+    }
+    if local.pane == Pane::Calibration && local.filament_measure.open {
+        super::filament_measure::title(ui, title);
+        super::filament_measure::draw(ui, s, &local.filament_measure);
         return;
     }
     let tabs = PANES

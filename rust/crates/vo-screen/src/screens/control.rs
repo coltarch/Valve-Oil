@@ -1050,6 +1050,7 @@ fn draw_move(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
             crate::data::i18n::Language::Japanese => format!("{}〜{} mm/s", SPEED_RANGE.0, SPEED_RANGE.1),
         };
         let look = KeypadLook {
+            hint: "",
             title: ui.tr("Extrude speed"),
             range: &range,
             entry: &k.entry,
@@ -1321,6 +1322,7 @@ fn draw_heat(ui: &mut Ui<Action>, s: &State, view: &ControlView) {
         };
         let entry = if k.entry == "0" { ui.tr("Off").to_string() } else { k.entry.clone() };
         let look = KeypadLook {
+            hint: "",
             title: &title,
             range: &range_text,
             entry: &entry,
