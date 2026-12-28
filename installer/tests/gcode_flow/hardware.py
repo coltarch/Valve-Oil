@@ -680,11 +680,16 @@ class StepGeneration:
 class WebRequest:
     """A request to one of Klipper's endpoints, with the parameters Moonraker sends."""
 
-    def __init__(self, params):
+    def __init__(self, params, error):
+        self.error = error
         self.params = dict(params)
+        self.response = None
 
     def get(self, item, default=None):
         return self.params.get(item, default)
+
+    def send(self, data):
+        self.response = data
 
     def get_str(self, item, default=None):
         value = self.params.get(item, default)
@@ -708,8 +713,11 @@ class Webhooks:
         self._endpoints[path] = callback
 
     def call(self, path, **params):
-        """An endpoint called as Klipper calls it for a request from Moonraker, raising its error."""
-        return self._endpoints[path](WebRequest(params))
+        """An endpoint called as Klipper calls it for a request from Moonraker, raising its error. Returns what it
+        sent back."""
+        request = WebRequest(params, self.printer.command_error)
+        self._endpoints[path](request)
+        return request.response
 
     # The methods QIDI's Moonraker registers with Klipper, which macros call with action_call_remote_method: its
     # timelapse component, which config/moonraker.conf's [timelapse] loads (QIDI's open-source Q2 Moonraker,

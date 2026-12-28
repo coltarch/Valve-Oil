@@ -51,7 +51,7 @@ class ScheduledPrintTests(checks.FlowTestCase):
         self.assertEqual([line for line in printer.responses.lines if "printed " in line], ["echo: printed " + text])
         # QIDI's power-loss resume prints the first file in .cache, so the print's own is the only one there.
         self.assertEqual([path.name for path in self.cache.iterdir()], [name.split("/")[-1]])
-        self.assertEqual(printer.status("vo_print_schedule"), {"file": "", "at": None, "notice": None})
+        self.assertEqual(printer.status("vo_print_schedule"), {"file": "", "at": None, "joins_queue": False, "notice": None})
 
     def test_an_uploaded_file_starts_at_its_time(self):
         """Issue #977: the file had been uploaded and never started, so .cache held only the last print's."""
@@ -80,6 +80,18 @@ class ScheduledPrintTests(checks.FlowTestCase):
                 shutil.copystat(self.cache / "cube.gcode", self.gcodes / "parts/cube.gcode")
                 self.schedule(printer, "parts/cube.gcode")
                 self.assert_printed(printer, "parts/cube.gcode", "the new one")
+
+    def test_a_large_file_is_copied_whole(self):
+        """It's copied in pieces, with Klipper's other work between them."""
+        for size in (256 * 1024, 700 * 1024):
+            with self.subTest(size=size):
+                printer = self.printer("max4")
+                end = "\nM118 printed the upload\n"
+                text = ";" + "x" * (size - len(end) - 1) + end
+                (self.gcodes / "cube.gcode").write_text(text)
+                self.schedule(printer, "cube.gcode")
+                self.assert_printed(printer, "cube.gcode", "the upload")
+                self.assertEqual((self.cache / "cube.gcode").read_text(), text)
 
     def test_a_3mf_that_cannot_start_is_tried_again_and_then_says_why(self):
         """QIDI's virtual_sdcard reports a 3MF as extracting before it opens it. The schedule took that for a started
