@@ -431,6 +431,10 @@ While a print is running or paused, an unexpected error in a Box resume, load, u
 - **THEN** a paused print's tool gets its Box slot loaded as `TRY_RESUME_PRINT` loads it, and the print stays paused with the nozzle off
 - **AND** with no print paused it fails, and nothing moves or heats
 
+#### Scenario: QIDI's console commands
+- **WHEN** any command QIDI's Box modules register is sent from the console, with a slot or without, and QIDI's code raises an error of its own
+- **THEN** the command fails with that error, and Klipper keeps running
+
 ### Requirement: Material families for runouts
 A filament's family SHALL be its `type` in QIDI's filament list or Valve Oil's filament catalog, without a trailing `+`, a filler suffix (`-CF`, `-GF`, with or without a number), an `-AERO` variant, or a support `-S`, with PET counted as PETG and every nylon (PA, PA6, PA12, UltraPA, PAHT) as PA.
 

@@ -151,6 +151,8 @@ class Vendor:
         self.caught = self.setup.caught
         self.unload_error = self.setup.unload_error
         self.load_failure = self.setup.load_failure
+        # Each command QIDI's modules registered, whoever runs it now.
+        self.registered: list[str] = []
         # Each command one of QIDI's own handlers ran.
         self.qidi_commands: list[str] = []
         # What QIDI's own slot code did: each tag read it started, each slot_load with can_load_slot as it was, and each
@@ -206,6 +208,8 @@ class Vendor:
                 self._watch(reader, "start_rfid_read", lambda stepper: self.rfid_reads.append(stepper.stepper_name))
 
     def _watch_command(self, command, handler):
+        self.registered.append(command)
+
         @functools.wraps(handler)
         def noted(gcmd):
             self.qidi_commands.append(gcmd.get_commandline())
