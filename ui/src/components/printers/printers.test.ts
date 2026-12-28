@@ -212,6 +212,11 @@ it('switches what is shared, and says what a printer cannot share', async () => 
   expect(page.sent[0]).toMatchObject({ method: 'PATCH', body: { alerts: false } })
   expect(toggle('Alerts')!.getAttribute('aria-checked')).toBe('true')
   expect(page.text()).toContain("The switches couldn't be saved.")
+  // An earlier release has no print queue to share.
+  expect(toggle('Print queue')).toBeNull()
+  act(() => page.change(ORIGIN, { share: { queue: true } }))
+  await click(toggle('Print queue')!)
+  expect(page.sent.at(-1)).toMatchObject({ method: 'PATCH', body: { queue: false } })
 })
 
 const filament = (max: number) => ({ name: 'Shop PETG', entry: { filament_vendor: 'Shop', type: 'PETG', nozzle_temperature: [230, max] } })

@@ -18,7 +18,7 @@
 //! Each two printers have a key of their own, which they agree on when they first talk ([`super::link`]), signing with
 //! the Ed25519 keys whose public halves are in the list. A public key belongs to its ID for good.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -198,6 +198,12 @@ impl Group {
 
     pub fn set_share(&mut self, kind: Kind, on: bool) {
         self.share[kind as usize] = on;
+    }
+
+    /// The models of the group, with this printer's.
+    pub fn models(&self, own: &str) -> BTreeSet<String> {
+        let others = self.printers().map(|(_, member)| member.model.clone());
+        others.chain([own.to_string()]).collect()
     }
 
     pub fn since(&self) -> &BTreeMap<Kind, Id> {

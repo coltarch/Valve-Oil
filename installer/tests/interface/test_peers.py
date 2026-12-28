@@ -137,6 +137,13 @@ class PairingCase(PeersCase):
         self.together(other, smart)
 
     def test_the_question_names_only_what_both_will_share(self) -> None:
+        def named(printer, state=None) -> list[str]:
+            # The one with a Smart 5 in its group may bring the other a printer of its own model, whose queue it would
+            # share, and only the names of its group are told before the pairing. test_peers_queue.py has the rest.
+            share = (state or printer.state())["pairing"]["share"]
+            self.assertEqual("queue" in share, printer is other)
+            return [kind for kind in share if kind != "queue"]
+
         one, other = self.printer(MAX4), self.printer(PLUS5, start=False)
         other.components = ["spoolman"]  # So it has no switch for spools.
         other.start()
@@ -147,19 +154,19 @@ class PairingCase(PeersCase):
         third.ui("PATCH", "share", {"filaments": False})
         self.pair(third, one)
         question = self.ask(one, other)
-        self.assertEqual(question["share"], ["filaments", "notifications", "downloads"])
+        self.assertEqual(named(other), ["filaments", "notifications", "downloads"])
         page = one.page()
         self.addCleanup(page.close)
-        self.assertEqual(page.json()["state"]["pairing"]["share"], question["share"])
+        self.assertEqual(named(one, page.json()["state"]), named(other))
         # A switch that's changed meanwhile shows on both.
-        self.assertEqual(one.ui("PATCH", "share", {"presets": True})[1]["pairing"]["share"],
+        self.assertEqual(named(one, one.ui("PATCH", "share", {"presets": True})[1]),
                          ["filaments", "presets", "notifications", "downloads"])
         other.ui("PATCH", "share", {"filaments": False, "downloads": False})
         for printer in (one, other):
-            until(lambda: printer.state()["pairing"]["share"] == ["presets", "notifications"], "the switches")
-        until(lambda: page.json()["state"]["pairing"]["share"] == ["presets", "notifications"], "the page hearing it")
+            until(lambda: named(printer) == ["presets", "notifications"], "the switches")
+        until(lambda: named(one, page.json()["state"]) == ["presets", "notifications"], "the page hearing it")
         one.ui("PATCH", "share", {"presets": False, "notifications": False})
-        until(lambda: other.state()["pairing"]["share"] == [], "nothing being shared")
+        until(lambda: named(other) == [], "nothing being shared")
         self.assertEqual(other.state()["pairing"]["digits"], question["digits"])
 
     def test_nothing_unsealed_says_who_is_paired(self) -> None:
@@ -424,10 +431,12 @@ class PagesCase(PeersCase):
             self.assertGreaterEqual(status, 400)
             self.assertIn("message", answer)
         self.assertEqual(one.ui("PATCH", "share", {"nonsense": True})[0], 400)
-        self.assertEqual(one.state()["share"], dict.fromkeys(KINDS, True))
+        # No printer of its model is there to share a queue with.
+        share = {kind: True for kind in KINDS if kind != "queue"}
+        self.assertEqual(one.state()["share"], share)
         self.assertFalse(one.ui("PATCH", "share", {"spools": False})[1]["share"]["spools"])
         one.restart()
-        self.assertEqual(one.state()["share"], {**dict.fromkeys(KINDS, True), "spools": False})
+        self.assertEqual(one.state()["share"], {**share, "spools": False})
 
     def test_spools_kept_elsewhere_have_no_switch(self) -> None:
         one = self.printer(MAX4, start=False)

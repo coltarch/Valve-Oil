@@ -2,6 +2,10 @@
 // passes them on. The second printer is this fake again, on the next port, printing. It answers there at its own address
 // too, with the first one paired.
 //
+// With `twin` the second printer is a Max 4 too, and its queued prints can be printed here. `--take <outcome>`, or
+// `VO_TAKE NAME=<outcome>`, says how taking one goes: `ok` (the default), or why it fails, one of `taken`, `taken_back`,
+// `away`, `changed`, `full`, `busy`, `stopped`, and `refused`. One that's fine is started by the queue (print-queue.mjs).
+//
 // Pick the state with `--peers <state>`, or switch at runtime with `VO_PEERS NAME=<state>`:
 //   none       no other printer (the default)
 //   absent     a release without the service
@@ -10,6 +14,7 @@
 //   asked      it asked this one
 //   joining    the same, with a group of three to join
 //   paired     paired with it
+//   twin       paired with another Max 4, which has three prints queued, one in a color that isn't loaded here
 //   group      also with a Smart 5 that's off and a Q2 on an earlier release, which can't share spools yet
 //   questions  paired, with items that look the same: 20 identical filaments, and others with different values
 //   alerts     paired, with an alert of every kind from it
@@ -21,14 +26,24 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
-const ID = { max4: '11111111-1111-4111-8111-111111111111', plus5: '22222222-2222-4222-8222-222222222222', smart5: '33333333-3333-4333-8333-333333333333', q2: '44444444-4444-4444-8444-444444444444' }
+const ID = { max4: '11111111-1111-4111-8111-111111111111', plus5: '22222222-2222-4222-8222-222222222222', smart5: '33333333-3333-4333-8333-333333333333', q2: '44444444-4444-4444-8444-444444444444', garage: '55555555-5555-4555-8555-555555555555' }
 const PRINTERS = {
   max4: { id: ID.max4, name: 'Max 4', model: 'max4', address: '192.168.1.40', version: '26.12.27.1', color: '#f0b158' },
+  garage: { id: ID.garage, name: 'Garage Max 4', model: 'max4', address: '192.168.1.54', version: '26.12.27.1', color: '#5bb974' },
   plus5: { id: ID.plus5, name: 'Plus 5', model: 'plus5', address: '192.168.1.51', version: '26.12.27.1', color: '#3aa0ff' },
   smart5: { id: ID.smart5, name: 'Smart 5 in the shed', model: 'smart5', address: '192.168.1.52', version: '26.12.27.1', color: '#5bb974' },
   q2: { id: ID.q2, name: 'Q2', model: 'q2', address: '192.168.1.53', version: '26.12.20.2', color: null },
 }
-const KINDS = ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads']
+const KINDS = ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads', 'queue']
+const TAKES = ['ok', 'taken', 'taken_back', 'away', 'changed', 'full', 'busy', 'stopped', 'refused']
+const COPY_STEPS = 20
+// [file, slots here with the same filament, copies]. The last one's red isn't loaded.
+const GARAGE_QUEUE = [
+  ['planter_ribbed.gcode.3mf', { 0: 1, 1: 5 }, 1],
+  ['cable_clip_x12.gcode', { 0: 2 }, 2],
+  ['spool_holder.gcode', null, 1],
+]
+const RED = { type: 'PLA', name: 'PLA Basic', vendor: 'QIDI', color: '#D32F2F' }
 
 const filament = (name, vendor, max, more = {}) => ({ name: `${vendor} ${name}`, origin: 'own', entry: { filament_vendor: vendor, type: 'PETG', nozzle_temperature: [230, max], box_temperature_range_high: ['60'], chamber_temperatures: '0', filament_is_support: '0', ...more } })
 const preset = (name, nozzle, bed, gcode) => ({ name, values: { extruder: { value: nozzle, type: 'heater', active: true }, heater_bed: { value: bed, type: 'heater', active: true } }, ...(gcode ? { gcode } : {}) })
@@ -56,12 +71,17 @@ export function install(fake) {
   const port = Number(args.port ?? 7125)
   // The second printer's own fake knows the first one's port.
   const second = args['peers-of'] != null
-  const self = second ? PRINTERS.plus5 : PRINTERS.max4
+  const self = second ? PRINTERS[args['peers-as']] : PRINTERS.max4
   const share = Object.fromEntries(KINDS.map((kind) => [kind, true]))
   let sc = {}
   let child = null
   let down = false
   let timer
+  let outcome = 'ok'
+  let take = null
+  let taking
+  let rev = 1
+  let garageQueue = GARAGE_QUEUE.map(([file, slots, copies], i) => ({ id: `garage-${i + 1}`, file, slots, copies }))
   const pages = new Set()
   const passing = new Set()
 
@@ -75,16 +95,18 @@ export function install(fake) {
   const peer = (p, more = {}) => ({ ...p, online: true, state: 'idle', progress: null, last_seen: Math.floor(Date.now() / 1000), update_needed: null, ...more })
   const state = () => ({
     id: self.id, name: self.name, model: self.model, color: self.color, ...doing(),
-    share, printers: sc.printers, found: sc.found, ended: sc.ended,
+    share, printers: sc.printers.map((p) => ({ ...p, queue: p.id === ID.garage && p.online && share.queue ? { count: garageQueue.reduce((sum, e) => sum + e.copies, 0), rev: String(rev) } : null })), found: sc.found, ended: sc.ended,
     // What both printers have on, from when the digits are there. The other one has everything on.
     pairing: sc.pairing && { ...sc.pairing, share: sc.pairing.digits ? KINDS.filter((kind) => share[kind]) : [] },
     questions: Object.fromEntries(Object.entries(sc.questions).map(([kind, list]) => [kind, list.length]).filter(([, n]) => n)),
     not_shared: sc.notShared,
+    take,
   })
   const tell = (message) => { for (const ws of pages) ws.send(JSON.stringify(message)) }
   const changed = () => tell({ type: 'state', state: state() })
 
-  const other = () => peer(second ? PRINTERS.max4 : PRINTERS.plus5, second ? {} : { state: 'printing', progress: 0.42 })
+  const paired = () => (sc.name === 'twin' ? 'garage' : 'plus5')
+  const other = () => peer(second ? PRINTERS.max4 : PRINTERS[paired()], second ? {} : { state: 'printing', progress: 0.42 })
   function pairUp() {
     sc.printers = [...sc.printers, other(), ...(sc.pairing?.group.length ? [peer(PRINTERS.smart5)] : [])]
     Object.assign(sc, { pairing: null, found: [], ended: null })
@@ -92,9 +114,18 @@ export function install(fake) {
   }
   function startSecond() {
     if (second || child) return
-    child = spawn(process.execPath, [fileURLToPath(new URL('../fake-moonraker.mjs', import.meta.url)), '--port', String(port + 1), '--peers-of', String(port), '--scenario', 'printing'], { stdio: ['ignore', 'ignore', 'inherit'] })
+    const start = () => void (child = spawn(process.execPath, [fileURLToPath(new URL('../fake-moonraker.mjs', import.meta.url)), '--port', String(port + 1), '--peers-of', String(port), '--peers-as', paired(), '--scenario', 'printing', ...(sc.name === 'twin' ? ['--queue', 'away'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] }))
+    if (leaving) void leaving.then(start)
+    else start()
   }
-  const stopSecond = () => void (child?.kill(), (child = null))
+  // Its port is free once it has gone.
+  let leaving = null
+  const stopSecond = () => {
+    if (!child) return
+    leaving = new Promise((done) => child.once('exit', done))
+    child.kill()
+    child = null
+  }
   process.on('exit', stopSecond)
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit())
 
@@ -123,19 +154,20 @@ export function install(fake) {
     }
     if (name === 'off') {
       stopSecond()
-      sc.printers = sc.printers.map((p) => (p.id === ID.plus5 ? { ...p, online: false, state: null, progress: null } : p))
+      sc.printers = sc.printers.map((p) => (p.id === ID[paired()] ? { ...p, online: false, state: null, progress: null } : p))
       changed()
-      return 'Paired printers: the Plus 5 is off'
+      return `Paired printers: the ${PRINTERS[paired()].name} is off`
     }
     if (name === 'over') {
       for (const [event, message] of ALERTS) tell(alert(event, message, false))
       sc.alerts = []
       return 'Paired printers: the alerts are over'
     }
+    if ((name === 'twin') !== (sc.name === 'twin')) stopSecond()
     sc = { name, printers: [], found: [], pairing: null, ended: null, questions: {}, notShared: [], alerts: [] }
     const plus5 = { ...PRINTERS.plus5, offer: name === 'found' }
     if (['found', 'asking', 'asked', 'joining'].includes(name)) sc.found = [plus5]
-    if (['paired', 'group', 'questions', 'alerts'].includes(name)) pairUp()
+    if (['paired', 'twin', 'group', 'questions', 'alerts'].includes(name)) pairUp()
     else stopSecond()
     if (name === 'asking') ask()
     if (name === 'asked' || name === 'joining') sc.pairing = { side: 'asked', printer: plus5, group: name === 'joining' ? [PRINTERS.smart5.name] : [], digits: '604218', expires: Math.floor(Date.now() / 1000) + 300 }
@@ -164,6 +196,70 @@ export function install(fake) {
     }, 1500)
   }
 
+  // ---- printing the other Max 4's queued prints here ----
+  const queued = () => ({
+    printers: garageQueue.length && share.queue ? sc.printers.filter((p) => p.id === ID.garage && p.online).map(({ id, name, state, progress }) => ({ id, name, state, progress, prints: garageQueue.map(({ id, file, slots, copies }) => {
+      const { thumbnails, ...metadata } = fake.handlers['server.files.metadata']({ filename: file })
+      const filaments = slots ? Object.fromEntries(Object.entries(fake.printQueue.entry(file, slots).tools).map(([tool, x]) => [tool, x.filament])) : { 0: RED }
+      return { id, file, copies, filaments, metadata, picture: !!thumbnails?.length }
+    }) })) : [],
+  })
+  const setTake = (more) => {
+    take = more && { ...take, ...more }
+    changed()
+  }
+  const setQueue = (next) => {
+    garageQueue = next
+    rev++
+  }
+  const failed = (reason, back, message = '') => {
+    if (back) setQueue(back)
+    setTake({ stage: 'failed', reason, message })
+  }
+  function startTake(body) {
+    const print = garageQueue.find((e) => e.id === body.id)
+    const before = garageQueue
+    const wanted = outcome
+    take = { printer: ID.garage, name: PRINTERS.garage.name, file: body.file, stage: 'asking', progress: 0, reason: '', message: '' }
+    const steps = async () => {
+      if (!print || wanted === 'taken') {
+        setQueue(garageQueue.filter((e) => e !== print))
+        return failed('taken')
+      }
+      setQueue(before.flatMap((e) => (e !== print ? [e] : e.copies > 1 ? [{ ...e, copies: e.copies - 1 }] : [])))
+      if (wanted === 'full') return failed('full', before)
+      for (let i = 1; i <= COPY_STEPS; i++) {
+        setTake({ stage: 'copying', progress: i / COPY_STEPS })
+        await later(400)
+        if (i === COPY_STEPS / 2 && ['taken_back', 'away', 'changed', 'stopped'].includes(wanted)) return failed(wanted, before)
+      }
+      setTake({ stage: 'starting' })
+      await later(1000)
+      if (wanted === 'busy') return failed('busy', before)
+      if (wanted === 'refused') return failed('refused', before, 'No filament is detected at the toolhead.')
+      try {
+        const { slots, mesh_profile, polar_cooler, plate } = body
+        await fake.handlers['printer.vo_print_queue.start']({ file: print.file, slots, mesh_profile, polar_cooler, plate })
+        const queue = () => fake.state.status.vo_print_queue
+        while (queue().waiting) await later(500)
+        if (queue().error || !fake.printing()) return failed('refused', before, queue().error)
+      } catch (e) {
+        return failed('refused', before, e.message)
+      }
+      setTake(null)
+    }
+    // Stopping it leaves its next step waiting for good.
+    let stopped = false
+    const later = (ms) => new Promise((done) => setTimeout(() => stopped || done(), ms))
+    taking = () => {
+      stopped = true
+      if (fake.state.status.vo_print_queue.waiting) fake.handlers['printer.vo_print_queue.wait']({ action: 'cancel' })
+      setQueue(before)
+      setTake(null)
+    }
+    void later(1000).then(steps)
+  }
+
   fake.http(async (req, res, path) => {
     if (down) return (req.socket.destroy(), true)
     const passed = /^\/printer\/([0-9a-f-]{36})(\/.*)$/.exec(req.url)
@@ -174,6 +270,13 @@ export function install(fake) {
     const [head, id, last] = route.split('/')
     if (req.method === 'GET') {
       if (route === 'state') return send(200, state())
+      if (route === 'queue') return send(200, queued())
+      if (head === 'queue' && route.endsWith('/picture')) {
+        const file = GARAGE_QUEUE[Number(last.split('-')[1]) - 1]?.[0]
+        if (!file) return send(404, { message: 'Not found.' })
+        const picture = fake.handlers['server.files.metadata']({ filename: file }).thumbnails.at(-1)
+        return (res.writeHead(302, { Location: `/server/files/gcodes/${picture.relative_path}` }).end(), true)
+      }
       if (head === 'questions') return send(200, { questions: sc.questions[id] ?? [] })
       return send(404, { message: 'Not found.' })
     }
@@ -197,6 +300,16 @@ export function install(fake) {
       sc.printers = id === self.id ? [] : sc.printers.filter((p) => p.id !== id)
       if (!sc.printers.some((p) => p.id === ID.plus5)) sc.found = [{ ...PRINTERS.plus5, offer: false }]
     } else if (route === 'share') Object.assign(share, body)
+    else if (route === 'queue/take') {
+      if (typeof body.file !== 'string' || !body.file) return send(400, { message: 'Choose a print and a slot for each filament.' })
+      if (fake.printing()) return send(409, { message: 'A print is already running.' })
+      if (take && take.stage !== 'failed') return send(409, { message: 'Another print is on its way here.' })
+      startTake(body)
+    } else if (route === 'queue/cancel') {
+      if (take && take.stage !== 'failed') taking()
+    } else if (route === 'queue/dismiss') {
+      if (take?.stage === 'failed') take = null
+    }
     else if (head === 'questions') {
       if (body.answers.some((a) => a.join && sc.questions[id]?.find((q) => q.id === a.id)?.join === false)) return send(400, { message: 'These two can only be kept apart.' })
       const answered = body.answers.map((a) => a.id)
@@ -214,7 +327,7 @@ export function install(fake) {
   })
 
   // ---- /printer/<ID>/, as the printer's nginx has it ----
-  const target = (id) => (id === ID.plus5 && child ? port + 1 : null)
+  const target = (id) => (id === ID[paired()] && child ? port + 1 : null)
   const reaches = (id) => sc.printers?.some((p) => p.id === id)
 
   function pass(req, res, id, url) {
@@ -258,10 +371,17 @@ export function install(fake) {
   apply(second ? 'paired' : typeof args.peers === 'string' ? args.peers : 'none')
   // The printers' progress in the menu.
   setInterval(() => {
-    const plus5 = sc.printers?.find((p) => p.id === ID.plus5)
-    if (!plus5?.online || !pages.size || plus5.progress == null) return
-    plus5.progress = Math.min(1, plus5.progress + 0.01)
+    const printing = sc.printers?.find((p) => p.id === ID[paired()])
+    if (!printing?.online || !pages.size || printing.progress == null) return
+    printing.progress = Math.min(1, printing.progress + 0.01)
     changed()
   }, 5000).unref()
+  function setOutcome(name) {
+    if (!TAKES.includes(name)) throw fake.rpcError(`Unknown outcome ${name}: use ${TAKES.join(', ')}`)
+    outcome = name
+    return `Printing another printer's print here: ${name}`
+  }
+  if (typeof args.take === 'string') setOutcome(args.take)
+  fake.scenarioCommand('VO_TAKE', `Fake Moonraker: how printing another printer's print here goes: ${TAKES.join('|')}`, 'ok', setOutcome)
   fake.scenarioCommand('VO_PEERS', 'Switch the paired printers', 'paired', apply)
 }

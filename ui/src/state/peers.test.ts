@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render } from '../test/dom'
 import { fake, resetFake } from './test-moonraker'
 import { M4, max4, max4With, ORIGIN, P5, plus5, plus5With, smart5, startPage, THROUGH_P5, type Page } from './test-peers'
@@ -187,4 +187,70 @@ it('shows alerts while they hold, and one that was closed in this tab stays clos
   const again = await watch(later, later.peers.useAlerts)
   act(() => ['a', 'c', 'd'].forEach((id) => later.say(ORIGIN, alert(id))))
   expect(again().map((a) => a.id)).toEqual(['c', 'd'])
+})
+
+describe('prints queued on other printers', () => {
+  const garage = (rev: string, more = {}) => ({ ...plus5, name: 'Garage', model: 'max4', queue: { count: 1, rev }, ...more })
+  const listed = (file: string) => ({ printers: [{ id: P5, name: 'Garage', prints: [{ id: 'a 1', file, copies: 1, filaments: {}, metadata: {}, picture: true }] }] })
+  const reads = (page: Page) => page.sent.filter((s) => s.url.endsWith('/queue')).length
+
+  it('are read while they can be printed here, and again when that queue changes', async () => {
+    const page = await startPage(`${ORIGIN}/valve-oil/`, { [ORIGIN]: max4With(garage('1'), smart5) })
+    let file = 'one.gcode'
+    page.answer = () => [200, listed(file)]
+    let shown: ReturnType<typeof page.peers.useOtherQueues> = []
+    const Probe = ({ on }: { on: boolean }) => ((shown = page.peers.useOtherQueues(on)), null)
+    const { rerender } = render(createElement(Probe, { on: false }))
+    page.peers.startPeers()
+    await settle()
+    expect(reads(page)).toBe(0)
+    rerender(createElement(Probe, { on: true }))
+    await settle()
+    await settle()
+    const names = () => shown.map((q) => [q.printer.name, ...q.prints.map((p) => p.file)])
+    expect(names()).toEqual([['Garage', 'one.gcode']])
+    // What it prints meanwhile doesn't change its queue.
+    act(() => page.change(ORIGIN, { printers: [garage('1', { progress: 0.5 })] }))
+    await settle()
+    expect(reads(page)).toBe(1)
+    file = 'two.gcode'
+    act(() => page.change(ORIGIN, { printers: [garage('2')] }))
+    await settle()
+    await settle()
+    expect(names()).toEqual([['Garage', 'two.gcode']])
+    expect(reads(page)).toBe(2)
+    act(() => page.change(ORIGIN, { printers: [garage('2', { online: false, queue: null })] }))
+    expect(shown).toEqual([])
+  })
+
+  it('are read again after an answer that failed', async () => {
+    const page = await startPage(`${ORIGIN}/valve-oil/`, { [ORIGIN]: max4With(garage('1')) })
+    page.answer = () => [502, {}]
+    const shown = await watch(page, () => page.peers.useOtherQueues(true))
+    await settle()
+    page.answer = () => [200, listed('one.gcode')]
+    await settle(5000)
+    await settle()
+    expect(shown()).toHaveLength(1)
+  })
+
+  it('are taken, stopped, and dismissed on the printer shown', async () => {
+    const page = await startPage(`${THROUGH_P5}/valve-oil/`, { [ORIGIN]: max4With(plus5), [THROUGH_P5]: plus5With(max4) })
+    page.peers.startPeers()
+    await settle()
+    await page.peers.takePrint(M4, { id: 'a', file: 'parts/x.gcode' }, { slots: { 0: 2, 1: 16 }, mesh: 'smooth', polarCooler: false, plate: 'w1' })
+    await page.peers.takePrint(M4, { id: 'a', file: 'parts/x.gcode' }, { slots: { 0: 2 }, mesh: null, polarCooler: null, plate: 'w1' })
+    await page.peers.cancelTake()
+    await page.peers.dismissTake()
+    const API = `${THROUGH_P5}/vo-peers/api/v1/queue`
+    expect(page.sent).toEqual([
+      { method: 'POST', url: `${API}/take`, body: { printer: M4, id: 'a', file: 'parts/x.gcode', slots: { 0: 2, 1: 16 }, mesh_profile: 'smooth', polar_cooler: 0, plate: 'w1' } },
+      { method: 'POST', url: `${API}/take`, body: { printer: M4, id: 'a', file: 'parts/x.gcode', slots: { 0: 2 }, mesh_profile: null, polar_cooler: null, plate: 'w1' } },
+      { method: 'POST', url: `${API}/cancel`, body: {} },
+      { method: 'POST', url: `${API}/dismiss`, body: {} },
+    ])
+    const print = { id: 'a 1', file: 'x.gcode', copies: 1, filaments: {}, meta: { filename: 'x.gcode' }, picture: true }
+    expect(page.peers.otherPicture(M4, print)).toBe(`${API}/${M4}/a%201/picture`)
+    expect(page.peers.otherPicture(M4, { ...print, picture: false })).toBeNull()
+  })
 })

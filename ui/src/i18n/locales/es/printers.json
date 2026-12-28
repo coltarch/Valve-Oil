@@ -49,7 +49,8 @@
     "presets": "Preajustes de temperatura",
     "notifications": "Servicios de notificación",
     "alerts": "Alertas",
-    "downloads": "Descargas de actualizaciones"
+    "downloads": "Descargas de actualizaciones",
+    "queue": "Cola de impresión"
   },
   "settings": {
     "none": "No se encontraron otras impresoras con Valve Oil.",

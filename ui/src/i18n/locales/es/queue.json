@@ -83,5 +83,27 @@
     "use": "Usar como repuesto",
     "put_in": "Pon una bobina de {{type}} en una ranura vacía y aparecerá aquí."
   },
-  "schedule_joins": "Antes empezó otra impresión, así que esta entra en la cola el {{time}}."
+  "schedule_joins": "Antes empezó otra impresión, así que esta entra en la cola el {{time}}.",
+  "other": {
+    "print_here": "Imprimir aquí",
+    "waiting": "En espera en {{name}}",
+    "going": "Va a {{name}}",
+    "take_back": "Recuperar",
+    "from": "De {{name}}",
+    "clear_print": "Cama vacía, imprimir aquí",
+    "asking": "Preguntando a {{name}}",
+    "copying": "Copiando de {{name}}",
+    "starting": "Iniciando la impresión",
+    "failed": "{{file}} no se imprimió",
+    "reason": {
+      "taken": "Ya se tomó, se inició o se quitó en {{name}}.",
+      "taken_back": "Se recuperó en {{name}}.",
+      "away": "{{name}} dejó de responder.",
+      "changed": "El archivo de {{name}} cambió después de ponerse en la cola.",
+      "full": "Esta impresora no tiene suficiente espacio libre para el archivo.",
+      "busy": "Antes empezó otra impresión aquí.",
+      "stopped": "Se detuvo antes de que empezara la impresión.",
+      "refused": "Klipper no la inició."
+    }
+  }
 }

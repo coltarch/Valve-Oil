@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 use vo_common::paths::host;
 use vo_common::{clock, jobs, net};
 
-use super::group;
 use super::web::{Error, Web};
+use super::{group, queue};
 
 const STATUS: &str = "/home/qidi/printer_data/.vo_status.json";
 /// The macros the installer put in Klipper's configuration, which carry the release.
@@ -33,6 +33,8 @@ pub struct Own {
     /// `printing`, `paused`, `klipper` while Klipper isn't ready, or `idle`; None while Moonraker doesn't answer.
     pub state: Option<&'static str>,
     pub progress: Option<f64>,
+    /// How many prints wait in its queue ([`queue::brief`]), or null.
+    pub queue: Value,
     /// Whether the spools are kept in the library on this printer.
     pub spools: bool,
 }
@@ -84,6 +86,11 @@ impl Printer {
         self.lock().own.clone()
     }
 
+    #[cfg(test)]
+    pub fn set_model(&self, model: &str) {
+        self.lock().own.model = model.into();
+    }
+
     /// Read again what has served long enough.
     pub fn read(&self) -> Own {
         #[cfg(test)]
@@ -100,7 +107,7 @@ impl Printer {
             self.names(&mut own);
         }
         if doing {
-            (own.state, own.progress) = self.doing();
+            (own.state, own.progress, own.queue) = self.doing();
         }
         let mut known = self.lock();
         known.own = own.clone();
@@ -167,13 +174,14 @@ impl Printer {
         }
     }
 
-    fn doing(&self) -> (Option<&'static str>, Option<f64>) {
-        const OBJECTS: &str = "webhooks=state&print_stats=state&virtual_sdcard=progress&display_status=progress";
+    fn doing(&self) -> (Option<&'static str>, Option<f64>, Value) {
+        const OBJECTS: &str = "webhooks=state&print_stats=state&virtual_sdcard=progress&display_status=progress\
+                               &vo_print_queue=entries,waiting";
         let status = match self.get(&format!("/printer/objects/query?{OBJECTS}")) {
             Ok(answer) => answer["result"]["status"].clone(),
             // Moonraker answers an error while Klipper isn't connected.
-            Err(Error::Status(..)) => return (Some("klipper"), None),
-            Err(Error::Away(_)) => return (None, None),
+            Err(Error::Status(..)) => return (Some("klipper"), None, Value::Null),
+            Err(Error::Away(_)) => return (None, None, Value::Null),
         };
         // As both UIs read it: the slicer's own progress when it sends it, else the file's.
         let progress = ["display_status", "virtual_sdcard"]
@@ -184,7 +192,7 @@ impl Printer {
             .clamp(0.0, 1.0);
         // As the pages show it, so they aren't sent every step.
         let progress = (progress * 100.0).round() / 100.0;
-        match (
+        let (state, progress) = match (
             status["webhooks"]["state"].as_str(),
             status["print_stats"]["state"].as_str(),
         ) {
@@ -192,7 +200,8 @@ impl Printer {
             (_, Some("printing")) => (Some("printing"), Some(progress)),
             (_, Some("paused")) => (Some("paused"), Some(progress)),
             _ => (Some("idle"), None),
-        }
+        };
+        (state, progress, queue::brief(&status["vo_print_queue"]))
     }
 }
 
