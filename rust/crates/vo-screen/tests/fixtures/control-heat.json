@@ -35,7 +35,14 @@
    "filament_diameter": 1.75,
    "min_temp": 0,
    "max_temp": 375,
-   "target_max_temp": 350
+   "target_max_temp": 350,
+   "control": "mpc",
+   "heater_power_drop": 0.002,
+   "block_heat_capacity": 9.5,
+   "metal_heat_capacity": 6.1,
+   "metal_transfer": 0.21,
+   "sensor_responsiveness": 0.9,
+   "ambient_transfer": 0.09
   },
   "heater_bed": {
    "min_temp": -100,

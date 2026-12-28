@@ -9,6 +9,7 @@
 - A QIDI Box heater now turns off while the Box can't read its temperature sensor, and heats again at the next good reading. Before, the Box counted as 0 °C and heated at full power, for up to 10 minutes if it was still warming up. If the sensor stays unreadable, the heat still ends with `Heater heater_box1 not heating at expected rate`.
 - A new spool put in the QIDI Box slot that ran out is now pulled in. Before, when the print paused for the runout or was cancelled there, the slot ignored the new filament until you used **Read RFID** or loaded it.
 - `klippy.log` no longer gets a `BlockingIOError` traceback a while after Klipper starts. It looked like a crash and was harmless.
+- **MPC** now shows beside the nozzle's name while the nozzle runs on a saved MPC calibration, on Home and **Control → Temperatures** in Valve Oil UI, and on **Control → Temperatures** on the VO screen. See [Nozzle temperature control](docs/tools.md#nozzle-temperature-control).
 
 ## 26.12.27.1
 - On the QIDI Q2 and Q2C, a QIDI Box slot that was loaded when the printer or Klipper restarted can be unloaded and ejected again. Before, it stopped with `Box slot 1C not moved because it is geared to the extruder`. The next print from that slot is also fed whenever the buffer asks again, and a tangled spool pauses it.
