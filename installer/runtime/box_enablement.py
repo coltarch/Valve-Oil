@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
-from . import klipper_cfg, messages, safety
+from . import box_config, klipper_cfg, messages, safety
 from .board_images import board_manifest_path, told_printer
 from .bundle_swap import fsync_path
 from .errors import ActivePrintError, InstallerError, PrinterStateError
@@ -390,6 +390,52 @@ def _remove_retired_box_motion_settings(paths: RuntimePaths, *, reporter, urlope
     atomic_write_text(path, "".join(kept))
     _flush_saved_variables(paths)
     reporter.debug(event="box_motion.retired_removed", names=sorted(retired))
+    return True
+
+
+# vo_box_circulation's setting for the Box fans and the range it takes.
+BOX_FAN_VARIABLE = "vo_box_fan_threshold"
+BOX_FAN_RANGE = (35, 45)
+
+
+def maybe_carry_box_fan_temperature(
+    *,
+    paths: RuntimePaths,
+    reporter,
+    journal,
+    written: dict[str, str] | None = None,
+    urlopen: UrlOpenFn = urllib.request.urlopen,
+) -> bool:
+    """Move a Box fan temperature an operator set in box.cfg to Valve Oil's setting for it, and put box.cfg's back. The
+    Box monitor leaves an edited box.cfg alone, so a Q2's never got the section its Box needs to load (issue #1000). A
+    setting already saved stays, since the fans already go by it and not by box.cfg."""
+    if not box_config.fan_temperatures_edited(paths):
+        return False
+    found = box_config.edited_fan_temperature(paths)
+    saved: dict[str, str] = {}
+    if found is not None:
+        low, high = BOX_FAN_RANGE
+        # The setting is in whole degrees.
+        value = str(int(min(max(found, low), high)))
+        saved = save_live_variables(
+            paths,
+            {BOX_FAN_VARIABLE: value},
+            missing_only=frozenset({BOX_FAN_VARIABLE}),
+            reporter=reporter,
+            urlopen=urlopen,
+        )
+    if written is not None:
+        written.update(saved)
+    # Only once Klipper has the setting.
+    journal.track_file(paths.config_root / "box.cfg")
+    journal.note_write()
+    box_config.reset_fan_temperatures(paths)
+    if not saved:
+        reporter.line(messages.BOX_FAN_TEMPERATURE_RESET)
+    elif float(saved[BOX_FAN_VARIABLE]) == found:
+        reporter.line(messages.BOX_FAN_TEMPERATURE_CARRIED_OVER.format(found=found))
+    else:
+        reporter.line(messages.BOX_FAN_TEMPERATURE_LIMITED.format(found=found, saved=saved[BOX_FAN_VARIABLE]))
     return True
 
 

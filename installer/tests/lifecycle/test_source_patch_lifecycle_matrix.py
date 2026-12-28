@@ -24,7 +24,7 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-from installer.runtime import box_enablement, errors, klipper_cfg, klipper_tree, messages, process_restart
+from installer.runtime import box_config, box_enablement, errors, klipper_cfg, klipper_tree, messages, process_restart
 from installer.runtime.box_enablement import (
     SavedVariablePersistenceError,
     detect_box_enablement_opportunity,
@@ -74,6 +74,8 @@ from installer.runtime.restore_helper import RestoreHelperError, run_restore_hel
 from installer.runtime.runner import run_install
 from installer.runtime.state_file import load_installed_state, write_installed_state
 from installer.runtime.uninstall import run_uninstall
+from installer.runtime.system_optimizations import maybe_apply_system_optimizations
+from installer.tests.klipper_fakes import load_extra
 from installer.tests.helpers import (
     without_klipper_tree_refusal,
     REPO_ROOT,
@@ -1255,6 +1257,59 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                 # A later install finds nothing more to carry over.
                 self._run_install(paths)
                 self.assertEqual(saved_variables_path.read_text(encoding="utf-8"), saved_variables)
+
+    def test_install_moves_a_box_fan_temperature_set_in_box_cfg_to_its_setting(self):
+        # An operator raised the Box fans' temperature in box.cfg. Valve Oil has a setting for it, and doesn't keep an
+        # edited box.cfg up to date (issue #1000).
+        def edit(first, second):
+            return lambda text: text.replace("fan_0: 35", f"fan_0: {first}").replace("fan_1: 35", f"fan_1:{second}")
+
+        cases = (
+            (edit("45", "45"), "", "45"),
+            (edit("40.5  # quieter", "35"), "", "40"),
+            # The setting ends at 45 °C, since a warmer Box with no air moving softens some filaments.
+            (edit("50", "50"), "", "45"),
+            (edit("20", "35"), "", "35"),
+            (edit("45", "42"), "", "42"),
+            # The fans already go by a setting that is saved, unless it's None, the default.
+            (edit("45", "45"), "vo_box_fan_threshold = 38\n", "38"),
+            (edit("45", "45"), "vo_box_fan_threshold = None\n", "45"),
+            # Other edits stay.
+            (lambda text: edit("45", "45")(text) + "[include my_box.cfg]\n", "", "45"),
+            (lambda text: text, "", None),
+        )
+        self.assertEqual(box_enablement.BOX_FAN_RANGE, load_extra("box_circulation").THRESHOLD_RANGE)
+        for firmware in ("q2-01.01.03.04", "01.01.07.02"):
+            for change, existing, expected in cases:
+                printer_root, paths, _ = self._fixture(firmware)
+                box_cfg = printer_root / "config/box.cfg"
+                stock = box_cfg.read_text(encoding="utf-8")
+                saved_variables_path = printer_root / "config/saved_variables.cfg"
+                saved_variables_path.write_text(saved_variables_path.read_text(encoding="utf-8") + existing,
+                                                encoding="utf-8")
+                box_cfg.write_text(change(stock), encoding="utf-8")
+                with self.subTest(firmware=firmware, edited=box_cfg.read_text(encoding="utf-8")[-200:],
+                                  existing=existing, expected=expected):
+                    with mock.patch("installer.runtime.runner.maybe_apply_system_optimizations",
+                                    wraps=maybe_apply_system_optimizations) as host:
+                        self._run_install(paths)
+                    # The Box monitor goes over a box.cfg it left alone while it was edited.
+                    self.assertEqual(box_config.UNIT in host.call_args.kwargs["restart_units"], expected is not None)
+                    kept = stock + ("[include my_box.cfg]\n" if "my_box" in change(stock) else "")
+                    self.assertEqual(box_cfg.read_text(encoding="utf-8"), kept)
+                    saved = re.findall(r"(?m)^vo_box_fan_threshold = (.*)$",
+                                       saved_variables_path.read_text(encoding="utf-8"))
+                    self.assertEqual(saved, [] if expected is None else [expected])
+
+    def test_a_failed_install_puts_an_edited_box_cfg_back(self):
+        printer_root, paths, _ = self._fixture("q2-01.01.03.04")
+        box_cfg = printer_root / "config/box.cfg"
+        edited = box_cfg.read_text(encoding="utf-8").replace("fan_0: 35", "fan_0: 45")
+        box_cfg.write_text(edited, encoding="utf-8")
+        with mock.patch("installer.runtime.runner.verify_install_postflight", side_effect=InstallerError("stopped")):
+            with self.assertRaises(InstallerError):
+                self._run_install(paths)
+        self.assertEqual(box_cfg.read_text(encoding="utf-8"), edited)
 
     def test_retired_box_motion_settings_klipper_writes_back_are_removed_without_carrying_them_twice(self):
         # Klipper keeps saved variables in memory, so a save before its restart writes the retired names back.

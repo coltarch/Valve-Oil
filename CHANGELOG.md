@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.12.27.3
+- On a Q2 or Q2C whose `box.cfg` you had edited, such as for the Box fans' temperature, QIDI Box slots load again. Since 26.12.24.1 every load stopped with `its Box isn't on the Valve Oil Box firmware`, whatever firmware the Box had. The message now gives the real reason, with a printer warning that says what to do. See [issue #1000](https://github.com/thelegendtubaguy/valve-oil/issues/1000).
+- If you changed the Box fans' temperature in `box.cfg`, an install or update now moves it to **Circulation fans start above** in **Settings → Printer → QIDI Box** and puts `box.cfg` back, so Valve Oil keeps that file up to date again. The setting goes up to 45 °C, so a higher temperature becomes 45. See [Box fans on a warm printer](docs/qidi-box.md#box-fans-on-a-warm-printer).
+
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
 - Home and Tune in Valve Oil UI now show a camera set to **MJPEG Adaptive** in a new way, meant to stop it flickering in Firefox. 26.12.27.1 didn't stop it for everyone.
