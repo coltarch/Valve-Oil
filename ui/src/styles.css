@@ -199,7 +199,9 @@
   @media (width < 40rem) {
     .page-head:has(nav.seg) > h1 { flex: 1 1 auto; }
     .page-head-tools:has(> nav.seg) { display: contents; }
-    .page-head-tools > nav.seg { order: 1; width: 100%; }
+    /* The tabs fill a line of their own, so they need no break before them. */
+    .page-head:has(nav.seg + *)::after { content: none; }
+    .page-head-tools > nav.seg { order: 1; width: 100%; margin-top: 0; }
   }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; border-radius: 10px; border: 0;

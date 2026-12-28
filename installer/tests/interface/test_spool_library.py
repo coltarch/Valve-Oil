@@ -404,6 +404,9 @@ class Spools(LibraryCase, unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(latest, weighed)
         page, _ = await moonraker.call("GET", "spool")
         self.assertEqual([spool["id"] for spool in page["spools"]], [weighed])
+        # The Filaments page's colors, of the kept spool alone.
+        kept = page["spools"][0]["filament"]
+        self.assertEqual(await moonraker.call("GET", "color"), ({kept["external_id"]: [kept["color_hex"]]}, None))
         await self.assertUsed(weighed, 1)
         # Given back to a slot, it counts on.
         await klipper.run_gcode(f"VO_SPOOL_LIBRARY SLOT=3 SPOOL={weighed}")

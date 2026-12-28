@@ -7,7 +7,7 @@
 //! is never given out again.
 
 use std::cell::Cell;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,6 +50,10 @@ const NUMBERED: &str = "SELECT s.last, s.id, s.filament, f.material FROM spool s
      ON f.id = s.filament WHERE s.id = ?1 AND s.id NOT IN (SELECT spool FROM loose)";
 const MATERIALS: &str = "SELECT DISTINCT f.material FROM filament f WHERE f.material IS NOT NULL AND EXISTS \
      (SELECT 1 FROM spool s WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose)) ORDER BY f.material";
+/// The colors of every library filament earlier spools have, the last used first.
+const COLORS: &str = "SELECT library, colors FROM (SELECT f.library, f.colors, (SELECT s.last FROM spool s \
+     WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose) ORDER BY s.last DESC LIMIT 1) AS newest \
+     FROM filament f WHERE f.library IS NOT NULL) WHERE newest IS NOT NULL ORDER BY newest DESC";
 pub const DROP_UNUSED_FILAMENT: &str =
     "DELETE FROM filament WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM spool WHERE filament = ?1)";
 pub const DROP_ELSEWHERE: &str =
@@ -465,6 +469,25 @@ impl Store {
             let mut statement = connection.prepare_cached(MATERIALS)?;
             let materials = statement.query_map([], |row| row.get(0))?;
             Ok(materials.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// The filaments of the library earlier spools have, by ID, each with its spools' colors, the last used first.
+    pub fn colors(&self) -> Result<BTreeMap<String, Vec<String>>, Failed> {
+        self.with(|connection, _| {
+            let mut statement = connection.prepare_cached(COLORS)?;
+            let mut rows = statement.query([])?;
+            let mut filaments: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            while let Some(row) = rows.next()? {
+                let bytes: Option<Vec<u8>> = row.get(1)?;
+                let colors = filaments.entry(row.get(0)?).or_default();
+                for color in super::colors_text(&bytes.unwrap_or_default()) {
+                    if colors.len() < super::MAX_LISTED_COLORS && !colors.contains(&color) {
+                        colors.push(color);
+                    }
+                }
+            }
+            Ok(filaments)
         })
     }
 }
@@ -929,6 +952,32 @@ mod tests {
         assert_eq!(store.materials().unwrap(), ["PETG", "PLA"]);
         store.delete(1).unwrap();
         assert_eq!(store.materials().unwrap(), ["PETG"]);
+    }
+
+    #[test]
+    fn each_library_filament_has_its_spools_colors() {
+        let store = store("spools-colors");
+        let of = |library: Option<&str>, colors: &[u8]| Filament {
+            library: library.map(str::to_string),
+            colors: colors.to_vec(),
+            ..filament("Red", "PLA")
+        };
+        assert!(store.colors().unwrap().is_empty());
+        let first = used(&store, 1, of(Some("QFA01"), &[255, 0, 0]), 10);
+        used(&store, 2, of(Some("QFA01"), &[0, 0, 255, 255, 0, 0]), 30);
+        used(&store, 3, of(Some("QFA01"), &[0, 255, 0]), 20);
+        used(&store, 4, of(Some("QFB02"), &[]), 5);
+        // One that isn't in the library.
+        used(&store, 5, of(None, &[1, 2, 3]), 40);
+        let colors = store.colors().unwrap();
+        assert_eq!(colors.keys().collect::<Vec<_>>(), ["QFA01", "QFB02"]);
+        assert_eq!(colors["QFA01"], ["0000FF", "FF0000", "00FF00"]);
+        assert!(colors["QFB02"].is_empty());
+        // The two-color spool still has the deleted one's red.
+        store.delete(first).unwrap();
+        assert_eq!(store.colors().unwrap(), colors);
+        store.delete(4).unwrap();
+        assert_eq!(store.colors().unwrap().len(), 1);
     }
 
     #[test]

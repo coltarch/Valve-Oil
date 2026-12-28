@@ -4,6 +4,7 @@
 //!
 //! - `GET spool/<id>`, `PUT spool/<id>/use`, `PATCH spool/<id>`, and `DELETE spool/<id>`: one spool.
 //! - `GET spool?limit=&before=&search=&material=`: a page of earlier spools. `GET material`: the materials they have.
+//!   `GET color`: the filament library's filaments they have, each with its spools' colors.
 //! - `POST spool/slot`: Klipper asks for the spool of a slot.
 //! - WebSocket `spool`: every change ([`events`]).
 //!
@@ -45,6 +46,8 @@ const MAX_GRAMS: f64 = 1_000_000.0;
 const MAX_TEXT: usize = 100;
 /// The most colors kept for a filament.
 const MAX_COLORS: usize = 16;
+/// The most colors a filament's spools are listed with.
+const MAX_LISTED_COLORS: usize = 64;
 
 pub type Answer = Result<Value, Failed>;
 
@@ -102,6 +105,7 @@ impl Spools {
         let answer = body.and_then(|body| match (method.as_str(), route) {
             ("GET", ["info"]) => Ok(Some(json!({"version": env!("CARGO_PKG_VERSION")}))),
             ("GET", ["material"]) => Ok(Some(json!(self.store.materials()?))),
+            ("GET", ["color"]) => Ok(Some(json!(self.store.colors()?))),
             ("GET", ["spool"]) => self.page(&query).map(Some),
             ("POST", ["spool", "slot"]) => self.slot(&body, described).map(Some),
             ("GET", ["spool", id]) => self.store.spool(number(id)?).map(Some),
@@ -724,6 +728,7 @@ mod tests {
         assert_eq!(served.slot(1, "start", None, None), Some(2));
         assert_eq!(served.listed(), [] as [i64; 0]);
         assert_eq!(served.get("material"), json!([]));
+        assert_eq!(served.get("color"), json!({}));
         // The slot's next one takes its place, and no other slot's, with a number of its own.
         assert_eq!(served.slot(0, "new", None, None), Some(3));
         assert_eq!((served.status(1), served.status(2)), (404, 200));

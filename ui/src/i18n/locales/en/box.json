@@ -239,10 +239,27 @@
     "import_button": "Import",
     "export": "Export",
     "search_label": "Search filaments",
-    "yours": "Yours",
+    "filter": {
+      "show": "Show",
+      "color_hint": "Colors of the spools you have",
+      "count_one": "{{count}} filament",
+      "count_other": "{{count}} filaments",
+      "found": "{{found}} of {{total}}",
+      "show_count_one": "Show {{count}} filament",
+      "show_count_other": "Show {{count}} filaments",
+      "remove": "Stop filtering by {{name}}"
+    },
+    "show": {
+      "spool": "Have a spool",
+      "slot": "In a slot",
+      "yours": "Yours",
+      "fiber": "Fiber-filled",
+      "support": "Support",
+      "flexible": "Flexible",
+      "heats_box": "Heats the Box"
+    },
+    "your_spools": "Your spools",
     "no_match": "No filaments match.",
-    "no_heating": "No heating",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C, {{hours}} h",
     "origin": {
       "edited": "Edited",

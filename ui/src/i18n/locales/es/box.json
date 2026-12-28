@@ -239,10 +239,29 @@
     "import_button": "Importar",
     "export": "Exportar",
     "search_label": "Buscar filamentos",
-    "yours": "Tuyos",
+    "filter": {
+      "show": "Mostrar",
+      "color_hint": "Colores de las bobinas que tienes",
+      "count_one": "{{count}} filamento",
+      "count_many": "{{count}} filamentos",
+      "count_other": "{{count}} filamentos",
+      "found": "{{found}} de {{total}}",
+      "show_count_one": "Mostrar {{count}} filamento",
+      "show_count_many": "Mostrar {{count}} filamentos",
+      "show_count_other": "Mostrar {{count}} filamentos",
+      "remove": "Dejar de filtrar por {{name}}"
+    },
+    "show": {
+      "spool": "Con bobina",
+      "slot": "En una ranura",
+      "yours": "Tuyos",
+      "fiber": "Con fibra",
+      "support": "Soporte",
+      "flexible": "Flexible",
+      "heats_box": "Calienta el Box"
+    },
+    "your_spools": "Tus bobinas",
     "no_match": "Ningún filamento coincide.",
-    "no_heating": "Sin calentar",
-    "box_temp": "Box {{temp}} °C",
     "drying_value": "{{temp}} °C, {{hours}} h",
     "origin": {
       "edited": "Editado",
