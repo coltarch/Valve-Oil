@@ -123,6 +123,23 @@ class PressureCurveTests(checks.FlowTestCase):
                 self.settle(printer)
                 self.assertIsNone(self.in_use(printer))
 
+    def test_a_print_changes_curve_and_max_flow_with_each_tool(self):
+        flows = {each: {"name": NAMES[each], "temp": 220, "at": 1, "flow": value, "least": False}
+                 for each, value in ((PLA, 22), (OTHER, 15))}
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest(printer_id):
+                printer = self.printer(printer_id, variables=dict(VARIABLES, vo_max_flows=flows))
+                extruder, seen = printer.lookup_object("extruder"), []
+                printer.gcode.register_command("NOTE_BOTH", lambda gcmd: seen.append(
+                    (self.in_use(printer), extruder.max_flow)))
+                # The first command after each tool change, as the slicer's own pressure advance and lines follow it
+                part = ["NOTE_BOTH", "SET_PRESSURE_ADVANCE ADVANCE=0.04", *ROWS, "NOTE_BOTH"]
+                printer.start_print("\n".join(["T0", *part, "T1", *part, "T0", *part, ""]))
+                self.settle(printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                first, second = (NAMES[PLA], 22.), (NAMES[OTHER], 15.)
+                self.assertEqual(seen, [first, first, second, second, first, first])
+
     def test_a_curve_stays_with_its_filament_and_not_with_its_id(self):
         printer = self.printer(variables={"filament_slot0": PLA, "vo_pressure_curves": {PLA: saved("Another PLA")}})
         self.assertIsNone(self.in_use(printer))
