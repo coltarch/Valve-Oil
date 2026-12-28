@@ -226,12 +226,14 @@ Run it from **Phase correction** in the list on Valve Oil UI's Tune → Motion s
 
 | Command | What it does | Takes about |
 |---|---|---|
-| `VO_PHASE_CORRECTION_CALIBRATE [STEPPER=] [SPEEDS=] [MAX_SPEED=250] [ACCEL=4000]` | Measures each motor at speeds from about 20 to 270 mm/s, saves the correction, and switches it on. | 12 minutes |
+| `VO_PHASE_CORRECTION_CALIBRATE [STEPPER=] [SPEEDS=] [MAX_SPEED=250] [ACCEL=4000]` | Measures each motor at speeds from about 20 to 270 mm/s, compares the new correction with the one in use, saves the better one, and switches it on. | 15 minutes |
 | `VO_PHASE_CORRECTION_VERIFY [STEPPER=] [SPEEDS=] [REPEATS=3]` | Measures with the correction off and on in random pairs and reports how much vibration it removes. It changes nothing. | 8 minutes |
 | `VO_PHASE_CORRECTION_ENABLE`, `VO_PHASE_CORRECTION_DISABLE` | Switches the correction on or off. The choice holds through restarts. They also work in a print's G-code, for a test print that compares the two. Each one stops the toolhead for a moment, so put it at a layer change. | |
 | `VO_PHASE_CORRECTION_RESTORE` | Goes back to the calibration before the last one. | |
 | `VO_PHASE_CORRECTION_STOP` | Stops a calibration or verification after the current stroke. **Stop** in Tune → Motion does the same. | |
 | `VO_PHASE_CORRECTION_STATUS` | Says whether each motor is corrected, and why not. | |
+
+**A new calibration replaces the last one only where it measures better.** At the end, each motor is measured without correction, with the correction it had, and with the new one. Each of its frequencies keeps the one that vibrated least, so running it again can't make a good correction worse. A correction measured with other driver settings isn't compared, and the new one replaces it.
 
 Home the printer first, from the console. The card homes it for you. Calibration and verification move the toolhead fast along each motor's diagonal through the bed centre, so clear the whole bed. They're loud at the top speeds. Both are refused during a print. On the Plus 5 the strokes stay in front of Y310, clear of the waste chute, on the Max 4 in front of Y370, and on the Q2 in front of Y260.
 

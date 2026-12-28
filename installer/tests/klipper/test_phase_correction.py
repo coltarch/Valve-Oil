@@ -745,6 +745,7 @@ class PhaseCorrectionTest(unittest.TestCase):
                 self.assertAlmostEqual(got, want)
         self.assertEqual(setup["motors"][0]["fingerprint"]["driver"], "tmc2240")
         self.assertEqual(setup["motors"][0]["fingerprint"]["run_current"], 1.07)
+        self.assertEqual([m["previous"] for m in setup["motors"]], [False, False])
         self.assertEqual(setup["area"], {"min": [10., 10.], "max": [316., 310.]})
         self.assertEqual((setup["center"], setup["margin"], setup["max_speed"], setup["accel"]),
                          ([162., 162.], 10., 250., 4000.))
@@ -1201,6 +1202,21 @@ class PhaseCorrectionTest(unittest.TestCase):
         self.assertEqual(json.loads((results / "profile.json").read_text(encoding="utf-8")), previous)
         self.assertEqual((results / "profile.prev.json").read_text(encoding="utf-8"), current)
         self.assertEqual(printer.why()["stepper_x"], "not calibrated")
+
+    def test_a_calibration_compares_only_with_tables_from_the_setup_there_is_now(self) -> None:
+        """Tables measured with another run current would lose to the new ones, or win, for the wrong reason."""
+        def saved(printer):
+            fingerprints = printer.fingerprints()
+            fingerprints["stepper_y"]["run_current"] = .6
+            return fingerprints
+
+        def plan(setup):
+            yield done(setup, write_profile=False)
+
+        printer = Printer(profile_for=saved)
+        printer.plan = plan
+        printer.run("CALIBRATE")
+        self.assertEqual([m["previous"] for m in printer.setup["motors"]], [True, False])
 
 
 # ------------------------------------------------------------------------- the Max 4's closed-loop drivers

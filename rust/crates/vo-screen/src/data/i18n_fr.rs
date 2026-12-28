@@ -361,7 +361,7 @@ pub fn french(source: &str) -> &str {
         "Move Y only" => "Y seulement",
         "Move without homing" => "Déplacer sans origine",
         "Move without homing?" => "Déplacer sans origine ?",
-        "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 12 minutes." => "Déplace la tête le long de la diagonale de chaque moteur X et Y à différentes vitesses, mesure l’ondulation de chaque moteur et enregistre une correction qui l’annule. Environ 12 minutes.",
+        "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 15 minutes." => "Déplace la tête le long de la diagonale de chaque moteur X et Y à différentes vitesses, mesure l’ondulation de chaque moteur et enregistre une correction qui l’annule. Environ 15 minutes.",
         "Name" => "Nom",
         "Navy" => "Bleu marine",
         "Needs Valve Oil's start G-code in your slicer." => "Nécessite le G-code de démarrage de Valve Oil dans votre trancheur.",
