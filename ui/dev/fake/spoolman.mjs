@@ -156,6 +156,7 @@ export function install(fake) {
   }
   let autoCreate = false
   let startingWeight = 0
+  let locations = false
   const needsSpool = () =>
     !spoolman() ? [] : autoCreate || Object.keys(slots).length || Object.keys(links).length
       ? Object.keys(slotTags)
@@ -167,7 +168,7 @@ export function install(fake) {
     if (place) last = place
     return {
       place, loaded_slot: slot == null ? null : `slot${slot}`, spools: { ...(last === 'library' ? librarySlots : slots) }, needs_spool: needsSpool(),
-      auto_create: spoolman() && autoCreate, starting_weight: startingWeight,
+      auto_create: spoolman() && autoCreate, starting_weight: startingWeight, locations: last === 'library' ? null : locations,
     }
   }
   // Off keeps the spools of the place before it.
@@ -321,6 +322,11 @@ export function install(fake) {
 
   fake.gcode(async (C, p) => {
     if (C === 'VO_SPOOL_LIBRARY') {
+      if (p.LOCATIONS != null) {
+        locations = p.LOCATIONS === '1'
+        sync()
+        return true
+      }
       if (place === 'library') return libraryCommand(p), true
       if (p.AUTO_CREATE != null) {
         autoCreate = p.AUTO_CREATE === '1'

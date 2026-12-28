@@ -39,6 +39,7 @@
   },
   "select": {
     "auto_create": "タグからスプールを自動作成",
+    "locations": "Spoolman の保管場所にスロットを表示",
     "starting_weight": "開始時の重量 (g)",
     "catalog": "カタログ",
     "grams_range": "0〜100000 の整数を入力してください。0 にするとカタログの重量を使います。",

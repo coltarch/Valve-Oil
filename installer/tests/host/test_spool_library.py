@@ -236,6 +236,12 @@ class SpoolLibraryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(server.requests, [])
                 self.assertNotIn(UID, "\n".join(logs.output).upper())
 
+    async def test_its_spools_have_no_locations(self):
+        server, library = await self.connected()
+        library._vo_locations_changed({"spoolman_connected": True})
+        self.assertFalse(library._vo_slot_tasks)
+        self.assertEqual(server.requests, [])
+
     async def test_a_deleted_spool_leaves_its_slot(self):
         server, library = await self.connected()
         server.remote_methods["vo_spool_library_set_active"](spool_id=17)

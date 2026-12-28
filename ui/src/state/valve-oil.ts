@@ -475,7 +475,7 @@ export async function downloadSupportBundle() {
   if (valveOil.get().supportPending) return
   patch({ supportPending: true, supportError: '', supportBundleName: '' })
   try {
-    const { blob, name } = await voSupportBundle(apiBase())
+    const { blob, name } = await voSupportBundle(apiBase(), __APP_VERSION__)
     saveBlob(blob, name)
     patch({ supportBundleName: name })
   } catch (e) {

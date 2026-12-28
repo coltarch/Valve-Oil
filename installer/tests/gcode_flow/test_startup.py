@@ -30,6 +30,43 @@ class StartupTests(checks.FlowTestCase):
                     self.assertEqual(printer.lookup_object("multi_color_controller").rfid_reads, 0)
                     self.assertEqual([command.name for command in printer.trace].count("INIT_RFID_READ"), 1)
 
+    def test_a_saved_slot_that_isnt_loaded_is_cleared_at_every_klipper_start_on_every_printer(self):
+        """Saved slot_sync names the loaded slot. QIDI's INIT_GLOBALS checks it on the Max 4, Plus 5, and Smart 5, and the
+        Q2 has no such macro: its box_extras checked only the toolhead, through the slot_sync Valve Oil cuts."""
+        loaded = dict(boxes=1, enable_box=1, tools={0: "slot0"}, loaded_slot="slot0", current_tool=0)
+        cases = {
+            "loaded": (loaded, True, "slot0", "slot0"),
+            "nothing at the toolhead": (loaded, False, "slot0", "slot-1"),
+            "nothing at the hub": ({**loaded, "hub": None}, True, "slot0", "slot-1"),
+            "nothing at either": ({**loaded, "hub": None}, False, "slot0", "slot-1"),
+            "not a slot": (loaded, True, 3, "slot-1"),
+        }
+        for printer_id in (*FIRMWARE, "q2"):
+            for name, (box, detected, saved, expected) in cases.items():
+                with self.subTest(printer=printer_id, case=name):
+                    printer = FlowPrinter(printer_id, box=BoxSetup(**box), filament_detected=detected,
+                                          variables={"slot_sync": saved})
+                    self.assertEqual(printer.variables()["slot_sync"], expected)
+                    self.assertFalse(printer.is_shutdown(), printer.shutdown_message)
+                    self.assertEqual(printer.responses.errors, [])
+
+    def test_the_start_up_tag_read_runs_once_after_the_other_start_up_scripts_on_every_printer(self):
+        """The read holds Klipper's G-code queue. QIDI's Q2 start-up macro sent it 0.2 s after Klipper was ready, ahead of
+        the input shaper, and the others' after 5 s."""
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup(
+                    boxes=1, enable_box=1, tools={0: "slot0"}, inlets=frozenset(("slot0", "slot3"))),
+                    variables={"auto_init_detect": 1}, filament_detected=False)
+                self.assertEqual(printer.vendor.rfid_reads, ["slot0", "slot3"])
+                names = [command.name for command in printer.trace]
+                self.assertEqual(names.count("_VO_BOX_START_UP"), 1)
+                for other in ("INIT_RFID_READ", "_VO_RESTORE_INPUT_SHAPER", "_VO_PRINTER_WARNINGS"):
+                    self.assertLess(names.index(other), names.index("_VO_BOX_START_UP"))
+                printer.command("INIT_RFID_READ")
+                self.assertEqual(printer.vendor.rfid_reads, ["slot0", "slot3"])
+                self.assertEqual(printer.responses.errors, [])
+
     def test_startup_gcode_shows_no_errors_on_any_printer(self):
         """A template error in QIDI's or Valve Oil's startup [delayed_gcode] sections shows in the console, so none may
         have one."""

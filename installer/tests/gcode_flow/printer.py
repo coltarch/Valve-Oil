@@ -451,11 +451,12 @@ class FlowPrinter:
         self.send_event("klippy:mcu_identify")
         for cb in self.event_handlers.get("klippy:connect", []):
             hardware.handling(cb)
+        # The MCUs report each button's state as soon as they're configured, before klippy:ready.
+        if sensor is not None:
+            self.set_filament_detected(filament_detected)
         self.state_message = "Printer is ready"
         for cb in self.event_handlers.get("klippy:ready", []):
             hardware.handling(cb)
-        if sensor is not None:
-            self.set_filament_detected(filament_detected)
         # delayed_gcode and the macros' startup work (INIT_GLOBALS and the like) run in Klipper's first seconds.
         self.reactor.advance(self.reactor.monotonic() + 10.)
 

@@ -99,10 +99,10 @@ class BoxFeedTests(checks.FlowTestCase):
                 self.assertEqual(printer.status("print_stats")["state"], "complete")
                 self.assertEqual(sent(box, "mcb_auto_start"), [])
                 self.assertEqual(len(starts), 1)
-                # FEED_SPEED 40 mm/s and FEED_LENGTH 18 mm on a 0.00425 mm step, toward the toolhead, with slot0's
+                # FEED_SPEED 26 mm/s and FEED_LENGTH 18 mm on a 0.00425 mm step, toward the toolhead, with slot0's
                 # enable pin PC15.
                 self.assertEqual({key: starts[0][key] for key in ("v", "lmax", "dir", "enable")},
-                                 {"v": 9412, "lmax": 4235, "dir": 1, "enable": 47})
+                                 {"v": 6118, "lmax": 4235, "dir": 1, "enable": 47})
                 self.assertIn(1, [params["state"] for params in sent(box, "set_limit_a")])
                 self.assertGreater(printer.vendor.autofeed.feeds, 0)
                 self.assertEqual(sent(box, "mcb_auto_abort"), [])
@@ -180,6 +180,22 @@ class BoxFeedTests(checks.FlowTestCase):
                                          int(paused))
                         self.assertEqual(printer.status("print_stats")["state"], state)
                         checks.assert_no_errors(self, printer)
+
+    def test_a_slot_loaded_before_a_klipper_start_is_fed_and_can_be_unloaded_and_ejected(self):
+        # QIDI's Q2 box_extras gears the slot slot_sync names to the extruder at every Klipper start with filament at
+        # the toolhead. The slot then had no feed, and its unload and eject stopped with "geared to the extruder".
+        for printer_id in PRINTERS:
+            for command, inlet in (("UNLOAD_FILAMENT_CONTROL SLOT=0", True), ("EJECT_FILAMENT_CONTROL SLOT=0", False)):
+                with self.subTest(printer=printer_id, command=command):
+                    printer, box = printer_with_box(printer_id)
+                    self.assertEqual([slot for slot in range(4) if box.geared("slot%d" % slot)], [])
+                    settle(printer)
+                    self.assertEqual(feed(printer).armed[1], 0)
+                    printer.command(command)
+                    self.assertEqual(printer.variables()["last_load_slot"], "slot16")
+                    self.assertFalse(box.filaments["slot0"].sees("hub"))
+                    self.assertEqual("slot0" in printer.vendor.inlets, inlet)
+                    checks.assert_no_errors(self, printer)
 
     def test_an_unload_leaves_the_feed_off(self):
         for printer_id in PRINTERS:

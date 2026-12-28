@@ -323,7 +323,7 @@ class Gcmd:
 
 
 class StartUpRead:
-    """vo_box_motion's start-up tag read (InsertMotion.cmd_INIT_RFID_READ): with auto_init_detect on, each slot with
+    """vo_box_motion's start-up tag read (InsertMotion.read_start_up_tags): with auto_init_detect on, each slot with
     filament that vo_box_rfid doesn't leave out reads its tag."""
 
     def __init__(self, printer):
@@ -1406,8 +1406,8 @@ class BoxRfidTests(unittest.TestCase):
         self.assertEqual(self.printer.slot_reads, ["slot7"])
 
     def test_a_spool_changed_before_the_startup_read_is_read_at_the_next_start(self):
-        """INIT_RFID_READ runs 5 s after Klipper is ready. A spool swapped in that time is seen from klippy:ready
-        on."""
+        """The start-up read runs 7 s after Klipper is ready. A spool swapped in that time is seen from
+        klippy:ready on."""
         module = self.module()
         self.printer.save_variables.allVariables = {"auto_init_detect": 1, box_rfid.TAGLESS_READS: {7: 2}}
         self.printer.slot7.r_endstop_state = 0

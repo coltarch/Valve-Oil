@@ -39,6 +39,7 @@
   },
   "select": {
     "auto_create": "Crear bobinas automáticamente a partir de etiquetas",
+    "locations": "Mostrar las ranuras como ubicación en Spoolman",
     "starting_weight": "Peso inicial (g)",
     "catalog": "Catálogo",
     "grams_range": "Introduce un número entero de 0 a 100000. Usa 0 para el peso del catálogo.",

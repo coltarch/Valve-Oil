@@ -50,12 +50,12 @@ class Webhooks(klipper_webhooks.WebHooks):
     """Klipper's own remote methods, with a Moonraker that keeps spools in `place`: Spoolman's, as Moonraker's component
     and the installer's patch register them (vo_spoolman_find_tag once finds_tags is set), or the printer's library."""
 
-    METHODS = {"spoolman": ("spoolman_set_active_spool",),
+    METHODS = {"spoolman": ("spoolman_set_active_spool", "vo_spoolman_locations"),
                "library": ("vo_spool_library_slot", "vo_spool_library_set_active"), "off": ()}
 
     def __init__(self, printer, place):
         super().__init__(printer)
-        self.active_spools, self.calls, self.finds, self.asks = {}, 0, [], []
+        self.active_spools, self.calls, self.finds, self.asks, self.located = {}, 0, [], [], 0
         self.moonraker = self.place = None
         if place != "away":
             self.connect(place)
@@ -98,6 +98,8 @@ class Webhooks(klipper_webhooks.WebHooks):
             self.finds.append(params)
         elif method == "vo_spool_library_slot":
             self.asks.append(params)
+        elif method == "vo_spoolman_locations":
+            self.located += 1
         else:
             self.active, self.calls = params["spool_id"], self.calls + 1
 
@@ -471,7 +473,7 @@ class SpoolmanTests(SlotsTestCase):
         self.slot(RESET=1)
         self.read(1, THIRD)
         self.assertEqual(self.status(module), {"place": "spoolman", "loaded_slot": "slot1", "spools": {}, "needs_spool": [], "tag_reads": {},
-                                               "auto_create": False, "starting_weight": 0})
+                                               "auto_create": False, "starting_weight": 0, "locations": False})
 
     def test_clearing_the_last_spool_clears_the_active_spool(self):
         """A spool cleared from the loaded slot, as the last spool anywhere, stayed Moonraker's active spool, so
@@ -612,6 +614,26 @@ class SpoolmanTests(SlotsTestCase):
         self.slot(AUTO_CREATE=1, WEIGHT=0)
         self.assertEqual(self.status(module)["starting_weight"], 0)
 
+    def test_moonraker_is_told_when_slots_change_only_while_locations_are_on(self):
+        module = self.module(vo_spoolman_spools={"slot1": 30}, slot0=1)
+        self.tick()  # Moonraker connects
+        told = self.printer.webhooks.located
+        self.slot(SLOT=0, SPOOL=29)
+        self.assertEqual(self.printer.webhooks.located, told)
+        self.slot(LOCATIONS=1)
+        self.assertTrue(self.status(module)["locations"])
+        self.assertEqual(self.printer.webhooks.located, told + 1)
+        self.save(last_load_slot="slot0")  # a filament change moves no spool
+        self.assertEqual(self.printer.webhooks.located, told + 1)
+        self.save(slot0=0)
+        self.save(slot0=1, last_load_slot="slot1")
+        self.assertEqual((self.status(module)["spools"], self.printer.webhooks.located), ({"slot1": 30}, told + 2))
+        module = self.restart()
+        self.assertTrue(self.status(module)["locations"])
+        self.printer.webhooks.disconnect()
+        self.slot(LOCATIONS=0)
+        self.assertFalse(self.status(module)["locations"])
+
     def test_moonraker_unavailable_retries_without_errors(self):
         self.module(vo_spoolman_spools={"slot1": 30})
         self.printer.webhooks.disconnect()
@@ -705,7 +727,8 @@ class LibraryTests(SlotsTestCase):
         self.answer(17)
         self.assertEqual(self.printer.webhooks.active, 17)
         self.assertEqual(self.status(module), {"place": "library", "loaded_slot": "slot1", "spools": {"slot1": 17, "slot16": 3},
-                                               "needs_spool": [], "tag_reads": {}, "auto_create": False, "starting_weight": 0})
+                                               "needs_spool": [], "tag_reads": {}, "auto_create": False, "starting_weight": 0,
+                                               "locations": None})
         self.quiet()
         self.restart()
         self.quiet()
@@ -1114,6 +1137,23 @@ class PlaceTests(SlotsTestCase):
                 self.restart()
                 self.tick()
                 self.assertEqual(self.printer.webhooks.calls, 0)
+
+    def test_the_librarys_slots_are_never_locations_in_spoolman(self):
+        """Moonraker's Spoolman component reads the status as soon as it connects, which can be before Klipper has seen
+        that spools are kept in Spoolman again. It is told once the spools listed are Spoolman's."""
+        module = self.module(**self.KEPT, vo_spoolman_locations=True)
+        self.change("library")
+        self.assertEqual((self.status(module)["spools"], self.status(module)["locations"]),
+                         ({"slot1": 17, "slot2": 18}, None))
+        told = self.printer.webhooks.located
+        self.save(slot2=0)
+        self.assertEqual(self.printer.webhooks.located, told)
+        self.printer.webhooks.disconnect()
+        self.printer.webhooks.connect("spoolman")
+        self.assertIsNone(self.status(module)["locations"])
+        self.tick()
+        self.assertEqual((self.status(module)["spools"], self.status(module)["locations"]), ({"slot1": 30}, True))
+        self.assertEqual(self.printer.webhooks.located, told + 1)
 
     def test_replies_name_the_place_in_use(self):
         for place, name in (("library", "Spool library: "), ("spoolman", "Spoolman: ")):

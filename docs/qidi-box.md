@@ -175,8 +175,9 @@ Every printer has the same settings.
 | `PARK_LENGTH` | How far behind the hub the filament parks after an unload, or after it's inserted, in mm | 260 | 260–1000 |
 | `PARK_SPEED` | Speed from the hub back to the parked position, in mm/s. At most 60 while reading a spool tag | 150 | 10–150 |
 | `PARK_ACCEL` | Acceleration from the hub back to the parked position, in mm/s² | 300 | 20–400 |
-| `FEED_SPEED` | Speed of each push when the Box feeds the loaded slot, in mm/s | 40 | 10–150 |
-| `FEED_LENGTH` | How far each of those pushes goes, in mm | 18 | 5–120 |
+| `FEED_SPEED` | Speed of each push when the Box feeds the loaded slot, in mm/s | 26 | 10–26 |
+| `FEED_ACCEL` | Acceleration of each of those pushes, in mm/s² | 40 | 20–100 |
+| `FEED_LENGTH` | How far each of those pushes goes, in mm. [Leave it at 18](#a-quieter-box-during-a-print) | 18 | 5–120 |
 
 The `FAST_LENGTH` default follows the length of the tube, and the installer saves different values where a printer has been measured:
 
@@ -195,6 +196,22 @@ Settings take effect the next time the Box moves filament that way. A value outs
 
 - **One setting back to its default:** the reset arrow above it in Valve Oil UI, or `PARAM=default` in the console, for example `HUB_SPEED=default`. The others keep their values.
 - **Everything back to the defaults,** including slot settings and the values the installer saved: `VO_BOX_MOTION RESET=1`. Updates don't save the installer's values again after that.
+
+### A quieter Box during a print
+
+During a print, the Box pushes filament each time its buffer runs low, and each push can be heard. A slower push is quieter:
+
+```gcode
+VO_BOX_MOTION FEED_SPEED=15
+```
+
+The feed settings can be changed while printing, under **Feeding the print** in Valve Oil UI's Box settings or in the console, and the Box uses them within a second or two.
+
+- **Don't go much below 15.** At 15, the Box keeps up with a print of about 30 mm³/s, and at 10 about 22 mm³/s. A print that needs more empties the buffer and pauses as a tangled spool (`QDE_004_013`).
+- **Leave `FEED_LENGTH` at 18.** A longer push can overfill the Box's buffer and a shorter one can leave it empty, and either can stop a print.
+- **`FEED_ACCEL`** sets how gently each push starts and stops. A lower one also feeds less filament.
+
+To put them back, use `VO_BOX_MOTION FEED_SPEED=default FEED_ACCEL=default FEED_LENGTH=default`.
 
 ### Per-slot settings
 
@@ -328,7 +345,7 @@ Klipper and the VO screen pick up a change straight away.
 
 ### Moving to the library
 
-The first install with the library brings over what you had in QIDI's filament files. That means the filaments you added, the ones you edited, and any Valve Oil had taken out because the nozzle can't reach them. Every Box slot and the external spool keep their filament. QIDI's files then go back to how QIDI ships them, and a copy of them as they were goes into the install's [backup](troubleshooting.md#restore-a-backup). The **Filaments** page says how many filaments were brought over and lists any it couldn't, with the reason, until you dismiss it.
+The first install with the library brings over what you had in QIDI's filament files. That means the filaments you added, the ones you edited, and any Valve Oil had taken out because the nozzle can't reach them. Every Box slot and the external spool keep their filament. QIDI's files then go back to how QIDI ships them, and a copy of them as they were goes into the install's [backup](troubleshooting.md#restore-a-backup). If you had any, the **Filaments** page says how many filaments were brought over and lists any it couldn't, with the reason, until you dismiss it.
 
 A firmware update before this release replaced QIDI's files and removed what you had added. Those filaments can't be brought back, so add them again on the **Filaments** page.
 

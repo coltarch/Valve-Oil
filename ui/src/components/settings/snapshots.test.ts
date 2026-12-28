@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RETRY_MS, startSnapshots } from './snapshots'
 
-type Fake = { onload: (() => void) | null; onerror: (() => void) | null; src: string }
+type Fake = { onload: (() => void) | null; onerror: (() => void) | null; src: string; decode: () => Promise<void> }
 
 function camera() {
   const asked: Fake[] = []
   const image = () => {
-    const img: Fake = { onload: null, onerror: null, src: '' }
+    const img: Fake = { onload: null, onerror: null, src: '', decode: () => Promise.resolve() }
     asked.push(img)
     return img as unknown as HTMLImageElement
   }
@@ -27,6 +27,7 @@ it('asks for the next still only once the last has arrived, so a slow link still
   await vi.advanceTimersByTimeAsync(1000)
   expect(cam.asked).toHaveLength(1)
   cam.asked[0].onload!()
+  await vi.advanceTimersByTimeAsync(0)
   expect(shown).toEqual([cam.asked[0].src])
 
   // It took longer than the pace, so the next is asked for at once.
@@ -55,6 +56,7 @@ it('tries again after a still that failed, and shows the next one that loads', a
   await vi.advanceTimersByTimeAsync(10_000)
   expect(cam.asked).toHaveLength(2)
   cam.asked[1].onload!()
+  await vi.advanceTimersByTimeAsync(0)
   expect(events).toEqual(['failed', 'still'])
   stop()
 })

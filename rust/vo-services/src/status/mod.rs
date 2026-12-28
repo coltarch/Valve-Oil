@@ -259,7 +259,7 @@ impl Service {
                 .shared
                 .get(vo_common::clock::seconds(SHARED_SECONDS), || self.status())
                 .reply(),
-            Some("support-bundle") => self.support_bundle(),
+            Some("support-bundle") => self.support_bundle(request),
             Some("diagnostics") => Bytes(self.diagnostics.current_json()).reply(),
             Some("wifi") => Reply::json(200, &self.wifi.body(None)),
             Some("time-zone") => Reply::bytes(200, "application/json", time_zone::body_json().into_bytes())
@@ -402,13 +402,17 @@ impl Service {
         }
     }
 
-    fn support_bundle(&self) -> Reply {
+    fn support_bundle(&self, request: &Request) -> Reply {
         if support::BUNDLING.swap(true, Ordering::SeqCst) {
             return Reply::error(409, "A support bundle is already being made.");
         }
         clock::wait_for_settling();
         let status = self.status();
-        let file = match support::bundle(&status) {
+        let browser = support::Browser {
+            agent: request.header("user-agent").map(str::to_string),
+            ui: request.header("x-valve-oil-ui").map(str::to_string),
+        };
+        let file = match support::bundle(&status, &browser) {
             Ok(file) => file,
             Err(error) => {
                 log(&format!("Support bundle failed: {error}"));

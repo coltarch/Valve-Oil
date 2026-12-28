@@ -758,6 +758,11 @@ VO UI's Filaments page SHALL open on every printer, with or without a Box, and S
 #### Scenario: Migration report
 - **WHEN** VO UI opens after the install that migrated QIDI's filament files
 - **THEN** the Filaments page says how many filaments were imported and lists any clash or file it couldn't import, until the operator dismisses it
+- **AND** it names the install's backup only while that file is on the printer
+
+#### Scenario: Nothing to report from the migration
+- **WHEN** the install imported no filament, left none out, and found every saved slot's filament
+- **THEN** the Filaments page shows no migration report
 
 ### Requirement: Finding a filament on the Filaments page
 VO UI's Filaments page SHALL group the library's entries by material and SHALL filter them by search, material, brand, color, and what or where they are, such as in a slot. An entry's colors SHALL be those of the operator's spools of it and of the slots holding it, as the library has none.

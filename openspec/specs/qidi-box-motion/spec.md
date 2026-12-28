@@ -15,7 +15,7 @@ On every printer with USB Boxes, Valve Oil SHALL run every Box filament flow its
 
 #### Scenario: QIDI's own triggers
 - **WHEN** a slot's inlet sensor or the hub sensor changes, the buffer switch changes, or Klipper starts
-- **THEN** no QIDI callback, timer, or start-up script moves a slot, saves Box state, arms a feed, or sends G-code
+- **THEN** no QIDI callback, timer, or start-up script moves a slot, gears one to the extruder, saves Box state, arms a feed, or sends G-code
 
 #### Scenario: Klipper restarts during a flow
 - **WHEN** Klipper restarts or shuts down while a Box flow runs
@@ -155,7 +155,7 @@ A Box slot's eject SHALL pull its filament back until the inlet sensor clears an
 - **THEN** it's refused with `QDE_004_004`
 
 ### Requirement: Feeding the loaded slot
-While a Box slot's filament is at the toolhead, its Box SHALL feed it whenever the buffer switch asks, at the feed speed for the feed length per push, on every printer and in every print state. Only a load, an unload, or another Box move SHALL hold the feed off, from before the filament is cut or the slot moves until it is at the toolhead again. A Klipper start SHALL stop the feed first. No QIDI rotation-distance switching or gearing to the extruder SHALL feed it.
+While a Box slot's filament is at the toolhead, its Box SHALL feed it whenever the buffer switch asks, at the feed speed and acceleration for the feed length per push, on every printer and in every print state. Only a load, an unload, or another Box move SHALL hold the feed off, from before the filament is cut or the slot moves until it is at the toolhead again. A Klipper start SHALL stop the feed first. No QIDI rotation-distance switching or gearing to the extruder SHALL feed it.
 
 #### Scenario: The print takes filament
 - **WHEN** the buffer switch asks for filament during a print on any printer
@@ -177,6 +177,10 @@ While a Box slot's filament is at the toolhead, its Box SHALL feed it whenever t
 - **WHEN** an unload, jog, spool turn, or pull-back moves the fed slot
 - **THEN** the feed has stopped and the slot's step clock is Klipper's before the move starts
 
+#### Scenario: A push the Box rejects
+- **WHEN** the Box firmware answers that it can't plan the push it was set up with
+- **THEN** `klippy.log` names the Box, the slot, and the push, and Valve Oil sets it up again with a slightly higher acceleration until the Box takes it
+
 ### Requirement: A Box that can't feed
 When eight pushes in a row end with the buffer switch still asking, Valve Oil SHALL stop the feed until the buffer is full, a print starts or resumes, or a load. While printing with filament at the slot's inlet it SHALL pause the print as a tangled spool of the slot it fed with `QDE_004_013`. With the inlet clear, the tail has left the slot's drive, so it SHALL not pause and SHALL let the toolhead sensor take the runout. With no print running it SHALL only stop.
 
@@ -188,12 +192,28 @@ When eight pushes in a row end with the buffer switch still asking, Valve Oil SH
 - **WHEN** the slot's inlet has cleared and eight pushes then leave the buffer asking
 - **THEN** the feed stops without a pause, and the print carries on with the tail in the tube until the toolhead sensor runs out
 
+#### Scenario: Every push rejected
+- **WHEN** the Box still rejects the push after every correction
+- **THEN** the feed stops, the console and `klippy.log` say the Box can't feed that slot with its feed settings, and a running print pauses, not marked as a tangled spool
+
 ### Requirement: Box motion settings
-Valve Oil SHALL let operators set, for all slots or one slot, the hub speed and acceleration, the fast length and speed, the approach speed, the load acceleration, the extruder retract length, the unload speed and acceleration, the park length, speed, and acceleration, and the feed speed and length, in Klipper saved variables. Each SHALL be bounded, and an unset or invalid setting SHALL use its default.
+Valve Oil SHALL let operators set, for all slots or one slot, the hub speed and acceleration, the fast length and speed, the approach speed, the load acceleration, the extruder retract length, the unload speed and acceleration, the park length, speed, and acceleration, and the feed speed, acceleration, and length, in Klipper saved variables. Each SHALL be bounded, and an unset or invalid setting SHALL use its default.
 
 #### Scenario: A setting for all slots
 - **WHEN** `VO_BOX_MOTION <SETTING>=<value>` saves a setting within its bounds
 - **THEN** every slot's next flow uses it, except a slot with its own value
+
+#### Scenario: A feed setting during a print
+- **WHEN** a feed setting is saved while a print feeds from that slot
+- **THEN** the Box uses it within a few seconds, without stopping the print
+
+#### Scenario: Feed settings the Box can feed
+- **WHEN** any feed speed, acceleration, and length within their bounds are saved together
+- **THEN** the Box firmware takes that push, exactly or with its acceleration raised by at most 4 mm/s²
+
+#### Scenario: Another feed length
+- **WHEN** `VO_BOX_MOTION` saves a feed length other than the default
+- **THEN** the console warns that it can overfill the Box's buffer or leave it empty and stop a print, and says how to put it back
 
 #### Scenario: A setting for one slot
 - **WHEN** `VO_BOX_MOTION SLOT=<n> <SETTING>=<value>` saves a setting
@@ -212,7 +232,7 @@ Valve Oil SHALL let operators set, for all slots or one slot, the hub speed and 
 - **THEN** it shows and takes the same settings with the same bounds, and the same defaults except the fast length
 
 ### Requirement: Published Box motion
-Valve Oil SHALL publish, as Klipper printer-object status, each motion setting's saved value, bounds, default, and effective value, every slot's own values, and any setting that falls back to its default and why. Valve Oil UI's Load/unload motion SHALL edit them for all slots and for each slot on every printer.
+Valve Oil SHALL publish, as Klipper printer-object status, each motion setting's saved value, bounds, default, and effective value, every slot's own values, and any setting that falls back to its default and why. Valve Oil UI's Load/unload motion SHALL edit them for all slots and for each slot on every printer. While printing, it SHALL edit only the feed settings. It SHALL warn beside the feed length that changing it can overfill the Box's buffer or leave it empty.
 
 #### Scenario: A client reads the motion
 - **WHEN** Valve Oil UI or a client queries the motion status
@@ -511,7 +531,7 @@ While a print is printing, `VO_BOX_SLOT_EJECT SLOT=<n>` SHALL eject a slot with 
 - **THEN** the eject is dropped and the slot stays saved with filament at its inlet
 
 ### Requirement: Box tag reads
-A tag read of a Box slot, `READ_RFID` or the start-up `INIT_RFID_READ`, SHALL run the slot's filament to the hub and park it as after insertion, reading its tag on the way, only with the hub clear and between prints. The start-up read SHALL run once Klipper is ready, one slot at a time in slot order, for each slot with filament at its inlet that isn't left out.
+A tag read of a Box slot, `READ_RFID` or the start-up read, SHALL run the slot's filament to the hub and park it as after insertion, reading its tag on the way, only with the hub clear and between prints. The start-up read SHALL be Valve Oil's own, run once at the same time after Klipper is ready on every printer, after the other start-up scripts, one slot at a time in slot order, for each slot with filament at its inlet that isn't left out.
 
 #### Scenario: A read from the slot
 - **WHEN** `READ_RFID` names a slot with filament at its inlet, the hub clear, and no print running or paused
@@ -531,6 +551,10 @@ Valve Oil SHALL save each slot's state (`slot<n>`), `last_load_slot`, `slot_sync
 #### Scenario: No Box slot loaded
 - **WHEN** an unload or eject takes the loaded slot's filament out of the toolhead
 - **THEN** no saved value names that slot as loaded, and filament put back into an ejected slot runs to the hub as in any empty slot
+
+#### Scenario: Klipper starts with a saved slot that isn't loaded
+- **WHEN** Klipper starts on any printer with `slot_sync` naming a slot, and the hub or the toolhead has no filament
+- **THEN** Valve Oil saves that no slot is loaded in `slot_sync`, without QIDI's start-up code or macros
 
 #### Scenario: Uninstall after a load
 - **WHEN** Valve Oil is uninstalled with a Box slot loaded

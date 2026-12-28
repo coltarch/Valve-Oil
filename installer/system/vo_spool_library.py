@@ -14,6 +14,7 @@
 #   Spoolman server is never charged here, nor the other way round.
 # - Klipper reaches it through its own remote methods, and one request finds,
 #   starts, or changes a slot's spool.
+# - Its spools have no locations.
 # - A spool the library turns out not to have leaves its slot, since Klipper
 #   may have been down when it was deleted.
 
@@ -149,6 +150,9 @@ class SpoolLibrary(SpoolManager):
         except Exception:
             # Raising here would put a warning in every client.
             logging.exception("vo_spool_library: spools aren't counted")
+
+    def _vo_locations_changed(self, *args):
+        """Locations are Spoolman's."""
 
     def _slot(self, slot, read, action, spool=None, tag=None, filament=None):
         """Klipper asks for the spool of SLOT, and is answered with

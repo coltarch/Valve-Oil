@@ -49,19 +49,23 @@
 # one read first goes CLEAR_LENGTH back when that takes a tag off the reader:
 # - READ_RFID SLOT=<n>, with the slot's filament at its inlet, the hub clear,
 #   and no print running or paused;
-# - INIT_RFID_READ, which QIDI's start-up macro runs 5 s after Klipper is
-#   ready: with auto_init_detect on and the hub clear, each slot with
-#   filament at its inlet, in slot order, stopping at the first that fails,
+# - the start-up read (_VO_BOX_START_UP): with auto_init_detect on and the hub
+#   clear, each slot with filament at its inlet, in slot order, stopping at
+#   the first that fails,
 #   except the slots vo_box_rfid leaves out (their last two reads found no
 #   tag and their filament hasn't left the inlet since) and slots on a Box
 #   not on the Valve Oil Box firmware;
 # - the run to the hub after an insert, and RELOAD_ALL's, with
 #   auto_read_rfid 1.
 #
-# INIT_BOX_STATE puts saved slot_sync right at start-up as QIDI's did
+# At start-up, _VO_BOX_START_UP puts saved slot_sync right, then reads the
+# tags, START_UP seconds after Klipper is ready on every printer. QIDI's
+# start-up macros ran INIT_BOX_STATE and INIT_RFID_READ after 5 s on the Max 4,
+# Plus 5, and Smart 5, and only INIT_RFID_READ, after 0.2 s, on the Q2, so both
+# commands do nothing now. slot_sync is put right as INIT_BOX_STATE did
 # (harness, 2026-11-23), without arming the feed, which arms itself, and
-# without the error that shut Klipper down on a slot_sync that isn't a
-# slot name.
+# without the error that shut Klipper down on a slot_sync that isn't a slot
+# name.
 #
 # RELOAD_ALL FIRST=<n> grabs the slot as an insert does. RELOAD_ALL alone,
 # between prints with the hub clear, runs each slot saved 3 or -1 with
@@ -93,6 +97,11 @@ READ_SPEED = 60.
 # slot's motion (2026-12-26).
 CLEAR_LENGTH = 120.
 WAIT_STEP = .25
+# When the Box's start-up runs, s after Klipper is ready. The tag read holds
+# Klipper's G-code queue for up to 30 s a slot, so the other start-up scripts
+# go first: Valve Oil's input shaper at 1 s and version line at 6 s, and QIDI's
+# INIT_GLOBALS at 5 s.
+START_UP = 7.
 PRINTING = ("printing", "paused")
 
 
@@ -128,7 +137,10 @@ class InsertMotion:
             box.takeover.cut(trigger, getattr(self, method))
         self.gcode.register_command("_VO_BOX_HUB_RUN", self.cmd_HUB_RUN,
                                     desc=self.cmd_HUB_RUN_help)
+        self.gcode.register_command("_VO_BOX_START_UP", self.cmd_START_UP,
+                                    desc=self.cmd_START_UP_help)
         self.timer = None
+        self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._shutdown)
 
     # ------------------------------------------------------------- the Box
@@ -175,6 +187,24 @@ class InsertMotion:
                                                      self.reactor.NOW)
         else:
             self.reactor.update_timer(self.timer, self.reactor.NOW)
+
+    def _ready(self):
+        # vo-actor: Klipper start, once, through _VO_BOX_START_UP; saves
+        # slot_sync slot-1 when no slot is loaded, and reads tags only between
+        # prints with the hub clear and no Box flow.
+        self.reactor.register_timer(
+            self._start_up, self.reactor.monotonic() + START_UP)
+
+    def _start_up(self, eventtime):
+        if self._slots() and not self.printer.is_shutdown():
+            try:
+                self.gcode.run_script("_VO_BOX_START_UP")
+            except self.printer.command_error as e:
+                logging.info("vo_box_motion: the Box's start-up stopped: %s",
+                             e)
+            except Exception:
+                logging.exception("vo_box_motion: the Box's start-up failed")
+        return self.reactor.NEVER
 
     def _shutdown(self):
         self.idle_inserts.clear()
@@ -460,10 +490,20 @@ class InsertMotion:
     def cmd_READ_RFID(self, gcmd):
         self.read_tag(self._slot_param(gcmd, "SLOT"))
 
-    cmd_INIT_RFID_READ_help = ("Read the spool tag of each QIDI Box slot with "
-                               "filament, as at Klipper start")
+    cmd_INIT_RFID_READ_help = ("Does nothing; Valve Oil reads the spool tags "
+                               "itself at Klipper start")
 
     def cmd_INIT_RFID_READ(self, gcmd):
+        pass
+
+    cmd_START_UP_help = ("Check the saved QIDI Box state, then read the spool "
+                         "tag of each slot with filament, as at Klipper start")
+
+    def cmd_START_UP(self, gcmd):
+        self.check_saved_slot()
+        self.read_start_up_tags(gcmd)
+
+    def read_start_up_tags(self, gcmd):
         rfid = self._rfid()
         if rfid is not None and rfid.start_up_read_skipped():
             logging.info("vo_box_motion: a Valve Oil install is running; the "
@@ -522,10 +562,18 @@ class InsertMotion:
         gcmd.respond_info("The start-up Box tag read finished after %.0f s."
                           % (self.reactor.monotonic() - start,))
 
-    cmd_INIT_BOX_STATE_help = "Check the saved QIDI Box state at Klipper start"
+    cmd_INIT_BOX_STATE_help = ("Does nothing; Valve Oil checks the saved Box "
+                               "state itself at Klipper start")
 
     def cmd_INIT_BOX_STATE(self, gcmd):
+        pass
+
+    def check_saved_slot(self):
+        """Save slot_sync slot-1 unless a Box slot is loaded through the hub to
+        the toolhead. A Box flow under way saves it itself."""
         engine = self.engine
+        if not self._slots() or engine.flow is not None:
+            return
         variables = self._variables()
         synced = variables.get("slot_sync", "slot-1")
         if synced == "slot-1":

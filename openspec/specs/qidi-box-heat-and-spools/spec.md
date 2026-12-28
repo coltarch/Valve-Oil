@@ -521,11 +521,11 @@ On a USB Box running the Valve Oil Box firmware, Valve Oil configuration SHALL a
 - **THEN** RFID reads behave exactly as stock
 
 ### Requirement: Startup tag read during an install
-While an install runs on the current boot, Valve Oil's configuration SHALL leave out `INIT_RFID_READ` with a console line saying so, and the read SHALL run again from the next Klipper start after the install ends or the printer reboots. With a Box configured, the console SHALL say when the startup read starts and how long it took, and an install waiting for Klipper to be ready and idle SHALL say when it is waiting for that read.
+While an install runs on the current boot, Valve Oil's configuration SHALL leave out the start-up tag read with a console line saying so, and the read SHALL run again from the next Klipper start after the install ends or the printer reboots. With a Box configured, the console SHALL say when the startup read starts and how long it took, and an install waiting for Klipper to be ready and idle SHALL say when it is waiting for that read.
 
 #### Scenario: Klipper restarts during an install
-- **WHEN** an install restarts Klipper and the vendor startup macro runs `INIT_RFID_READ`
-- **THEN** the vendor read does not run, and the console says it is skipped until the next Klipper start
+- **WHEN** an install restarts Klipper with a Box connected
+- **THEN** the start-up tag read does not run, and the console says it is skipped until the next Klipper start
 
 #### Scenario: Install interrupted by a reboot
 - **WHEN** an install ends without finishing and the printer reboots
@@ -807,9 +807,29 @@ While Moonraker has its Spoolman component, Valve Oil UI and the VO screen SHALL
 - **WHEN** a search or material filter hides every available spool in either UI
 - **THEN** the operator can clear both filters without changing the slot's assignment
 
-#### Scenario: RFID settings apply to all slots
-- **WHEN** an operator opens RFID settings from a slot on the VO screen
+#### Scenario: Spool settings apply to all slots
+- **WHEN** an operator opens Spool settings from a slot on the VO screen
 - **THEN** the screen identifies the settings as shared by all slots and returning keeps the slot and filters
+
+### Requirement: Slots shown as spool locations
+Valve Oil SHALL offer, off by default and in both UIs, to set the location of each QIDI Box slot's spool and the external spool's spool in Spoolman to the printer's name and the slot. The name SHALL be the operator's name for the printer, or its host name when none is set. With the choice off, Valve Oil SHALL change no spool's location.
+
+#### Scenario: A spool enters and leaves a slot
+- **WHEN** a slot is given a spool, by hand or from its tag, and later loses it, or the choice is turned off
+- **THEN** the spool's location in Spoolman is that printer and slot while the slot has it, following it to another slot, and is what it was before afterwards
+- **AND** a filament change between slots changes no location
+
+#### Scenario: A location changed by hand
+- **WHEN** someone changes the location of a slot's spool in Spoolman
+- **THEN** that location stays, also after the spool leaves the slot
+
+#### Scenario: A spool came from another printer's slot
+- **WHEN** a spool given to a slot still has another printer's slot as its location
+- **THEN** it has no location once it leaves the slot, rather than a slot it's no longer in
+
+#### Scenario: Spoolman can't be reached
+- **WHEN** slots' spools change while Spoolman, Moonraker, or Klipper is disconnected or restarting, including during a print or pause, or Spoolman refuses one spool's change
+- **THEN** the print and the slots' spools are unaffected, and the locations catch up once they are connected again, without losing what a spool's location was before
 
 ### Requirement: Setting the filament left on a Spoolman spool
 Valve Oil UI's Spool selection and the VO screen's spool page SHALL each let an operator set how much filament is left on the spool the slot or the active spool has, in whole grams between none and the spool's initial weight, and Spoolman SHALL record it. A spool whose initial weight Spoolman doesn't know SHALL offer no way to set it.

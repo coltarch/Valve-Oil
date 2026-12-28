@@ -133,6 +133,7 @@ The **Updates** screen has everything the **Valve Oil** section of Fluidd's Sett
 
 - **Check now** checks for updates straight away and installs nothing, whether or not automatic updates are on. See [Automatic updates](install.md#automatic-updates).
 - **Check for updates** sets how often the printer asks GitHub for a new release, every 6 hours unless you change it.
+- If you changed Valve Oil's files on purpose, close the warning **Valve Oil needs to be installed again.** with its **X**. **Updates** still says it, and the warning comes back after an update if the files are changed again. With automatic updates on, closing it doesn't stop Valve Oil from being installed again.
 - A waiting release lists what changed in each release since the one installed, with a link to each change on GitHub.
 
 - While an update runs, a banner on every screen says not to turn the printer off. The page reconnects by itself when the printer's services come back.
