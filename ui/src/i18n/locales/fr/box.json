@@ -304,7 +304,6 @@
       "imported_other": "{{count}} de vos filaments ajoutés.",
       "edited_one": "{{count}} modification faite sur un filament listé conservée.",
       "edited_other": "{{count}} modifications faites sur des filaments listés conservées.",
-      "nothing": "Valve Oil n’a trouvé aucun filament à vous dans les fichiers de filaments QIDI.",
       "clashes": "Gardés comme les vôtres à côté d’un filament Valve Oil de même nom ou de même ID :",
       "skipped": "Non importés :",
       "returned": "Revenus comme filaments Valve Oil après leur perte dans les fichiers QIDI :",

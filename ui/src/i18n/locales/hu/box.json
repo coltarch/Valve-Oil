@@ -304,7 +304,6 @@
       "imported_other": "{{count}} saját szál hozzáadva.",
       "edited_one": "{{count}} egyedi módosítás megmaradt.",
       "edited_other": "{{count}} egyedi módosítás megmaradt.",
-      "nothing": "A Valve Oil nem talált saját szálat a QIDI fájljaiban.",
       "clashes": "Azonos nevű vagy azonosítójú Valve Oil-szál mellett sajátként megőrizve:",
       "skipped": "Kihagyva",
       "returned": "A QIDI fájljaiból hiányzó, a Valve Oil által visszaállított szálak:",
