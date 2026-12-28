@@ -187,7 +187,6 @@
     "jog_out": "送出",
     "jog_in_title": "送入 {{mm}} mm",
     "jog_out_title": "送出 {{mm}} mm",
-    "printing_hint": "打印期间无法加载和卸载。",
     "database_invalid": "无法读取耗材库。请重启打印机；如果此消息仍然出现，请重新安装 Valve Oil。",
     "reading": "正在读取 RFID…",
     "from_tag": "从料盘的标签设置",

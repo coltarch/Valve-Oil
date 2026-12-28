@@ -187,7 +187,6 @@
     "jog_out": "Out",
     "jog_in_title": "In {{mm}} mm",
     "jog_out_title": "Out {{mm}} mm",
-    "printing_hint": "Loading and unloading are unavailable while printing.",
     "database_invalid": "The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.",
     "reading": "Reading RFID…",
     "from_tag": "Set from the spool’s tag",
