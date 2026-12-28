@@ -106,7 +106,7 @@ pub fn loaded(s: &State) -> Option<Loaded> {
     })
 }
 
-fn supported(s: &State) -> bool {
+pub fn supported(s: &State) -> bool {
     s.printer.get(OBJECT, "supported").as_bool() == Some(true)
 }
 
@@ -472,10 +472,7 @@ fn draw_running(ui: &mut Ui<Action>, s: &State, view: &MeasureView, r: Rect) {
     let button = head.split_right((label.width(ui) + 40.0).max(140.0), 0.0).1;
     widgets::button(ui, button, ButtonKind::Danger, label, action(Act::Stop), !view.stopping);
     let kind = Kind::of(s.printer.text(OBJECT, "kind"));
-    let doing = match kind {
-        Some(kind) => format!("{} · {}", ui.tr(kind.title()), ui.tr(stage(s))),
-        None => ui.tr(stage(s)).to_string(),
-    };
+    let doing = doing(ui, s);
     let w = button.x - head.x - 16.0;
     let style = TextStyle::new(18.0, BOLD);
     // The nozzle's temperature now, and what it's heating to.
@@ -489,10 +486,58 @@ fn draw_running(ui: &mut Ui<Action>, s: &State, view: &MeasureView, r: Rect) {
         temp_w = wide + 14.0;
     }
     widgets::text_fit(ui, head.x, head.y + 2.0, lh(18.0), &doing, style, accent_ink, w - temp_w);
-    let progress = s.printer.num(OBJECT, "progress").unwrap_or(0.0).clamp(0.0, 1.0);
-    widgets::bar(ui, Rect::new(head.x, head.bottom() - 14.0, w, 10.0), progress as f32);
+    widgets::bar(ui, Rect::new(head.x, head.bottom() - 14.0, w, 10.0), progress(s));
     let forces = measured::forces(s.printer.get(OBJECT, "steps"));
     charts::force(ui, chart, &forces, None, kind == Some(Kind::Flow));
+}
+
+/// The measurement and how far it is, "Pressure advance · Priming".
+fn doing(ui: &Ui<Action>, s: &State) -> String {
+    match Kind::of(s.printer.text(OBJECT, "kind")) {
+        Some(kind) => format!("{} · {}", ui.tr(kind.title()), ui.tr(stage(s))),
+        None => ui.tr(stage(s)).to_string(),
+    }
+}
+
+fn progress(s: &State) -> f32 {
+    s.printer.num(OBJECT, "progress").unwrap_or(0.0).clamp(0.0, 1.0) as f32
+}
+
+/// A print's own measurement of a filament it loads for the first time (`vo_measure_new_filaments`), in place of
+/// Printing's tiles, with Skip. VO UI's Home shows the same.
+pub fn during_print(ui: &mut Ui<Action>, r: Rect, s: &State, skipping: bool) {
+    let (inset, ink, ink_2) = (ui.theme.inset, ui.theme.ink, ui.theme.ink_2);
+    ui.push(Step::Box { r, radius: 10.0, fill: inset, ring: None });
+    let label = Label::new(ui.tr("Skip"), 16.0).icon(Icon::SkipForward, 18.0);
+    let inner = r.inset(12.0);
+    let button = inner.split_right((label.width(ui) + 32.0).max(120.0), 0.0).1;
+    widgets::button(ui, button, ButtonKind::Plain, label, action(Act::Stop), !skipping);
+    let w = button.x - inner.x - 14.0;
+    let name = s.printer.get(OBJECT, "filament")["name"].as_str().unwrap_or("").to_string();
+    let title = ui.tr("Measuring {name}").replace("{name}", &name);
+    let y = inner.y - 5.0;
+    widgets::text_fit(ui, inner.x, y, lh(15.0), &title, TextStyle::new(15.0, BOLD), ink, w);
+    let doing = doing(ui, s);
+    widgets::text_fit(ui, inner.x, y + lh(15.0), lh(13.0), &doing, TextStyle::new(13.0, 400), ink_2, w);
+    track(ui, Rect::new(inner.x, inner.bottom() - 6.0, w, 8.0), s);
+}
+
+/// How far the measurement is, on an inset card.
+fn track(ui: &mut Ui<Action>, r: Rect, s: &State) {
+    let (line, accent) = (ui.theme.line_strong, ui.theme.accent);
+    ui.push(Step::Box { r, radius: r.h / 2.0, fill: line, ring: None });
+    let w = (r.w * progress(s)).round();
+    if w > 0.0 {
+        ui.push(Step::Box { r: Rect::new(r.x, r.y, w, r.h), radius: r.h / 2.0, fill: accent, ring: None });
+    }
+}
+
+/// The same at print start, where the stage list names the filament: how far it is over Skip.
+pub fn during_start(ui: &mut Ui<Action>, r: Rect, s: &State, skipping: bool) {
+    let label = Label::new(ui.tr("Skip"), 16.0).icon(Icon::SkipForward, 18.0);
+    widgets::bar(ui, Rect::new(r.x, r.y, r.w, 8.0), progress(s));
+    let button = r.split_bottom(52.0, 0.0).1;
+    widgets::button(ui, button, ButtonKind::Plain, label, action(Act::Stop), !skipping);
 }
 
 /// Calibration's way in, beside Bed screws at the foot of its page.
