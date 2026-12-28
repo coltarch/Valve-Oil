@@ -13,6 +13,7 @@
       "home_z": "Z nullázása",
       "mesh": "Asztaltérkép",
       "measure_z": "Z-eltolás mérése",
+      "measure_filament": "Filament mérése",
       "prime": "Fűtés és kezdőcsík"
     },
     "stage_temp": "{{temp}}°",
@@ -38,6 +39,8 @@
     "printing": "Nyomtatás",
     "slicer": "Szeletelő",
     "print_again": "Újranyomtatás",
+    "measuring_filament": "Mérés: {{name}}",
+    "measuring_skip": "Kihagyás",
     "measured_pa": "Mért PA"
   },
   "runout": {

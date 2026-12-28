@@ -13,6 +13,7 @@
       "home_z": "Парковка Z",
       "mesh": "Сетка стола",
       "measure_z": "Измерение смещения Z",
+      "measure_filament": "Измерение филамента",
       "prime": "Нагрев и стартовая линия"
     },
     "stage_temp": "{{temp}}°",
@@ -38,6 +39,8 @@
     "printing": "Печать",
     "slicer": "Слайсер",
     "print_again": "Напечатать снова",
+    "measuring_filament": "Измерение: {{name}}",
+    "measuring_skip": "Пропустить",
     "measured_pa": "Измеренный PA"
   },
   "runout": {

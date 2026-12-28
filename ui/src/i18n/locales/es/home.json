@@ -13,6 +13,7 @@
       "home_z": "Haciendo home en Z",
       "mesh": "Malla de la cama",
       "measure_z": "Midiendo el offset Z",
+      "measure_filament": "Midiendo el filamento",
       "prime": "Calentando y línea de cebado"
     },
     "stage_temp": "{{temp}}°",
@@ -38,6 +39,8 @@
     "printing": "Impresión",
     "slicer": "Slicer",
     "print_again": "Imprimir de nuevo",
+    "measuring_filament": "Midiendo {{name}}",
+    "measuring_skip": "Omitir",
     "measured_pa": "PA medido"
   },
   "runout": {

@@ -1,10 +1,10 @@
 //! The print start (mockup `print-start`, approved 2026-12-06): the print card with the start's stages beside the
 //! slicer's faded picture, done ones ticked and the current one marked with its detail, Tune and Cancel, and the
-//! heaters' column as Printing has it.
+//! heaters' column as Printing has it. While it measures a new filament, Skip is under the picture.
 
 use super::super::frame::CONTENT;
-use super::super::printing;
-use super::Action;
+use super::super::{filament_measure, printing};
+use super::{Action, PrintView};
 use crate::data::job::Job;
 use crate::data::start_stages::{Stage, StageState};
 use crate::data::state::State;
@@ -38,7 +38,7 @@ pub fn forget() {
     GRAY.with(|g| g.borrow_mut().take());
 }
 
-pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, stages: &[Stage]) {
+pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PrintView, job: &Job, stages: &[Stage]) {
     let (card, column) = CONTENT.split_right(COLUMN, GAP);
     widgets::card(ui, card);
     let inner = card.inset(16.0);
@@ -65,6 +65,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, stages: &[Stage]) {
         });
         let (x, y) = (pic.x.round() as i32, pic.y.round() as i32);
         ui.push(Step::Image { image: gray, x, y, clip: pic, radii: [12.0; 4], opacity: 1.0 });
+    }
+
+    if filament_measure::running(s) {
+        let room = Rect::new(pic.x, pic.bottom() + GAP, pic.w, buttons.y - GAP - pic.bottom() - GAP);
+        filament_measure::during_start(ui, room, s, view.skipping);
     }
 
     let list = Rect::new(pic.right() + 16.0, top, inner.right() - pic.right() - 16.0, buttons.y - GAP - top);
