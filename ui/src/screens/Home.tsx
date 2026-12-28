@@ -5,6 +5,7 @@ import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
 import { TuneDialog } from '../components/printing/TunePanel'
 import { NextPrint, NextRow, PlateQuestion, QueueError, VideoWait, usePlateNotNow } from '../components/queue/NextPrint'
+import { OtherPrints, TakeFailed, TakeProgress } from '../components/queue/OtherPrints'
 import { PrintMoreButton } from '../components/queue/PrintMore'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
 import { PauseAtLayerButton } from '../components/printing/PauseAtLayer'
@@ -19,6 +20,8 @@ import { client, useKlippyReady, usePrinter } from '../state/printer'
 import { betweenPrints, isActive, jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, usePrintSchedule, useResuming, useRunout, useScheduleNotice, useStartSpoolChoice, useStartStages } from '../state/job'
 import { PRINT_SCHEDULE_CANCEL, PRINT_SCHEDULE_DISMISS, type PrintSchedule, type ScheduleNotice } from '../state/print-schedule'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
+import type { OtherQueue } from '../state/other-queues'
+import { useOtherQueues, useTake } from '../state/peers'
 import { usePrintQueue, type PrintQueue } from '../state/print-queue'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { useBusy } from '../lib/browser'
@@ -68,7 +71,8 @@ export function HomeScreen() {
 
 /**
  * Home's print card. A running print comes first, then a dry, then the offer to resume an interrupted print. With
- * prints queued, the question about the build plate follows, and with none the last print shows as it ended.
+ * prints queued, the question about the build plate follows, and with none the last print shows as it ended, with what
+ * waits on other printers. One of those on its way here takes the card until it starts.
  */
 export function PrintCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null | undefined }) {
   const queue = usePrintQueue()
@@ -78,7 +82,10 @@ export function PrintCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
   const showJob = hasJob && state !== 'standby' && !drying
   // Until it's known whether an interrupted print can be resumed, nothing is asked that would come after its resume.
   const asked = queue && !drying && offer === null && betweenPrints(state) && (showJob || jobs != null) ? queue : null
+  const others = useOtherQueues(!!asked && !asked.entries.length)
+  const take = useTake()
   if (asked?.waiting) return <VideoWait queue={asked} file={asked.waiting.file} />
+  if (take && take.stage !== 'failed' && betweenPrints(state)) return <TakeProgress />
   if (asked?.entries.length && !notNow)
     return (
       <PlateQuestion queue={asked} ended={showJob && <EndedPrint />} onNotNow={putOff}>
@@ -86,7 +93,7 @@ export function PrintCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
         <DropZone className="py-3!" />
       </PlateQuestion>
     )
-  return showJob ? <JobCard queue={queue} /> : <ReadyCard jobs={jobs} offer={offer ?? null} queue={asked} />
+  return showJob ? <JobCard queue={queue} others={others} /> : <ReadyCard jobs={jobs} offer={offer ?? null} queue={asked} others={others} />
 }
 
 /** The print that just ended, in a line above the question. Not now shows the rest of it. */
@@ -117,7 +124,9 @@ async function confirmCancel() {
   if (await confirm({ title: t('home.job.cancel_confirm_title'), body: t('home.job.cancel_confirm_body'), confirm: t('home.job.cancel_confirm'), dismiss: t('home.job.keep_printing'), danger: true })) cancelPrint()
 }
 
-export function JobCard({ queue = null }: { queue?: PrintQueue | null }) {
+const NO_QUEUES: OtherQueue[] = []
+
+export function JobCard({ queue = null, others = NO_QUEUES }: { queue?: PrintQueue | null; others?: OtherQueue[] }) {
   const job = useJob()
   // The file in the gcodes root, also for a print QIDI's power-loss resume restarted from its copy outside it.
   const file = useGcodesFile(job.filename)
@@ -170,6 +179,7 @@ export function JobCard({ queue = null }: { queue?: PrintQueue | null }) {
 
   return (
     <section className="card grid content-start gap-3.5 @container">
+      <TakeFailed />
       <div className="flex gap-3.5">
         <div className="relative grid h-[104px] w-[104px] flex-none place-items-center @max-[300px]:h-18 @max-[300px]:w-18 overflow-hidden rounded-xl well">
           {thumb ? (
@@ -308,6 +318,7 @@ export function JobCard({ queue = null }: { queue?: PrintQueue | null }) {
               <NextPrint queue={queue} />
             </div>
           )}
+          <OtherPrints queues={others} />
         </>
       )}
       <Scheduled className="border-t border-line pt-3" />
@@ -321,7 +332,7 @@ export function JobCard({ queue = null }: { queue?: PrintQueue | null }) {
 const BESIDE = 'flex flex-wrap items-center gap-2 [&>.btn]:flex-[1_0_auto]'
 const BESIDE_TEXT = 'min-w-0 flex-[999_1_160px]'
 
-export function ReadyCard({ jobs, offer, queue = null }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null; queue?: PrintQueue | null }) {
+export function ReadyCard({ jobs, offer, queue = null, others = NO_QUEUES }: { jobs: HistoryJob[] | null; offer: PowerLossOffer | null; queue?: PrintQueue | null; others?: OtherQueue[] }) {
   const last = jobs?.[0]
   const autoCancelled = useAutoCancelled(last)
   // While filament dries on the bed, the dry stands in for the last print and the interrupted one, which can't start.
@@ -332,6 +343,7 @@ export function ReadyCard({ jobs, offer, queue = null }: { jobs: HistoryJob[] | 
   const scheduled = schedule || notice
   return (
     <section className="card grid grid-cols-1 content-start gap-3">
+      <TakeFailed />
       {queue && <QueueError queue={queue} />}
       {!!queue?.entries.length && (
         <div className="border-b border-line pb-3">
@@ -376,6 +388,7 @@ export function ReadyCard({ jobs, offer, queue = null }: { jobs: HistoryJob[] | 
         )}
       </div>}
       <Scheduled />
+      <OtherPrints queues={others} />
       <DropZone className="py-3!" />
     </section>
   )

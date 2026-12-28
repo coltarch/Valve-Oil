@@ -83,5 +83,27 @@
     "use": "Utiliser comme relais",
     "put_in": "Mettez une bobine de {{type}} dans un emplacement vide et elle apparaîtra ici."
   },
-  "schedule_joins": "Une autre impression a démarré avant, donc celle-ci entre dans la file le {{time}}."
+  "schedule_joins": "Une autre impression a démarré avant, donc celle-ci entre dans la file le {{time}}.",
+  "other": {
+    "print_here": "Imprimer ici",
+    "waiting": "En attente sur {{name}}",
+    "going": "Va vers {{name}}",
+    "take_back": "Reprendre",
+    "from": "De {{name}}",
+    "clear_print": "Plateau vide, imprimer ici",
+    "asking": "Demande à {{name}}",
+    "copying": "Copie depuis {{name}}",
+    "starting": "Lancement de l’impression",
+    "failed": "{{file}} n’a pas été imprimé",
+    "reason": {
+      "taken": "Elle a déjà été prise, lancée ou retirée sur {{name}}.",
+      "taken_back": "Elle a été reprise sur {{name}}.",
+      "away": "{{name}} ne répond plus.",
+      "changed": "Le fichier sur {{name}} a changé après sa mise en file.",
+      "full": "Cette imprimante n’a pas assez d’espace libre pour le fichier.",
+      "busy": "Une autre impression a démarré ici avant.",
+      "stopped": "Elle a été arrêtée avant le début de l’impression.",
+      "refused": "Klipper ne l’a pas lancée."
+    }
+  }
 }

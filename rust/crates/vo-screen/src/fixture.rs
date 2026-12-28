@@ -65,7 +65,8 @@
 //!
 //! The pairing service's state goes in `peers`, as it answers `state`, `false` or nothing for one that's stopped, and
 //! `view.peers` opens Settings → Network's Paired printers page (see `screens::peers::from_fixture`), with the items that
-//! look the same in `peer_questions`, by kind, as the service answers `questions`.
+//! look the same in `peer_questions`, by kind, as the service answers `questions`. What's queued on the paired printers is
+//! `peer_queues`, as it answers `queue`, and `view.setup` with `other`, a printer's ID, has the print options for its print.
 //!
 //! Thumbnail paths are relative to the file; an `.svg` thumbnail is drawn as a PNG one would be. The screensavers'
 //! data goes in `saver` (see [`load_saver`]), and Settings' screensaver page opens with `view.picker`.
@@ -232,7 +233,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         Some("bed_screws_check") => Some(Dialog::BedScrews(crate::screens::bed_screws::Ask::Check)),
         _ => None,
     };
-    let (files, setup) = files_fixture(&mut s, v, dir);
+    let (files, mut setup) = files_fixture(&mut s, v, dir);
     let qbox = crate::screens::qbox::view_from_json(&v["view"]["box"], &s);
     let control = crate::screens::control::from_fixture(&v["view"]["control"]);
     s.system = crate::data::system::System::from_fixture(v);
@@ -256,6 +257,8 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         let tone = if v["view"]["toast"]["tone"] == "error" { Tone::Error } else { Tone::Ok };
         Toast::new(text, tone, Instant::now())
     });
+    // `peer_queues`: what the pairing service answers for the paired printers' queues, with the pictures in `thumbnails`.
+    s.others.queues = crate::data::other_queues::parse(&v["peer_queues"]);
     let mut print = print_view(&v["view"]["print"]);
     print.plate = crate::screens::plate::from_fixture(&v["view"]["plate"], &s);
     for (file, size) in crate::screens::plate::pictures(&s) {
@@ -267,6 +270,32 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
     let preheat = crate::screens::preheat::from_fixture(&v["view"]["preheat"], &s);
     let dry = crate::screens::dry::from_fixture(&v["view"]["dry"], &s);
     let mut s = s;
+    // `view.setup.other`: the ID of the paired printer whose print, by the setup's file name, the options are for.
+    if let (Some(id), Some(setup)) = (v["view"]["setup"]["other"].as_str(), setup.as_mut()) {
+        let queue = s.others.queues.iter().find(|q| q.printer == id);
+        let print = queue.and_then(|q| q.prints.iter().find(|p| p.file == setup.filename)).cloned();
+        let name = s.peers.as_ref().and_then(|p| p.name_of(id)).unwrap_or("").to_string();
+        if let Some(print) = print {
+            if !v["view"]["setup"]["mapping"].is_object() {
+                setup.mapping = print.match_slots(&crate::data::qbox::derive(&s.printer).slots);
+            }
+            let from = crate::data::other_queues::From { printer: id.to_string(), name, print };
+            setup.other = Some(std::rc::Rc::new(from));
+        }
+    }
+    for q in &s.others.queues {
+        for print in q.prints.iter().filter(|print| print.picture) {
+            let Some(path) = v["thumbnails"][&print.file].as_str().map(|p| dir.join(p)) else { continue };
+            for size in
+                [crate::screens::files::LIST_THUMB, crate::screens::other_queues::HOME_PICTURE, print_setup::THUMB]
+            {
+                if let Some(image) = crate::data::files::decode_thumb(&path, size) {
+                    let key = (q.printer.clone(), print.id.clone(), size);
+                    s.others.pictures.insert(key, std::rc::Rc::new(image));
+                }
+            }
+        }
+    }
     if settings.picker || (tab == Tab::Settings && settings.pane == crate::screens::settings::Pane::Screen) {
         let r = crate::ui::frame::Renderer::new();
         let look = crate::screens::Look::new(&s.identity);
@@ -282,6 +311,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
         },
     };
     let blank_tag = Default::default();
+    let history = crate::screens::history::from_fixture(&mut s, v);
     (
         s,
         View {
@@ -290,6 +320,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
             files,
             setup,
             queue: crate::screens::queue::from_fixture(&v["view"]["queue"]),
+            history,
             print,
             qbox,
             control,
@@ -313,6 +344,7 @@ pub fn from_value(v: &Value, dir: &Path) -> (State, View) {
 /// {"0": 1}, mesh, polar_cooler, later, queue, choosing_mesh, starting, error, scroll}`; without a mapping the slots are matched as the print setup matches them.
 /// `later` is `{"day": 1, "hour": 9, "minute": 30}`, `day` counted from `now`'s. The queue is `status.vo_print_queue`,
 /// its tab `view.files.tab` `queue`, and a queued print's page `view.queue` (see `screens::queue::from_fixture`).
+/// The past prints' tab is `view.files.tab` `history` (see `screens::history::from_fixture`).
 fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Setup>) {
     use crate::data::files::{self, Sort};
     let f = &v["files"];
@@ -345,6 +377,7 @@ fn files_fixture(s: &mut State, v: &Value, dir: &Path) -> (FilesView, Option<Set
         tab: match fv["tab"].as_str() {
             Some("folders") => crate::screens::files::FilesTab::Folders,
             Some("queue") => crate::screens::files::FilesTab::Queue,
+            Some("history") => crate::screens::files::FilesTab::History,
             Some("usb") => crate::screens::files::FilesTab::Usb,
             Some("share") => crate::screens::files::FilesTab::Share,
             _ => crate::screens::files::FilesTab::Files,

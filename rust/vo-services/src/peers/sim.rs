@@ -20,8 +20,12 @@ use super::group::{Book, Entry};
 use super::link;
 use super::owner::Owner;
 use super::seal::{self, hex, Id, Secret, Signer, Use};
-use super::web::{Error, Net, Web};
+use super::web::{Body, Error, Net, Web};
 use super::{Kind, Service};
+
+#[path = "sim_queue.rs"]
+mod queue;
+use queue::Klipper;
 
 /// The most seconds until all have a change made anywhere, and until all know who is there.
 const REACHES: u64 = 60;
@@ -34,6 +38,8 @@ struct Wires {
     at: Mutex<BTreeMap<Ipv4Addr, (Weak<Service>, u8)>>,
     /// One in so many requests or answers is lost. 0 for none.
     loses: Mutex<u32>,
+    /// A printer loses its power at one of its requests or its Klipper's: which one, and whether after it was done.
+    fuse: Mutex<Option<(Ipv4Addr, u32, bool)>>,
     /// The requests each address sent.
     sent: Mutex<BTreeMap<Ipv4Addr, u32>>,
 }
@@ -70,11 +76,58 @@ impl Net for Plug {
         if lost() {
             return Err(away());
         }
-        let answer = service.asked(path, body, self.address);
+        let answer = self.wires.burning(self.address, || {
+            let asked = || service.asked(path, body, self.address);
+            // The other printer may be the one that goes off.
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(asked)).unwrap_or_else(|_| {
+                self.wires.at.lock().unwrap().remove(&to);
+                Err(away())
+            })
+        });
         match lost() {
             true => Err(away()),
             false => answer,
         }
+    }
+
+    fn stream(&self, to: Ipv4Addr, path: &str, body: &[u8]) -> Result<Body, Error> {
+        let mut answer = self.post(to, path, body)?;
+        // The connection may end anywhere in it.
+        let loses = *self.wires.loses.lock().unwrap();
+        let mut rng = self.wires.rng.lock().unwrap();
+        if loses > 0 && rng.random_range(0..loses) == 0 {
+            let length = rng.random_range(0..answer.len());
+            answer.truncate(length);
+        }
+        Ok(Body(Box::new(std::io::Cursor::new(answer))))
+    }
+}
+
+impl Wires {
+    /// Do something a printer does, unless its power goes off before or after it.
+    fn burning<T>(&self, address: Ipv4Addr, act: impl FnOnce() -> T) -> T {
+        let ends = {
+            let mut fuse = self.fuse.lock().unwrap();
+            match &mut *fuse {
+                Some((at, left, after)) if *at == address => {
+                    let ends = (*left == 0).then_some(*after);
+                    *left = left.saturating_sub(1);
+                    if ends.is_some() {
+                        *fuse = None;
+                    }
+                    ends
+                }
+                _ => None,
+            }
+        };
+        if ends == Some(false) {
+            std::panic::resume_unwind(Box::new("off"));
+        }
+        let done = act();
+        if ends == Some(true) {
+            std::panic::resume_unwind(Box::new("off"));
+        }
+        done
     }
 }
 
@@ -84,6 +137,7 @@ struct Printer {
     address: Ipv4Addr,
     folder: PathBuf,
     owner: Arc<Numbers>,
+    klipper: Arc<Klipper>,
     service: Option<Arc<Service>>,
 }
 
@@ -113,6 +167,7 @@ impl World {
                 address: Ipv4Addr::new(192, 168, 1, 10 + number as u8),
                 folder: folder(&format!("sim-{name}-{size}-{seed}-{number}")),
                 owner: Arc::default(),
+                klipper: Arc::default(),
                 service: None,
             })
             .collect();
@@ -123,6 +178,7 @@ impl World {
                 rng: Mutex::new(rng),
                 at: Mutex::default(),
                 loses: Mutex::new(50),
+                fuse: Mutex::default(),
                 sent: Mutex::default(),
             }),
             printers,
@@ -176,10 +232,19 @@ impl World {
                 printer.folder.join("read.json"),
                 BTreeMap::from([(Kind::Filaments, owner)]),
             ),
+            Box::new(queue::Plugged {
+                klipper: Arc::clone(&printer.klipper),
+                wires: Arc::clone(&self.wires),
+                address: printer.address,
+                folder: printer.folder.clone(),
+            }),
+            super::queue::Takes::open(printer.folder.join("takes.json")),
         );
+        service.own.set_model("max4");
         let at = (Arc::downgrade(&service), 0);
         self.wires.at.lock().unwrap().insert(printer.address, at);
         service.group_changed();
+        service.resume_take();
         printer.service = Some(service);
     }
 
@@ -479,6 +544,7 @@ fn a_stranger_gets_nothing_and_changes_nothing() {
         address: Ipv4Addr::new(192, 168, 1, 99),
         folder: folder("sim-stranger"),
         owner: Arc::default(),
+        klipper: Arc::default(),
         service: None,
     });
     world.pair(5, 0..5);

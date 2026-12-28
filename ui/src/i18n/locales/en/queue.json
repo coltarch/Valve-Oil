@@ -83,5 +83,27 @@
     "use": "Use as backup",
     "put_in": "Put a {{type}} spool in an empty slot and it shows here."
   },
-  "schedule_joins": "Another print started first, so it joins the queue {{time}}."
+  "schedule_joins": "Another print started first, so it joins the queue {{time}}.",
+  "other": {
+    "print_here": "Print here",
+    "waiting": "Waiting on {{name}}",
+    "going": "Going to {{name}}",
+    "take_back": "Take back",
+    "from": "From {{name}}",
+    "clear_print": "Plate is clear, print here",
+    "asking": "Asking {{name}}",
+    "copying": "Copying from {{name}}",
+    "starting": "Starting the print",
+    "failed": "{{file}} wasn't printed",
+    "reason": {
+      "taken": "It was already taken, started, or removed on {{name}}.",
+      "taken_back": "It was taken back on {{name}}.",
+      "away": "{{name}} stopped answering.",
+      "changed": "The file on {{name}} changed after it was queued.",
+      "full": "This printer doesn't have enough free space for the file.",
+      "busy": "Another print started here first.",
+      "stopped": "It was stopped before the print started.",
+      "refused": "Klipper didn't start it."
+    }
+  }
 }

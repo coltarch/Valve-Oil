@@ -184,6 +184,23 @@ pub fn when_text(epoch: f64, twelve: bool, language: Language) -> String {
     }
 }
 
+/// When something happened, as VO UI's `fmtDate` gives it: the day and time, with the year unless it's this one.
+pub fn past_text(epoch: f64, now: f64, twelve: bool, language: Language) -> String {
+    let (year, month, date, hour, minute) = format::local_time(epoch);
+    if year == format::local_time(now).0 {
+        return when_text(epoch, twelve, language);
+    }
+    let m = month.clamp(1, 12) as usize - 1;
+    let time = format::hour_minute(hour, minute, twelve, language);
+    match language {
+        Language::English => format!("{} {date}, {year}, {time}", MONTHS_EN[m]),
+        Language::Russian => format!("{date} {} {year}, {time}", MONTHS_RU[m]),
+        Language::Hungarian => format!("{year}. {} {date}. {time}", MONTHS_HU[m]),
+        Language::Chinese | Language::Japanese => format!("{year}年{month}月{date}日 {time}"),
+        Language::French => format!("{date} {} {year} à {time}", MONTHS_FR[m]),
+    }
+}
+
 /// The hour stepper's value: "3 PM" on a 12-hour clock, "15" on a 24-hour one.
 pub fn hour_text(hour: u32, twelve: bool, language: Language) -> String {
     if twelve {
@@ -266,6 +283,19 @@ pub fn didnt_start_text(n: &Notice, twelve: bool, language: Language) -> String 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_past_time_names_its_year_unless_its_this_one() {
+        let now = format::local_epoch(20_800, 12, 0);
+        let (year, ..) = format::local_time(now);
+        let before = format::local_epoch(20_800 - 400, 15, 5);
+        for language in [Language::English, Language::Russian, Language::Hungarian, Language::Chinese, Language::French]
+        {
+            assert_eq!(past_text(now, now, false, language), when_text(now, false, language));
+            let text = past_text(before, now, false, language);
+            assert!(text.contains(&(year - 1).to_string()) && text.contains("15:05"), "{text}");
+        }
+    }
 
     fn printer(status: serde_json::Value) -> Printer {
         let mut p = Printer::default();

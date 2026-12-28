@@ -3,7 +3,7 @@ import { CalendarClock, Clock, Layers, ListPlus, Play, Trash2 } from 'lucide-rea
 import { Dialog, HoldButton, Notice, Segmented, Toggle } from './ui'
 import { attempt, toast } from './toast'
 import { DrawnSlotSpool } from './spoolman/DrawnSlotSpool'
-import { QueueWarning } from './queue/parts'
+import { PrinterSwatch, QueueWarning } from './queue/parts'
 import { boxLeftOn, completeMeta, queueSlots } from './files/queue'
 import { client, runGcode, usePrinter } from '../state/printer'
 import { PRINT_CHOICE_CLEAR, polarCoolerOffered, printChoiceCommand, printChoiceDefaults, type PrintChoice } from '../state/print-choice'
@@ -12,6 +12,9 @@ import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourceSlots, sourcesOk, type PrintSources } from '../state/print-sources'
 import { MAX_COPIES, queueChoice, queueCommands, usePrintQueue, type PrintQueue, type QueuedPrint } from '../state/print-queue'
 import { shortText, useQueueNeeds, type DraftPrint } from '../state/print-queue-needs'
+import { matchOtherSlots, otherSlots, otherTools, type OtherPrint } from '../state/other-queues'
+import { otherPicture, takePrint } from '../state/peers'
+import type { PairedPrinter } from '../state/peers-model'
 import { PRINT_SCHEDULE_OBJECT, dateInputValue, defaultScheduleAt, printScheduleCommand, scheduleAt, scheduleAtOk, scheduleDateRange, timeInputValue } from '../state/print-schedule'
 import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxSlot, type QidiBoxTool } from '../qidi/qidi-box'
 import { boxMetadata } from '../state/file-tools'
@@ -38,10 +41,11 @@ function entrySources(entry: QueuedPrint, tools: QidiBoxTool[], slots: QidiBoxSl
  * File details and Start print. With a QIDI Box connected and on, each filament in the file is matched to a loaded slot
  * first, or the external spool prints every filament for this print. With the Box off, every filament prints from the
  * external spool. Later schedules the print, with the same choices, for a date and time up to 7 days ahead. Queue adds
- * it to the queue, which is all that's offered while a print runs. With `entry` it changes that queued print.
+ * it to the queue, which is all that's offered while a print runs. With `entry` it changes that queued print. With
+ * `other` it prints one queued on a paired printer here, whose file comes over once the plate is confirmed.
  */
-export function PrintDialog({ filename, entry, onClose }: { filename: string; entry?: QueuedPrint; onClose: () => void }) {
-  const [meta, setMeta] = useState<FileMeta | null>(null)
+export function PrintDialog({ filename, entry, other, onClose }: { filename: string; entry?: QueuedPrint; other?: { printer: PairedPrinter; print: OtherPrint }; onClose: () => void }) {
+  const [meta, setMeta] = useState<FileMeta | null>(other?.print.meta ?? null)
   const box = useBox()
   // Whether a print runs, and its file, rather than the whole job, whose numbers change with every status.
   const busy = useJobActive()
@@ -68,10 +72,10 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
   const queue = usePrintQueue()
   const canStart = printStart && !busy
   // Later is offered where Start is, on a printer with vo_print_schedule, and not while a print runs or is paused.
-  const scheduleOffered = usePrinter((s) => s.objects.includes(PRINT_SCHEDULE_OBJECT)) && canStart && !entry
+  const scheduleOffered = usePrinter((s) => s.objects.includes(PRINT_SCHEDULE_OBJECT)) && canStart && !entry && !other
   const [when, setWhen] = useState<When>('now')
   // The queue stays chosen once a print runs, so Add to queue doesn't turn into Start print as that print ends.
-  if (queue && !entry && !canStart && !starting && when !== 'queue') setWhen('queue')
+  if (queue && !entry && !other && !canStart && !starting && when !== 'queue') setWhen('queue')
   const [day, setDay] = useState('')
   const [time, setTime] = useState('')
   const later = scheduleOffered && when === 'later'
@@ -80,7 +84,7 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
   const listed = entry && queue?.entries.find((e) => e.id === entry.id)
   const [typedCopies, setTypedCopies] = useState<string | null>(null)
   const copiesText = typedCopies ?? String((listed ?? entry)?.copies ?? 1)
-  const copiesOffered = !!queue && !later
+  const copiesOffered = !!queue && !later && !other
   const typedOk = /^\d+$/.test(copiesText) && Number(copiesText) >= 1 && Number(copiesText) <= MAX_COPIES
   const copies = copiesOffered && typedOk ? Number(copiesText) : 1
   const copiesOk = !copiesOffered || typedOk
@@ -105,6 +109,7 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
   }
 
   useEffect(() => {
+    if (other) return
     let live = true
     fetchMeta(filename, true).then(async (m) => {
       if (!live) return
@@ -119,13 +124,14 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filename])
 
-  const fileTools = useMemo(() => (meta ? qidiBoxFileTools(boxMetadata(meta)) : null), [meta])
+  const otherPrint = other?.print
+  const fileTools = useMemo(() => (otherPrint ? otherTools(otherPrint) : meta ? qidiBoxFileTools(boxMetadata(meta)) : null), [meta, otherPrint])
   // Match once per file, and again only when a rescan finds other tools; the user's picks win after that.
   const toolsKey = fileTools && JSON.stringify(fileTools)
   const [matchedTools, setMatchedTools] = useState<string | null>(null)
   if (toolsKey !== matchedTools) {
     setMatchedTools(toolsKey)
-    if (fileTools && hasBox) setMapping(entry ? entrySources(entry, fileTools.tools, box.slots) : matchQidiBoxSlots(fileTools.tools, box.slots))
+    if (fileTools && hasBox) setMapping(otherPrint ? matchOtherSlots(otherPrint, box.slots) : entry ? entrySources(entry, fileTools.tools, box.slots) : matchQidiBoxSlots(fileTools.tools, box.slots))
   }
 
   const useBoxForPrint = queued ? boxLeftOn(variables, box.enabled) : box.enabled
@@ -159,6 +165,17 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
         }
         toast(t('app.print.started', { name: displayName(filename) }))
         location.hash = '#/home'
+        onClose()
+      }),
+    )
+
+  // The page it was opened from shows the copy's progress.
+  const printHere = ({ printer, print }: NonNullable<typeof other>) =>
+    whileStarting(() =>
+      attempt(async () => {
+        // Every tool needs a slot here, so without the Box that's the external spool.
+        const all = Object.fromEntries((fileTools?.tools ?? []).map(({ tool }) => [tool, QIDI_BOX_EXTERNAL_SLOT]))
+        await takePrint(printer.id, print, { slots: hasBox && useBoxForPrint ? Object.fromEntries(sourceSlots(sources)) : all, ...queueChoice(chosen, defaults), plate: queue?.plate ?? '' })
         onClose()
       }),
     )
@@ -201,8 +218,14 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
 
   const copiesRow = copiesOffered && <CopiesRow text={copiesText} ok={typedOk} rest={queued ? 0 : copies - 1} onChange={setTypedCopies} />
   // While this print starts it reads as running, and the dialog stays as it was until it closes.
-  const startOffered = !entry && (canStart || (starting && !queued))
-  const action = entry ? (
+  const startOffered = !entry && !other && (canStart || (starting && !queued))
+  const action = other ? (
+    (canStart || starting) && (
+      <button className="btn btn-primary max-sm:px-2.5!" disabled={!queue || !mappingOk || starting} onClick={() => printHere(other)}>
+        <Play size={14} /> {t('queue.other.clear_print')}
+      </button>
+    )
+  ) : entry ? (
     <button className="btn btn-primary max-sm:px-2.5!" disabled={!queue || !copiesOk || starting || !meta} onClick={() => save(entry.id)}>
       {t('common.save')}
     </button>
@@ -220,7 +243,7 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
     </button>
   ) : null
 
-  const thumb = thumbnailUrl(filename, meta, 200)
+  const thumb = other ? otherPicture(other.printer.id, other.print) : thumbnailUrl(filename, meta, 200)
   return (
     <Dialog
       open
@@ -229,7 +252,7 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
       title={<span className="block truncate">{displayName(filename)}</span>}
       footer={
         <>
-          {!entry && (
+          {!entry && !other && (
             <HoldButton className="mr-auto max-sm:px-2!" onHold={remove} disabled={busy && jobFile === filename}>
               <Trash2 size={14} /> {t('app.print.hold_delete')}
             </HoldButton>
@@ -259,9 +282,16 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
                 {meta?.layer_height != null && <span className="chip whitespace-normal">{t('app.print.layers', { n: meta.layer_height })}</span>}
                 {meta?.filament_weight_total != null && <span className="chip">{t('app.units.g', { n: Math.round(meta.filament_weight_total) })}</span>}
               </div>
-              <div className="text-ink-3">
-                {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
-              </div>
+              {other ? (
+                <div className="flex items-center gap-1.5 text-ink-3">
+                  <PrinterSwatch printer={other.printer} />
+                  <span className="min-w-0 wrap-anywhere">{t('queue.other.from', { name: other.printer.name })}</span>
+                </div>
+              ) : (
+                <div className="text-ink-3">
+                  {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
+                </div>
+              )}
               {!printStart && !entry && <div className="text-warn">{t('app.print.drying')}</div>}
             </div>
           </div>
@@ -313,7 +343,7 @@ export function PrintDialog({ filename, entry, onClose }: { filename: string; en
             {!useBoxForPrint && <div className="text-ink-2">{t('app.print.box_off')}</div>}
             {useBoxForPrint && !fileTools.named && !external && <div className="text-ink-2">{t('app.print.unnamed')}</div>}
             {fileTools.tools.map((tool) => {
-              const options = qidiBoxSlotsForTool(tool, box.slots)
+              const options = otherPrint ? otherSlots(tool, otherPrint, box.slots) : qidiBoxSlotsForTool(tool, box.slots)
               const color = normalizeQidiColor(tool.color)
               const pick = (slot: number) => setMapping((m) => chooseSource(fileTools.tools, box.slots, m, tool.tool, slot))
               const on = (slot: number) => mapping[tool.tool] === slot

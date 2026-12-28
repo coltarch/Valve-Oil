@@ -547,6 +547,182 @@ class PrintQueueTests(checks.FlowTestCase):
                 self.change(printer, "add", **params)
         self.assertEqual(self.names(printer), [])
 
+    # ---- A paired printer takes a copy (vo-services peers) ----
+
+    def aside(self, printer, action, take="t1", **params):
+        if action == "set_aside":
+            params = dict({"printer": "p2", "name": "Max 4 left"}, **params)
+        return printer.lookup_object("webhooks").call("vo_print_queue/change", action=action, take=take, **params)
+
+    def away(self, printer):
+        return [(copy["take"], copy["file"].split(".")[0], copy["place"]) for copy in self.queue(printer)["away"]]
+
+    def test_a_copy_set_aside_starts_nowhere_here_and_goes_back_in_its_place(self):
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = self.printer(printer_id)
+                one, two, three = (self.change(printer, "add", file=name + ".gcode", slots={"0": 0}, copies=copies)
+                                   for name, copies in (("one", 1), ("two", 1), ("three", 2)))
+                answer = self.aside(printer, "set_aside", id=two)
+                self.assertEqual((answer["ok"], answer["file"], answer["size"]),
+                                 (True, "two.gcode", (self.gcodes / "two.gcode").stat().st_size))
+                # The answer was lost, and it is asked for again.
+                self.assertEqual(self.aside(printer, "set_aside", id=two), answer)
+                self.assertEqual(self.names(printer), [("one", 1), ("three", 2)])
+                self.assertEqual(self.away(printer), [("t1", "two", 1)])
+                with self.assertRaisesRegex(Exception, "no longer in the queue"):
+                    self.start(printer, id=two)
+                # Another printer comes too late.
+                self.assertEqual(self.aside(printer, "set_aside", "t2", id=two), {"ok": False, "reason": "taken"})
+
+                # One of two copies, given back twice.
+                self.aside(printer, "set_aside", "t3", id=three)
+                self.assertEqual(self.names(printer), [("one", 1), ("three", 1)])
+                for _ in range(2):
+                    self.aside(printer, "give_back", "t3")
+                self.assertEqual(self.names(printer), [("one", 1), ("three", 2)])
+
+                self.start(printer, id=one)
+                self.assertEqual(self.away(printer), [("t1", "two", 0)])
+                self.aside(printer, "give_back")
+                self.assertEqual(self.names(printer), [("two", 1), ("three", 2)])
+                self.start(printer, id=two)
+                self.assertEqual(self.printed(printer), ["two"])
+
+    def test_a_copy_that_was_printed_there_is_gone(self):
+        printer = self.printer("max4")
+        one = self.change(printer, "add", file="one.gcode", slots={"0": 0})
+        self.aside(printer, "set_aside", id=one)
+        self.assertEqual(self.aside(printer, "commit"), {"ok": True})
+        self.assertEqual(self.aside(printer, "commit"), {"ok": True})
+        for _ in range(2):
+            self.aside(printer, "drop")
+        self.assertEqual((self.names(printer), self.away(printer)), ([], []))
+
+    def test_a_copy_taken_back_by_hand_is_refused_to_the_other_printer(self):
+        printer = self.printer("max4")
+        one = self.change(printer, "add", file="one.gcode", slots={"0": 0})
+        self.aside(printer, "set_aside", id=one)
+        self.aside(printer, "give_back")
+        self.assertEqual(self.aside(printer, "commit"), {"ok": False, "reason": "taken_back"})
+        self.aside(printer, "drop")
+        self.assertEqual(self.names(printer), [("one", 1)])
+
+    def test_a_copy_set_aside_survives_a_restart_and_never_comes_back_by_itself(self):
+        printer = self.printer("max4")
+        one = self.change(printer, "add", file="one.gcode", slots={"0": 0}, copies=2)
+        self.aside(printer, "set_aside", id=one)
+        saved = printer.lookup_object("save_variables").allVariables["vo_print_queue"]
+        # One that can't be read may be printed there, so it isn't queued here.
+        broken = dict(saved[1], away={"take": 7})
+        again = self.printer("max4", {"vo_print_queue": [*saved, broken]})
+        again.reactor.advance(again.reactor.monotonic() + 7 * 24 * 3600.)
+        self.assertEqual((self.names(again), self.away(again)), ([("one", 1)], [("t1", "one", 1)]))
+        self.aside(again, "give_back")
+        self.assertEqual(self.names(again), [("one", 2)])
+
+    def test_an_edited_print_takes_its_copy_back_on_its_own(self):
+        printer = self.printer("max4")
+        one = self.change(printer, "add", file="one.gcode", slots={"0": 0}, copies=2)
+        self.aside(printer, "set_aside", id=one)
+        self.change(printer, "edit", id=one, slots={"0": 1})
+        self.aside(printer, "give_back")
+        self.assertEqual(self.names(printer), [("one", 1), ("one", 1)])
+        self.assertEqual(self.slots(printer), [{"0": 1}, {"0": 0}])
+        self.assertEqual(len({entry["id"] for entry in self.queue(printer)["entries"]}), 2)
+
+    def test_what_starts_here_or_changed_is_not_given_away(self):
+        printer = self.printer("max4")
+        one = self.change(printer, "add", file="one.gcode", slots={"0": 0})
+        two = self.change(printer, "add", file="two.gcode", slots={"0": 0})
+        (self.gcodes / "two.gcode").write_text("M118 printed something else\n")
+        self.assertEqual(self.aside(printer, "set_aside", id=two), {"ok": False, "reason": "changed"})
+        # Its plate was cleared here, and it waits for the timelapse.
+        self.timelapse(printer, 10)
+        self.start(printer, id=one)
+        self.assertEqual(self.aside(printer, "set_aside", id=one), {"ok": False, "reason": "taken"})
+
+    def take(self, printer, **params):
+        """What became of the take t1 on the printer that took it."""
+        return printer.lookup_object("webhooks").call("vo_print_queue/take", take="t1", **params)["state"]
+
+    def test_a_taken_print_starts_once_and_is_known_after_a_restart(self):
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = self.printer(printer_id)
+                plate = self.queue(printer)["plate"]
+                self.assertEqual(self.take(printer), "none")
+                self.start(printer, file="one.gcode", slots={"0": 1}, take="t1", plate=plate)
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(self.printed(printer), ["one"])
+                self.assertEqual(printer.lookup_object("save_variables").allVariables["value_t0"], "slot1")
+                self.assertEqual((self.take(printer), self.take(printer, end=True)), ("started", "started"))
+                self.assertEqual(self.names(printer), [])
+                self.assertNotEqual(self.queue(printer)["plate"], plate)
+                with self.assertRaisesRegex(Exception, "already"):
+                    self.start(printer, file="one.gcode", slots={"0": 1}, take="t1",
+                               plate=self.queue(printer)["plate"])
+                again = self.printer(printer_id, dict(printer.lookup_object("save_variables").allVariables))
+                self.assertEqual(self.take(again), "started")
+
+    def test_an_ended_take_never_starts(self):
+        """Its copy went back to the other printer, and the start request was still on the way."""
+        printer = self.printer("max4")
+        self.assertEqual(self.take(printer, end=True), "none")
+        with self.assertRaisesRegex(Exception, "given back"):
+            self.start(printer, file="one.gcode", slots={"0": 1}, take="t1", plate=self.queue(printer)["plate"])
+        self.assertEqual(self.printed(printer), [])
+
+    def test_a_plate_cleared_before_another_print_starts_nothing(self):
+        """The file took minutes to arrive, and a print ran and was cancelled meanwhile."""
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = self.printer(printer_id)
+                plate = self.queue(printer)["plate"]
+                self.start(printer, file="two.gcode", slots={"0": 0})
+                with self.assertRaisesRegex(Exception, "Another print started"):
+                    self.start(printer, file="one.gcode", slots={"0": 1}, take="t1", plate=plate)
+                self.assertEqual((self.printed(printer), self.take(printer)), ([], "none"))
+
+    def test_a_refused_take_did_not_start(self):
+        printer = self.printer("max4")
+        (printer.root / ".vo_firmware_update_pending.json").write_text("{}")
+        with self.assertRaises(Exception):
+            self.start(printer, file="one.gcode", slots={"0": 1}, take="t1", plate=self.queue(printer)["plate"])
+        self.assertEqual((self.printed(printer), self.take(printer, end=True)), ([], "none"))
+
+    def test_a_take_that_waits_for_the_timelapse_is_starting_until_it_ends(self):
+        for ends in ("started", "ended", "cancelled", "refused"):
+            with self.subTest(ends):
+                printer = self.printer("max4")
+                self.timelapse(printer, 10)
+                self.start(printer, file="one.gcode", slots={"0": 0}, take="t1", plate=self.queue(printer)["plate"])
+                self.assertEqual(self.take(printer), "starting")
+                if ends == "ended":
+                    self.assertEqual(self.take(printer, end=True), "none")
+                elif ends == "cancelled":
+                    self.wait_action(printer, "cancel")
+                elif ends == "refused":
+                    printer.vendor.pull("slot0")
+                self.timelapse(printer, None)
+                self.wait(printer, 5.)
+                started = ends == "started"
+                self.assertEqual((self.printed(printer), self.take(printer)),
+                                 (["one"], "started") if started else ([], "none"))
+
+    def test_a_take_that_waits_for_the_lock_is_starting(self):
+        """Another G-code command holds it, so nobody can say yet that the print won't start."""
+        printer = self.printer("max4")
+        plate, seen = self.queue(printer)["plate"], []
+        inner = printer.lookup_object("vo_print_queue")._confirmed
+
+        def confirmed(*args, **kwargs):
+            seen.append(self.take(printer, end=True))
+            return inner(*args, **kwargs)
+        printer.lookup_object("vo_print_queue")._confirmed = confirmed
+        self.start(printer, file="one.gcode", slots={"0": 0}, take="t1", plate=plate)
+        self.assertEqual((seen, self.printed(printer), self.take(printer)), (["starting"], ["one"], "started"))
+
 
 class StartAnswerTests(ToolWithoutSlotCase):
     def test_a_slot_given_during_the_start_is_the_one_run_again(self):

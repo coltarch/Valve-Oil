@@ -17,9 +17,9 @@ fn source(language: Language) -> &'static str {
     }
 }
 
-type Table = HashMap<String, String>;
+pub(super) type Table = HashMap<String, String>;
 
-fn flatten(value: Value, prefix: &str, into: &mut Table) {
+pub(super) fn flatten(value: Value, prefix: &str, into: &mut Table) {
     let Value::Object(fields) = value else { return };
     for (key, value) in fields {
         let key = format!("{prefix}{key}");
@@ -50,7 +50,7 @@ fn with<R>(language: Language, read: impl FnOnce(&Table) -> R) -> R {
     })
 }
 
-fn fill(template: &str, vars: &[(&str, &str)]) -> String {
+pub(super) fn fill(template: &str, vars: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len() + 32);
     let mut rest = template;
     while let Some((before, after)) = rest.split_once("{{") {

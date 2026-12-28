@@ -49,7 +49,8 @@
     "presets": "温度プリセット",
     "notifications": "通知サービス",
     "alerts": "アラート",
-    "downloads": "アップデートのダウンロード"
+    "downloads": "アップデートのダウンロード",
+    "queue": "印刷キュー"
   },
   "settings": {
     "none": "ほかの Valve Oil プリンターは見つかりませんでした。",

@@ -4,7 +4,7 @@ import { isRecord, num, oneOf, optionalText, record, records, strings, text } fr
 import { normalizeHex } from '../lib/identity'
 
 /** What paired printers can share, in the order the switches show. */
-export const SHARE_KINDS = ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads'] as const
+export const SHARE_KINDS = ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads', 'queue'] as const
 export type ShareKind = (typeof SHARE_KINDS)[number]
 /** The kinds with items that can look the same on two printers. A spool's tag says which one it is. */
 export const QUESTION_KINDS = ['filaments', 'presets', 'notifications'] as const
@@ -23,9 +23,26 @@ export type PairedPrinter = Named & Doing & {
   online: boolean
   /** What isn't shared until the printer with the ID `printer` is updated. */
   updateNeeded: { kinds: string[]; printer: string } | null
+  /** How many prints wait there that this printer could take, or null for one of another model. `rev` changes with them. */
+  queue: { count: number; rev: string } | null
 }
 export type FoundPrinter = Named & { offer: boolean }
 export const ENDED = ['declined', 'timeout', 'restarted', 'unreachable', 'changed', 'unpaired'] as const
+
+const TAKE_STAGES = ['asking', 'copying', 'starting', 'failed'] as const
+const TAKE_REASONS = ['taken', 'taken_back', 'away', 'changed', 'full', 'busy', 'stopped', 'refused'] as const
+/** Another printer's queued print on its way here, until it has started, or why it didn't. */
+export type Take = {
+  /** The name of the printer it comes from. */
+  name: string
+  file: string
+  stage: (typeof TAKE_STAGES)[number]
+  /** 0 to 1 while the file is copied. */
+  progress: number
+  reason: (typeof TAKE_REASONS)[number] | null
+  /** Klipper's own words, when it refused the start. */
+  message: string
+}
 
 export type Peers = Doing & {
   id: string
@@ -43,6 +60,7 @@ export type Peers = Doing & {
   /** How many items look the same, by kind. */
   questions: Partial<Record<QuestionKind, number>>
   notShared: { kind: string; name: string; reason: string }[]
+  take: Take | null
 }
 
 const MODELS: Record<string, string> = { max4: 'Max 4', plus5: 'Plus 5', smart5: 'Smart 5', q2: 'Q2', q2c: 'Q2C' }
@@ -55,6 +73,12 @@ function named(value: unknown): Named | null {
   if (!optionalText(v.id)) return null
   const model = modelName(v.model)
   return { id: text(v.id), name: text(v.name).trim() || model || text(v.address), model, address: text(v.address) }
+}
+
+function parseTake(value: unknown): Take | null {
+  const v = record(value)
+  const stage = oneOf(TAKE_STAGES, v.stage)
+  return stage && { name: text(v.name), file: text(v.file), stage, progress: num(v.progress) ?? 0, reason: oneOf(TAKE_REASONS, v.reason), message: text(v.message) }
 }
 
 const each = <T>(value: unknown, read: (v: Record<string, unknown>) => T | null): T[] => records(value).flatMap((v) => read(v) ?? [])
@@ -79,7 +103,15 @@ export function parsePeers(value: unknown): Peers | null {
     printers: each(value.printers, (v) => {
       const printer = named(v)
       const needed = record(v.update_needed)
-      return printer && { ...printer, ...doing(v), online: v.online === true, updateNeeded: strings(needed.kinds).length ? { kinds: strings(needed.kinds), printer: text(needed.printer) } : null }
+      return (
+        printer && {
+          ...printer,
+          ...doing(v),
+          online: v.online === true,
+          updateNeeded: strings(needed.kinds).length ? { kinds: strings(needed.kinds), printer: text(needed.printer) } : null,
+          queue: isRecord(v.queue) ? { count: num(v.queue.count) ?? 0, rev: text(v.queue.rev) } : null,
+        }
+      )
     }),
     found: each(value.found, (v) => {
       const printer = named(v)
@@ -89,6 +121,7 @@ export function parsePeers(value: unknown): Peers | null {
     ended: isRecord(value.ended) ? { reason: oneOf(ENDED, value.ended.reason), printer: text(value.ended.printer) } : null,
     questions: Object.fromEntries(QUESTION_KINDS.flatMap((kind) => ((num(questions[kind]) ?? 0) > 0 ? [[kind, questions[kind]]] : []))),
     notShared: each(value.not_shared, (v) => ({ kind: text(v.kind), name: text(v.name), reason: text(v.reason) })),
+    take: parseTake(value.take),
   }
 }
 
