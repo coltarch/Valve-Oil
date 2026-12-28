@@ -138,6 +138,9 @@ const SUBSCRIBE: &[&str] = &[
     // A print scheduled to start later and the notice of one that didn't, which Home shows; they change only when a
     // print is scheduled, starts, or is dropped.
     super::schedule::OBJECT,
+    // The prints waiting for the build plate, which change when one is queued, starts, or its filament comes or goes, and
+    // the timelapse the next one waits for.
+    super::print_queue::OBJECT,
     // Settings → Printer's skew profiles, which change only when one is saved or chosen and as a print starts and ends.
     super::skew::OBJECT,
 ];

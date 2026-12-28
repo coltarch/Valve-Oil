@@ -164,6 +164,11 @@ impl State {
         self.place == Some(super::spool_library::Place::Printer)
     }
 
+    /// A queued file's metadata, read for the queue, or for Files.
+    pub fn queue_meta(&self, path: &str) -> Option<&FileMeta> {
+        self.meta.get(path).or_else(|| self.files.meta(path))
+    }
+
     /// A Spoolman server keeps the spools.
     pub fn spoolman(&self) -> bool {
         self.place == Some(super::spool_library::Place::Spoolman)

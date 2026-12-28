@@ -12,10 +12,12 @@ mod dry;
 mod filament_measure;
 mod pace;
 mod peers;
+mod plate;
 mod power_loss;
 mod print_flow;
 mod probe;
 mod probe_notice;
+mod queue;
 mod saver;
 pub(crate) mod shares;
 mod spool_library;
@@ -1053,6 +1055,8 @@ impl App {
                 }
                 .into(),
             )),
+            Action::Queue(a) => self.queue_act(a),
+            Action::Plate(a) => self.plate_act(a),
         }
         self.spool_page_left();
     }

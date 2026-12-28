@@ -139,6 +139,18 @@ export function useSlotSpool(slot: number | null): SlotSpoolState | null {
   return id === undefined || down ? null : { id, spool }
 }
 
+/** Every slot's spool in the printer's library that has been read, by slot. */
+export function useSlotSpools(): ReadonlyMap<number, Spool> {
+  useEffect(start, [])
+  const status = usePrinter((s) => (inLibrary(s) ? s.status.vo_spool_library : undefined))
+  const { down, spools } = useStore(store, (s) => s)
+  return useMemo(() => {
+    const out = new Map<number, Spool>()
+    if (!down) for (const [slot, id] of slotSpools(status, 'library')?.spools ?? []) if (spools.get(id)) out.set(slot, spools.get(id)!)
+    return out
+  }, [status, down, spools])
+}
+
 /** The slot each spool of the library is in, by the spool's number. */
 export function useSpoolSlots(): ReadonlyMap<number, number> {
   const status = usePrinter((s) => s.status.vo_spool_library)
