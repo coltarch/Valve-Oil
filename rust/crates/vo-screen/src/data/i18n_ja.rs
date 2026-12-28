@@ -850,7 +850,6 @@ pub fn japanese(source: &str) -> &str {
         "Schedule" => "予約",
         "Scheduled print" => "予約印刷",
         "Cancel schedule" => "予約を取り消す",
-        "Another print started first." => "先に別の印刷が始まりました。",
         "Are you really sure you want to uninstall Valve Oil from this printer? It puts back everything Valve Oil changed in QIDI's files: QIDI's Fluidd, Klipper and Moonraker files, and QIDI's touchscreen app, which offers QIDI's firmware updates again. It removes Valve Oil UI and this screen, and turns automatic updates off. It also puts QIDI's firmware back on the toolhead board (THR), the mainboard, and the USB Boxes that run Valve Oil's. The QIDI firmware version stays as it is. Klipper and Moonraker restart several times while it runs, so the printer can't be used for up to ten minutes. Keep it powered on until it finishes." => "本当にこのプリンターから Valve Oil をアンインストールしますか？QIDI のファイルで Valve Oil が変更したもの（QIDI の Fluidd、Klipper と Moonraker のファイル、QIDI のタッチスクリーンアプリ）をすべて元に戻し、QIDI のファームウェアアップデートが再び使えるようになります。Valve Oil UI とこの画面を削除し、自動アップデートをオフにします。ツールヘッドボード（THR）、メインボード、Valve Oil のファームウェアを使っている USB Box にも QIDI のファームウェアを戻します。QIDI ファームウェアのバージョンはそのままです。実行中に Klipper と Moonraker が何度か再起動するため、最大 10 分間プリンターを使えません。終わるまで電源を入れたままにしてください。",
         "The printer was off or Klipper was stopped at that time." => "その時刻、プリンターの電源が切れていたか、Klipper が停止していました。",
         "OK" => "OK",
@@ -898,6 +897,10 @@ pub fn japanese(source: &str) -> &str {
         "Keep both" => "どちらも残す",
         "The values are the same on both." => "値はどちらも同じです。",
         "Other settings differ." => "ほかの設定に差があります。",
+        "Prints" => "印刷",
+        "Place in queue" => "キュー内の順番",
+        "{place} of {count}" => "{place} / {count}",
+        "Just finished" => "完了したばかり",
         _ => source,
     }
 }

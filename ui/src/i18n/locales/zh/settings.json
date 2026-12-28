@@ -327,6 +327,7 @@
     "no_answer": "打印机上的通知服务没有响应。",
     "event": {
       "attention": "打印需要你处理",
+      "queue_runout": "队列中打印的料盘已用尽",
       "finished": "打印已完成",
       "failed": "打印失败或 Klipper 已停止",
       "started": "打印已开始",

@@ -71,6 +71,13 @@
 # below Moonraker, at nice 10 like those services, with the same command line
 # otherwise, so the video it makes is the same.
 #
+# moonraker-timelapse deletes a print's frames when the next file is selected,
+# also while ffmpeg still makes the video from them. Here it tells Klipper's
+# vo_print_queue when it starts to save a video or the frames, how far it is,
+# and when it has ended, so a queued print waits for it. When the operator
+# starts the print without the video, Klipper calls vo_timelapse_stop, which
+# ends that ffmpeg. The video and the frames are saved as before.
+#
 # Moonraker loads the printer's own spool library (vo_spool_library.py, beside
 # this module) after its core components, without a section for it in
 # moonraker.conf. It isn't loaded when moonraker.conf has a [spoolman] section,
@@ -83,8 +90,9 @@
 # MQTT component and for moonraker.server, moonraker.components.database,
 # moonraker.components.extensions, moonraker.components.dbus_manager,
 # moonraker.components.file_manager.file_manager,
-# moonraker.components.moonraker_status_update, and
-# moonraker.components.shell_command, and the modules the fixes use are
+# moonraker.components.moonraker_status_update,
+# moonraker.components.shell_command, and moonraker.components.timelapse, and
+# the modules the fixes use are
 # imported when Moonraker loads those components.
 
 import sys
@@ -98,6 +106,15 @@ DBUS_MODULE = "moonraker.components.dbus_manager"
 FILE_MANAGER_MODULE = "moonraker.components.file_manager.file_manager"
 STATUS_UPDATE_MODULE = "moonraker.components.moonraker_status_update"
 SHELL_COMMAND_MODULE = "moonraker.components.shell_command"
+TIMELAPSE_MODULE = "moonraker.components.timelapse"
+# vo_print_queue's endpoint for the timelapse, told at least this often, in
+# seconds, as it stops waiting for a Moonraker it no longer hears.
+TIMELAPSE_ENDPOINT = "vo_print_queue/timelapse"
+TIMELAPSE_EVERY = 10.
+# Between looks at how far the video is.
+TIMELAPSE_STEP = 1.
+# How long a stop looks for the ffmpeg of a video that has just begun.
+TIMELAPSE_STOP = 5.
 NICE = "/usr/bin/nice"
 FFMPEG_NICE_STEPS = 15
 # QIDI's moonraker_status_update.py, by sha256: Max 4 01.01.06.03 and both
@@ -1020,6 +1037,141 @@ def apply_shell_command(module):
     return True
 
 
+# ---- timelapse --------------------------------------------------------------
+
+class _TimelapseSaving:
+    """What one Timelapse component is saving, told to Klipper."""
+
+    def __init__(self, component):
+        self.component = component
+        self.running = 0
+        self.progress = 0
+        self.told = None
+        self.teller = None
+        self.stopped = False
+
+    async def tell(self, progress):
+        self.told = progress
+        try:
+            await self.component.klippy_apis._send_klippy_request(
+                TIMELAPSE_ENDPOINT, {"progress": progress}, None)
+        except Exception:
+            # Klipper is stopped, or restarting. A print can't start then.
+            logging.debug("vo_moonraker_fixes: timelapse progress not told",
+                          exc_info=True)
+
+    async def _keep_telling(self):
+        heard = time.monotonic()
+        while True:
+            await asyncio.sleep(TIMELAPSE_STEP)
+            if self.progress != self.told \
+                    or time.monotonic() >= heard + TIMELAPSE_EVERY:
+                heard = time.monotonic()
+                await self.tell(self.progress)
+
+    async def around(self, save):
+        self.running += 1
+        if self.running == 1:
+            self.progress, self.stopped = 0, False
+            # The last video's 100 percent otherwise.
+            self.component.lastrenderprogress = 0
+            # Before the frames' zip, which holds up Moonraker until it's done.
+            await self.tell(0)
+            self.teller = asyncio.ensure_future(self._keep_telling())
+        try:
+            return await save()
+        finally:
+            # The frames' zip and the video are asked for together, and a print
+            # between them would delete the frames.
+            await asyncio.sleep(0)
+            self.running -= 1
+            if not self.running:
+                self.teller.cancel()
+                await self.tell(None)
+
+    async def stop(self):
+        """End the ffmpeg that makes the video, once it has started."""
+        self.stopped = True
+        factory = self.component.server.lookup_component("shell_command")
+        folder = self.component.temp_dir
+        until = time.monotonic() + TIMELAPSE_STOP
+        while self.running and time.monotonic() < until:
+            found = [command for command in list(factory.running_commands)
+                     if any(os.path.basename(word) == "ffmpeg"
+                            for word in command.command)
+                     and any(word.startswith(folder)
+                             for word in command.command)]
+            for command in found:
+                logging.info("vo_moonraker_fixes: the operator started a "
+                             "print without waiting for the timelapse video")
+                await command.cancel()
+            if found:
+                return
+            await asyncio.sleep(.2)
+
+    def remove_unfinished(self):
+        """The part of a video a stopped ffmpeg leaves, which nothing else
+        removes from the frames' folder."""
+        folder = self.component.temp_dir
+        for name in os.listdir(folder):
+            if name.startswith("timelapse_") and name.endswith(".mp4"):
+                os.remove(os.path.join(folder, name))
+
+
+def apply_timelapse(module):
+    """Patch Moonraker's moonraker.components.timelapse after it is
+    imported."""
+    _imports()
+    timelapse = getattr(module, "Timelapse", None)
+    methods = vars(timelapse) if isinstance(timelapse, type) else {}
+    init, render, save_frames, progress = (methods.get(name) for name in (
+        "__init__", "render", "saveFramesZip", "ffmpeg_cb"))
+    if not callable(init) or not callable(progress) \
+            or not inspect.iscoroutinefunction(render) \
+            or not inspect.iscoroutinefunction(save_frames):
+        logging.info("vo_moonraker_fixes: queued prints don't wait for a "
+                     "timelapse; its code differs from what this fix is for")
+        return False
+    if hasattr(render, "_vo_told"):
+        return True
+
+    def __init__(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        self._vo_saving = _TimelapseSaving(self)
+        self.server.register_remote_method(
+            "vo_timelapse_stop", self._vo_saving.stop)
+
+    async def told_render(self, webrequest=None):
+        # Asked again while it runs, or without frames, it saves nothing.
+        saving = self._vo_saving
+        if self.renderisrunning:
+            return await render(self, webrequest)
+        result = await saving.around(lambda: render(self, webrequest))
+        if saving.stopped:
+            try:
+                saving.remove_unfinished()
+            except OSError:
+                logging.exception("vo_moonraker_fixes: the stopped video")
+        return result
+
+    async def told_save_frames(self, webrequest=None):
+        if self.saveisrunning:
+            return await save_frames(self, webrequest)
+        return await self._vo_saving.around(
+            lambda: save_frames(self, webrequest))
+
+    def told_progress(self, response):
+        progress(self, response)
+        self._vo_saving.progress = self.lastrenderprogress
+
+    told_render._vo_told = render
+    timelapse.__init__ = __init__
+    timelapse.render = told_render
+    timelapse.saveFramesZip = told_save_frames
+    timelapse.ffmpeg_cb = told_progress
+    return True
+
+
 # ---- Spool library ----------------------------------------------------------
 
 def _spool_library_on(server):
@@ -1138,6 +1290,7 @@ def install():
                                (FILE_MANAGER_MODULE, apply_file_manager),
                                (STATUS_UPDATE_MODULE, apply_status_update),
                                (SHELL_COMMAND_MODULE, apply_shell_command),
+                               (TIMELAPSE_MODULE, apply_timelapse),
                                (SERVER_MODULE, apply_server)):
         if module_name not in installed:
             sys.meta_path.insert(0, _Finder(module_name, patch))

@@ -46,7 +46,7 @@ impl Alert {
             What::Finished => ("finished", ended()),
             What::Interrupted | What::Slipped | What::Error { .. } => ("failed", ended()),
             What::Stopped { .. } => ("klipper", Holds::Stop),
-            What::Started | What::Resumed | What::Cancelled => return None,
+            What::Started | What::Resumed | What::Cancelled | What::QueueRunout { .. } => return None,
         };
         Some(Alert {
             id: crate::share::uuid(),
@@ -211,7 +211,7 @@ mod tests {
         let paused = Seen {
             print: Some("cube.gcode".into()),
             pause: Some(5.0),
-            stopped: false,
+            ..Seen::default()
         };
         assert_eq!(events(&alerts.with(all(), &paused, Some("cube.gcode"))), ["paused"]);
         let another = Seen {

@@ -997,6 +997,10 @@ pub fn text(language: Language, source: &str) -> &str {
         "Keep both" => "Оставить оба",
         "The values are the same on both." => "Значения на обоих одинаковы.",
         "Other settings differ." => "Другие настройки отличаются.",
+        "Prints" => "Печати",
+        "Place in queue" => "Место в очереди",
+        "{place} of {count}" => "{place} из {count}",
+        "Just finished" => "Только что готово",
         _ => source,
     }
 }
@@ -1855,7 +1859,6 @@ fn hungarian(source: &str) -> &str {
         "Schedule" => "Ütemezés",
         "Scheduled print" => "Ütemezett nyomtatás",
         "Cancel schedule" => "Ütemezés törlése",
-        "Another print started first." => "Előbb egy másik nyomtatás indult el.",
         "The printer was off or Klipper was stopped at that time." => "A gép ki volt kapcsolva, vagy a Klipper le volt állítva ekkor.",
         "OK" => "OK",
         "Filaments" => "Filamentek",
@@ -1900,6 +1903,10 @@ fn hungarian(source: &str) -> &str {
         "Keep both" => "Mindkettő marad",
         "The values are the same on both." => "Az értékek mindkettőn azonosak.",
         "Other settings differ." => "Más beállítások eltérnek.",
+        "Prints" => "Nyomtatás",
+        "Place in queue" => "Pozíció a sorban",
+        "{place} of {count}" => "{place} / {count}",
+        "Just finished" => "Most készült el",
         _ => source,
     }
 }

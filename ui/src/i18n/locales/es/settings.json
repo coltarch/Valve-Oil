@@ -327,6 +327,7 @@
     "no_answer": "El servicio de notificaciones de la impresora no respondió.",
     "event": {
       "attention": "La impresión te necesita",
+      "queue_runout": "La bobina de una impresión en cola se quedó sin filamento",
       "finished": "La impresión terminó",
       "failed": "La impresión falló o Klipper se detuvo",
       "started": "La impresión empezó",

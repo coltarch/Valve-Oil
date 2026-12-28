@@ -213,6 +213,34 @@ export function useFileMeta(filename: string | null | undefined): FileMeta | nul
   return entry?.meta
 }
 
+const NO_METAS: Record<string, FileMeta | null | undefined> = {}
+/** The metadata of several files by name, each as useFileMeta gives one's. */
+export function useFilesMeta(names: readonly string[]): Record<string, FileMeta | null | undefined> {
+  const open = useConnected()
+  const key = [...new Set(names)].sort().join('\n')
+  const files = useMemo(() => (key ? key.split('\n') : []), [key])
+  const subscribe = useMemo(
+    () => (fn: () => void) => {
+      const off = files.map((f) => subscribeMeta(f)(fn))
+      return () => off.forEach((stop) => stop())
+    },
+    [files],
+  )
+  const last = useRef<{ files: string[]; entries: (MetaEntry | undefined)[]; metas: Record<string, FileMeta | null | undefined> }>({ files: [], entries: [], metas: NO_METAS })
+  const metas = useSyncExternalStore(subscribe, () => {
+    const entries = files.map((f) => metaCache.get(f))
+    if (last.current.files !== files || entries.some((e, i) => e !== last.current.entries[i])) {
+      // While a changed file is read again, what it showed stays.
+      last.current = { files, entries, metas: Object.fromEntries(files.map((f, i) => [f, entries[i] ? entries[i].meta : last.current.metas[f]])) }
+    }
+    return last.current.metas
+  })
+  useEffect(() => {
+    if (open) for (const f of files) if (!metaFresh(metaCache.get(f))) void fetchMeta(f)
+  }, [files, open, metas])
+  return metas
+}
+
 /**
  * Where to look in the gcodes root for the file a printer or history file name refers to, best first. Names are
  * usually relative to the gcodes root already. QIDI's power-loss resume prints its copy of the file in
@@ -540,10 +568,6 @@ export async function rescanMeta(filename: string) {
   const m = await client.call<FileMeta>('server.files.metascan', { filename })
   setMeta(filename, { meta: m, epoch: connectionEpoch(), at: Date.now() })
   return m
-}
-
-export async function enqueueJobs(filenames: string[]) {
-  await client.call('server.job_queue.post_job', { filenames })
 }
 
 /** A file's contents as text, never cached, for the editor. */

@@ -12,10 +12,12 @@ mod dry;
 mod filament_measure;
 mod pace;
 mod peers;
+mod plate;
 mod power_loss;
 mod print_flow;
 mod probe;
 mod probe_notice;
+mod queue;
 mod saver;
 pub(crate) mod shares;
 mod spool_library;
@@ -92,6 +94,8 @@ pub enum Event {
     Peers(Option<Value>),
     /// The pairing service answered.
     PeersReply(peers::Reply),
+    /// A picture for Home's queued print decoded.
+    QueuePicture(plate::Decoded),
 }
 
 /// What a request was for, so its reply goes to the right place.
@@ -140,8 +144,12 @@ enum Req {
     /// The tag format last written, `box.tag_format`.
     TagFormat,
     Files(files::FilesReq),
+    /// A change to the queue from its page, for the entry with this ID.
+    Queue(String),
     /// For the print's screens (`print_flow`).
     Print(print_flow::Reply),
+    /// An answer to the build plate question, or to the wait for the timelapse.
+    Plate(plate::Reply),
     /// The Box heaters' configured limits.
     BoxSettings,
     /// Recent console lines.
@@ -324,6 +332,8 @@ pub struct App {
     files: files::Work,
     shares: shares::Work,
     peers: peers::Work,
+    /// The queue's files, for their metadata and Home's pictures.
+    queue_files: plate::Work,
     /// Settings', Klipper stopped's, and standby's timers and requests.
     sys: system::Local,
     /// The objects their outlines were last asked for, while the Objects page shows.
@@ -390,6 +400,7 @@ impl App {
             files: files::Work::default(),
             shares: shares::Work::default(),
             peers: peers::Work::default(),
+            queue_files: plate::Work::default(),
             sys: system::Local::new(),
             outlines_for: None,
             slot_spool_ids: Default::default(),
@@ -438,6 +449,7 @@ impl App {
                 self.gesture(g);
             }
             self.print_tick(now);
+            self.queue_tick(now);
             self.uninstall_tick(now);
             self.probe_notice_tick(now);
             self.blank_tag_tick();
@@ -560,6 +572,7 @@ impl App {
             self.view.settings.motion.due(),
             self.gestures.hold_due(),
             self.view.print.due(),
+            self.queue_due(),
             self.view.settings.uninstall_hold.map(|h| h.due()),
             self.view.control.due(),
             self.view.toast.as_ref().map(|t| t.until),
@@ -764,6 +777,7 @@ impl App {
             Event::Share(reply) => self.share_reply(reply),
             Event::Peers(state) => self.peers_state(state),
             Event::PeersReply(reply) => self.peers_reply(reply),
+            Event::QueuePicture(decoded) => self.queue_picture(decoded),
             Event::Control(line) => {
                 let words: Vec<&str> = line.split_whitespace().collect();
                 if words[..] == ["standby"] {
@@ -841,6 +855,7 @@ impl App {
                 self.pressed = hit(&self.hits, x, y);
                 self.uninstall_press((x, y));
                 self.print_press();
+                self.plate_press();
                 self.time_zone_press();
                 self.timelapse_press();
                 self.peers_press();
@@ -872,6 +887,7 @@ impl App {
                 }
                 self.view.print.cancel_hold = None;
                 self.print_drag(from, to);
+                self.plate_drag(from, to);
                 self.time_zone_drag(from, to);
                 self.timelapse_drag(from, to);
                 self.peers_drag(from, to);
@@ -1053,6 +1069,8 @@ impl App {
                 }
                 .into(),
             )),
+            Action::Queue(a) => self.queue_act(a),
+            Action::Plate(a) => self.plate_act(a),
         }
         self.spool_page_left();
     }
@@ -1295,6 +1313,7 @@ impl App {
                 self.view.control.forced = None;
                 self.files_reset();
                 self.lights_disconnected();
+                self.queue_unwatched();
                 self.spools_lost();
                 self.dry_lost();
                 self.dirty = true;
@@ -1339,6 +1358,7 @@ impl App {
         self.state.printer.unanswered = true;
         self.view.print.recovery.disconnected = true;
         self.view.print.recovery.frame_at = None;
+        self.plate_lost();
         self.listing = false;
         self.listing_ready = false;
         self.subscribed = None;
@@ -1496,6 +1516,7 @@ impl App {
                 self.request("server.temperature_store", json!({"include_monitors": false}), Req::TempStore);
                 self.request("printer.objects.query", json!({"objects": {"configfile": ["settings"]}}), Req::Settings);
                 self.after_status();
+                self.queue_changed();
                 self.load_filament_list();
                 if self.box_or_controller() {
                     self.request(
@@ -1506,7 +1527,8 @@ impl App {
                 }
             }
             Req::Resubscribe => {
-                self.state.printer.merge_owned(v.get_mut("status").map(Value::take).unwrap_or_default())
+                self.state.printer.merge_owned(v.get_mut("status").map(Value::take).unwrap_or_default());
+                self.queue_changed();
             }
             Req::Settings => {
                 self.state.printer.set_settings(&v["status"]["configfile"]["settings"]);
@@ -1524,9 +1546,12 @@ impl App {
                 self.loading.remove(&format!("meta:{name}"));
                 self.meta_refused.remove(&name);
                 let meta = FileMeta::parse(&name, &v);
-                self.load_thumbnail(&name, &meta);
+                if self.is_job_file(&name) {
+                    self.load_thumbnail(&name, &meta);
+                }
                 self.state.meta.insert(name, meta);
                 self.keep_job_files();
+                self.queue_fetch();
             }
             Req::Fluidd | Req::FluiddPresets | Req::Identity | Req::Screen => {}
             Req::System(r) => self.system_reply(r, v),
@@ -1549,8 +1574,11 @@ impl App {
                 let current: Vec<(String, FileMeta)> =
                     self.state.meta.iter().map(|(k, m)| (k.clone(), m.clone())).collect();
                 for (name, meta) in current {
-                    self.load_thumbnail(&name, &meta);
+                    if self.is_job_file(&name) {
+                        self.load_thumbnail(&name, &meta);
+                    }
                 }
+                self.queue_fetch();
             }
             Req::SpoolId => match v["spool_id"].as_u64() {
                 Some(id) => self.request(
@@ -1637,7 +1665,9 @@ impl App {
                 self.state.tag_format = TagFormat::from_value(&v["value"]);
             }
             Req::Files(r) => self.files_reply(r, v),
+            Req::Queue(_) => {}
             Req::Print(why) => self.print_reply(why, None),
+            Req::Plate(why) => self.plate_reply(why, None),
             Req::Move => self.move_done(),
             Req::ProbeNotice => self.probe_notice_answered(None),
             Req::BlankTag(slot, tag) => self.blank_tag_answered(slot, &tag, None),
@@ -1721,6 +1751,7 @@ impl App {
             Req::Meta(name) => {
                 self.loading.remove(&format!("meta:{name}"));
                 self.meta_refused.insert(name, Instant::now());
+                self.queue_fetch();
             }
             Req::Objects | Req::Subscribe | Req::Resubscribe => self.klippy_lost(),
             Req::BoxSettings => {
@@ -1771,6 +1802,7 @@ impl App {
             Req::Calibration(_) => {}
             Req::BedScrews(id) => self.bed_screws_answered(id, Some(message)),
             Req::Files(r) => self.files_refused(r, message),
+            Req::Queue(id) => self.queue_refused(&id, message),
             Req::ProbeNotice => {
                 self.note(format_args!("refused: {message}"));
                 self.probe_notice_answered(Some(message));
@@ -1779,6 +1811,10 @@ impl App {
             Req::Print(why) => {
                 self.note(format_args!("refused: {message}"));
                 self.print_reply(why, Some(message));
+            }
+            Req::Plate(why) => {
+                self.note(format_args!("refused: {message}"));
+                self.plate_reply(why, Some(message));
             }
             Req::RecordedLayer(job) => self.power_loss_layer(job, None),
             Req::PowerLossResume(job) => {
@@ -1817,6 +1853,7 @@ impl App {
             let rgb =
                 status.get(crate::data::lights::LIGHT_MACRO).and_then(|o| o.get("effect")).and_then(Value::as_str);
             let rgb_on = rgb.map(|effect| effect != "off");
+            let queue = status.get(crate::data::print_queue::OBJECT).is_some();
             self.state.printer.merge_owned(status);
             if let Some(v) = caselight {
                 self.light_status_changed(system::SleepLight::Case, v > 0.0);
@@ -1825,6 +1862,9 @@ impl App {
                 self.light_status_changed(system::SleepLight::Rgb, on);
             }
             self.after_status();
+            if queue {
+                self.queue_changed();
+            }
             self.pace.status();
             return;
         }
@@ -1888,6 +1928,7 @@ impl App {
                 if image {
                     self.saver_image_look();
                 }
+                self.queue_file_changed(params);
                 self.files_changed(params)
             }
             // The library's active spool is the loaded slot's.
@@ -1919,6 +1960,7 @@ impl App {
     fn after_status(&mut self) {
         self.dry_status();
         self.bed_screws_status();
+        self.plate_status(Instant::now());
         let printer = &self.state.printer;
         if self.state.box_sent.as_ref().is_some_and(|sent| crate::data::box_model::sent_runs(printer, &sent.action)) {
             self.state.box_sent = None;
@@ -1937,6 +1979,10 @@ impl App {
             self.job_file = name.to_string();
             self.meta_refused.clear();
             self.keep_job_files();
+            // A queued print's metadata was read before it started, and its picture wasn't.
+            if let Some(meta) = self.state.meta.get(&self.job_file).cloned() {
+                self.load_thumbnail(&self.job_file.clone(), &meta);
+            }
         }
         self.view.print.recovery.reported(&self.state.printer);
         let name = &self.job_file;
@@ -1951,14 +1997,21 @@ impl App {
         self.request("server.files.metadata", json!({ "filename": name }), Req::Meta(name));
     }
 
-    /// Thumbnails and metadata are kept for the job's file and the last print's only, the two Home and the print's
-    /// screens show, so they don't pile up with every file printed.
-    fn keep_job_files(&mut self) {
-        let job = self.state.printer.text("print_stats", "filename");
+    /// Whether the file is the job's or the last print's, the two Home and the print's screens show.
+    fn is_job_file(&self, name: &str) -> bool {
         let last = self.state.last_job.as_ref().map(|j| j.filename.as_str());
-        let keep = |name: &String| name == job || Some(name.as_str()) == last;
-        self.state.thumbs.retain(|name, _| keep(name));
-        self.state.meta.retain(|name, _| keep(name));
+        name == self.state.printer.text("print_stats", "filename") || Some(name) == last
+    }
+
+    /// Thumbnails are kept for the job's file and the last print's only, and metadata for those and the queued files, so
+    /// they don't pile up with every file printed.
+    fn keep_job_files(&mut self) {
+        let mut thumbs = std::mem::take(&mut self.state.thumbs);
+        thumbs.retain(|name, _| self.is_job_file(name));
+        self.state.thumbs = thumbs;
+        let mut meta = std::mem::take(&mut self.state.meta);
+        meta.retain(|name, _| self.is_job_file(name) || self.queue_has(name));
+        self.state.meta = meta;
     }
 
     fn load_thumbnail(&mut self, name: &str, meta: &FileMeta) {

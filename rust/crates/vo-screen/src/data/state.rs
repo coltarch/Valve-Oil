@@ -112,6 +112,8 @@ pub struct State {
     pub meta: HashMap<String, FileMeta>,
     /// Thumbnails by file name.
     pub thumbs: HashMap<String, Thumb>,
+    /// The queue's pictures Home shows, by file and size (`screens::plate::pictures`).
+    pub queue_pictures: HashMap<(String, u32), Rc<Image>>,
     /// Where spools are kept, or None when spools are off.
     pub place: Option<super::spool_library::Place>,
     /// The printer's own spool library.
@@ -162,6 +164,11 @@ impl State {
     /// Spools are kept on the printer.
     pub fn own_spools(&self) -> bool {
         self.place == Some(super::spool_library::Place::Printer)
+    }
+
+    /// A queued file's metadata, read for the queue, or for Files.
+    pub fn queue_meta(&self, path: &str) -> Option<&FileMeta> {
+        self.meta.get(path).or_else(|| self.files.meta(path))
     }
 
     /// A Spoolman server keeps the spools.

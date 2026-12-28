@@ -204,8 +204,9 @@ pub fn shown(s: &State, view: &View) -> Option<Shown> {
     // The offer interrupts nothing: only Home itself has it, between prints.
     let offered = peers.offered().filter(|p| !view.peers.offered.contains(&p.id))?;
     let home = view.tab == Tab::Home && view.preheat.is_none() && view.dry.is_none();
-    let done = print_flow::file_loaded(&crate::data::job::Job::read(&s.printer));
-    (home && !printing && !done && !offered.name.is_empty() && !asks(s, view)).then_some(Shown::Offer)
+    // A finished print, or the question before the next one.
+    let busy = print_flow::screen(s, &view.print, &crate::data::job::Job::read(&s.printer)).is_some();
+    (home && !printing && !busy && !offered.name.is_empty() && !asks(s, view)).then_some(Shown::Offer)
 }
 
 pub fn draw_over(ui: &mut Ui<Action>, s: &State, shown: Shown) {

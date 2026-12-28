@@ -29,7 +29,7 @@ use crate::ui::toggle;
 use crate::ui::widgets::{self, lh, SEMIBOLD};
 use serde_json::Value;
 
-pub use backups::Editor as BackupEditor;
+pub use backups::{source as backup_source, Editor as BackupEditor};
 pub use edit::Edit;
 use heater::Heat;
 pub use heater::{HeaterSetup, TurnOff};
