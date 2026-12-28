@@ -550,7 +550,7 @@ A firmware update, an install, and an automatic update SHALL bring the THR on ev
 #### Scenario: Smart 5 boards
 - **WHEN** an install runs on a Smart 5 on its target firmware
 - **THEN** its THR is read and brought to the same image as on the other printers, and each USB Box to the same Box build as on the other printers
-- **AND** its i.MX RT mainboard is not read, flashed, or listed among the boards, and the mainboard firmware tool stops on it without touching it
+- **AND** its i.MX RT mainboard is read and brought to Valve Oil's image for it, and one the release doesn't admit keeps its firmware and stops nothing else
 
 #### Scenario: Q2 boards
 - **WHEN** an install runs on a Q2 on its target firmware
@@ -574,10 +574,10 @@ Each board's image SHALL come from the one board manifest that pins it for the p
 - **WHEN** the release's board manifests are checked against `installer/package.yaml`
 - **THEN** every printer's target firmware has a THR image pinned, and a USB Box image is pinned for every printer whose target package carries the Box firmware a Box manifest is built from or a Box image that manifest lists for that firmware
 - **AND** a Box manifest lists a carried image only for a target firmware whose package carries that image's version, and pins its build for that firmware
-- **AND** a mainboard image may be left unpinned, as the Smart 5's and Q2's are
+- **AND** a mainboard image may be left unpinned, as the Q2's is
 
 ### Requirement: New installs require admitted boards
-A new installation SHALL read the THR, the mainboard where the release manages it, and every configured USB Box where the release manages it, without erasing, and SHALL be refused before any change when a bootloader or firmware is not admitted by the release, or when a board can't be read.
+A new installation SHALL read the THR, the mainboard where the release manages it, and every configured USB Box where the release manages it, without erasing, and SHALL be refused before any change when a bootloader or firmware is not admitted by the release, or when a board can't be read, except for a board its manifest marks optional.
 
 #### Scenario: A board is not admitted on a new install
 - **WHEN** a new install finds a board whose bootloader or firmware the release does not admit
