@@ -485,6 +485,7 @@ class Jobs(StatusCase):
         (logs / "valve-oil-usb-handoff.log").write_text("hand-off\n")
         # The boot animation's log says whether it played, and so whether the display left the boot logo (#604).
         (logs / "vo_boot_animation.log").write_text("not played: the touchscreen app runs\n")
+        (logs / "crowsnest.log").write_text("camera service\n")
         # These hold passwords, so they stay out.
         for name in ("notifications.json", "share.json"):
             self.printer.write(f"{PRINTER_DATA}/valve_oil/{name}", '{"password": "secret"}')
@@ -502,7 +503,8 @@ class Jobs(StatusCase):
                                  installed_release="26.11.11.3", pending=())
         self.start()
         self.assertEqual(self.post("/api/support-bundle")[0], 405)
-        status, headers, data = self.call("GET", "/api/support-bundle")
+        status, headers, data = self.call("GET", "/api/support-bundle",
+                                          headers={"User-Agent": "Firefox/152.0", "X-Valve-Oil-UI": "26.11.10.1"})
         self.assertEqual(status, 200)
         self.assertEqual((headers["content-type"], headers["cache-control"], int(headers["content-length"])),
                          ("application/zip", "no-store", len(data)))
@@ -511,8 +513,8 @@ class Jobs(StatusCase):
         archive = zipfile.ZipFile(io.BytesIO(data))
         self.assertIsNone(archive.testzip())
         self.assertEqual(sorted(archive.namelist()), [
-            "config/vo-macros/globals.cfg",
-            "firmware_manifest.json", "logs/kernel-usb.log", "logs/kernel-warnings.log", "logs/klippy.log",
+            "browser.txt", "config/vo-macros/globals.cfg",
+            "firmware_manifest.json", "logs/crowsnest.log", "logs/kernel-usb.log", "logs/kernel-warnings.log", "logs/klippy.log",
             "logs/klippy.log.2026-11-15",
             "logs/moonraker.log", "logs/valve-oil-install-20261205-031422.log",
             "logs/valve-oil-uninstall-20261205-031807.log", "logs/valve-oil-usb-handoff.log", "logs/vo_boot_animation.log",
@@ -533,6 +535,9 @@ class Jobs(StatusCase):
             "Auto-updates: off", "Time zone: America/Chicago", "Clock: 12-hour, from the time zone (US)",
             "Klipper: QIDI's", "zram: on", "X motor driver's stored faults: couldn't be read",
             "Y motor driver's stored faults: couldn't be read")) + "\n")
+        # A tab still on an earlier release's Valve Oil UI shows here.
+        self.assertEqual(archive.read("browser.txt"),
+                         b"Browser: Firefox/152.0\nValve Oil UI in its tab: 26.11.10.1\n")
         klippy = archive.read("logs/klippy.log").decode()
         self.assertTrue(klippy.startswith(f"[The start of this {len(big) // 1048576} MB file is left out.]\nline "))
         self.assertTrue(klippy.endswith("line 1299999\n"))
@@ -567,10 +572,10 @@ class Jobs(StatusCase):
             os.utime(self.printer.path(f"{thr}/{run}"), (1000 - age, 1000 - age))
         self.printer.write(f"{PRINTER_DATA}/.vo_box_firmware_backups/box-a1/mcu_box1/install.stdout", "box\n")
         self.printer.write(f"{PRINTER_DATA}/.vo_box_firmware_backups/box-a1/mcu_box1/before/report.json", "{}\n")
-        # The Klipper config, without SAVE_CONFIG's backups, other files, links, or other folders.
+        # The Klipper config and the camera service's, without SAVE_CONFIG's backups, other files, links, or other folders.
         config = f"{PRINTER_DATA}/config"
         for name in ["printer.cfg", "saved_variables.cfg", "printer-20261211_132924.cfg", "moonraker.conf",
-                     "vo-macros/park.cfg", "klipper-macros-qd/start.cfg", "other/extra.cfg"]:
+                     "crowsnest.conf", "vo-macros/park.cfg", "klipper-macros-qd/start.cfg", "other/extra.cfg"]:
             self.printer.write(f"{config}/{name}", f"# {name}\n")
         self.printer.path(f"{config}/fluidd.cfg").symlink_to(self.printer.path(f"{config}/printer.cfg"))
         # The last print, a .gcode.3mf: its slicer settings and slice info.
@@ -581,6 +586,9 @@ class Jobs(StatusCase):
             project.writestr("Metadata/slice_info.config", "<config/>")
             project.writestr("Metadata/plate_1.gcode", "G28\n")
         job = {"job_id": "000001", "filename": "USB/part.gcode.3mf", "status": "completed"}
+        # The cameras as Moonraker lists them, with the stream type and FPS targets crowsnest.conf doesn't have.
+        cameras = [{"name": "TopCam", "service": "mjpegstreamer-adaptive", "target_fps": 30, "target_fps_idle": 5}]
+        self.moonraker.routes["GET /server/webcams/list"] = {"result": {"webcams": cameras}}
         self.moonraker.routes["GET /server/history/list"] = {"result": {"count": 1, "jobs": [job]}}
         self.start()
 
@@ -596,11 +604,12 @@ class Jobs(StatusCase):
             "board-firmware/thr-mid/before/report.json", "board-firmware/thr-mid/snapshot.stderr",
             "board-firmware/thr-new/before/report.json", "board-firmware/thr-new/snapshot.stderr",
             "board-firmware/thr-old/before/report.json", "board-firmware/thr-old/snapshot.stderr",
-            "config/klipper-macros-qd/start.cfg", "config/printer.cfg", "config/saved_variables.cfg",
+            "config/crowsnest.conf", "config/klipper-macros-qd/start.cfg", "config/printer.cfg", "config/saved_variables.cfg",
             "config/vo-macros/globals.cfg", "config/vo-macros/park.cfg",
             "last-print/job.json", "last-print/project_settings.config", "last-print/slice_info.config"])
         self.assertEqual(archive.read("board-firmware/thr-new/snapshot.stderr"), b"thr-new stderr\n")
         self.assertEqual(archive.read("config/printer.cfg"), b"# printer.cfg\n")
+        self.assertEqual(json.loads(archive.read("cameras.json")), cameras)
         self.assertEqual(json.loads(archive.read("last-print/job.json")), job)
         self.assertEqual(archive.read("last-print/project_settings.config"), b'{"filament_type": ["PLA"]}')
         # A G-code file: its start and the config block the slicer writes at its end.
