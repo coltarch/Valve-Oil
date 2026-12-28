@@ -36,6 +36,7 @@
 - The Smart 5 now notices when an X or Y motor loses steps, for example when the toolhead hits a curled part. Slips are written to `klippy.log`. Turn on **Step-loss monitor** under **Settings → Printer** in Valve Oil UI to pause the print when one happens, as on the Max 4. See [X/Y step-loss monitor](docs/tools.md#xy-step-loss-monitor).
 - An update now flashes the Smart 5's mainboard with Valve Oil's firmware, which the step-loss monitor needs. It happens by itself, with Klipper and the touchscreen stopped for about a minute, so keep the printer powered on. Uninstalling puts QIDI's firmware back. See [Mainboard firmware](docs/firmware.md#mainboard-firmware).
 - Text on the VO screen is now a size or two larger on every printer. On the Q2, the VO screen now fills the whole touchscreen, with no black bars at the sides. See [issue #815](https://github.com/thelegendtubaguy/valve-oil/issues/815).
+- Lines on the VO screen are now as thick where they are steep as where they are flat. The arrow for a clockwise turn on **Bed screws** no longer has a ragged end, and steep parts of charts no longer have gaps.
 
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
