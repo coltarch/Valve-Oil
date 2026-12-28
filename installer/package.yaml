@@ -469,6 +469,9 @@ install:
     - id: chamber_exhaust_guard
       source: "klipper/extras/chamber_exhaust_guard.py"
       destination: "klippy/extras/vo_chamber_exhaust_guard.py"
+    - id: mainboard_ram
+      source: "klipper/extras/mainboard_ram.py"
+      destination: "klippy/extras/vo_mainboard_ram.py"
     - id: step_loss_monitor
       source: "klipper/extras/step_loss_monitor.py"
       destination: "klippy/extras/vo_step_loss_monitor.py"

@@ -38,6 +38,9 @@ describe('Valve Oil settings', () => {
     expect(voSettingValue(setting('vo_step_loss_monitor'), {})).toBe(true)
     expect(voSettingValue(setting('vo_step_loss_recovery'), {})).toBe(false)
     expect(voSettingValue(setting('vo_step_loss_monitor'), { vo_step_loss_monitor: 0 })).toBe(false)
+    // On the Smart 5 it's off until it's saved on.
+    expect(voSettingValue(setting('vo_step_loss_monitor'), {}, { vo_step_loss_monitor: { enabled: false } })).toBe(false)
+    expect(voSettingValue(setting('vo_step_loss_monitor'), { vo_step_loss_monitor: 1 }, { vo_step_loss_monitor: { enabled: false } })).toBe(true)
     expect(voSettingValue(setting('vo_box_humidity_warning'), { vo_box_humidity_warning: 'on' })).toBe(true)
     const allTypes = setting('vo_box_humidity_all_types')
     expect(voSettingValue(allTypes, {})).toBe(false)
@@ -173,6 +176,8 @@ describe('Valve Oil settings', () => {
     expect(shown({ closedLoop: false, box: false, meshGrid: true, objects: [] })).toEqual(expect.arrayContaining(['vo_bed_mesh_min', 'vo_bed_mesh_max', 'vo_bed_mesh_probe_count']))
     // The auxiliary fan's speed while the chamber heats needs a chamber heater, which the Smart 5 doesn't have.
     expect(shown({ closedLoop: false, box: false, objects: ['fan_generic auxiliary_cooling_fan'] })).not.toContain('vo_chamber_heat_aux_fan')
+    // The step-loss settings follow what the motors can tell, not the closed-loop drivers alone.
+    expect(shown({ closedLoop: false, stepLoss: true, box: false, objects: [] }).filter((name) => name.startsWith('vo_step_loss'))).toEqual(['vo_step_loss_monitor', 'vo_step_loss_recovery'])
     // The fan settings follow vo_max4_fans, which only the Max 4's config loads, not the closed-loop drivers.
     const fans = (c: VoSettingContext) => shown(c).filter((name) => name === 'vo_hotend_fan_pin' || name === 'vo_board_fan_speed')
     expect(fans({ closedLoop: true, box: false, objects: [] })).toEqual([])
