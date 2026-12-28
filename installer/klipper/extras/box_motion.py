@@ -1525,12 +1525,13 @@ class FlowEngine:
 QIDI_COMMANDS = (
     "LOAD_FILAMENT_CONTROL", "UNLOAD_FILAMENT_CONTROL",
     "EJECT_FILAMENT_CONTROL", "T_MANAGER", "BOX_PRINT_START",
-    "TRY_RESUME_PRINT", "AUTO_RELOAD_FUNC", "AUTO_RELOAD_FILAMENT",
-    "FLOW_RETRY", "FLOW_STOP", "RELOAD_ALL", "UNLOAD_FILAMENT", "E_LOAD",
-    "E_UNLOAD", "EXTRUDER_LOAD", "EXTRUDER_UNLOAD", "SLOT_UNLOAD",
-    "TIGHTEN_FILAMENT", "READ_RFID", "INIT_RFID_READ", "INIT_BOX_STATE",
-    "BUFFER_MONITORING", "INIT_SYNC_BUFFER_STATE", "TOOL_CHANGE_START",
-    "TOOL_CHANGE_END", "CLEAR_TOOLCHANGE_STATE",
+    "TRY_RESUME_PRINT", "RESUME_PRINT_1", "BOX_SAVE", "AUTO_RELOAD_FUNC",
+    "AUTO_RELOAD_FILAMENT", "FLOW_RETRY", "FLOW_STOP", "RELOAD_ALL",
+    "UNLOAD_FILAMENT", "E_LOAD", "E_UNLOAD", "EXTRUDER_LOAD",
+    "EXTRUDER_UNLOAD", "SLOT_UNLOAD", "TIGHTEN_FILAMENT", "READ_RFID",
+    "INIT_RFID_READ", "INIT_BOX_STATE", "BUFFER_MONITORING",
+    "INIT_SYNC_BUFFER_STATE", "TOOL_CHANGE_START", "TOOL_CHANGE_END",
+    "CLEAR_TOOLCHANGE_STATE",
 )
 # QIDI's own command that slicer G-code still sends during a print.
 GUARDED_QIDI_COMMANDS = ("EXTRUSION_AND_FLUSH",)
@@ -1623,7 +1624,7 @@ class Takeover:
             except Exception as e:
                 # A resume sent just as the print ends runs after it.
                 if self.printer.is_shutdown() or (
-                        name != "TRY_RESUME_PRINT"
+                        name not in ("TRY_RESUME_PRINT", "RESUME_PRINT_1")
                         and not self.box.engine.printing()):
                     raise
                 self._after_internal_error(gcmd, name, e)

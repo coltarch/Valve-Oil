@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import operator
+import os
 import tempfile
 import types
 import unittest
@@ -58,6 +59,18 @@ class SendersTests(unittest.TestCase):
 
     def test_every_listed_module_sends_g_code(self):
         self.assertEqual(gcode_senders.NOT_RUN - gcode_senders.sending_modules(), set())
+
+    def test_the_safety_checks_command_sweep_doesnt_count(self):
+        """It ran CLEAR_NOZZLE only where its cache was gone, so the check passed on one machine and failed in CI."""
+        noted = {}
+
+        def ran(module):
+            noted[module] = os.environ.get(gcode_senders.SEEN_ENV)
+            return module, 1, True, ""
+        with mock.patch.object(runner, "_run_module", ran), mock.patch.dict("os.environ", {gcode_senders.SEEN_ENV: "x"}):
+            for module in ("installer.tests.safety.test_ordering", "installer.tests.gcode_flow.test_lights"):
+                runner.run_module(module)
+        self.assertEqual(list(noted.values()), [None, "x"])
 
     def test_the_module_that_asked_is_noted_once_it_sends(self):
         class Dispatch:

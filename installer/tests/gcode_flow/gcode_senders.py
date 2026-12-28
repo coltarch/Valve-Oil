@@ -37,11 +37,9 @@ _seen: set[str] = set()
 
 
 def _note(module: str) -> None:
-    if module in _seen:
-        return
-    _seen.add(module)
     folder = os.environ.get(SEEN_ENV)
-    if folder:
+    if folder and module not in _seen:
+        _seen.add(module)
         Path(folder, module).touch()
 
 

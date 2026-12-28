@@ -298,7 +298,7 @@ class BoxErrorsDuringAPrintTests(ToolWithoutSlotCase):
     ERRORS = (configparser.Error("Unknown config object 'box_stepper slot4'"), KeyError("slot4"),
               AttributeError("'NoneType' object has no attribute 'do_move'"), TypeError("bad operand"),
               ValueError("invalid literal for int()"), IndexError("list index out of range"))
-    PAUSED = ("TRY_RESUME_PRINT", "LOAD_FILAMENT_CONTROL SLOT=0", "UNLOAD_FILAMENT_CONTROL SLOT=3",
+    PAUSED = ("TRY_RESUME_PRINT", "RESUME_PRINT_1", "LOAD_FILAMENT_CONTROL SLOT=0", "UNLOAD_FILAMENT_CONTROL SLOT=3",
               "EJECT_FILAMENT_CONTROL SLOT=3", "FLOW_RETRY", "FLOW_STOP", "EXTRUSION_AND_FLUSH HOTEND=220",
               "CLEAR_TOOLCHANGE_STATE", "T_MANAGER T=1")
 
