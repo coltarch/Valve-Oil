@@ -565,10 +565,9 @@ class CucAngle:
     the coils itself from its step count."""
     closed_loop = False
 
-    def __init__(self, stepper, ram, base):
+    def __init__(self, stepper):
         self.stepper = stepper
-        self.ram = ram
-        self.base = base
+        self.ram = self.base = None
         # The mainboard's part of the fingerprint. Read at Klipper's start, at
         # idle and for a command, never during a home, which lowers the
         # current.
@@ -587,9 +586,10 @@ class CucAngle:
     def _word(self, offset):
         return self.ram.word(self.base + offset)
 
-    def check(self):
+    def open(self, ram, base):
         """Raise DriverError unless the struct is where this firmware has it
         and the motor runs the microsteps the angle is known for."""
+        self.ram, self.base = ram, base
         if any(self._word(offset) != value for offset, value in CUC_LAYOUT):
             raise DriverError("%s's data isn't where the mainboard's firmware"
                               " keeps it" % (self.stepper.get_name(),))
@@ -947,10 +947,15 @@ class PhaseCorrection:
 
     def _cuc_source(self, name, stepper):
         """The angle source of a stepper the Smart 5's mainboard drives, or
-        None. Raises SessionError when the mainboard isn't the one known."""
+        None. It asks the mainboard nothing. _open_cuc does."""
         if not name.startswith("stepper_") or self.printer.lookup_object(
                 "cuc " + name[len("stepper_"):], None) is None:
             return None
+        return CucAngle(stepper)
+
+    def _open_cuc(self, name, stepper, source):
+        """Find the motor in the mainboard's memory. Raises SessionError when
+        the mainboard isn't the one known."""
         mcu = stepper.get_mcu()
         version = mcu.get_status().get("mcu_version")
         if version != CUC_FIRMWARE:
@@ -964,13 +969,11 @@ class PhaseCorrection:
                                % (name,))
         if self.motor_ram is None:
             self.motor_ram = MotorRam(self.printer, mcu)
-        source = CucAngle(stepper, self.motor_ram, base)
         try:
-            source.check()
+            source.open(self.motor_ram, base)
         except (DriverError, self.printer.command_error) as e:
             raise SessionError("Phase correction can't read the X/Y motors'"
                                " angle from the mainboard (%s)." % (e,))
-        return source
 
     def _find_hardware(self):
         kin = self.toolhead.get_kinematics()
@@ -1021,6 +1024,9 @@ class PhaseCorrection:
         except (AttributeError, ImportError, OSError):
             raise SessionError("Valve Oil's Klipper's step generator has no"
                                " phase correction.")
+        for motor in motors:
+            if isinstance(motor.source, CucAngle):
+                self._open_cuc(motor.name, motor.stepper, motor.source)
         self.chip_name, self.chip = self._find_chip()
         if self.chip is None:
             raise SessionError("Phase correction needs a toolhead"
