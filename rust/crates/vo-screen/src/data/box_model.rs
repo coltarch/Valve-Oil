@@ -79,6 +79,9 @@ pub struct BoxModel {
     /// The Box slots marked Tangled since QIDI's wrap detection found their spool wouldn't feed
     /// (`vo_box_runout_continue`'s `tangled`). Klipper refuses to load one until the mark is cleared.
     pub tangled: Vec<usize>,
+    /// The loaded Box slot whose feed stopped with no print running (`vo_box_motion`'s `feed_stopped`), until
+    /// VO_BOX_FEED_RETRY or a full buffer.
+    pub feed_stopped: Option<usize>,
     pub last_load_slot: Option<usize>,
     pub hub_sensor: Option<f64>,
     pub hub_slot: Option<usize>,
@@ -819,6 +822,7 @@ pub fn derive(s: &State) -> BoxModel {
         runout_groups: runout_groups(&base.slots, runout_mode_in_use(p)),
         backup_orders: backup_orders(p),
         tangled: tangled(p),
+        feed_stopped: feed_stopped(p),
         last_load_slot: slot_number(p.variable("last_load_slot")),
         hub_sensor: hub,
         hub_slot,
@@ -1262,6 +1266,25 @@ fn backup_orders(p: &Printer) -> HashMap<usize, Vec<usize>> {
         .collect()
 }
 
+/// The loaded Box slot whose feed stopped with no print running.
+pub fn feed_stopped(p: &Printer) -> Option<usize> {
+    p.get(MOTION, "feed_stopped").as_u64().map(|n| n as usize).filter(|n| *n < EXTERNAL_SLOT)
+}
+
+/// VO UI's `box.feed_stopped`, with `fix`, what to do about it, after which slot it is.
+pub fn feed_stopped_text(slot: usize, fix: &'static str, language: crate::data::i18n::Language) -> String {
+    use crate::data::i18n::Language;
+    let (slot, fix) = (slot_label(slot), crate::data::i18n::text(language, fix));
+    match language {
+        Language::English => format!("The Box stopped feeding {slot}. {fix}"),
+        Language::French => format!("La Box n’alimente plus {slot}. {fix}"),
+        Language::Hungarian => format!("A Box nem adagolja ezt: {slot}. {fix}"),
+        Language::Russian => format!("Box перестал подавать {slot}. {fix}"),
+        Language::Chinese => format!("Box 已停止为 {slot} 送料。{fix}"),
+        Language::Japanese => format!("Box が {slot} の送りを停止しました。{fix}"),
+    }
+}
+
 /// The Box slots `vo_box_runout_continue` reports marked Tangled.
 fn tangled(p: &Printer) -> Vec<usize> {
     p.get("vo_box_runout_continue", "tangled").as_array().map_or_else(Vec::new, |list| {
@@ -1577,6 +1600,11 @@ pub mod cmd {
 
     pub fn stop() -> String {
         "FLOW_STOP".into()
+    }
+
+    /// Has the Box feed the loaded slot again after its feed stopped.
+    pub fn feed_again() -> String {
+        "VO_BOX_FEED_RETRY".into()
     }
 
     /// Clears a slot's Tangled mark.

@@ -310,6 +310,12 @@ The Box card in Valve Oil UI and in Fluidd has **In** and **Out** buttons that j
 - A jog is refused while printing or while the Box is moving filament. It works while a print is paused and while a failed Box step waits, for example to free filament after [an unload stops](#filament-caught-at-the-toolhead).
 - Jogging out past the slot's inlet sensor takes the filament out of the feeder, and jogging in won't grab it again. Push it back into the inlet by hand and the Box loads it as newly inserted filament.
 
+## Extruding and retracting by hand
+
+**Extrude** and **Retract** in Valve Oil UI and on the VO screen work with a Box slot loaded. While you extrude, the Box feeds the slot as it does in a print. **Retract** pulls the slot's filament back as far and as fast as the extruder does, up to the slot's [`UNLOAD_SPEED`](#load-and-unload-speed). In a macro, use `VO_RETRACT LENGTH=<mm> SPEED=<mm/s>` for that. A plain `G1 E-` move turns only the extruder.
+
+If the Box can't pull filament from the spool while you extrude, it stops, and Valve Oil UI and the VO screen say **The Box stopped feeding** with the slot. Check that the spool turns freely, then press **Try again**, or run `VO_BOX_FEED_RETRY`.
+
 ## Setting a slot's filament
 
 Select a slot on the Box card in [Valve Oil UI](valve-oil-ui.md) and use the pencil beside its filament. Nothing changes on the printer until you press **Save**.

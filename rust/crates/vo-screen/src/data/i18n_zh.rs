@@ -157,6 +157,12 @@ pub fn chinese(source: &str) -> &str {
         "Choose its spool" => "选择它的料盘",
         "Choose spool" => "选择料盘",
         "Cleaning the nozzle" => "清洁喷嘴",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "请确认料盘能自由转动，然后在 Box 页面点按“重试”。"
+        }
+        "Check that its spool turns freely, then try again." => {
+            "请确认料盘能自由转动，然后重试。"
+        }
         "Clear Tangled" => "清除缠绕",
         "Clear filters" => "清除筛选条件",
         "Clock" => "时钟",

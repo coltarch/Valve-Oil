@@ -157,6 +157,12 @@ pub fn japanese(source: &str) -> &str {
         "Choose its spool" => "スプールを選択",
         "Choose spool" => "スプールを選択",
         "Cleaning the nozzle" => "ノズルを清掃中",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "スプールが回ることを確認して、Box の「もう一度試す」を押してください。"
+        }
+        "Check that its spool turns freely, then try again." => {
+            "スプールが回ることを確認して、もう一度試してください。"
+        }
         "Clear Tangled" => "絡まりを解除",
         "Clear filters" => "フィルターをクリア",
         "Clock" => "時計",

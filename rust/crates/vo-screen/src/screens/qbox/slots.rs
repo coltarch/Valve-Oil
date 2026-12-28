@@ -390,6 +390,9 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
     if is_box && b.tangled.contains(&slot.index) {
         out.push(("Clear Tangled", Icon::CircleCheck, BoxAction::ClearTangled(slot.index), a.clear_tangled));
     }
+    if b.feed_stopped == Some(slot.index) {
+        out.push(("Try again", Icon::RefreshCw, BoxAction::FeedAgain, b.ready));
+    }
     if shown.load {
         out.push(("Load", Icon::ArrowDownToLine, BoxAction::Load(slot.index), a.load));
     }
@@ -424,6 +427,10 @@ fn hints(ui: &Ui<Action>, b: &BoxModel, slot: &Slot) -> Vec<(String, Color)> {
     let mut out = Vec::new();
     if b.tangled.contains(&slot.index) && slot.index != EXTERNAL_SLOT {
         out.push((ui.tr("Free its filament, then clear Tangled.").into(), t.warn));
+    }
+    if let Some(stopped) = b.feed_stopped.filter(|i| *i == slot.index) {
+        let fix = "Check that its spool turns freely, then try again.";
+        out.push((model::feed_stopped_text(stopped, fix, ui.locale()), t.warn));
     }
     if a.hint.is_some() {
         out.push((model::stranded_hint(b, slot, ui.locale()), t.warn));
@@ -496,12 +503,19 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         }),
         _ => widgets::card(ui, r),
     }
-    let (text_area, buttons) = if model::slot_actions(b, slot).rfid_needs_unload {
-        let (area, row) = r.inset_xy(GAP, 8.0).split_bottom(52.0, lh(super::parts::HINT) + 8.0);
-        super::parts::rfid_hint(ui, b, row);
-        (area, row)
+    let warned = hints(ui, b, slot).first().is_some_and(|(_, color)| *color != ui.theme.ink_3);
+    let tag_area = r.inset_xy(GAP, 8.0).split_bottom(52.0, lh(super::parts::HINT) + 8.0);
+    let (text_area, buttons) = if model::slot_actions(b, slot).rfid_needs_unload && !(warned && tag_area.0.h < TEXT_H) {
+        super::parts::rfid_hint(ui, b, tag_area.1);
+        tag_area
     } else {
-        r.inset(12.0).split_bottom(52.0, 8.0)
+        let roomy = r.inset(12.0).split_bottom(52.0, 8.0);
+        // The Q2's shorter screen gives up some margin, so a note under the name still shows.
+        if roomy.0.h < TEXT_H {
+            r.inset_xy(GAP, 8.0).split_bottom(52.0, 6.0)
+        } else {
+            roomy
+        }
     };
     if b.task.is_some() || b.waiting() {
         operation(ui, text_area, b, slot);
@@ -560,7 +574,7 @@ fn slot_text(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot)
     // The gold chip of a spool read from its tag follows the name and its pencil, outside the edit button, as in
     // VO UI's SlotPanel.
     let chip = if b.slot_tags.contains_key(&slot.index) { 8.0 + CHIP.0 } else { 0.0 };
-    let name_h = if a.rfid_needs_unload { NAME * 1.25 } else { lh(NAME) };
+    let name_h = if a.rfid_needs_unload || r.h < TEXT_H { NAME * 1.25 } else { lh(NAME) };
     let w = widgets::text_fit(ui, r.x, y, name_h, &name, style, color, r.w - pencil - chip);
     if pencil > 0.0 {
         ui.push(Step::Icon {
@@ -827,6 +841,8 @@ enum SlotSpool<'a> {
 const SPOOL_BUTTON_W: f32 = 208.0;
 /// A line of a slot's warning that wraps.
 const WARNING_LINE: f32 = 17.5;
+/// The height of a slot's overline, name, and a line under them.
+const TEXT_H: f32 = lh(OVERLINE.size) + lh(NAME) + lh(NOTE);
 
 /// The slot's spool when spools are kept and Valve Oil's module reports the slots' spools, for a slot with filament or
 /// a new tag. A library that doesn't answer shows the slots as with spools off.

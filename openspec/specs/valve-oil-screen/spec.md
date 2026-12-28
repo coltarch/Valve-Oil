@@ -183,7 +183,7 @@ The VO screen SHALL home X, Y, and Z each on their own and all together, and SHA
 - **THEN** the unhomed axes jog with no limits and the motors turn off after each such move, as from VO UI, until every axis is homed, a print starts, or the operator leaves Move
 
 ### Requirement: Extruding and retracting on the touchscreen
-Control's Move tab SHALL offer VO UI's Extrude section: the nozzle's temperature, Retract, VO UI's lengths, Extrude, and the speed. Retract and Extrude SHALL send VO UI's extrude command for the chosen length and speed, and SHALL be disabled while a print runs, while Klipper reports the extruder can't extrude, and while the speed isn't above zero. They SHALL offer no tool and SHALL run the extruder whatever feeds the nozzle.
+Control's Move tab SHALL offer VO UI's Extrude section: the nozzle's temperature, Retract, VO UI's lengths, Extrude, and the speed. Retract and Extrude SHALL send VO UI's extrude command for the chosen length and speed, and SHALL be disabled while a print runs, while Klipper reports the extruder can't extrude, and while the speed isn't above zero. They SHALL offer no tool and SHALL run the extruder whatever feeds the nozzle, and Retract SHALL pull a loaded Box slot back with it.
 
 #### Scenario: Extrude with a hot nozzle
 - **WHEN** the nozzle is hot enough to extrude, no print is running, and an operator chooses 25 mm and touches Extrude
@@ -199,7 +199,7 @@ Control's Move tab SHALL offer VO UI's Extrude section: the nozzle's temperature
 
 #### Scenario: Box slot or external spool loaded
 - **WHEN** a Box slot's filament or the external spool's filament is at the toolhead, or nothing is, and an operator touches Retract or Extrude
-- **THEN** the extruder runs the chosen length, and the VO screen asks for no tool and sends no Box command
+- **THEN** the extruder runs the chosen length, and the VO screen asks for no tool
 
 ### Requirement: QIDI Box slots on the touchscreen
 The VO screen SHALL show each QIDI Box slot's filament, color, and state as VO UI shows them, and SHALL let an operator set a slot's filament, write it to the spool's tag in QIDI's layout or as OpenSpool, and load, unload, or eject a slot. It SHALL show only the slot actions VO UI's Box card shows for where the slot's filament is. The materials and brands it offers SHALL be the lists edited in VO UI, offered as VO UI's filament dialog offers them, with its Same as, In use, and named colors.
@@ -696,6 +696,14 @@ The VO screen's runout screen SHALL say after a tangled spool what Valve Oil UI 
 #### Scenario: A Tangled slot on the touchscreen
 - **WHEN** an operator opens a Tangled slot
 - **THEN** the VO screen shows Tangled and Clear Tangled and no Load, as VO UI does
+
+### Requirement: A stopped Box feed on the touchscreen
+When the Box stops feeding the loaded slot with no print running, the VO screen SHALL say which slot and what to do once, on whatever page is open. The slot SHALL say so and offer Try again through VO UI's command until the Box feeds it again. A slot's warning SHALL show in full on every panel.
+
+#### Scenario: Extruding from the Control page
+- **WHEN** an operator extrudes from Control, and the Box can't feed the loaded slot
+- **THEN** the VO screen says the Box stopped feeding that slot and to check that its spool turns freely
+- **AND** the slot on the Box page shows the same with Try again, which has the Box feed it again
 
 ### Requirement: Klipper's by-hand bed screw helper wakes the VO screen
 When Klipper's by-hand bed screw helper starts, the VO screen SHALL wake from its screensaver and stay awake while the helper waits at a screw, as for a calibration step started on the screen. A bed screw check started on the screen SHALL keep it awake until it ends.

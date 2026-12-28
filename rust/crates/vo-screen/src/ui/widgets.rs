@@ -53,7 +53,7 @@ pub fn fitting<A: Clone + PartialEq>(ui: &Ui<A>, s: &str, style: TextStyle, widt
 
 /// The height of a line of text at `size` where nothing sets one: Tailwind's base `line-height: 1.5`, which VO UI
 /// and the mockups inherit. Classes such as `leading-tight` (1.25) and `leading-none` (1) set their own.
-pub fn lh(size: f32) -> f32 {
+pub const fn lh(size: f32) -> f32 {
     1.5 * size
 }
 

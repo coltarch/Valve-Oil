@@ -54,8 +54,12 @@ pub fn move_gcode(movement: &[(char, f64)], rate: f64, absolute: bool, client_ma
 }
 
 /// `extrudeGcode`: an extrude (or, with a negative amount, a retract) through the client move macro when the printer
-/// has one, else in relative extrusion mode inside a saved G-code state. The rate is mm/s.
-pub fn extrude_gcode(amount: f64, rate: f64, client_macro: Option<&str>) -> String {
+/// has one, else in relative extrusion mode inside a saved G-code state. The rate is mm/s. With `box_retracts`, a
+/// retract is Valve Oil's VO_RETRACT, which pulls a loaded Box slot's filament back with the extruder.
+pub fn extrude_gcode(amount: f64, rate: f64, client_macro: Option<&str>, box_retracts: bool) -> String {
+    if amount < 0.0 && box_retracts {
+        return format!("VO_RETRACT LENGTH={} SPEED={}", gcode_number(-amount), gcode_number(rate));
+    }
     let (e, feed) = (gcode_number(amount), gcode_number(rate * 60.0));
     match client_macro {
         Some(m) => format!("{} E={e} F={feed}", m.to_uppercase()),
@@ -434,13 +438,13 @@ mod tests {
         let wrap = |line: &str| {
             format!("SAVE_GCODE_STATE NAME=_ui_retract\nM83\n{line}\nRESTORE_GCODE_STATE NAME=_ui_retract")
         };
-        assert_eq!(extrude_gcode(25.0, 5.0, None), wrap("G1 E25 F300"));
-        assert_eq!(extrude_gcode(-25.0, 5.0, None), wrap("G1 E-25 F300"));
-        assert_eq!(extrude_gcode(-0.5, 0.5, None), wrap("G1 E-0.5 F30"));
+        assert_eq!(extrude_gcode(25.0, 5.0, None, false), wrap("G1 E25 F300"));
+        assert_eq!(extrude_gcode(-25.0, 5.0, None, false), wrap("G1 E-25 F300"));
+        assert_eq!(extrude_gcode(-0.5, 0.5, None, false), wrap("G1 E-0.5 F30"));
         let m = Some("_CLIENT_LINEAR_MOVE");
-        assert_eq!(extrude_gcode(25.0, 5.0, m), "_CLIENT_LINEAR_MOVE E=25 F=300");
-        assert_eq!(extrude_gcode(-25.0, 5.0, m), "_CLIENT_LINEAR_MOVE E=-25 F=300");
-        assert!(extrude_gcode(0.0000001, 5.0, None).contains("G1 E0 F300"));
+        assert_eq!(extrude_gcode(25.0, 5.0, m, false), "_CLIENT_LINEAR_MOVE E=25 F=300");
+        assert_eq!(extrude_gcode(-25.0, 5.0, m, false), "_CLIENT_LINEAR_MOVE E=-25 F=300");
+        assert!(extrude_gcode(0.0000001, 5.0, None, false).contains("G1 E0 F300"));
     }
 
     #[test]

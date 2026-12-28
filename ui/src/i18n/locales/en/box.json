@@ -28,6 +28,10 @@
     "nozzle_reading": "{{temp}} / {{target}} °C",
     "nozzle_reading_no_target": "{{temp}} °C"
   },
+  "feed_stopped": {
+    "title": "The Box stopped feeding {{slot}}",
+    "hint": "Check that its spool turns freely, then try again."
+  },
   "step": {
     "heat": "Heating nozzle",
     "heat_failed": "Heating nozzle failed",

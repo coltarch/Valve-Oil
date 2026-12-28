@@ -625,6 +625,12 @@ pub fn text(language: Language, source: &str) -> &str {
         "Unknown" => "Неизвестно",
         "At hub" => "У разветвителя",
         "Tangled" => "Запутано",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "Проверьте, что катушка свободно вращается, затем нажмите «Повторить» в разделе Box."
+        }
+        "Check that its spool turns freely, then try again." => {
+            "Проверьте, что катушка свободно вращается, и повторите."
+        }
         "Clear Tangled" => "Снять «Запутано»",
         "Free its filament, then clear Tangled." => "Освободите филамент, затем снимите «Запутано».",
         "Reading tag" => "Чтение метки",
@@ -1502,6 +1508,12 @@ fn hungarian(source: &str) -> &str {
         "Unknown" => "Ismeretlen",
         "At hub" => "Elosztónál",
         "Tangled" => "Összegabalyodott",
+        "Check that its spool turns freely, then tap Try again under Box." => {
+            "Ellenőrizd, hogy a tekercse szabadon forog-e, majd koppints az Újra gombra a Boxnál."
+        }
+        "Check that its spool turns freely, then try again." => {
+            "Ellenőrizd, hogy a tekercse szabadon forog-e, majd próbáld újra."
+        }
         "Clear Tangled" => "Elakadás törlése",
         "Free its filament, then clear Tangled." => "Szabadítsd ki a szálat, majd töröld az elakadást.",
         "Reading tag" => "Címkeolvasás",

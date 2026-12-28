@@ -28,6 +28,10 @@
     "nozzle_reading": "{{temp}} / {{target}} °C",
     "nozzle_reading_no_target": "{{temp}} °C"
   },
+  "feed_stopped": {
+    "title": "El Box dejó de alimentar {{slot}}",
+    "hint": "Comprueba que su bobina gire libremente y vuelve a intentarlo."
+  },
   "step": {
     "heat": "Calentando la boquilla",
     "heat_failed": "No se pudo calentar la boquilla",

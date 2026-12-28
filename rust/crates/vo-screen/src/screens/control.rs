@@ -568,7 +568,8 @@ pub fn act(view: &mut ControlView, s: &State, a: Act, now: Instant) -> Vec<Call>
         Act::Extrude(push) if view.can_extrude(p) => {
             let len = E_LENGTHS[view.e_length.min(E_LENGTHS.len() - 1)];
             let amount = if push { len } else { -len };
-            return gcode(control::extrude_gcode(amount, view.e_speed, control::client_macro(p)));
+            let box_retracts = s.commands.iter().any(|c| c == "VO_RETRACT");
+            return gcode(control::extrude_gcode(amount, view.e_speed, control::client_macro(p), box_retracts));
         }
         Act::Extrude(_) => {}
         Act::SpeedKeypad => {
@@ -2227,6 +2228,11 @@ mod tests {
         objects.push("gcode_macro _CLIENT_LINEAR_MOVE".into());
         s.printer.set_objects(&json!({ "objects": objects }));
         s.printer.merge(&json!({"extruder": {"can_extrude": true}}));
+        assert_eq!(scripts(act(&mut v, &s, Act::Extrude(true), now)), ["_CLIENT_LINEAR_MOVE E=25 F=300"]);
+
+        // Retract pulls a loaded Box slot back too where Valve Oil can. Extrude stays as it is, since the Box feeds it.
+        s.commands = vec!["VO_RETRACT".into()];
+        assert_eq!(scripts(act(&mut v, &s, Act::Extrude(false), now)), ["VO_RETRACT LENGTH=25 SPEED=5"]);
         assert_eq!(scripts(act(&mut v, &s, Act::Extrude(true), now)), ["_CLIENT_LINEAR_MOVE E=25 F=300"]);
 
         // A paused print can extrude; a running one, a cold nozzle, and a speed of 0 can't.
