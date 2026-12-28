@@ -1,7 +1,7 @@
 """The events the ordering check injects, found on the running printer, and the coarse state it prunes by.
 
 Events at a point:
-- every armed reactor timer, QIDI's stand-ins' included, comes due now; at a boundary, only those that can send
+- every armed reactor timer, QIDI's modules' included, comes due now; at a boundary, only those that can send
   G-code (a [delayed_gcode], or a callback whose module sends G-code);
 - the event handlers for events that arrive from outside a flow, with the arguments they arrive with (HANDLER_ARGS);
 - at a boundary, every operator command (operator_commands, cached per printer under build/), sent as Moonraker
@@ -161,7 +161,7 @@ def coarse_state(run, deep=False):
         (stats.state, printer.lookup_object("pause_resume").is_paused,
          _coarse(manager.get_status(now), deep) if manager is not None else None),
         (vendor.hub_slot, tuple(sorted(vendor.inlets)), box_flow.current_step if box_flow else None,
-         box_flow.paused if box_flow else None, tuple(sorted(vendor.drying)),
+         box_flow.paused if box_flow else None, _drying(printer, now),
          sensor.get_status(now)["filament_detected"] if sensor is not None else None),
         _coarse(printer.variables(), deep),
         (run.observer.part_on_bed, run.observer.resume_pending is not None),
@@ -178,6 +178,13 @@ def coarse_state(run, deep=False):
         state.append(tuple(round(v, 2) for v in printer.toolhead.commanded_pos))
         state.append(printer.lookup_object("virtual_sdcard").file_position)
     return hashlib.sha1(repr(state).encode()).hexdigest()
+
+
+def _drying(printer, now):
+    """The Boxes QIDI's own timed drying runs on."""
+    extras = printer.vendor.box_extras
+    boxes = extras.get_status(now)["boxes"] if extras is not None else []
+    return tuple(number for number, box in enumerate(boxes) if box["dry_state"])
 
 
 def _feeds(printer):
@@ -218,7 +225,9 @@ def event_context(run):
 def _sends_gcode(callback) -> bool:
     function = getattr(callback, "__func__", callback)
     module = sys.modules.get(getattr(function, "__module__", ""), None)
-    if getattr(function, "__module__", "") == "extras.delayed_gcode":
+    # A compiled module's source can't be read for what it sends.
+    if getattr(function, "__module__", "") == "extras.delayed_gcode" \
+            or observe.is_qidis(getattr(function, "__module__", "") or ""):
         return True
     try:
         source = inspect.getsource(module) if module is not None else ""
@@ -376,12 +385,12 @@ def _sensor_events(run, point):
         else:
             name = "%s inlet fills" % (slot,)
             work = (lambda r, s=slot: r.printer.vendor.insert(s))
-        found.append(Event("sensor", name, "qidi.BoxStepper.runout_button_callback",
+        found.append(Event("sensor", name, "box_stepper.BoxExtruderStepper.runout_button_callback",
                            _in_callback(observe.SENSOR + name, work)))
     if vendor.box_extras is not None:
         loaded = vendor.variables().get("last_load_slot", EMPTY_SLOT)
         if vendor.hub_slot is not None:
-            found.append(Event("sensor", "hub clears", "qidi.BoxExtras.b_button_callback",
+            found.append(Event("sensor", "hub clears", "box_extras.BoxExtras.b_button_callback",
                                _in_callback(observe.SENSOR + "hub clears",
                                             lambda r: setattr(r.printer.vendor, "hub_slot", None))))
         if loaded in vendor.steppers and loaded in vendor.inlets and sensor is not None:

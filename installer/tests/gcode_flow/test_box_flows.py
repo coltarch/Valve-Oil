@@ -443,8 +443,7 @@ class BoxFlowTests(checks.FlowTestCase):
                 # still at the hub.
                 self.assertEqual(printer.vendor.hub_slot, "slot0")
                 self.assert_paused_at(printer, "BOX_UNLOAD")
-                stepper = printer.vendor.steppers["slot0"]
-                self.assertFalse(printer.lookup_object("vo_box_motion").motion.geared(0) or stepper.enabled)
+                self.assertFalse(printer.lookup_object("vo_box_motion").motion.geared(0) or printer.vendor.powered("slot0"))
                 self.assertEqual(printer.status("extruder")["target"], 240.)
 
                 printer.command("FLOW_STOP")
@@ -468,6 +467,67 @@ class BoxFlowTests(checks.FlowTestCase):
                 checks.assert_no_errors(self, printer)
                 self.assert_parked_off(printer)
                 self.assertEqual(printer.variables()["last_load_slot"], EMPTY_SLOT)
+
+    def paused_print(self, printer_id, **box):
+        printer = FlowPrinter(printer_id, box=BoxSetup(**{**LOADED, "inlets": frozenset({"slot0"}), **box}),
+                              filament_detected=False)
+        printer.start_print("G1 X100 Y100 F6000\nPAUSE\nG1 X110 Y100 E0.5\nG1 X100 Y100 E0.5")
+        self.assertTrue(printer.status("pause_resume")["is_paused"])
+        return printer
+
+    def test_resume_print_1_loads_a_paused_prints_slot_and_leaves_it_paused(self):
+        """QIDI's stock Q2 RESUME_1 sends it."""
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = self.paused_print(printer_id, loaded_slot=EMPTY_SLOT)
+                moves = len(printer.toolhead.moves)
+                printer.command("RESUME_PRINT_1 S=240")
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.variables()["last_load_slot"], "slot0")
+                self.assertTrue(printer.status("pause_resume")["is_paused"])
+                self.assertEqual(printer.status("extruder")["target"], 0)
+                checks.assert_purges_only_at_the_chute(self, printer, moves, len(printer.toolhead.moves))
+                printer.command("RESUME")
+                printer.reactor.advance(printer.reactor.monotonic() + 30.)
+                checks.assert_no_errors(self, printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+
+    def test_resume_print_1_of_a_tool_on_no_box_leaves_the_print_paused(self):
+        """QIDI's looked up the tool's slot and shut Klipper down with "Unknown config object 'box_stepper slot4'"."""
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = self.paused_print(printer_id, loaded_slot=EMPTY_SLOT, current_tool=4)
+                moves = len(printer.toolhead.moves)
+                try:
+                    printer.command("RESUME_PRINT_1 S=240")
+                except printer.command_error:
+                    pass
+                self.assertFalse(printer.is_shutdown(), printer.shutdown_message)
+                self.assertTrue(printer.status("pause_resume")["is_paused"])
+                self.assertEqual(len(printer.toolhead.moves), moves)
+
+    def test_resume_print_1_with_no_print_paused_moves_nothing(self):
+        for printer_id in PRINTERS:
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup(**{**LOADED, "loaded_slot": EMPTY_SLOT}),
+                                      filament_detected=False)
+                printer.idle()
+                moves = len(printer.toolhead.moves)
+                with self.assertRaisesRegex(printer.command_error, "no print is paused"):
+                    printer.command("RESUME_PRINT_1 S=240")
+                self.assertFalse(printer.is_shutdown(), printer.shutdown_message)
+                self.assertEqual(len(printer.toolhead.moves), moves)
+                self.assertEqual(printer.status("extruder")["target"], 0)
+
+    def test_box_save_does_nothing(self):
+        """QIDI's shut Klipper down on every printer, with a Box or without."""
+        for printer_id in PRINTERS:
+            for name, setup in (("a Box", BoxSetup(**LOADED)), ("no Box", BoxSetup())):
+                with self.subTest(printer=printer_id, setup=name):
+                    printer = FlowPrinter(printer_id, box=setup)
+                    printer.idle()
+                    printer.command("BOX_SAVE")
+                    checks.assert_no_errors(self, printer)
 
     def test_an_eject_of_a_parked_slot_leaves_the_toolhead_alone(self):
         """Ejecting a slot whose filament stops at the Box (flow 4) only pulls the slot back until its inlet clears.

@@ -1,7 +1,8 @@
 """The runtime side of scripts/check_actors.py: each timer, callback, and event handler the flows' printers
 registered from a Valve Oil module is matched to its registration in the module's source with check_actors' parser,
 and fails when check_actors would want a `# vo-actor:` line there and it has none, or when the scan can't find the
-registration at all, so the static and runtime views check each other.
+registration at all, so the static and runtime views check each other. A function a module puts over a method of
+QIDI's class (`cls.connect = connect`) is registered by QIDI's code, so the assignment counts as its registration.
 """
 from __future__ import annotations
 
@@ -35,6 +36,14 @@ def _registrations(stem: str):
     module = scan.Module(tree, [ast.parse(siblings[s]) for s in scan._sibling_names(tree) if s in siblings])
     found = []
     for node in ast.walk(tree):
+        if (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Attribute)
+                and isinstance(node.value, ast.Name)):
+            targets = [t for t in module.targets(node.value, node) or [] if isinstance(t, ast.FunctionDef)]
+            if targets:
+                acts = module.action(targets) is not None
+                marked = scan._marked(text.splitlines(), node.lineno, node.end_lineno)
+                found.append((node.lineno, {t.name for t in targets}, acts and not marked))
+            continue
         if not isinstance(node, ast.Call) or scan._name(node.func) not in scan.REGISTRATIONS:
             continue
         method = scan._name(node.func)

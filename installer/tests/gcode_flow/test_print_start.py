@@ -457,6 +457,7 @@ class PrintStartTests(checks.FlowTestCase):
                 self.assertEqual(mesh_warnings(FlowPrinter(printer_id, box=BoxSetup())), [])
                 data = temp_path(f"own-mesh-{printer_id}-") / "printer_data"
                 shutil.copytree(installed_printer_data(printer_id), data, symlinks=True)
+                BoxSetup().write_config(data / "config")
                 printer_cfg = data / "config/printer.cfg"
                 text = printer_cfg.read_text(encoding="utf-8")
                 own = ("[gcode_macro BED_MESH_CALIBRATE]\nrename_existing: _BED_MESH_CALIBRATE\n"
@@ -583,15 +584,14 @@ class PrintStartTests(checks.FlowTestCase):
     def test_a_start_on_moisture_sensitive_filament_in_a_humid_box_warns_and_prints(self):
         for printer_id in FIRMWARE:
             with self.subTest(printer=printer_id):
-                # QIDI's filament list has PETG Basic as ID 39.
                 printer = FlowPrinter(printer_id, box=BoxSetup(boxes=1, enable_box=1, tools={0: "slot0"},
                                                                loaded_slot="slot0", current_tool=0),
-                                      variables={"filament_slot0": 39})
+                                      variables={"filament_slot0": "QFG00"})
                 printer.objects["aht20_f heater_box1"] = hardware.StatusOnly({"humidity": 55., "temperature": 30.})
                 printer.print_file(slicer.print_from_start("orca", printer_id, filaments=[slicer.Filament()] * 2,
                                                            tool=0).text)
                 self.assertEqual(printer.status("print_stats")["state"], "complete")
-                self.assertTrue(any("Box 1 is at 55 % humidity with PETG Basic (PETG) in 1A" in line
+                self.assertTrue(any("Box 1 is at 55 % humidity with QIDI PETG Basic (PETG) in 1A" in line
                                     for line in printer.responses.lines))
 
     # QIDI's Box commands that move a slot motor or start its flow.
