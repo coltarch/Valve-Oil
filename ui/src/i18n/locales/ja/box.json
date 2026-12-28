@@ -187,7 +187,6 @@
     "jog_out": "戻し",
     "jog_in_title": "{{mm}} mm 送る",
     "jog_out_title": "{{mm}} mm 戻す",
-    "printing_hint": "印刷中はロードとアンロードができません。",
     "database_invalid": "フィラメントライブラリを読み取れませんでした。プリンターを再起動し、このメッセージが消えない場合は Valve Oil を再インストールしてください。",
     "reading": "RFID を読み取り中…",
     "from_tag": "スプールのタグから設定",
