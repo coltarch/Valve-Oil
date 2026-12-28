@@ -98,9 +98,9 @@ fn print_screens_redraw_exactly_and_little() {
     for (name, limit) in [
         ("print-start", 40_000),
         ("tune", 10_000),
-        // The toolhead's crosshairs span the plate: a move redraws the two lines, old and new, and the outlines they
-        // cross, once a second.
-        ("objects", 70_000),
+        // The toolhead's crosshairs span the plate: a move redraws the two lines, old and new, once a second, and only
+        // the parts of the outlines they cross.
+        ("objects", 20_000),
         ("runout", 30_000),
         ("runout-external", 30_000),
         ("runout-to-external", 30_000),
@@ -115,10 +115,7 @@ fn print_screens_redraw_exactly_and_little() {
             // sparkline, over what a scale squared would allow.
             // The chart's panel, 720 px wide since upstream fitted Russian, redraws more than a scale squared would
             // allow at 0.6 as its edges round outward; at 800x480 it stays under 100,000.
-            // The toolhead's crosshairs and the outlines they cross are thin lines whose widths round outward to whole
-            // pixels at 0.6, so a move redraws 47,524 px there, over the 25,200 a scale squared would allow.
             let limit = match name {
-                "objects" if scale.s < 1.0 => 50_000,
                 "finished" if scale.s < 1.0 => 20_000,
                 "temps-chart" if scale.s < 1.0 => 34_000,
                 _ => scaled_limit(limit, scale),

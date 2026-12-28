@@ -34,6 +34,7 @@
 - Phase correction now runs on the Smart 5. It measures the ripple of the X and Y motors and times their steps to cancel it, which cut motor vibration by 77% on X and 85% on Y on the test printer. Run it from **Tune → Motion** in Valve Oil UI, or from **Settings → Calibration** on the VO screen. See [Phase correction](docs/tools.md#phase-correction).
 - A new phase correction calibration now replaces the last one only where it measures better. It takes about 15 minutes instead of 12, since it compares the two at the end. Before, a calibration that came out worse still replaced a good one. See [Phase correction](docs/tools.md#phase-correction).
 - Text on the VO screen is now a size or two larger on every printer. On the Q2, the VO screen now fills the whole touchscreen, with no black bars at the sides. See [issue #815](https://github.com/thelegendtubaguy/valve-oil/issues/815).
+- Lines on the VO screen are now as thick where they are steep as where they are flat. The arrow for a clockwise turn on **Bed screws** no longer has a ragged end, and steep parts of charts no longer have gaps.
 
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
