@@ -456,20 +456,68 @@ it('finds out that the open spool was deleted while Moonraker was away', async (
   expect(p.text()).toContain('This spool was deleted.')
 })
 
+it("lists a Spoolman server's spools on the Spools page, with their slots, and sets what's left on one", async () => {
+  const p = await start([{ id: 1, used: 12.4 }, { id: 2, used: 12.4, start: 1000 }, { id: 9, used: 300 }], { slot0: 1 }, 'spoolman', '#/filaments/spools')
+  const el = await p.show('screen')
+  const rows = () => [...el.querySelectorAll<HTMLElement>('button')].filter((b) => /#\d+ · PLA/.test(b.textContent!))
+  expect(rows()).toHaveLength(3)
+  expect(rows().find((r) => r.textContent!.includes('#1 '))!.querySelector('.pill')?.textContent).toBe('1A')
+  const page = () => document.querySelector('[role="dialog"]')
+  const openRow = (id: number) => click(rows().find((r) => r.textContent!.includes(`#${id} `))!)
+  // Spoolman takes what's left only on a spool whose weight it knows, and deletes its own spools.
+  await openRow(1)
+  expect(page()!.textContent).toContain('1A')
+  expect(button(page()!, 'Set filament left')).toBeUndefined()
+  await click(page()!.querySelector('[aria-label="Close"]')!)
+  await openRow(2)
+  expect(page()!.textContent).toContain('987.6 g')
+  expect(button(page()!, 'Delete')).toBeUndefined()
+  p.event('updated', view({ id: 2, used: 100, start: 1000 }))
+  expect(page()!.textContent).toContain('900 g')
+  await click(button(page()!, 'Set filament left')!)
+  await click(button(document.body, 'Set')!)
+  await p.settle()
+  expect(p.requests.at(-1)).toMatchObject({ method: 'PATCH', path: '/v1/spool/2', body: { remaining_weight: 900 } })
+  // A deleted spool goes back to the list, and an archived one leaves only the list.
+  p.event('updated', { ...view({ id: 2, used: 100, start: 1000 }), archived: true })
+  await p.settle()
+  expect(page()).not.toBeNull()
+  expect(rows()).toHaveLength(2)
+  p.library.delete(2)
+  p.event('deleted', { id: 2 })
+  await p.settle()
+  expect(page()).toBeNull()
+  expect(p.text()).toContain('This spool was deleted.')
+  expect(p.scripts).toEqual([])
+})
+
+it("says on the Spools page why a Spoolman server's spools can't be read, and reads them again", async () => {
+  const p = await start(FULL, {}, 'spoolman', '#/filaments/spools')
+  p.over.connected = false
+  await p.show('screen')
+  expect(p.text()).toContain('Spoolman server not available.')
+  p.over.connected = true
+  await click(button(document.body, 'Try again')!)
+  await p.settle()
+  expect(p.text()).toContain('#9')
+})
+
 it.each([
   ['library', '#/filaments/spools', ['Spools', 'Filaments'], true],
   ['library', '#/filaments', ['Spools', 'Filaments'], false],
-  ['spoolman', '#/filaments/spools', [], false],
+  ['spoolman', '#/filaments/spools', ['Spools', 'Filaments'], true],
+  ['spoolman', '#/filaments', ['Spools', 'Filaments'], false],
   [null, '#/filaments/spools', [], false],
-])('has the Spools tab only while the printer keeps spools (%s at %s)', async (place, hash, tabs, spools) => {
+])('has the Spools tab only while spools are kept somewhere (%s at %s)', async (place, hash, tabs, spools) => {
   const p = await start(FULL, { slot0: 1 }, place, hash)
   const el = await p.show('screen')
   expect([...el.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(tabs)
   // No filament service answers here, which the filament library says.
   expect(el.textContent!.includes('The filament library couldn’t be read. Restart the printer, and reinstall Valve Oil if this message stays.')).toBe(!spools)
-  expect(p.requests.some((r) => r.path === '/v1/material')).toBe(spools)
-  // The filaments show the colors of the spools the printer keeps.
+  expect(p.requests.some((r) => r.path === '/v1/material')).toBe(place === 'library' && spools)
+  // The filaments show the colors of the spools, which a Spoolman server gives with its list.
   expect(p.requests.some((r) => r.path === '/v1/color')).toBe(place === 'library' && !spools)
+  expect(p.requests.some((r) => r.path === '/v1/spool' && !r.query)).toBe(place === 'spoolman')
 })
 
 it("clears what the printer measured of the spool's filament after asking, and leaves the spool", async () => {
