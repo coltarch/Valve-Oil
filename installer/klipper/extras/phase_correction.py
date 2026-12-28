@@ -1927,7 +1927,10 @@ class PhaseCorrection:
             "motors": [{"name": m.name, "period_mm": m.period(),
                         "u": vectors[m.name],
                         "mcu": m.stepper.get_mcu().get_name(),
-                        "fingerprint": m.source.fingerprint()}
+                        "fingerprint": m.source.fingerprint(),
+                        # Tables to compare the new ones with, measured with
+                        # the setup the motor has now
+                        "previous": self._diffs(m) == []}
                        for m in motors],
             "speeds": speeds, "max_speed": max_speed, "accel": accel,
             "max_velocity": status['max_velocity'],

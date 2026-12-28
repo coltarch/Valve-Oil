@@ -371,7 +371,7 @@ pub fn japanese(source: &str) -> &str {
         "Move Y only" => "Y のみ移動",
         "Move without homing" => "ホーミングせずに移動",
         "Move without homing?" => "ホーミングせずに移動しますか？",
-        "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 12 minutes." => "X と Y の各モーターの対角方向にツールヘッドをさまざまな速度で動かし、各モーターのリップルを測定して、それを打ち消す補正を保存します。約12分かかります。",
+        "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 15 minutes." => "X と Y の各モーターの対角方向にツールヘッドをさまざまな速度で動かし、各モーターのリップルを測定して、それを打ち消す補正を保存します。約15分かかります。",
         "Name" => "名前",
         "Navy" => "ネイビー",
         "Needs Valve Oil's start G-code in your slicer." => "スライサーに Valve Oil の開始 G-code が必要です。",
