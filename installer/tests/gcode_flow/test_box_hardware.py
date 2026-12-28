@@ -1,4 +1,4 @@
-"""The Box hardware stand-ins (box_hardware.py) on every printer: Klipper's own homing code homing a slot motor on its
+"""The Box hardware (box_hardware.py) on every printer: Klipper's own homing code homing a slot motor on its
 own motion queue to each of the Box's sensors and missing one, the Box MCU's feed commands and answers, the buffer
 switch, the load cell, and filament pushed into and pulled out of an inlet. The Q2C runs the Q2's profile."""
 from __future__ import annotations
@@ -14,6 +14,8 @@ from installer.tests.klipper_fakes import FEED_TIME
 PRINTERS = (*FIRMWARE, "q2")
 # QIDI's run to the hub: 85 mm/s at 50 mm/s^2 (hardware-and-protocols.md, the Plus 5's traced load).
 SPEED, ACCEL = 85., 50.
+# How far that goes in the 20 ms QIDI's timer takes, at most, to copy a sensor's change to its endstop's pin, mm.
+RELAY = SPEED * .02 + box_hardware.STEP_DIST
 
 
 def klipper_homing():
@@ -131,10 +133,12 @@ class Homer:
         # Every Box sensor reads 0 with filament: toward filament ends untriggered, back until clear triggered.
         self.toolhead, self.endstop, self.distance, self.triggered = toolhead, endstop, distance, triggered
         self.result = self.error = None
-        reactor, relay = self.printer.reactor, endstop.relay if relayed else None
+        reactor, extras = self.printer.reactor, self.printer.vendor.box_extras
+        relay = {"b_endstop": extras.b_endstop_timer, "e_endstop": extras.e_endstop_timer}.get(endstop.name) \
+            if relayed else None
         if relay is not None:
             reactor.update_timer(relay, reactor.NOW)
-            reactor.advance(reactor.monotonic())
+            reactor.advance(reactor.monotonic() + 1.)
         self.printer.command("TEST_HOME")
         if relay is not None:
             reactor.update_timer(relay, reactor.NEVER)
@@ -169,37 +173,37 @@ class HomingTests(checks.FlowTestCase):
         toolhead = SlotToolhead(printer, "slot0")
         stepper = toolhead.stepper
 
-        # To the hub: the motor stops on the trigger, within a step, and the clock stops there too.
+        # To the hub: the motor stops on the trigger, once QIDI's timer has copied the sensor to the endstop's pin.
         start = reactor.monotonic()
         moved = homer.home(toolhead, box.hub, 3000.)
         self.assertIsNone(homer.error)
-        self.assertAlmostEqual(moved, path.hub - 100., delta=box_hardware.STEP_DIST)
-        self.assertAlmostEqual(box.filaments["slot0"].tip, path.hub, places=6)
+        self.assertAlmostEqual(moved, path.hub - 100., delta=RELAY)
+        self.assertAlmostEqual(box.filaments["slot0"].tip, path.hub, delta=RELAY)
         trigger = box.hub.homes[-1][2]
-        self.assertAlmostEqual(trigger - start, reach_time(path.hub - 100., SPEED, ACCEL), delta=.05)
+        self.assertAlmostEqual(trigger - start - 1., reach_time(path.hub - 100., SPEED, ACCEL), delta=.05)
         self.assertLess(reactor.monotonic() - trigger, .05)
         self.assertEqual(box.hub.query_endstop(reactor.monotonic()), 0)
         self.assertEqual(printer.vendor.hub_slot, "slot0")
         last = stepper.moves[-1]
         self.assertIs(last.trapq, toolhead.trapq)
         self.assertEqual((last.distance, last.speed, last.accel), (3000., SPEED, ACCEL))
-        self.assertAlmostEqual(last.moved, path.hub - 100., places=6)
+        self.assertAlmostEqual(last.moved, path.hub - 100., delta=RELAY)
         # The hub endstop stops and resets every slot on the Box: each slot's step clock is reset.
         self.assertTrue(all(s.resets and s.resets[-1] >= trigger for s in box.steppers.values()))
 
         # On to the toolhead sensor, which the filament switch also sees.
         self.assertAlmostEqual(homer.home(toolhead, box.toolhead, 1500.), path.hub_to_toolhead,
-                               delta=box_hardware.STEP_DIST)
+                               delta=2. * RELAY)
         self.assertTrue(printer.status("filament_switch_sensor filament_switch_sensor")["filament_detected"])
 
         # Back until the hub clears, and on back until the inlet clears.
         self.assertAlmostEqual(homer.home(toolhead, box.hub, -1500., triggered=True), -path.hub_to_toolhead,
-                               delta=box_hardware.STEP_DIST)
+                               delta=2. * RELAY)
         self.assertIsNone(printer.vendor.hub_slot)
         self.assertFalse(printer.status("filament_switch_sensor filament_switch_sensor")["filament_detected"])
-        inlet = printer.vendor.steppers["slot0"].r_endstop
+        inlet = box.inlets["slot0"]
         self.assertAlmostEqual(homer.home(toolhead, inlet, -1500., triggered=True), -path.hub,
-                               delta=box_hardware.STEP_DIST)
+                               delta=RELAY)
         self.assertNotIn("slot0", printer.vendor.inlets)
 
         # A snag 50 mm before the hub: the move runs its full length and Klipper reports the miss.
@@ -232,16 +236,26 @@ class HomingTests(checks.FlowTestCase):
                 self.assertFalse(box.detects("hub"))
                 self.assertEqual(homer.error, None if relayed else "No trigger on b_endstop after full movement")
 
-    def test_a_disabled_motor_moves_nothing(self):
-        printer = build("plus5")
-        box = printer.vendor.hardware
-        box.place("slot0", 100.)
-        toolhead = SlotToolhead(printer, "slot0")
-        printer.lookup_object("stepper_enable").lookup_enable("slot0").motor_disable(toolhead.get_last_move_time())
-        homer = Homer(printer, printer.lookup_object("homing").module)
-        homer.home(toolhead, box.hub, 300.)
-        self.assertEqual(homer.error, "No trigger on b_endstop after full movement")
-        self.assertEqual(box.filaments["slot0"].tip, 100.)
+    def test_a_motor_the_box_switched_off_moves_nothing(self):
+        """Klipper switches a motor on with its first step, but not one it has on already, and the Box's auto-feed
+        switches it off without telling Klipper."""
+        for by_the_box in (False, True):
+            with self.subTest(by_the_box=by_the_box):
+                printer = build("plus5")
+                box = printer.vendor.hardware
+                box.place("slot0", 100.)
+                toolhead = SlotToolhead(printer, "slot0")
+                if by_the_box:
+                    printer.reactor.advance(printer.reactor.monotonic() + 1.)
+                    box.steppers["slot0"].mcu.pins["slot0"] = [
+                        hardware.PinChange("off", printer.reactor.monotonic())]
+                else:
+                    printer.lookup_object("stepper_enable").lookup_enable("slot0").motor_disable(
+                        toolhead.get_last_move_time())
+                homer = Homer(printer, printer.lookup_object("homing").module)
+                homer.home(toolhead, box.hub, 300.)
+                self.assertEqual(homer.error, "No trigger on b_endstop after full movement")
+                self.assertAlmostEqual(box.filaments["slot0"].tip, 100. if by_the_box else 400.)
 
 
 class FilamentTests(checks.FlowTestCase):
@@ -324,7 +338,7 @@ class FilamentTests(checks.FlowTestCase):
         printer.vendor.steppers["slot0"].extruder_stepper.sync_to_extruder("extruder")
         toolhead = SlotToolhead(printer, "slot0")
         Homer(printer, printer.lookup_object("homing").module).home(toolhead, box.hub, -1500., triggered=True)
-        self.assertAlmostEqual(box.filaments["slot0"].tip, path.hub, delta=box_hardware.STEP_DIST)
+        self.assertAlmostEqual(box.filaments["slot0"].tip, path.hub, delta=RELAY)
         self.assertFalse(box.filaments["slot0"].sensed["toolhead"])
 
     def test_filament_whose_spool_ran_out_leaves_the_slot_motor_and_is_purged(self):
@@ -490,7 +504,6 @@ class FeedTests(checks.FlowTestCase):
         # The buffer switch is a button on the last Box, which reads 0 while it asks, and Valve Oil's feed reads it.
         self.assertEqual(box.buffer_pin, "mcu_box2:PB0")
         box.set_buffer(asking=True)
-        self.assertEqual(autofeed.limit_a_state, box_hardware.BUFFER_ASKS)
         self.assertEqual(printer.lookup_object("vo_box_motion").feed.wants, 1)
 
         # Valve Oil's feed stopped every Box at Klipper start; only this test's commands count from here.
@@ -510,10 +523,10 @@ class FeedTests(checks.FlowTestCase):
 
         # Arming again during a feed puts the slot's step clock back first (the Valve Oil Box firmware), so the feed
         # the buffer starts at once saves the clock as it was before any feed.
-        self.assertEqual(autofeed.offset("slot5"), FEED_TIME)
+        self.assertEqual(box.feeds.offsets["slot5"], FEED_TIME)
         start.send([oid, 9412, 9412, 4235, 1, 1, 1])
-        self.assertEqual(autofeed._devices[mcu].saved, 0.)
-        self.assertEqual(autofeed.offsets["slot5"], FEED_TIME)
+        self.assertEqual(mcu.feed.saved, 0.)
+        self.assertEqual(box.feeds.offsets["slot5"], FEED_TIME)
 
         # Without the buffer asking, the feed ends and no other starts; an abort while armed disarms it.
         limit.send([oid, 0])
@@ -522,7 +535,7 @@ class FeedTests(checks.FlowTestCase):
         abort.send([oid])
         printer.reactor.advance(reactor.monotonic() + 2. * FEED_TIME)
         self.assertEqual(len(answers), done)
-        self.assertEqual(autofeed._devices[mcu].state, 0)
+        self.assertEqual(mcu.feed.state, 0)
         self.assertEqual([c.name for c in box.commands()][-2:], ["set_limit_a", "mcb_auto_abort"])
 
     def test_an_abort_during_a_feed_stops_it(self):
@@ -541,8 +554,8 @@ class FeedTests(checks.FlowTestCase):
         mcu.lookup_command("mcb_auto_abort oid=%c").send([oid])
         printer.reactor.advance(printer.reactor.monotonic() + 1.)
         self.assertEqual(len(answers), 1)
-        self.assertEqual(autofeed.offsets["slot0"], 0.)
-        self.assertEqual(autofeed._devices[mcu].state, 0)
+        self.assertEqual(box.feeds.offsets["slot0"], 0.)
+        self.assertEqual(mcu.feed.state, 0)
 
     def test_auto_feed_switches_the_slots_motor_without_telling_klipper(self):
         # hardware-and-protocols.md, "Slot motor enable pins": off when armed, on for each push, off after it, and off
@@ -591,9 +604,9 @@ class FeedTests(checks.FlowTestCase):
         switch_on()
         self.assertEqual(box.unpowered(), [])
 
-    def test_an_unknown_box_command_has_no_stand_in(self):
+    def test_a_box_command_the_board_doesnt_have_stops_the_test(self):
         printer = build("max4")
         mcu = printer.vendor.hardware.mcus[0]
         with self.assertRaises(hardware.HarnessGap):
-            mcu.lookup_command("stepper_abort oid=%c")
+            mcu.lookup_command("stepper_abort oid=%c").send([0])
         hardware.GAPS.clear()

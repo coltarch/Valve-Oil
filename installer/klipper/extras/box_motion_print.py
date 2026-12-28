@@ -80,6 +80,15 @@
 # the tool and running RESUME. With Use QIDI Box off, or no Box, it resumes
 # only with filament at the toolhead, as QIDI's does.
 #
+# RESUME_PRINT_1, which QIDI's stock Q2 RESUME_1 sends, loads the running
+# tool's slot the same way for a paused print and leaves it paused with the
+# nozzle off, as any load during a pause does. QIDI's shut Klipper down for a
+# tool on no connected Box, and with no print paused it could extrude away
+# from the chute, so then it fails.
+#
+# BOX_SAVE does nothing. QIDI's saves what its RS485 Boxes were assigned with
+# a function its save_variables doesn't have, which shut Klipper down.
+#
 # QIDI's distance-based runout (AUTO_RELOAD_FUNC SLOT=<slot>) does nothing,
 # so the toolhead sensor takes the runout (openspec pause-cancel-and-resume).
 # AUTO_RELOAD_FILAMENT, from stock runout G-code, marks a Box runout for
@@ -125,6 +134,9 @@ DESCS = {
                        "start",
     "TRY_RESUME_PRINT": "Load the running tool's QIDI Box slot, then resume "
                         "the print",
+    "RESUME_PRINT_1": "Load the running tool's QIDI Box slot and leave the "
+                      "print paused",
+    "BOX_SAVE": "Does nothing; USB Boxes have nothing to save",
     "AUTO_RELOAD_FUNC": "Does nothing; the toolhead sensor takes a Box "
                         "runout",
     "AUTO_RELOAD_FILAMENT": "Mark a Box runout for vo_box_runout_continue",
@@ -651,6 +663,22 @@ class PrintFlows:
             self._pause_print()
 
     def cmd_TRY_RESUME_PRINT(self, gcmd):
+        self._load_paused(gcmd, self._resume_print)
+
+    def cmd_RESUME_PRINT_1(self, gcmd):
+        if not self.engine.print_paused():
+            raise gcmd.error("RESUME_PRINT_1 loads a paused print's filament, "
+                             "and no print is paused.")
+        # RESUME heats again.
+        self._load_paused(gcmd, self.engine._heater_off)
+
+    def cmd_BOX_SAVE(self, gcmd):
+        logging.info("vo_box_motion: BOX_SAVE does nothing; USB Boxes have "
+                     "nothing to save")
+
+    def _load_paused(self, gcmd, loaded):
+        """Load the running tool's slot unless it's loaded, then call
+        LOADED() once its filament is at the toolhead."""
         engine = self.engine
         engine.refuse_while_loading(gcmd)
         runout = self.printer.lookup_object("vo_box_runout_continue", None)
@@ -660,7 +688,7 @@ class PrintFlows:
         if not self._box_on() or not self._slots():
             # QIDI's resume without a Box: only with filament at the toolhead.
             if engine.toolhead_filament():
-                self._resume_print()
+                loaded()
             else:
                 engine.run_gcode("M118 Please load filament")
             return
@@ -696,7 +724,7 @@ class PrintFlows:
                     engine._drop("the print resumed")
                 else:
                     engine.stop()
-            self._resume_print()
+            loaded()
             return
         temperature = self._resume_temperature()
         engine.run_gcode("M109 S%g" % (temperature,))
@@ -713,7 +741,7 @@ class PrintFlows:
         if ended():
             return
         if done and engine.toolhead_filament():
-            self._resume_print()
+            loaded()
             return
         self._failed("The load of %s" % (self._label(target),), error,
                      ", so the print stays paused.")

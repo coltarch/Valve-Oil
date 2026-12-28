@@ -9,7 +9,8 @@ and earlier releases' updaters over this bundle.
     python3 scripts/check_safety.py --replay <id>        one case, shown in full
     python3 scripts/check_safety.py --deep --shard 2/3   the second of three shares, for one CI job
 
-installer/tests/safety/runner.py runs each part. Exits 1 on any failure.
+installer/tests/safety/runner.py runs each part. The parts that run the fake printer run under the printers' Python, in a
+container where this machine's isn't it (scripts/printer_python.py). Exits 1 on any failure.
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ TEST_VENV = REPO_ROOT / "build/test-venv"
 REQUIREMENTS = REPO_ROOT / "installer/tests/requirements.txt"
 
 PARTS = ("crash", "ordering", "regressions", "unreached", "compat")
+# These need git, which the container hasn't. The regressions start a container for each checkout they patch.
+NATIVE_PARTS = ("regressions", "compat")
 
 
 def ensure_requirements(argv: list[str]) -> None:
@@ -49,6 +52,13 @@ def ensure_requirements(argv: list[str]) -> None:
     os.execv(str(python), [str(python), str(Path(__file__).resolve()), *argv])
 
 
+def _in_container(argv: list[str]) -> int:
+    from scripts import printer_python
+
+    return subprocess.run(printer_python.command(["scripts/check_safety.py", *argv]), cwd=REPO_ROOT,
+                          stdin=subprocess.DEVNULL).returncode
+
+
 def _shard(text: str) -> tuple[int, int]:
     try:
         index, count = (int(part) for part in text.split("/"))
@@ -61,7 +71,6 @@ def _shard(text: str) -> tuple[int, int]:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    ensure_requirements(argv)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--deep", action="store_true", help="every cut point and command failure")
     parser.add_argument("--printer", help="run only this printer's scenarios (max4, plus5, smart5, q2)")
@@ -74,6 +83,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gate", action="store_true",
                         help="fail on unreached call sites even before every scenario is in (unreached.yaml gate)")
     args = parser.parse_args(argv)
+    from scripts import printer_python
+
+    parts, failed = tuple(args.only or PARTS), False
+    if not printer_python.is_printers():
+        if args.replay:
+            return _in_container(argv)
+        parts = tuple(part for part in parts if part in NATIVE_PARTS)
+        if parts:
+            ensure_requirements(argv)
+        inside = [part for part in args.only or PARTS if part not in NATIVE_PARTS]
+        if inside:
+            options = [word for part in inside for word in ("--only", part)]
+            options += [option for option, given in (("--deep", args.deep), ("--gate", args.gate)) if given]
+            for option, value in (("--printer", args.printer), ("--jobs", args.jobs),
+                                  ("--shard", args.shard and "%d/%d" % args.shard)):
+                options += [option, str(value)] if value else []
+            failed = _in_container(options) != 0
+        if not parts:
+            return 1 if failed else 0
 
     from installer.tests.safety import runner
 
@@ -81,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.replay:
         report = runner.replay(args.replay)
     else:
-        report = runner.run(parts=args.only or PARTS, deep=args.deep, printer=args.printer, jobs=args.jobs,
+        report = runner.run(parts=parts, deep=args.deep, printer=args.printer, jobs=args.jobs,
                             gate=args.gate, shard=args.shard)
     for line in report.lines:
         print(line)
@@ -93,6 +121,9 @@ def main(argv: list[str] | None = None) -> int:
     print()
     if report.failures:
         print(f"safety: {len(report.failures)} failure(s) in {time.monotonic() - started:.0f} s")
+        return 1
+    if failed:
+        print("safety: failed; the failures under the printers' Python are printed above")
         return 1
     print(f"safety: passed in {time.monotonic() - started:.0f} s")
     return 0

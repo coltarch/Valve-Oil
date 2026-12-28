@@ -26,4 +26,4 @@ What the installer adds to the printer's Klipper config and Klipper. QIDI's own 
 
 - `python3 scripts/format_klipper_configs.py` formats the `.cfg` files.
 - `python3 scripts/check_gcode_paths.py` checks the macros against `openspec/contracts/gcode-paths/` (see `openspec/contracts/README.md`).
-- `python3 scripts/run_installer_core_tests.py` runs the tests, including `installer/tests/gcode_flow/` (see `installer/tests/README.md`).
+- `python3 scripts/run_installer_core_tests.py` runs the tests, including `installer/tests/gcode_flow/`, which needs Docker (see `installer/tests/README.md`). A module that sends G-code needs a test there that has it send some.

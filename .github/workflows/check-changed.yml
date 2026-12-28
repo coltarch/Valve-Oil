@@ -127,28 +127,38 @@ jobs:
           # Never saved under this key, so the latest is restored.
           key: test-durations-latest
           restore-keys: test-durations-
+      - uses: actions/cache/restore@v6
+        with:
+          path: build/printer-test-durations.json
+          key: printer-test-durations-latest
+          restore-keys: printer-test-durations-
       - name: Start without times when none are saved
-        run: mkdir -p build && { [ -f build/test-durations.json ] || echo '{}' > build/test-durations.json; }
+        run: |
+          mkdir -p build
+          for times in build/test-durations.json build/printer-test-durations.json; do
+            [ -f "$times" ] || echo '{}' > "$times"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: core-test-times
-          path: build/test-durations.json
+          path: |
+            build/test-durations.json
+            build/printer-test-durations.json
           retention-days: 1
 
-  # The core tests, shared over four runners. Each shard plans the same shares from the same test times and runs
-  # its own; the checks job then checks the shards planned alike, so together they ran every test.
+  # The core tests that need no fake printer, shared over two runners. Each shard plans the same shares from the same
+  # test times and runs its own; the checks job then checks the shards planned alike, so together they ran every test.
   core-tests:
     needs: core-test-times
     name: core-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # A shard takes about 3 minutes, and the slowest of 382 took 9.5 (December 2026). A hung one otherwise holds the
-    # run for GitHub's 6 hours.
+    # A hung shard otherwise holds the run for GitHub's 6 hours.
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         # The checks job counts the shards' plans; change it with this.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - *checkout
       - *setup-python
@@ -169,7 +179,7 @@ jobs:
           path: build
       - if: steps.plan.outputs.run == 'true'
         name: Run core tests
-        run: python3 scripts/run_installer_core_tests.py --shard ${{ matrix.shard }}/${{ strategy.job-total }} --plan-out build/core-tests-plan-${{ matrix.shard }}.json
+        run: python3 scripts/run_installer_core_tests.py --part native --shard ${{ matrix.shard }}/${{ strategy.job-total }} --plan-out build/core-tests-plan-${{ matrix.shard }}.json
       # Under a new key each time, as a saved cache can't be changed.
       - if: steps.plan.outputs.run == 'true'
         name: Save the test times
@@ -184,6 +194,64 @@ jobs:
         with:
           name: core-tests-plan-${{ matrix.shard }}
           path: build/core-tests-plan-${{ matrix.shard }}.json
+          retention-days: 1
+
+  # The core tests that run the fake printer, which runs QIDI's compiled Klipper modules in a container of the printers'
+  # Python 3.9 on arm64 (scripts/printer_python.py). An arm64 runner runs it natively. Shared out as the others are.
+  # Each shard also writes which of Valve Oil's Klipper modules it saw send G-code, which the checks job checks.
+  printer-tests:
+    needs: core-test-times
+    name: printer-tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The checks job counts the shards' plans; change it with this.
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *setup-python
+      - *base
+      - name: Plan
+        id: plan
+        run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only core-tests --plan --github-output "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.run == 'true'
+        name: Get the test times
+        uses: actions/download-artifact@v8
+        with:
+          name: core-test-times
+          path: build
+      # Each file is checked against its pinned sha256 before a run uses it.
+      - if: steps.plan.outputs.run == 'true'
+        name: Restore QIDI's modules
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/valve-oil/qidi-modules
+          key: qidi-modules-${{ hashFiles('installer/package.yaml', 'installer/tests/fixtures/qidi_box/q2.json', 'installer/tests/gcode_flow/qidi_modules.py') }}
+          restore-keys: qidi-modules-
+      - if: steps.plan.outputs.run == 'true'
+        name: Run the fake printer's tests
+        run: >-
+          python3 scripts/run_installer_core_tests.py --part printer
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --plan-out build/printer-tests-plan-${{ matrix.shard }}.json
+          --senders-out build/gcode-senders-${{ matrix.shard }}.json
+      - if: steps.plan.outputs.run == 'true'
+        name: Save the test times
+        uses: actions/cache/save@v6
+        with:
+          path: build/printer-test-durations.json
+          key: printer-test-durations-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+      - if: steps.plan.outputs.run != 'true'
+        name: No core tests to run
+        run: mkdir -p build && echo '{}' > build/printer-tests-plan-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: printer-tests-plan-${{ matrix.shard }}
+          path: |
+            build/printer-tests-plan-${{ matrix.shard }}.json
+            build/gcode-senders-${{ matrix.shard }}.json
           retention-days: 1
 
   # The safety check (scripts/check_safety.py) isn't one of check_changed's checks. The maintainer runs it by hand
@@ -238,28 +306,39 @@ jobs:
         name: Run the Rust checks
         run: python3 scripts/check_changed.py ${{ steps.base.outputs.args }} --only rust --only shares
 
-  # Every check passed. The core test shards planned alike, so none of the tests went unrun. A pull request run then
+  # Every check passed. The core test shards planned alike, so none of the tests went unrun, and each of Valve Oil's
+  # Klipper modules that sends G-code sent some in one of them, or is listed as not covered. A pull request run then
   # records the tree it checked and the commit it merged with, so the push that merges it onto that commit needn't
   # check them again (Choose what to compare with).
   checks:
-    needs: [check-changed, core-tests, rust]
+    needs: [check-changed, core-tests, printer-tests, rust]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
-          pattern: core-tests-plan-*
+          pattern: '*-tests-plan-*'
           path: plans
           merge-multiple: true
       - name: Check the core test shards planned alike
         run: |
-          set -- plans/*.json
-          [ $# -eq 4 ] || { echo "::error::Expected four core test plans, found $*."; exit 1; }
-          for plan in "$@"; do
-            if ! cmp -s "$1" "$plan"; then
-              echo "::error::The core test shards planned from different test times, so some tests may not have run. Re-run the workflow."
-              exit 1
-            fi
-          done
+          alike() {
+            tests=$1 expected=$2
+            set -- plans/"$tests"-plan-*.json
+            [ $# -eq "$expected" ] || { echo "::error::Expected $expected plans of $tests, found $*."; exit 1; }
+            for plan in "$@"; do
+              if ! cmp -s "$1" "$plan"; then
+                echo "::error::The shards of $tests planned from different test times, so some tests may not have run. Re-run the workflow."
+                exit 1
+              fi
+            done
+          }
+          alike core-tests 2
+          alike printer-tests 4
+      # The shards write none when no core tests ran.
+      - name: Check a flow test runs what each Klipper module sends
+        if: hashFiles('plans/gcode-senders-*.json') != ''
+        run: python3 scripts/run_installer_core_tests.py --check-senders plans/gcode-senders-*.json
       - if: github.event_name == 'pull_request'
         name: Name the tree this run checked
         id: tested

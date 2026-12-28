@@ -6,10 +6,10 @@ Each act is recorded with its actor, the code that did it:
 - "operator:<command>": an operator command the ordering check sent;
 - "sensor:<sensor>": a sensor the ordering check changed, and the runout sensor's own G-code;
 - otherwise the module whose timer, callback, or event handler ran: "vo_<module>" for Valve Oil's, "qidi:<class.method>"
-  for QIDI's stand-ins, "klipper:<module>" for Klipper's, and "delayed_gcode <name>" for a [delayed_gcode].
+  for QIDI's compiled modules, "klipper:<module>" for Klipper's, and "delayed_gcode <name>" for a [delayed_gcode].
 
 A callback or timer registered by the flow, the print, an operator command, or a sensor while it runs carries on that
-work and keeps its actor, so a command's own follow-up isn't a background actor. One QIDI's stand-ins register is
+work and keeps its actor, so a command's own follow-up isn't a background actor. One QIDI's modules register is
 QIDI's own background work and keeps QIDI's name.
 
 The observer also keeps where the toolhead physically is across a Klipper restart: setting the toolhead's position
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import greenlet
 
-from installer.tests.gcode_flow import hardware, qidi
+from installer.tests.gcode_flow import hardware, qidi, qidi_modules
 
 FLOW, PRINT = "flow", "print"
 OPERATOR, SENSOR = "operator:", "sensor:"
@@ -57,6 +57,12 @@ def fed_slots(printer) -> set:
             if mcu.feed is not None and mcu.feed.state in (2, 3, 5)}
 
 
+def is_qidis(module) -> bool:
+    """Whether a callback's module is one QIDI compiled, which names itself without Klipper's extras package, or the
+    harness's sensors, whose presses its callbacks run in."""
+    return module == qidi.__name__ or "." not in module and module.startswith(qidi_modules.BOX_MODULES)
+
+
 def callback_actor(callback) -> str:
     """The actor a timer or event handler callback belongs to."""
     tagged = getattr(callback, "ordering_actor", None)
@@ -74,7 +80,7 @@ def callback_actor(callback) -> str:
         return RUNOUT_SENSOR
     if module.startswith("extras.vo_"):
         return module[len("extras."):]
-    if module == qidi.__name__:
+    if is_qidis(module):
         return "qidi:" + qualname.split(".<locals>")[0]
     if module.startswith("extras."):
         return "klipper:" + module[len("extras."):]
@@ -292,7 +298,7 @@ class Observer:
             module = getattr(getattr(callback, "__func__", callback), "__module__", "")
             if tagged is not None:
                 timer.ordering_origin = tagged
-            elif callback is not None and module != qidi.__name__:
+            elif callback is not None and not is_qidis(module or ""):
                 actor = observer.actor_of()
                 if not is_background(actor):
                     timer.ordering_origin = actor

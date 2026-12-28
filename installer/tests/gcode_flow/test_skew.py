@@ -67,8 +67,6 @@ class SkewTests(checks.FlowTestCase):
             printer.command("RESUME")
             printer.reactor.advance(printer.reactor.monotonic() + 60.)
         self.assertEqual(printer.status("print_stats")["state"], state)
-        # QIDI's Box module has no UNLOAD_T0 on the fake printer.
-        printer.unknown_commands = [line for line in printer.unknown_commands if not line.startswith("UNLOAD_T")]
         checks.assert_no_errors(self, printer)
 
     def printed(self, printer):

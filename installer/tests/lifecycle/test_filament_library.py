@@ -31,7 +31,7 @@ from installer.runtime.reporter import PlainReporter
 from installer.runtime.runner import run_install
 from installer.runtime.system_optimizations import SYSTEM_ROOT_ENV
 from installer.runtime.uninstall import run_uninstall
-from installer.tests.gcode_flow.qidi import MaterialDatabaseJosn
+from installer.tests.gcode_flow.qidi import filament_database
 from installer.tests.helpers import (
     without_klipper_tree_refusal,
     REPO_ROOT,
@@ -543,7 +543,7 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(json.loads(printer.meta()["exported"]), sorted([own_id, catalog_filament.id]))
         self.assertTrue(printer.database.is_file())
         # Stock QIDI code, which reads only this file, resolves each slot: the load heats to the filament's own values.
-        qidi = MaterialDatabaseJosn(printer.file())
+        qidi = filament_database("plus5")(file_path=str(printer.file()))
         self.assertEqual(qidi.get_max_temp_by_single_id(own_id), 255)
         self.assertEqual((qidi.get_filament_name_by_id(own_id), qidi.get_filament_type_by_id(own_id)), ("PETG", "PETG"))
         self.assertEqual(qidi.get_max_temp_id(own_id, catalog_filament.id),
@@ -730,7 +730,8 @@ class InstallRunTests(unittest.TestCase):
                       input_stream=io.StringIO("yes\nyes\nno\n"), urlopen=moonraker_urlopen(), environ=self.env,
                       run=self.host_run)
         self.assertIn("Added to QIDI's filament-0.4.json the library filaments your slots use: Tuba PLA.", output.getvalue())
-        self.assertEqual(MaterialDatabaseJosn(self.qidi / "filament-0.4.json").get_max_temp_by_single_id(self.own_id), 230)
+        qidi = filament_database("plus5")(file_path=str(self.qidi / "filament-0.4.json"))
+        self.assertEqual(qidi.get_max_temp_by_single_id(self.own_id), 230)
         self.assertTrue(filament_library.database_path(self.data).is_file())
         self.assertEqual(json.loads(self.meta()["exported"]), [self.own_id])
 
