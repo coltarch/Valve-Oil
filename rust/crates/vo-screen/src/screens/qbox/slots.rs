@@ -405,6 +405,9 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
     if shown.cut {
         out.push(("Cut", Icon::Scissors, BoxAction::Cut, a.cut));
     }
+    if let Some(button) = jog_button(b, slot) {
+        out.push(button);
+    }
     if is_box && slot.present && !a.left_out && !a.rfid_needs_unload {
         out.push(("Read tag", Icon::Nfc, BoxAction::ReadTag(slot.index), a.rfid));
     }
@@ -417,6 +420,13 @@ fn slot_buttons(s: &State, b: &BoxModel, slot: &Slot) -> Vec<(&'static str, Icon
         out.push(("Backups", Icon::List, BoxAction::Backups(slot.index), true));
     }
     out
+}
+
+/// Jog, which opens the slot's page for moving its filament by hand. A printing print owns the slots.
+fn jog_button(b: &BoxModel, slot: &Slot) -> Option<(&'static str, Icon, BoxAction, bool)> {
+    let shown = b.can_jog && slot.index != EXTERNAL_SLOT && b.print_state != "printing";
+    let on = model::slot_actions(b, slot).jog;
+    shown.then_some(("Jog", Icon::MoveHorizontal, BoxAction::OpenJog(slot.index), on))
 }
 
 /// Notes under a slot's details, most important first: Valve Oil's stranded filament, a Box that waits for the Valve
@@ -545,6 +555,8 @@ fn slot_panel(ui: &mut Ui<Action>, r: Rect, s: &State, b: &BoxModel, slot: &Slot
         if fits.eject && slot.index != EXTERNAL_SLOT {
             v.push(("Eject", Icon::Eject, BoxAction::Eject(slot.index), a.eject));
         }
+        // Stuck filament can be worked free before Retry.
+        v.extend(jog_button(b, slot));
         v
     } else {
         slot_buttons(s, b, slot)

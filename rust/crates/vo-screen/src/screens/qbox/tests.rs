@@ -2001,3 +2001,51 @@ fn every_spool_with_its_grams_is_drawn_by_whats_left() {
         }
     }
 }
+
+#[test]
+fn a_slot_jogs_both_ways_from_its_own_page_as_vo_ui_does() {
+    let (mut s, mut v) = load("box.json");
+    assert!(targets(&s, &v).contains(&BoxAction::OpenJog(1).into()));
+    act(&mut v, &mut s, BoxAction::OpenJog(1));
+    let offered = targets(&s, &v);
+    for (mm, script) in [(10, "VO_BOX_SLOT_JOG SLOT=1 DISTANCE=10"), (-10, "VO_BOX_SLOT_JOG SLOT=1 DISTANCE=-10")] {
+        assert!(offered.contains(&BoxAction::Jog(1, mm).into()));
+        assert_eq!(scripts(&act(&mut v, &mut s, BoxAction::Jog(1, mm))), [script]);
+    }
+    // A tap while the slot still moves, or once a print runs, sends nothing.
+    for busy in [json!({"vo_box_motion": {"busy": true}}), json!({"print_stats": {"state": "printing"}})] {
+        let (mut s, mut v) = load("box.json");
+        act(&mut v, &mut s, BoxAction::OpenJog(1));
+        s.printer.merge(&busy);
+        assert!(!targets(&s, &v).contains(&BoxAction::Jog(1, 10).into()), "{busy}");
+        assert!(act(&mut v, &mut s, BoxAction::Jog(1, 10)).is_empty(), "{busy}");
+    }
+    act(&mut v, &mut s, BoxAction::Back);
+    s.printer.merge(&json!({"print_stats": {"state": "printing"}}));
+    assert!(!targets(&s, &v).contains(&BoxAction::OpenJog(1).into()), "a printing print owns the slots");
+    // Stuck filament is worked free while a failed step waits, and the external spool has no motor.
+    let (s, mut v) = load("box-failed.json");
+    assert!(targets(&s, &v).contains(&BoxAction::OpenJog(1).into()));
+    v.qbox.selected = Some(EXTERNAL_SLOT);
+    assert!(!targets(&s, &v).contains(&BoxAction::OpenJog(EXTERNAL_SLOT).into()));
+}
+
+#[test]
+fn a_spools_page_clears_what_was_measured_of_its_filament_after_asking() {
+    use super::spool::SpoolAct;
+    let (mut s, mut v) = load("spools-opened-measured.json");
+    let clear = SpoolAct::Clear("QFA02".into());
+    assert!(targets(&s, &v).contains(&clear.clone().into()));
+    let tap = |v: &mut View, s: &mut State, a: SpoolAct| scripts(&act(v, s, BoxAction::Spool(a)));
+    assert!(tap(&mut v, &mut s, clear.clone()).is_empty(), "it asks first");
+    assert!(tap(&mut v, &mut s, SpoolAct::ClearAnswer(false)).is_empty());
+    tap(&mut v, &mut s, clear.clone());
+    assert_eq!(tap(&mut v, &mut s, SpoolAct::ClearAnswer(true)), ["VO_PRESSURE_CURVE_REMOVE FILAMENT=QFA02"]);
+    // A print that starts while it asks keeps its measurements.
+    tap(&mut v, &mut s, clear.clone());
+    s.printer.merge(&json!({"print_stats": {"state": "printing"}}));
+    assert!(tap(&mut v, &mut s, SpoolAct::ClearAnswer(true)).is_empty());
+    assert!(!targets(&s, &v).contains(&clear.clone().into()));
+    s.printer.merge(&json!({"print_stats": {"state": "standby"}, "vo_pressure_curve": {"curves": [], "flows": []}}));
+    assert!(!targets(&s, &v).contains(&clear.into()), "nothing left to clear");
+}
