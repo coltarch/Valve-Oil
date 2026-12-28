@@ -1,4 +1,4 @@
-//! Files' Share tab, with the network share's service on the printer (`vo-services shares`), as VO UI uses it: its state
+//! Prints' Share tab, with the network share's service on the printer (`vo-services shares`), as VO UI uses it: its state
 //! when Files opens, each second while a file is being copied, and otherwise never; a folder when it's opened; and a copy
 //! when a file is picked, which then opens the print setup. Its answers can take as long as the server's limits, so
 //! each request has a thread of its own, and at most one is out for each kind.

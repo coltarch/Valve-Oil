@@ -327,6 +327,7 @@
     "no_answer": "A nyomtató értesítési szolgáltatása nem válaszolt.",
     "event": {
       "attention": "A nyomtatás rád vár",
+      "queue_runout": "Kifogyott egy sorban álló nyomtatás tekercse",
       "finished": "A nyomtatás elkészült",
       "failed": "A nyomtatás hibával leállt, vagy a Klipper leállt",
       "started": "A nyomtatás elindult",

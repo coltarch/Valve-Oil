@@ -12,6 +12,10 @@ use super::log;
 use super::text::Kind;
 
 const LIMIT: u64 = 256 * 1024;
+/// Among a destination's events, that the operator turned [`Kind::QueueRunout`] off while it gets pauses. With neither,
+/// as releases without that kind saved it, it gets that kind when it gets pauses. So an update changes nothing in the
+/// file or on paired printers, whose earlier releases keep both names as they keep any event they don't know.
+const QUEUE_RUNOUT_OFF: &str = "queue_runout_off";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Destination {
@@ -81,12 +85,24 @@ impl Destination {
     }
 
     pub fn wants(&self, kind: Kind) -> bool {
-        self.events.iter().any(|event| event == kind.id())
+        let named = |id: &str| self.events.iter().any(|event| event == id);
+        named(kind.id()) || (kind == Kind::QueueRunout && named(Kind::Attention.id()) && !named(QUEUE_RUNOUT_OFF))
+    }
+
+    /// Take the events the operator picked, beside the `later` ones of [`Destination::unknown`].
+    pub fn pick(&mut self, kinds: &[Kind], later: Vec<String>) {
+        let off = kinds.contains(&Kind::Attention) && !kinds.contains(&Kind::QueueRunout);
+        let picked = kinds.iter().map(|kind| kind.id().to_string());
+        self.events = picked
+            .chain(off.then(|| QUEUE_RUNOUT_OFF.to_string()))
+            .chain(later)
+            .collect();
     }
 
     /// The events and the fields only a later release knows.
     pub fn unknown(&self) -> (Vec<String>, Map<String, Value>) {
-        let later = self.events.iter().filter(|event| Kind::parse(event).is_none());
+        let known = |event: &str| event == QUEUE_RUNOUT_OFF || Kind::parse(event).is_some();
+        let later = self.events.iter().filter(|event| !known(event));
         (later.cloned().collect(), self.more.clone())
     }
 
@@ -292,6 +308,34 @@ mod tests {
         assert_eq!(again[0], first[0]);
         assert_ne!(again[1].uuid, first[0].uuid);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_service_that_gets_pauses_gets_queued_runouts_until_the_operator_turns_them_off() {
+        let shown = |destination: &Destination| destination.shown()["events"].clone();
+        // As an earlier release saved it, here or on a paired printer.
+        let mut phone = destination(1);
+        assert!(phone.wants(Kind::QueueRunout));
+        assert_eq!(shown(&phone), json!(["attention", "queue_runout", "finished"]));
+        assert_eq!(
+            phone.shared()["events"],
+            json!(["attention", "finished"]),
+            "nothing changes for the others"
+        );
+        phone.events = vec!["finished".into()];
+        assert!(!phone.wants(Kind::QueueRunout), "it gets no pauses");
+
+        phone.events.push("layer".into());
+        phone.pick(&[Kind::Attention, Kind::Finished], phone.unknown().0);
+        assert!(!phone.wants(Kind::QueueRunout));
+        assert_eq!(shown(&phone), json!(["attention", "finished"]));
+        let again = Destination::from_shared(1, &phone.uuid, &phone.shared()).unwrap();
+        assert!(!again.wants(Kind::QueueRunout), "off on every printer that shares it");
+        assert_eq!(again.unknown().0, ["layer"]);
+
+        phone.pick(&[Kind::QueueRunout], again.unknown().0);
+        assert_eq!(phone.events, ["queue_runout", "layer"]);
+        assert!(phone.wants(Kind::QueueRunout) && !phone.wants(Kind::Attention));
     }
 
     #[test]

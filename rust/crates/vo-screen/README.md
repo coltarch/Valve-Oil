@@ -81,13 +81,16 @@ again with it. Measure and fit text in the language it is drawn in, and add a
 `-ru`, `-hu`, `-zh`, or `-ja` fixture (`"language": "ru"`) for a screen whose labels might not fit
 in that language. Every fixture's layout test runs in all five.
 
+The print queue's wording isn't in those tables. `src/data/queue_text.rs` reads it from VO UI's own messages,
+`ui/src/i18n/locales/<language>/queue.json`, so both say the same.
+
 Memory has the least room of the budget. A screen drops what it holds when the operator leaves it, and two seconds
 after a screen is left, `panel::memory::trim_program` drops the program's pages the new screen doesn't run, which the
 other services' code and the start-up warm-up would otherwise keep counted. Files drops its pictures and a big
 folder's listing. It keeps what saves Moonraker work on the next visit and costs little to hold, which is the print
 history (kept current by Moonraker's history notices), each file's slicer time for sorting by time (kept until
-`notify_filelist_changed` names the file or its modified time changes), the metadata of the files on the screen, and
-a listing of up to 300 files and folders.
+`notify_filelist_changed` names the file or its modified time changes), the metadata of the files on the screen, a
+listing of up to 300 files and folders, and the queued files' metadata, with the few pictures Home shows of them.
 
 ## Measuring on a printer
 

@@ -22,6 +22,8 @@ pub enum Icon {
     ArrowUpFromLine,
     ArrowUpNarrowWide,
     ArrowUpToLine,
+    /// VO UI's own: a boat, for Prints.
+    Boat,
     Box,
     Check,
     ChevronDown,
@@ -30,6 +32,7 @@ pub enum Icon {
     CircleAlert,
     CircleCheck,
     CircleX,
+    Clock,
     Delete,
     Disc3,
     Droplets,
@@ -48,6 +51,7 @@ pub enum Icon {
     LayoutGrid,
     Lightbulb,
     List,
+    ListPlus,
     LoaderCircle,
     Lock,
     LockOpen,
@@ -70,6 +74,7 @@ pub enum Icon {
     Scissors,
     Search,
     Shapes,
+    SkipForward,
     SlidersHorizontal,
     Snowflake,
     Square,
@@ -116,6 +121,10 @@ const DATA: &[(Icon, &str)] = &[
     ),
     (Icon::ArrowUpToLine, r#"<path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>"#),
     (
+        Icon::Boat,
+        r#"<path d="M2 13h3l1.5 2H15l7-3c-.4 4-2.5 7.5-5 9H6c-2.2-1.5-3.6-4.5-4-8z"/><path d="M8 15V7h6v8"/><path d="M6.5 7h9"/><path d="M10 7V3h2v4"/>"#,
+    ),
+    (
         Icon::Box,
         r#"<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>"#,
     ),
@@ -133,6 +142,7 @@ const DATA: &[(Icon, &str)] = &[
     (Icon::Circle, r#"<circle cx="12" cy="12" r="10"/>"#),
     (Icon::CircleCheck, r#"<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>"#),
     (Icon::CircleX, r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#),
+    (Icon::Clock, r#"<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>"#),
     (
         Icon::CircleAlert,
         r#"<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>"#,
@@ -202,6 +212,10 @@ const DATA: &[(Icon, &str)] = &[
         Icon::List,
         r#"<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>"#,
     ),
+    (
+        Icon::ListPlus,
+        r#"<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>"#,
+    ),
     (Icon::LoaderCircle, r#"<path d="M21 12a9 9 0 1 1-6.219-8.56"/>"#),
     (Icon::Lock, r#"<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>"#),
     (Icon::LockOpen, r#"<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>"#),
@@ -256,6 +270,10 @@ const DATA: &[(Icon, &str)] = &[
     (
         Icon::Shapes,
         r#"<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>"#,
+    ),
+    (
+        Icon::SkipForward,
+        r#"<path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>"#,
     ),
     (
         Icon::SlidersHorizontal,

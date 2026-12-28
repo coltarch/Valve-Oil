@@ -1,13 +1,14 @@
 //! Home between prints (mockup `home`): the heaters with what each is doing and their last ten minutes, and Preheat
 //! beside them (Cool down while any heater has a target) with Dry under it where the printer dries on the bed; the
 //! last print with the slicer's picture and how it ended, or the bed's dry while one runs, or a print scheduled to
-//! start later, or the notice of one that didn't start; the loaded filament with
+//! start later, or the notice of one that didn't start, or the next print in the queue; the loaded filament with
 //! what's left on or used from the spool when spools are kept, and Unload and Eject; and the fans, with a Box's heat at the end
 //! while one heats. The Box's slots are on the Box tab, not here, so any number of Boxes fits.
 
 use super::control::{self, Sub};
 use super::dry;
 use super::frame::CONTENT;
+use super::plate::{self, PlateView};
 use super::preheat;
 use super::print_flow::finished::Slip;
 use super::qbox::spool::grams_ink;
@@ -36,7 +37,7 @@ const STRIP_ROW: f32 = 58.0;
 /// Preheat's tile beside the heaters.
 const HEAT_TILE: f32 = 104.0;
 
-pub fn draw(ui: &mut Ui<Action>, s: &State) {
+pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PlateView) {
     let c = CONTENT;
     // Derived once a frame: the loaded card's buttons need the whole model, the rest its Box state.
     let model = crate::data::box_model::derive(s);
@@ -54,7 +55,7 @@ pub fn draw(ui: &mut Ui<Action>, s: &State) {
     heaters(ui, heaters_row, s);
     let third = (c.w - 2.0 * GAP) / 3.0;
     let (last, loaded) = middle.split_right(third, GAP);
-    last_print(ui, last, s);
+    last_print(ui, last, s, view);
     loaded_card(ui, loaded, s, &model);
 }
 
@@ -191,8 +192,8 @@ fn idle_tile(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
 }
 
 /// The mockups' `ReadyThumb`: the last print with its picture, how it ended, and Print again. An interrupted
-/// print that can be resumed takes its place, as on VO UI's Home.
-fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
+/// print that can be resumed takes its place, as on VO UI's Home, and so does the next print while any is queued.
+fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State, view: &PlateView) {
     if let Some(run) = bed_dry::running(&s.printer) {
         return dry_card(ui, r, s, &run);
     }
@@ -202,8 +203,11 @@ fn last_print(ui: &mut Ui<Action>, r: Rect, s: &State) {
     if let Some(notice) = schedule::notice(&s.printer) {
         return schedule_notice_card(ui, r, s, &notice);
     }
-    if let Some(scheduled) = schedule::scheduled(&s.printer) {
-        return scheduled_card(ui, r, s, &scheduled);
+    match (schedule::scheduled(&s.printer), plate::waiting_prints(s)) {
+        (Some(scheduled), Some(queue)) => return plate::scheduled_and_next(ui, s, view, &scheduled, &queue, r),
+        (Some(scheduled), None) => return scheduled_card(ui, r, s, &scheduled),
+        (None, Some(queue)) => return plate::home_card(ui, s, view, &queue, r),
+        (None, None) => {}
     }
     let t = ui.theme;
     let (ink, ink_2, ink_3, inset) = (t.ink, t.ink_2, t.ink_3, t.inset);
@@ -376,8 +380,8 @@ fn power_loss_card(ui: &mut Ui<Action>, r: Rect, s: &State, offer: &power_loss::
     widgets::button(ui, right, ButtonKind::Plain, discard, Action::PowerLoss(PowerLossAct::AskDiscard), on);
 }
 
-/// The print scheduled to start later, in the last print's place: the file, when it starts, and Cancel schedule,
-/// which asks nothing.
+/// The print scheduled to start later, in the last print's place: the file, when it starts or joins the queue, and
+/// Cancel schedule, which asks nothing.
 fn scheduled_card(ui: &mut Ui<Action>, r: Rect, s: &State, scheduled: &schedule::Scheduled) {
     let t = ui.theme;
     let (ink, ink_2, accent_ink) = (t.ink, t.ink_2, t.accent_ink);
@@ -390,8 +394,11 @@ fn scheduled_card(ui: &mut Ui<Action>, r: Rect, s: &State, scheduled: &schedule:
     let name = format::display_name(&scheduled.file);
     widgets::text_fit(ui, inner.x, y, title_h, &name, TextStyle::new(20.0, BOLD), ink, inner.w);
     y += title_h;
-    let starts = schedule::starts_text(scheduled.at, s.twelve_hour, s.language());
-    widgets::text_fit(ui, inner.x, y, lh(14.0), &starts, TextStyle::new(14.0, 400), ink_2, inner.w);
+    let style = TextStyle::new(14.0, 400);
+    for line in widgets::wrap(ui, &schedule::home_text(scheduled, s.twelve_hour, s.language()), &style, inner.w, 2) {
+        widgets::text(ui, inner.x, y, lh(14.0), &line, style, ink_2);
+        y += lh(14.0);
+    }
     let button = Rect::new(inner.x, inner.bottom() - 52.0, inner.w, 52.0);
     let label = Label::new(ui.tr("Cancel schedule"), 16.0).icon(Icon::X, 18.0);
     widgets::button(ui, button, ButtonKind::Plain, label, Action::Schedule(ScheduleAct::Cancel), s.printer.ready());

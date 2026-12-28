@@ -782,7 +782,7 @@ Forbidden patterns:
 
 Condition: `the polar cooler was turned on or off for this print in Valve Oil UI's print dialog; without a choice the step does nothing`
 
-Source: `installer/klipper/macros/print_choice.cfg:18-20`
+Source: `installer/klipper/macros/print_choice.cfg:23-25`
 
 Direct visible macro calls in branch slice:
 

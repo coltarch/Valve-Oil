@@ -8,7 +8,7 @@ import { isRecord, num, record, text } from '../lib/json'
 export type ConnectionState = 'connecting' | 'open' | 'closed'
 
 // For requests that end when Klipper finishes, however long that takes; a lost connection still rejects them.
-const UNTIL_DONE_MS = 24 * 3600 * 1000
+export const UNTIL_DONE_MS = 24 * 3600 * 1000
 
 // Moonraker sends every connection its host statistics once a second, so a connection that has been silent this long
 // may be half open (the printer lost power, or the phone changed network, without either end closing it). It's then

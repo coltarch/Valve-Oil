@@ -638,12 +638,13 @@ impl App {
         self.sys.touch_at = at;
     }
 
-    /// The screen woke: the backlight comes back, and the screensaver's kept pictures go.
+    /// The screen woke: the backlight comes back, the screensaver's kept pictures go, and the build plate question shows.
     fn woke(&mut self) {
         self.apply_backlight();
         self.renderer.icons.stills.borrow_mut().clear();
         self.saver_pictures();
         self.saver_image();
+        self.plate_woke();
     }
 
     /// Whether the standby frame would look as it did, so it needn't be recorded again.

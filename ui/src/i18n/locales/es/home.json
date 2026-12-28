@@ -123,7 +123,6 @@
     "starts": "Empieza el {{time}}",
     "cancel": "Cancelar programación",
     "not_started": "{{file}} no empezó el {{time}}.",
-    "print_started": "Antes empezó otra impresión.",
     "missed": "La impresora estaba apagada o Klipper estaba detenido a esa hora."
   },
   "recent": {

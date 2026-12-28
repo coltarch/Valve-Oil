@@ -327,6 +327,7 @@
     "no_answer": "Le service de notifications de l’imprimante n’a pas répondu.",
     "event": {
       "attention": "L’impression a besoin de vous",
+      "queue_runout": "La bobine d’une impression en file est vide",
       "finished": "L’impression est terminée",
       "failed": "L’impression a échoué ou Klipper s’est arrêté",
       "started": "L’impression a commencé",

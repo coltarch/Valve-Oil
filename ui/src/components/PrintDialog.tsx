@@ -1,38 +1,46 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CalendarClock, Clock, Layers, Play, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { CalendarClock, Clock, Layers, ListPlus, Play, Trash2 } from 'lucide-react'
 import { Dialog, HoldButton, Notice, Segmented, Toggle } from './ui'
 import { attempt, toast } from './toast'
 import { DrawnSlotSpool } from './spoolman/DrawnSlotSpool'
+import { QueueWarning } from './queue/parts'
+import { boxLeftOn, completeMeta, queueSlots } from './files/queue'
 import { client, runGcode, usePrinter } from '../state/printer'
 import { PRINT_CHOICE_CLEAR, polarCoolerOffered, printChoiceCommand, printChoiceDefaults, type PrintChoice } from '../state/print-choice'
 import { deleteItem, fetchMeta, thumbnailUrl, type FileMeta } from '../state/files'
 import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourceSlots, sourcesOk, type PrintSources } from '../state/print-sources'
+import { MAX_COPIES, queueChoice, queueCommands, usePrintQueue, type PrintQueue, type QueuedPrint } from '../state/print-queue'
+import { shortText, useQueueNeeds, type DraftPrint } from '../state/print-queue-needs'
 import { PRINT_SCHEDULE_OBJECT, dateInputValue, defaultScheduleAt, printScheduleCommand, scheduleAt, scheduleAtOk, scheduleDateRange, timeInputValue } from '../state/print-schedule'
-import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxFileMetadata } from '../qidi/qidi-box'
+import { matchQidiBoxSlots, qidiBoxFileTools, qidiBoxSlotsForTool, normalizeQidiColor, qidiTextColor, type QidiBoxSlot, type QidiBoxTool } from '../qidi/qidi-box'
+import { boxMetadata } from '../state/file-tools'
 import { displayName, fmtSize, fmtDuration, fmtAgo, fmtDayTime } from '../lib/format'
 import { useBusy, useTicking } from '../lib/browser'
 import { useBedDryHome, useJobActive, usePrintSchedule } from '../state/job'
 import { t } from '../i18n'
 import { isRecord } from '../lib/json'
 
-// Upstream Moonraker reports filament_type as one ';'-separated string; the Box matcher wants one entry per filament.
-function boxMetadata(meta: FileMeta): QidiBoxFileMetadata {
-  const split = (v: unknown) => (typeof v === 'string' ? v.split(';').map((x) => x.trim()) : Array.isArray(v) ? v.map(String) : undefined)
-  return { ...(meta as QidiBoxFileMetadata), filament_type: split(meta.filament_type) }
-}
+const NO_VARIABLES: Record<string, unknown> = {}
 
-// Files already rescanned for the filaments they use, so a file Moonraker still can't read is rescanned once.
-const rescanned = new Set<string>()
+type When = 'now' | 'later' | 'queue'
+
+/**
+ * The slots a queued print's dialog opens with, none for a filament that isn't loaded any more. A file uploaded again
+ * may use other filaments, and a print queued with the Box off has no slots, so both are matched as a new print is.
+ */
+function entrySources(entry: QueuedPrint, tools: QidiBoxTool[], slots: QidiBoxSlot[]): PrintSources {
+  if (entry.problem === 'file_changed' || !Object.keys(entry.slots).length) return matchQidiBoxSlots(tools, slots)
+  return Object.fromEntries(tools.map(({ tool }) => [tool, entry.missing.includes(tool) ? null : (entry.slots[tool] ?? null)]))
+}
 
 /**
  * File details and Start print. With a QIDI Box connected and on, each filament in the file is matched to a loaded slot
  * first, or the external spool prints every filament for this print. With the Box off, every filament prints from the
- * external spool. Later schedules the print, with the same choices, for a date and time up to 7 days ahead.
+ * external spool. Later schedules the print, with the same choices, for a date and time up to 7 days ahead. Queue adds
+ * it to the queue, which is all that's offered while a print runs. With `entry` it changes that queued print.
  */
-const NO_VARIABLES: Record<string, unknown> = {}
-
-export function PrintDialog({ filename, onClose }: { filename: string; onClose: () => void }) {
+export function PrintDialog({ filename, entry, onClose }: { filename: string; entry?: QueuedPrint; onClose: () => void }) {
   const [meta, setMeta] = useState<FileMeta | null>(null)
   const box = useBox()
   // Whether a print runs, and its file, rather than the whole job, whose numbers change with every status.
@@ -52,21 +60,42 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
   const offered = polarCoolerOffered(objects, variables)
   const defaults = printChoiceDefaults(variables, offered)
   // The operator's changes; anything not changed follows the printer's settings as they are when the print starts.
-  const [changes, setChanges] = useState<Partial<PrintChoice>>({})
-  const chosen: PrintChoice = { ...defaults, ...changes }
+  const [changes, setChanges] = useState<Partial<PrintChoice>>({
+    ...(entry?.mesh != null && { mesh: entry.mesh }),
+    ...(entry?.polarCooler != null && { polarCooler: entry.polarCooler }),
+  })
+  const chosen: PrintChoice = { ...defaults, ...changes, ...(!offered && { polarCooler: null }) }
+  const queue = usePrintQueue()
+  const canStart = printStart && !busy
   // Later is offered where Start is, on a printer with vo_print_schedule, and not while a print runs or is paused.
-  const scheduleOffered = usePrinter((s) => s.objects.includes(PRINT_SCHEDULE_OBJECT)) && printStart && !busy
-  const [when, setWhen] = useState<'now' | 'later'>('now')
+  const scheduleOffered = usePrinter((s) => s.objects.includes(PRINT_SCHEDULE_OBJECT)) && canStart && !entry
+  const [when, setWhen] = useState<When>('now')
+  // The queue stays chosen once a print runs, so Add to queue doesn't turn into Start print as that print ends.
+  if (queue && !entry && !canStart && !starting && when !== 'queue') setWhen('queue')
   const [day, setDay] = useState('')
   const [time, setTime] = useState('')
   const later = scheduleOffered && when === 'later'
+  const queued = !!entry || when === 'queue'
+  // Copies left as they are follow the queue, where another start may take one.
+  const listed = entry && queue?.entries.find((e) => e.id === entry.id)
+  const [typedCopies, setTypedCopies] = useState<string | null>(null)
+  const copiesText = typedCopies ?? String((listed ?? entry)?.copies ?? 1)
+  const copiesOffered = !!queue && !later
+  const typedOk = /^\d+$/.test(copiesText) && Number(copiesText) >= 1 && Number(copiesText) <= MAX_COPIES
+  const copies = copiesOffered && typedOk ? Number(copiesText) : 1
+  const copiesOk = !copiesOffered || typedOk
+  // Started, or removed on the other UI, so there is nothing left to change.
+  const gone = !!entry && !!queue && !listed
+  useEffect(() => {
+    if (gone) onClose()
+  }, [gone, onClose])
   const scheduled = usePrintSchedule()
   // A time that passes while the dialog is open turns Schedule off.
   useTicking(later, 15_000)
   const atMs = later ? scheduleAt(day, time) : null
   const nowMs = Date.now()
   const atOk = scheduleAtOk(atMs, nowMs)
-  const chooseWhen = (next: 'now' | 'later') => {
+  const chooseWhen = (next: When) => {
     if (next === 'later' && !day) {
       const at = defaultScheduleAt(Date.now())
       setDay(dateInputValue(at))
@@ -80,14 +109,8 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
     fetchMeta(filename, true).then(async (m) => {
       if (!live) return
       setMeta(m)
-      // Older metadata may not name the tools a file uses; rescan once so QIDI's Moonraker fills them in.
-      if (hasBox && m && !qidiBoxFileTools(boxMetadata(m)).named && !rescanned.has(filename)) {
-        rescanned.add(filename)
-        try {
-          const r = await client.call<FileMeta>('server.files.metascan', { filename })
-          if (live && r) setMeta(r)
-        } catch {}
-      }
+      const again = hasBox && m ? await completeMeta(filename, m) : null
+      if (live && again) setMeta(again)
     })
     return () => {
       live = false
@@ -97,22 +120,33 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
   }, [filename])
 
   const fileTools = useMemo(() => (meta ? qidiBoxFileTools(boxMetadata(meta)) : null), [meta])
-  // Match once per file; the user's picks win after that.
-  const [matchedTools, setMatchedTools] = useState<typeof fileTools>(null)
-  if (fileTools !== matchedTools) {
-    setMatchedTools(fileTools)
-    if (fileTools && hasBox) setMapping(matchQidiBoxSlots(fileTools.tools, box.slots))
+  // Match once per file, and again only when a rescan finds other tools; the user's picks win after that.
+  const toolsKey = fileTools && JSON.stringify(fileTools)
+  const [matchedTools, setMatchedTools] = useState<string | null>(null)
+  if (toolsKey !== matchedTools) {
+    setMatchedTools(toolsKey)
+    if (fileTools && hasBox) setMapping(entry ? entrySources(entry, fileTools.tools, box.slots) : matchQidiBoxSlots(fileTools.tools, box.slots))
   }
 
-  const useBoxForPrint = box.enabled
+  const useBoxForPrint = queued ? boxLeftOn(variables, box.enabled) : box.enabled
   const sources = { hasBox, enabled: useBoxForPrint, fileTools, sources: mapping }
   const mappingOk = sourcesOk(sources)
   // The external spool prints every filament: chosen for this print, or the Box is off.
   const external = !useBoxForPrint || (fileTools != null && externalChosen(fileTools.tools, mapping))
+  const slots = useMemo(() => queueSlots({ hasBox, enabled: useBoxForPrint, fileTools, sources: mapping }), [hasBox, useBoxForPrint, fileTools, mapping])
+  const entryId = entry?.id
+  const draft = useMemo<DraftPrint>(() => ({ meta, slots, copies, at: entryId ? { entry: entryId } : queued ? 'last' : 'first' }), [meta, slots, copies, entryId, queued])
 
   const start = () =>
     whileStarting(() =>
       attempt(async () => {
+        if (copies > 1) {
+          const { waiting } = await queueCommands.startFile(filename, { slots, copies, ...queueChoice(chosen, defaults) })
+          // Home shows a print that waits for the timelapse.
+          if (!waiting) toast(t('app.print.started', { name: displayName(filename) }))
+          location.hash = '#/home'
+          return onClose()
+        }
         // The Box's sources and the print's choices go in one script, which stops at the first line that fails.
         const choice = printChoiceCommand(filename, chosen, defaults)
         const lines = [...sourceCommands(sources), ...(choice ? [choice] : [])]
@@ -142,11 +176,49 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
     )
   }
 
+  const add = () =>
+    whileStarting(() =>
+      attempt(async () => {
+        await queueCommands.add(filename, { slots, copies, ...queueChoice(chosen, defaults) })
+        toast(t('queue.added', { name: displayName(filename) }))
+        onClose()
+      }),
+    )
+
+  const save = (id: string) =>
+    whileStarting(() =>
+      attempt(async () => {
+        await queueCommands.edit(id, { slots, ...(typedCopies != null && { copies }), ...queueChoice(chosen, defaults) })
+        onClose()
+      }),
+    )
+
   // The file leaves the lists at once; it comes back, with the error, if Moonraker can't delete it.
   const remove = () => {
     onClose()
     void attempt(() => deleteItem('gcodes', { kind: 'file', path: filename, modified: meta?.modified }))
   }
+
+  const copiesRow = copiesOffered && <CopiesRow text={copiesText} ok={typedOk} rest={queued ? 0 : copies - 1} onChange={setTypedCopies} />
+  // While this print starts it reads as running, and the dialog stays as it was until it closes.
+  const startOffered = !entry && (canStart || (starting && !queued))
+  const action = entry ? (
+    <button className="btn btn-primary max-sm:px-2.5!" disabled={!queue || !copiesOk || starting || !meta} onClick={() => save(entry.id)}>
+      {t('common.save')}
+    </button>
+  ) : queued ? (
+    <button className="btn btn-primary max-sm:px-2.5!" disabled={!queue || !copiesOk || starting || !meta} onClick={add}>
+      <ListPlus size={14} /> {t('queue.add')}
+    </button>
+  ) : later ? (
+    <button className="btn btn-primary max-sm:px-2.5!" disabled={!mappingOk || starting || !meta || !atOk} onClick={schedule}>
+      <CalendarClock size={14} /> {t('app.print.schedule')}
+    </button>
+  ) : startOffered ? (
+    <button className="btn btn-primary max-sm:px-2.5!" disabled={!mappingOk || !copiesOk || starting || !meta} onClick={start}>
+      <Play size={14} /> {t('app.print.start')}
+    </button>
+  ) : null
 
   const thumb = thumbnailUrl(filename, meta, 200)
   return (
@@ -157,24 +229,16 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
       title={<span className="block truncate">{displayName(filename)}</span>}
       footer={
         <>
-          <HoldButton className="mr-auto max-sm:px-2!" onHold={remove} disabled={busy && jobFile === filename}>
-            <Trash2 size={14} /> {t('app.print.hold_delete')}
-          </HoldButton>
+          {!entry && (
+            <HoldButton className="mr-auto max-sm:px-2!" onHold={remove} disabled={busy && jobFile === filename}>
+              <Trash2 size={14} /> {t('app.print.hold_delete')}
+            </HoldButton>
+          )}
           {/* On a phone the way out is the close button above, which leaves the row to the other two. */}
-          <button className={`btn ${printStart ? 'max-sm:hidden' : ''}`} onClick={onClose}>
+          <button className={`btn ${action ? 'max-sm:hidden' : ''}`} onClick={onClose}>
             {t('common.close')}
           </button>
-          {later ? (
-            <button className="btn btn-primary max-sm:px-2.5!" disabled={!mappingOk || starting || !meta || !atOk} onClick={schedule}>
-              <CalendarClock size={14} /> {t('app.print.schedule')}
-            </button>
-          ) : (
-            printStart && (
-              <button className="btn btn-primary max-sm:px-2.5!" disabled={busy || !mappingOk || starting || !meta} onClick={start}>
-                <Play size={14} /> {t('app.print.start')}
-              </button>
-            )
-          )}
+          {action}
         </>
       }
     >
@@ -198,12 +262,11 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
               <div className="text-ink-3">
                 {[meta?.slicer, meta?.size != null ? fmtSize(meta.size) : null, meta?.modified ? t('app.print.modified', { ago: fmtAgo(meta.modified) }) : null].filter(Boolean).join(' · ')}
               </div>
-              {busy && <div className="text-warn">{t('app.print.busy')}</div>}
-              {!printStart && <div className="text-warn">{t('app.print.drying')}</div>}
+              {!printStart && !entry && <div className="text-warn">{t('app.print.drying')}</div>}
             </div>
           </div>
 
-          {scheduleOffered && (
+          {startOffered && (scheduleOffered || queue) && (
             <div className="mt-4 grid gap-2.5 rounded-xl well px-3.5 py-2.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <div className="min-w-0 flex-1 font-semibold">{t('app.print.start_when')}</div>
@@ -213,10 +276,12 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
                   onChange={chooseWhen}
                   options={[
                     { value: 'now', label: t('app.print.now') },
-                    { value: 'later', label: t('app.print.later') },
+                    ...(scheduleOffered ? [{ value: 'later' as const, label: t('app.print.later') }] : []),
+                    ...(queue ? [{ value: 'queue' as const, label: t('queue.title') }] : []),
                   ]}
                 />
               </div>
+              {copiesRow}
               {later && (
                 <>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -239,7 +304,9 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
             offered={offered}
             onMesh={(mesh) => setChanges((c) => ({ ...c, mesh }))}
             onPolarCooler={(polarCooler) => setChanges((c) => ({ ...c, polarCooler }))}
-          />
+          >
+            {!startOffered && copiesRow}
+          </PrintOptions>
         </div>
         {hasBox && fileTools && (
           <div className="grid grid-cols-1 content-start gap-3">
@@ -279,21 +346,43 @@ export function PrintDialog({ filename, onClose }: { filename: string; onClose: 
                 </div>
               )
             })}
-            {useBoxForPrint && !mappingOk && <Notice tone="warn">{t('app.print.map_all')}</Notice>}
-            {external && box.toolheadFilament === false && <Notice tone="warn">{t('app.print.no_toolhead_filament')}</Notice>}
+            {useBoxForPrint && !queued && !mappingOk && <Notice tone="warn">{t('app.print.map_all')}</Notice>}
+            {external && !queued && box.toolheadFilament === false && <Notice tone="warn">{t('app.print.no_toolhead_filament')}</Notice>}
             {useBoxForPrint && !external && box.slots.every((s) => s.index === QIDI_BOX_EXTERNAL_SLOT || !s.present) && <div className="text-ink-3">{t('app.print.no_slots')}</div>}
+            {queue && !later && <ShortSpools queue={queue} draft={draft} />}
           </div>
         )}
+        {queue && !later && !hasBox && <ShortSpools queue={queue} draft={draft} />}
       </div>
     </Dialog>
   )
 }
 
+/** What this print is short of. It follows the running print, so it's apart from the dialog, which then draws less. */
+function ShortSpools({ queue, draft }: { queue: PrintQueue; draft: DraftPrint }) {
+  const { draft: needs } = useQueueNeeds(queue, draft)
+  return needs?.short.map((need) => <QueueWarning key={need.slot}>{shortText(need, draft.copies)}</QueueWarning>)
+}
+
+/** How many to print. `rest` of them wait in the queue while the first prints. */
+function CopiesRow({ text, ok, rest, onChange }: { text: string; ok: boolean; rest: number; onChange: (text: string) => void }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">{t('queue.copies')}</div>
+        {rest > 0 && <div className="text-[12.5px] text-ink-3">{t('queue.rest', { count: rest })}</div>}
+      </div>
+      <input className="field num w-[72px]" type="number" inputMode="numeric" min={1} max={MAX_COPIES} step={1} aria-label={t('queue.copies')} aria-invalid={!ok} value={text} onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.target.select()} />
+    </div>
+  )
+}
+
 /** The bed mesh and, where one is attached, the polar cooler for this print only. */
-function PrintOptions({ chosen, profiles, offered, onMesh, onPolarCooler }: { chosen: PrintChoice; profiles: string[]; offered: boolean; onMesh: (mesh: string) => void; onPolarCooler: (on: boolean) => void }) {
+function PrintOptions({ chosen, profiles, offered, onMesh, onPolarCooler, children }: { chosen: PrintChoice; profiles: string[]; offered: boolean; onMesh: (mesh: string) => void; onPolarCooler: (on: boolean) => void; children?: ReactNode }) {
   const names = chosen.mesh && !profiles.includes(chosen.mesh) ? [...profiles, chosen.mesh] : profiles
   return (
     <div className="mt-4 grid gap-2.5 rounded-xl well px-3.5 py-2.5">
+      {children}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1 font-semibold">{t('app.print.mesh')}</div>
         <select className="field max-w-full" aria-label={t('app.print.mesh')} value={chosen.mesh} onChange={(e) => onMesh(e.target.value)}>

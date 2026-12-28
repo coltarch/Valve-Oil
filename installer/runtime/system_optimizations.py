@@ -280,6 +280,7 @@ GUARDED_FILE_PATCHES = {
         restart_service=moonraker_used_extruders.RESTART_SERVICE,
         missing_message=None,
         skip_unrecognized=True,
+        recognizes_releases=True,
     ),
     moonraker_spoolman.OPERATION: _GuardedFilePatch(
         label="Moonraker spoolman.py",

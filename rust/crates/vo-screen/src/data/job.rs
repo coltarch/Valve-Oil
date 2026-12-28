@@ -118,6 +118,8 @@ pub struct FileMeta {
     pub filament_total: Option<f64>,
     /// Grams.
     pub filament_weight_total: Option<f64>,
+    /// Grams by tool, where Moonraker says them.
+    pub filament_weights: Vec<Option<f64>>,
     pub layer_height: Option<f64>,
     pub filament_type: Option<String>,
     pub thumbnails: Vec<Thumbnail>,
@@ -187,6 +189,12 @@ impl FileMeta {
             estimated_time: num("estimated_time"),
             filament_total: num("filament_total"),
             filament_weight_total: num("filament_weight_total"),
+            filament_weights: v["filament_weights"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|w| w.as_f64().filter(|g| g.is_finite() && *g >= 0.0))
+                .collect(),
             layer_height: num("layer_height"),
             // "PLA;PLA" from multi-filament projects reads as its first type.
             filament_type: filament_type

@@ -70,6 +70,7 @@ from installer.runtime.system_optimizations import (
     validate_system_ledger,
 )
 from installer.runtime.uninstall import run_uninstall
+from installer.tests.host.test_moonraker_metadata_cache import earlier_release
 from installer.tests.host.test_moonraker_spoolman import released_files
 from installer.tests.helpers import (
     without_klipper_tree_refusal,
@@ -361,6 +362,7 @@ class SystemOptimizationFlowTests(unittest.TestCase):
             # Fluidd's Box slot dialog gets the filaments a file uses, for the plate a 3MF prints.
             self.assertIn("plate_index = _3mf_selected_plate_index(", metadata.read_text(encoding="utf-8"))
             self.assertIn("each plate's own filaments", metadata.read_text(encoding="utf-8"))
+            self.assertIn("    'filament_weights']\n", metadata.read_text(encoding="utf-8"))
             # QIDI's CRLF line endings survive both metadata.py patches.
             self.assertEqual(metadata.read_bytes().count(b"\n"), metadata.read_bytes().count(b"\r\n"))
             self.assertIn(b"        self._highest_epos = self._last_epos\r\n", spoolman.read_bytes())
@@ -2037,6 +2039,42 @@ class SystemOptimizationFlowTests(unittest.TestCase):
                     _, output = update(lost)
                     self.assertEqual(target.read_bytes(), edited)
                     self.assertIn("Moonraker spoolman.py was modified after install and was preserved.", output)
+
+    def test_an_update_brings_an_earlier_releases_metadata_reader_up_to_date(self):
+        operation_id = moonraker_used_extruders.OPERATION
+        root, update = self._update_of(operation_id)
+        target = root / moonraker_used_extruders.FILE.lstrip("/")
+        stock = (FIXTURES_ROOT / "moonraker_metadata.py").read_text(encoding="utf-8")
+        original, earlier = (text.replace("\n", "\r\n").encode() for text in (
+            system_optimizations._patched_moonraker_metadata_text(stock), earlier_release(stock)))
+        # Releases before 26.11.22.3 wrote it under their own name.
+        first_named = earlier.replace(b"# vo:", b"# tltg-optimized:")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(original)
+        first = {"policy": {"system_optimizations": "disabled"}, "restore_preimages": {}, "actions": []}
+        ledger, _ = update(first)
+        current = target.read_bytes()
+        self.assertIn(b"def parse_filament_weights(self)", current)
+        self.assertEqual(current.count(b"\n"), current.count(b"\r\n"))
+        for name, written in (("26.11.22.3", earlier), ("before it", first_named)):
+            for record in ("its own record", "this release's record"):
+                with self.subTest(name, record=record):
+                    before = copy.deepcopy(ledger)
+                    if record == "its own record":
+                        before["outcomes"][operation_id]["postflight"]["sha256"] = hashlib.sha256(written).hexdigest()
+                    target.write_bytes(written)
+                    updated, output = update(before)
+                    self.assertEqual(target.read_bytes(), current)
+                    self.assertNotIn("was preserved", output)
+                    # Uninstall still puts back what was there before the patch.
+                    self.assertEqual(updated["restore_preimages"][operation_id]["sha256"],
+                                     hashlib.sha256(original).hexdigest())
+        # The operator's edit stays.
+        edited = earlier + b"# local change\r\n"
+        target.write_bytes(edited)
+        _, output = update(ledger)
+        self.assertEqual(target.read_bytes(), edited)
+        self.assertIn("Moonraker metadata.py used filaments was modified after install and was preserved.", output)
 
     def test_a_refused_file_keeps_its_record_for_a_release_that_recognizes_it(self):
         operation_id = moonraker_spoolman.OPERATION

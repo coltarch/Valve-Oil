@@ -242,7 +242,7 @@ impl Follower {
         for event in &events {
             let kind = Kind::of(&event.what);
             if self.store.all().iter().any(|destination| destination.wants(kind)) {
-                self.publish(kind, event);
+                self.publish(kind, event, watch.next());
             }
             if self.alerts.asked().is_some() {
                 let message = self.voice().why(event);
@@ -271,7 +271,8 @@ impl Follower {
         self.alerts.set(alerts);
     }
 
-    fn publish(&self, kind: Kind, event: &Event) {
+    /// Send `event`, with the queued print's file that waits for the plate.
+    fn publish(&self, kind: Kind, event: &Event, next: Option<&str>) {
         let pause = match &event.what {
             What::Attention { since, .. } => Some(*since),
             _ => None,
@@ -280,7 +281,8 @@ impl Follower {
             What::Finished => self.took(),
             _ => None,
         };
-        self.courier.publish(kind, &self.voice().event(event, took), pause);
+        self.courier
+            .publish(kind, &self.voice().event(event, took, next), pause);
     }
 
     /// How long the print that just ended took.

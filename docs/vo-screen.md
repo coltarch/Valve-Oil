@@ -79,6 +79,12 @@ The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **
 
 The VO screen's **Settings → Printer** has **Motors off when idle**, [**Skew correction**](tools.md#skew-correction) once you've saved a skew profile, the [auxiliary fan's speed while the chamber heats](print-start.md#auxiliary-fan-while-heating-the-chamber) on printers with a chamber heater, the [bed mesh area and probe points](print-start.md#bed-mesh-area-and-probe-points), [**Polar cooler attached**](print-start.md#polar-cooler) on the Max 4 and Plus 5, [**When a spool runs out**](qidi-box.md#when-a-spool-runs-out) with a QIDI Box, the [load alert](qidi-box.md#load-alert)'s tune with **Play** and its RGB light, the [finished print light](print-start.md#finished-print-light), and **Timelapse**. **Timelapse** opens the [timelapse](https://github.com/mainsail-crew/moonraker-timelapse) settings that Valve Oil UI's Settings → Timelapse and Fluidd's timelapse settings have, in tabs: **Capture**, **Parking** while **Park Head** is on, and **Render**. Drag a tab's list to see the rest of it. A setting your `moonraker.conf` sets is shown but can't be changed. A change on any of them shows on the others.
 
+## Prints and the queue
+
+**Prints** has the printer's files and folders, and those on a USB drive or [network share](network-shares.md). Its **Queue** tab has the prints waiting to start. Tap one to change its place, copies, or slots, or to remove it. See [Queue prints](print-start.md#queue-prints).
+
+After a print ends with others queued, the screen asks whether the build plate is clear. The question doesn't wake a sleeping screen. It's there when you touch it.
+
 ## A Box slot's filament
 
 A slot's **Filament** button on the VO screen's **Box** tab opens a page with the slot's **Material**, **Brand**, **Filament**, and **Color**. Tap one to change it, and the page comes back as soon as you pick. Materials are grouped, so PLA-CF, PLA Aero, and PLA support are under PLA. **Filament** shows only when the brand makes more than one of that material. Drag the **Brand** and **Filament** lists up and down to see the rest.

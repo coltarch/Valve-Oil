@@ -1,6 +1,16 @@
 # Changelog
 
 ## 26.12.28.1
+- Prints can now wait in a queue, each with its own QIDI Box slots, bed mesh, polar cooler, and number of copies. Add them before or during a print, in Valve Oil UI's print dialog or the VO screen's print options. When a print ends, Valve Oil UI and the VO screen ask whether the build plate is clear, and the next print starts only once you say it is. See [Queue prints](docs/print-start.md#queue-prints).
+- The question also offers to print the last one again, after a cancelled or failed print too.
+- A queued print starts only with the filament, brand, and color it was queued with, from another slot if one has the same. If its spool is gone, you can choose a slot or start the next print that's ready.
+- Valve Oil UI and the VO screen warn when the spools may not have enough left for a queued print, where their weight is known. You can choose a backup slot before it starts.
+- **Copies** in Valve Oil UI's print dialog prints a file several times, and **Print more** on Home adds copies of the running print to the queue.
+- A scheduled print is no longer dropped when another print starts first. At its time it goes first in the queue and waits for the build plate.
+- When a QIDI Box slot runs out and two slots match equally well, the print now continues from the one no queued print uses.
+- **Queue** in Valve Oil UI now shows this queue in place of Moonraker's.
+- The printer can notify you when a queued print's spool ran out during the print before it. Notification services that tell you when a print needs attention send it too, unless you turn it off, and the message that a print ended names the next one. See [Notifications](docs/notifications.md).
+- **Files** on the VO screen is now **Prints**, with the queue on a tab of its own.
 - The printer can now measure a filament's pressure advance itself, with nothing to print and compare. It extrudes the filament down the waste chute, measures the pressure in the hotend with the nozzle's load cell, and works out the pressure advance for every flow. While that filament is loaded, the printer uses what it measured and ignores pressure advance in the print file, and Valve Oil UI and the VO screen say so. Measure in **Tune → Filament** in Valve Oil UI, or in **Settings → Calibration → Filament** on the VO screen. See [Pressure advance](docs/tools.md#pressure-advance) and [issue #729](https://github.com/thelegendtubaguy/valve-oil/issues/729).
 - The printer can also measure the highest flow the hotend keeps up with for a filament, in the same place. While that filament is loaded, any faster part of a print slows down to it, in every print file. **Don't limit** in a print's **Tune** turns that off until the print ends. See [Max flow](docs/tools.md#max-flow).
 - The toolhead board (THR) firmware is now `open-valve-oil.7`, which measuring a filament needs. An update flashes it by itself, with Klipper and the touchscreen stopped for about a minute, so keep the printer powered on. If your THR already had Valve Oil's firmware, your input shaper calibration stays valid.

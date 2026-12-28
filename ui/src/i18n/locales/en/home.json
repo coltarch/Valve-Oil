@@ -123,7 +123,6 @@
     "starts": "Starts {{time}}",
     "cancel": "Cancel schedule",
     "not_started": "{{file}} didn't start at {{time}}.",
-    "print_started": "Another print started first.",
     "missed": "The printer was off or Klipper was stopped at that time."
   },
   "recent": {
