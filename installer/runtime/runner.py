@@ -11,8 +11,8 @@ from dataclasses import replace
 
 from . import earlier_names, filament_library, filaments_service
 from .addons_cli import maybe_update_installed_addons, start_addons_stopped_for_memory, stop_addons_for_memory
-from . import (boot_logo, boot_path, camera, errors, klipper_cfg, klipper_tree, messages, patches, printer_disruption,
-               probe_offset_reset,
+from . import (boot_logo, boot_path, box_config, camera, errors, klipper_cfg, klipper_tree, messages, patches,
+               printer_disruption, probe_offset_reset,
                printer_time_zone, progress, safety, shaketune_takeover, touchscreen, vo_screen_service)
 from .auto_update import (
     LOCK_HELD_ENV,
@@ -23,6 +23,7 @@ from .auto_update import (
 )
 from .board_firmware import existing_installation
 from .box_enablement import (
+    maybe_carry_box_fan_temperature,
     maybe_initialize_box_motion,
     remove_retired_box_motion_settings,
     maybe_enable_box,
@@ -541,6 +542,7 @@ def _execute_install(
     saved_variables_written: dict[str, str] = {}
     klipper_before = _klipper_process(paths, urlopen=urlopen)
     host_started = False
+    box_cfg_edited = box_config.fan_temperatures_edited(paths)
     filaments = filament_library.Outcome()
     try:
         if prior_state is not None and system_ledger_needs_migration(prior_state.system_ledger):
@@ -738,7 +740,9 @@ def _execute_install(
                 applied=journal.commit,
                 # The filament library service rereads the database and rewrites the touchscreen's copy only when it
                 # starts, and every install replaces the shipped filaments.
-                restart_units=(filaments_service.UNIT,),
+                # The Box monitor waits for this run to end, then brings a box.cfg it left alone while it was edited up
+                # to date.
+                restart_units=(filaments_service.UNIT, *((box_config.UNIT,) if box_cfg_edited else ())),
                 before_commit=restart_halted,
             )
         except SystemOptimizationApplyError as exc:
@@ -885,6 +889,9 @@ def _update_saved_variables(*, paths, reporter, new_install, journal, written, u
         paths=paths, reporter=reporter, journal=journal, written=written, urlopen=urlopen
     )
     maybe_initialize_box_motion(
+        paths=paths, reporter=reporter, journal=journal, written=written, urlopen=urlopen
+    )
+    maybe_carry_box_fan_temperature(
         paths=paths, reporter=reporter, journal=journal, written=written, urlopen=urlopen
     )
     maybe_enable_box(

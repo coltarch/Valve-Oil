@@ -50,7 +50,8 @@
 #
 # Also says when a Box in box.cfg isn't on the Valve Oil Box firmware, so
 # Valve Oil leaves it out of loads and feeding, from vo_box_motion
-# (installer/klipper/extras/box_motion_feed.py).
+# (installer/klipper/extras/box_motion_feed.py), and when box.cfg sets up no
+# feed for a Box, whose slots then can't load.
 #
 # Also says when Valve Oil reset the probe's Z offset to QIDI's value and the
 # operator hasn't acknowledged it yet, from vo_probe_offset_notice

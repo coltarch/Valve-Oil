@@ -10,10 +10,13 @@ box.cfg; the update writes it again before its board step, so the Boxes are flas
 from __future__ import annotations
 
 import importlib.util
+import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
 from .errors import InstallerError
+from .fs_atomic import atomic_write_text
 
 MONITOR_OPERATION = "box_monitor"
 UNIT_OPERATION = "box_monitor_unit"
@@ -26,6 +29,11 @@ MONITOR_PAYLOAD = Path(__file__).resolve().parents[1] / "system/vo_box_monitor.p
 MONITOR_MARKER = "# vo:box-monitor\n"
 UNIT_MARKER = "# vo:box-monitor-unit\n"
 RULE_MARKER = "# vo:box-monitor-rule\n"
+
+# The Box air temperature above which each of a USB Box's two fans runs, as every box.cfg has it. Valve Oil has a setting
+# for it, vo_box_fan_threshold.
+STOCK_FAN_TEMPERATURE = 35
+_FAN_TEMPERATURE = re.compile(r"(?im)^(heater_temp_box_heater_fan_[01])[ \t]*[:=][ \t]*([^\s#;]*)[^\r\n]*")
 
 # Runs once at boot, for a Box removed while the printer was off, and whenever the udev rule starts it. Starting it while
 # it runs does nothing; it reads the Boxes again before it writes. It waits for installer runs and board operations,
@@ -96,6 +104,45 @@ def patch_unit(current: str) -> str:
 
 def patch_rule(current: str) -> str:
     return _patch_created(current, RULE_CONTENT, RULE_MARKER, RULE_FILE)
+
+
+def _read_box_cfg(paths) -> str:
+    try:
+        # Line ends as they are, since the text is written back.
+        with open(paths.config_root / "box.cfg", encoding="utf-8", newline="") as handle:
+            return handle.read()
+    except (FileNotFoundError, UnicodeDecodeError):
+        return ""
+
+
+def _stock_fan_temperatures(text: str) -> str:
+    return _FAN_TEMPERATURE.sub(lambda line: f"{line.group(1).lower()}: {STOCK_FAN_TEMPERATURE}", text)
+
+
+def fan_temperatures_edited(paths) -> bool:
+    """Whether box.cfg's fan temperature lines aren't as Valve Oil and QIDI write them."""
+    text = _read_box_cfg(paths)
+    return _stock_fan_temperatures(text) != text
+
+
+def edited_fan_temperature(paths) -> float | None:
+    """The Box fan temperature an operator set in box.cfg, or None. The setting covers every fan of every Box, so of
+    several it's the lowest, which cools the filament soonest."""
+    found = []
+    for line in _FAN_TEMPERATURE.finditer(_read_box_cfg(paths)):
+        try:
+            value = float(line.group(2))
+        except ValueError:
+            continue
+        if math.isfinite(value) and value != STOCK_FAN_TEMPERATURE:
+            found.append(value)
+    return min(found, default=None)
+
+
+def reset_fan_temperatures(paths) -> None:
+    """Put box.cfg's fan temperatures back, and leave the rest of the file as it is. An edited box.cfg isn't in the
+    layout the monitor keeps up to date."""
+    atomic_write_text(paths.config_root / "box.cfg", _stock_fan_temperatures(_read_box_cfg(paths)))
 
 
 def seed_record(paths) -> None:

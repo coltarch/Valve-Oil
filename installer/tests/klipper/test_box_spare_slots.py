@@ -440,7 +440,8 @@ class Printer:
         box = types.SimpleNamespace(
             printer=self, reactor=self.reactor, gcode=self.gcode, motion=self.motion,
             takeover=Takeover(self.gcode),
-            feed=types.SimpleNamespace(usable=lambda slot: True, armed=("mcu_box1", 0)),
+            feed=types.SimpleNamespace(usable=lambda slot: True, refusal=lambda slot: None,
+                                       armed=("mcu_box1", 0)),
             _variables=lambda: self.variables, _save=self.variables.__setitem__,
             values=lambda slot: dict(self.box_motion.DEFAULTS))
         box.engine = self.box_motion.FlowEngine(box)
