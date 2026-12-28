@@ -37,7 +37,8 @@
     "flow": "Débit {{pct}} %",
     "printing": "Impression",
     "slicer": "Trancheur",
-    "print_again": "Réimprimer"
+    "print_again": "Réimprimer",
+    "measured_pa": "PA mesuré"
   },
   "runout": {
     "title": "{{slot}} est vide",
@@ -170,6 +171,10 @@
     "title": "Ajuster",
     "z_step": "Pas de l’offset Z",
     "flow": "Débit",
+    "flow_slowed": "Ralenti à {{flow}} mm³/s",
+    "flow_let": "Ne pas limiter",
+    "flow_hold": "Limiter à {{flow}} mm³/s",
+    "flow_off": "Sans limite pour cette impression",
     "z_offset": "Offset Z",
     "aux_fan": "Ventilateur aux.",
     "exhaust_fan": "Extraction",

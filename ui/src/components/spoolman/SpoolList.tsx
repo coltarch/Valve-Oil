@@ -14,6 +14,8 @@ import { ensureFilamentLists, filamentLists, sharedBox } from '../../state/box'
 import { nozzleLimit } from '../../state/filament-library'
 import { withinNozzle } from '../../state/filament-library-model'
 import { spoolSlotLines } from '../box/filament-choices'
+import { MeasuredChips } from '../tune/MeasuredChips'
+import { useMeasuredHere } from '../tune/use-measured'
 import { t } from '../../i18n'
 import { Left } from './Left'
 import { giveSpoolCommand, pagesInView, spoolCount, SpoolPages, spoolName } from './library'
@@ -54,6 +56,7 @@ export function ChooseSpool({ slot, onGiven, onClose }: { slot: number; onGiven:
  */
 export function SpoolList({ without, disabled = false, onPick, toolsClassName, none: noneText }: { without?: number; disabled?: boolean; onPick: (spool: Spool) => void; toolsClassName: string; none: string }) {
   const slotOf = useSpoolSlots()
+  const here = useMeasuredHere()
   const [search, setSearch] = useState('')
   const [material, setMaterial] = useState<string | null>(null)
   const [materials, setMaterials] = useState<string[]>([])
@@ -94,7 +97,7 @@ export function SpoolList({ without, disabled = false, onPick, toolsClassName, n
   const rows = (spools: readonly Spool[]) =>
     spools
       .filter((s) => (without == null || slotOf.get(s.id) !== without) && !seen.has(s.id) && seen.add(s.id))
-      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink"><Left spool={s}>{spoolCount(s)}</Left></b>} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
+      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink"><Left spool={s}>{spoolCount(s)}</Left></b>} badges={<MeasuredChips here={here} filament={s.filament.external_id} missing={slotOf.has(s.id)} />} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
   const shown = [...held].sort((a, b) => a[0] - b[0]).map(([page, spools]) => ({ page, rows: rows(spools) }))
   const read = held.size > 0 || known > 1
   const none = read && known === 1 && !shown.some((p) => p.rows.length)

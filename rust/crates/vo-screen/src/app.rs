@@ -9,6 +9,7 @@
 mod bed_screws;
 mod blank_tag;
 mod dry;
+mod filament_measure;
 mod pace;
 mod peers;
 mod power_loss;
@@ -1037,6 +1038,7 @@ impl App {
             Action::Calibration(calibration::Act::OpenPrintTune) if self.state.printer.job_active() => self.open_tune(),
             Action::Calibration(_) => {}
             Action::BedScrews(a) => self.bed_screws_act(a),
+            Action::FilamentMeasure(a) => self.filament_measure_act(a),
             Action::Klipper(a) => self.klipper_act(a),
             Action::Settings(a) => self.settings_act(a),
             Action::ProbeNotice(a) => self.probe_notice_act(a),

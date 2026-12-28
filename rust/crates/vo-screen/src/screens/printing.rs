@@ -10,6 +10,7 @@ use super::Action;
 use crate::data::box_model;
 use crate::data::format;
 use crate::data::job::{FileMeta, Job, JobState};
+use crate::data::measured;
 use crate::data::printer::{trend, Heater, Trend};
 use crate::data::qbox::{self, EXTERNAL_SLOT};
 use crate::data::state::State;
@@ -160,12 +161,13 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     let block = 52.47 + 8.0 + 10.0 + 8.0 + 24.0 + 8.0 + 24.0;
     let mut y = nums.y + (nums.h - block) / 2.0;
     let pct = format!("{:.0}", (job.progress() * 100.0).floor());
-    widgets::text_runs(
+    let pct_w = widgets::text_runs(
         ui,
         nums.x,
         baseline(y, 52.0, 52.0),
         &[(&pct, TextStyle::new(52.0, BOLD), ink, 0.0), ("%", TextStyle::new(20.0, BOLD), ink_3, 6.0)],
     );
+    advance_pill(ui, s, Rect::new(nums.x + pct_w, y, nums.w - pct_w, 52.47));
     y += 52.47 + 8.0;
     widgets::bar(ui, Rect::new(nums.x, y, nums.w, 10.0), job.progress() as f32);
     y += 10.0 + 8.0;
@@ -249,6 +251,35 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
         ready,
     ));
     widgets::button_row(ui, row, GAP, &buttons);
+}
+
+/// Whose pressure advance prints, at the right of `r` where it fits: the filament's, measured on this printer, or the
+/// print file's value. It opens Tune, as VO UI's chip does.
+fn advance_pill(ui: &mut Ui<Action>, s: &State, r: Rect) {
+    let t = ui.theme;
+    let curve = measured::in_use(&s.printer).is_some();
+    let text = match s.printer.num("extruder", "pressure_advance") {
+        _ if curve => ui.tr("Measured PA").to_string(),
+        Some(value) => format!("PA {value:.3}"),
+        None => return,
+    };
+    let style = TextStyle::new(13.0, SEMIBOLD);
+    let icon = if curve { 14.0 + 6.0 } else { 0.0 };
+    let w = 10.0 + icon + ui.measure(&text, &style) + 10.0;
+    if w + 4.0 > r.w {
+        return;
+    }
+    let pill = Rect::new(r.right() - w, r.center_y() - 15.0, w, 30.0);
+    let (fill, ink) = if curve { (t.accent_tint, t.accent_ink) } else { (t.inset, t.ink_2) };
+    widgets::rounded(ui, pill, 15.0, fill);
+    if curve {
+        let y = pill.center_y() - 7.0;
+        ui.push(Step::Icon { icon: Icon::Spline, x: pill.x + 10.0, y, size: 14.0, color: ink });
+    }
+    widgets::text(ui, pill.x + 10.0 + icon, pill.center_y() - lh(13.0) / 2.0, lh(13.0), &text, style, ink);
+    if s.printer.ready() {
+        ui.hit(pill.inset_xy(0.0, -8.0), Action::Tune);
+    }
 }
 
 /// The mockups' `ThumbFill` in `pic` (150 square): the slicer's picture faded, filled in from the bottom up to

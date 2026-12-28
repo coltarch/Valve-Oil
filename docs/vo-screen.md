@@ -69,6 +69,8 @@ The screen stays awake while a step runs, even if you leave the tab. If Klipper 
 
 **Bed screws**, at the foot of the page, checks the bed screws and shows how far to turn each one. See [Bed screws](tools.md#bed-screws).
 
+**Filament**, beside it, measures the loaded filament's [pressure advance](tools.md#pressure-advance) and [max flow](tools.md#max-flow).
+
 ## Time zone
 
 The VO screen's clock is in the printer's [time zone](settings.md#time-zone). **Settings → About** shows it with the printer's time, and tapping it lists the zones by region, each with its time now. Tapping one sets the printer's zone, and the clock follows. Under it, **Clock** picks the printer's [clock](settings.md#clock), 12-hour or 24-hour, or the one the time zone gives, for the VO screen, Valve Oil UI, and Fluidd.
@@ -99,7 +101,7 @@ While the bed dries, Home shows the temperature, the time left, and **Stop** in 
 
 ## Tuning a print
 
-During a print, **Tune** sets the speed, flow, pressure advance, Z offset, and fans, as Valve Oil UI's **Tune** does. **Z step** under Z offset sets how far each tap moves it. Pressure advance changes by 0.001 a tap. If your filament profile in the slicer sets pressure advance, the print sets it again from the G-code, so turn it off there to tune it from the printer.
+During a print, **Tune** sets the speed, flow, pressure advance, Z offset, and fans, as Valve Oil UI's **Tune** does. **Z step** under Z offset sets how far each tap moves it. Pressure advance changes by 0.001 a tap. If your filament profile in the slicer sets pressure advance, the print sets it again from the G-code, so turn it off there to tune it from the printer. With a filament the printer has [measured](tools.md#pressure-advance), Tune shows its curve instead, and the print's card says **Measured PA**.
 
 Set the heater targets from the print screen. Tap a heater to open the temperature chart, then use − and + or tap the target to type one. In Valve Oil UI they're on Home's **Temperatures** card.
 

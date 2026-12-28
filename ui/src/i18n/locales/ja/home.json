@@ -37,7 +37,8 @@
     "flow": "フロー {{pct}}%",
     "printing": "印刷中",
     "slicer": "スライサー",
-    "print_again": "もう一度印刷"
+    "print_again": "もう一度印刷",
+    "measured_pa": "測定した PA"
   },
   "runout": {
     "title": "{{slot}}のフィラメントが切れました",
@@ -170,6 +171,10 @@
     "title": "チューニング",
     "z_step": "Z オフセットのステップ",
     "flow": "フロー",
+    "flow_slowed": "{{flow}} mm³/s に減速中",
+    "flow_let": "制限しない",
+    "flow_hold": "{{flow}} mm³/s に制限",
+    "flow_off": "この印刷が終わるまで制限なし",
     "z_offset": "Z オフセット",
     "aux_fan": "補助ファン",
     "exhaust_fan": "排気ファン",

@@ -403,7 +403,8 @@ class Spools(LibraryCase, unittest.IsolatedAsyncioTestCase):
         latest = await self.load(3)
         self.assertNotEqual(latest, weighed)
         page, _ = await moonraker.call("GET", "spool")
-        self.assertEqual([spool["id"] for spool in page["spools"]], [weighed])
+        # The one the slot counts on now is listed too.
+        self.assertEqual([spool["id"] for spool in page["spools"]], [weighed, latest])
         # The Filaments page's colors come by the same way. This printer has no filament library to have them for.
         self.assertEqual(await moonraker.call("GET", "color"), ({}, None))
         await self.assertUsed(weighed, 1)

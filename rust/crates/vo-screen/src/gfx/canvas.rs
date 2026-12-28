@@ -665,6 +665,38 @@ impl<'a> Canvas<'a> {
         self.blend_coverage(area, &cov, color);
     }
 
+    /// The area between a line through `points`, each right of the one before, and `floor` below it, in a color that fades
+    /// from the line's highest point down to almost nothing at the floor. Worked out from each pixel's place, so a part
+    /// of it draws as the whole does.
+    pub fn fade_under(&mut self, points: &[(f32, f32)], floor: f32, color: Color) {
+        let (Some(first), Some(last)) = (points.first(), points.last()) else { return };
+        let top = points.iter().fold(f32::MAX, |top, p| top.min(p.1));
+        let area = Rect::new(first.0, top, last.0 - first.0, floor - top).outer().intersect(&self.region);
+        if points.len() < 2 || floor <= top || area.is_empty() {
+            return;
+        }
+        let icons = self.icons;
+        let mut cov = coverage(icons, (area.w * area.h) as usize);
+        let mut at = 1;
+        for px in area.x..area.right() {
+            let x = px as f32 + 0.5;
+            let across = (last.0.min(x + 0.5) - first.0.max(x - 0.5)).clamp(0.0, 1.0);
+            while at < points.len() - 1 && points[at].0 < x {
+                at += 1;
+            }
+            let ((x0, y0), (x1, y1)) = (points[at - 1], points[at]);
+            let share = if x1 > x0 { ((x - x0) / (x1 - x0)).clamp(0.0, 1.0) } else { 1.0 };
+            let line = y0 + (y1 - y0) * share;
+            for py in area.y..area.bottom() {
+                let y = py as f32;
+                let down = (floor.min(y + 1.0) - line.max(y)).clamp(0.0, 1.0);
+                let fade = 1.0 - 0.93 * ((y + 0.5 - top) / (floor - top)).clamp(0.0, 1.0);
+                cov[((py - area.y) * area.w + px - area.x) as usize] = across * down * fade;
+            }
+        }
+        self.blend_coverage(area, &cov, color);
+    }
+
     /// A circle, filled and/or stroked `width` wide on its edge, the stroke dashed (on, off) around it from its
     /// rightmost point clockwise, as SVG dashes a circle.
     pub fn circle(
@@ -1135,6 +1167,7 @@ mod tests {
             c.text(20.5, 50.0, "41° Ag", &TextStyle::new(20.0, 700), Color::hex(0xf0f0f0));
             c.icon(crate::gfx::icons::Icon::House, 80.0, 20.0, 24.0, Color::hex(0xf2b05a));
             c.polyline(&[(12.0, 65.0), (60.0, 61.3), (105.0, 66.7)], 2.0, Color::hex(0x3987e5), None);
+            c.fade_under(&[(12.3, 60.0), (60.0, 31.3), (105.6, 26.7)], 68.4, Color::hex_alpha(0xf2b05a, 0.5));
             c.circle(40.0, 40.0, 12.0, Some(Color::hex(0xf2f2f2)), Some((Color::hex(0xf2b05a), 1.5, Some((3.0, 3.0)))));
             c.highlight(40.0, 40.0, 9.0, (36.0, 35.0, 14.4), 0.25, 0.6);
             c.layer(7, IRect::new(62, 28, 30, 30), |c| {
