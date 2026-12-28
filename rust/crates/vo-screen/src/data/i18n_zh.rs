@@ -371,7 +371,7 @@ pub fn chinese(source: &str) -> &str {
         "Move Y only" => "仅移动 Y",
         "Move without homing" => "未回零移动",
         "Move without homing?" => "未回零移动？",
-        "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 12 minutes." => "以多种速度沿每个 X 和 Y 电机的对角线方向移动工具头，测量每个电机的纹波，并保存可抵消它的校正。大约需要 12 分钟。",
+        "Moves the toolhead along each X and Y motor's diagonal at a range of speeds, measures each motor's ripple, and saves a correction that cancels it. Takes about 15 minutes." => "以多种速度沿每个 X 和 Y 电机的对角线方向移动工具头，测量每个电机的纹波，并保存可抵消它的校正。大约需要 15 分钟。",
         "Name" => "名称",
         "Navy" => "藏青色",
         "Needs Valve Oil's start G-code in your slicer." => "需要在切片软件中使用 Valve Oil 的起始 G-code。",

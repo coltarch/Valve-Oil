@@ -125,6 +125,21 @@ Elsewhere, its commands SHALL refuse without motion, and its status SHALL name t
 - **WHEN** the operator stops a calibration, or a measurement fails partway through
 - **THEN** the toolhead stops after the current stroke, acceleration and input shaping are back to what they were, the previous profile stays in use, and no partial profile is saved
 
+### Requirement: Calibration saves only what measures better
+Before saving, a calibration SHALL measure each motor with a new table without correction, with its previous tables if its driver setup hasn't changed since, and with the new ones. It SHALL save for each harmonic and direction the one that vibrated least, and SHALL replace the previous one only where another is clearly better. If nothing is better for any motor, it SHALL leave the profile and the on/off state unchanged.
+
+#### Scenario: New calibration is no better than the last
+- **WHEN** a motor is calibrated again with the same driver setup, and none of its new tables measures clearly better than the previous ones
+- **THEN** its previous correction stays as it was, and the console and the report say so
+
+#### Scenario: New calibration is better at some harmonics
+- **WHEN** the new tables measure clearly better at some of a motor's harmonics and directions, and the previous ones at others
+- **THEN** the saved profile has the new tables where they measured better and the previous ones elsewhere
+
+#### Scenario: No correction measures best
+- **WHEN** a harmonic vibrates clearly less without correction than with the previous and new tables
+- **THEN** the saved profile has no correction for that harmonic and direction
+
 ### Requirement: Calibration moves stay inside the printer's calibration area
 Calibration and verification strokes, and the moves to and from them, SHALL stay inside the axis limits minus a margin and inside the printer's calibration area, which excludes regions where the printer's rear limits narrow X. A speed whose stroke doesn't fit SHALL be skipped and reported, not shortened past its minimum length.
 
