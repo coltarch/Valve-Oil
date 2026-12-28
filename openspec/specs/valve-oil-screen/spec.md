@@ -570,7 +570,12 @@ The effect previews on Control → Lights and its effect picker SHALL animate be
 - **THEN** the effect previews animate as before
 
 ### Requirement: The touchscreen says why the print paused
-While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_choice`, the VO screen's Printing screen SHALL show a card under the progress, in the warning color, saying why the print paused and what to do, as Valve Oil UI's card does.
+While `vo_load_alert` reports a pause reason other than `box_runout` or `spool_choice`, the VO screen's Printing screen SHALL show a card under the progress, in the warning color, saying why the print paused and what to do, as Valve Oil UI's card does. A print start that pauses SHALL show the Printing screen, with the card and Resume, in place of the start's stages until the print resumes.
+
+#### Scenario: The Z offset can't be measured at print start
+- **WHEN** print start pauses with the reason `z_offset`
+- **THEN** the card says the Z offset couldn't be measured and why, such as no free spot on the plate, and Resume shows
+- **AND** the start's stages show again once the print resumes
 
 #### Scenario: External spool runout on the touchscreen
 - **WHEN** the reason is `external_runout`

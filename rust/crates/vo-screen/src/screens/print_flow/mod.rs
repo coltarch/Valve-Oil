@@ -344,6 +344,10 @@ pub fn screen(s: &State, view: &PrintView, job: &Job) -> Option<Screen> {
         if let Some(r) = runout(p) {
             return Some(Screen::Runout(r));
         }
+        // A start that paused shows Printing, which says why and has Resume, until the resume is under way.
+        if job.state == JobState::Paused && p.get("vo_pause_timeout", "resuming").as_bool() != Some(true) {
+            return None;
+        }
         return start_stages::read(p).map(Screen::Start);
     }
     if let Some(page) = plate::page(s, &view.plate, job) {
@@ -730,6 +734,14 @@ mod tests {
             panic!("the external spool ran out")
         };
         assert!(r.external() && r.suggested.is_none() && r.choices == [0]);
+        // A start shows its stages, but while it's paused Printing says why and has Resume.
+        s.printer.merge(&json!({"print_stats": {"state": "printing"}, "vo_box_runout_continue": {"runout": false},
+            "vo_start_stages": {"stages": ["mesh", "prime"], "current": 0, "details": {}}}));
+        assert!(matches!(screen(&s, &v, &Job::read(&s.printer)), Some(Screen::Start(_))));
+        s.printer.merge(&json!({"print_stats": {"state": "paused"}, "vo_pause_timeout": {"resuming": false}}));
+        assert_eq!(screen(&s, &v, &Job::read(&s.printer)), None);
+        s.printer.merge(&json!({"vo_pause_timeout": {"resuming": true}}));
+        assert!(matches!(screen(&s, &v, &Job::read(&s.printer)), Some(Screen::Start(_))));
         s.printer.merge(&json!({"print_stats": {"state": "complete"}}));
         assert_eq!(screen(&s, &v, &Job::read(&s.printer)), Some(Screen::Finished));
         s.printer.merge(&json!({"print_stats": {"state": "standby", "filename": ""}}));
