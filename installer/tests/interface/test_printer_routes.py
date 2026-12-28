@@ -383,11 +383,14 @@ class PrinterRouteTests(unittest.TestCase):
         self.assertEqual(self.ask(f"/printer/{PLUS5}/valve-oil")[1]["location"], f"/printer/{PLUS5}/valve-oil/")
 
     def test_passing_through_writes_no_log(self):
-        logs = [self.folder / name for name in ("fluidd-access.log", "fluidd-error.log", "error.log")]
-        before = [log.stat().st_size for log in logs]
         for printer in (PLUS5, OFF):
-            self.ask(f"/printer/{printer}/server/info")
-        self.assertEqual([log.stat().st_size for log in logs], before)
+            self.ask(f"/printer/{printer}/server/info?passed-through")
+        # nginx answers a request before it logs it, so the logs are read once a later request is in them.
+        self.ask("/valve-oil/?logged-after")
+        access = self.folder / "fluidd-access.log"
+        until(lambda: "logged-after" in access.read_text(encoding="utf-8"), "nginx logs a request")
+        for log in (access, self.folder / "fluidd-error.log", self.folder / "error.log"):
+            self.assertNotIn("passed-through", log.read_text(encoding="utf-8"), log.name)
 
     # ---- vo-peers ----------------------------------------------------------------------------------------------------
 
