@@ -16,6 +16,7 @@
 //   short-backup  the same, with 2D taking over from 1C
 //   changed       the first one's file was uploaded again
 //   video         a timelapse is saved for 20 seconds once a start is confirmed
+//   away          a paired printer is taking a copy of the first and one of the second, to take back
 import { params } from './print-choice.mjs'
 
 const OBJECT = 'vo_print_queue'
@@ -32,7 +33,7 @@ const PROBLEMS = {
   box_on: (file) => `Use QIDI Box is on now. Choose the slots for ${file}.`,
   box_off: (file) => `Use QIDI Box is off now. Turn it on, or choose the external spool for ${file}.`,
 }
-const STATES = ['none', 'queued', 'missing', 'short', 'short-backup', 'changed', 'video']
+const STATES = ['none', 'queued', 'missing', 'short', 'short-backup', 'changed', 'video', 'away']
 // [file, slots, copies]
 const QUEUED = [
   ['phone_stand.gcode.3mf', { 0: 0, 1: 1, 2: 5 }, 1],
@@ -71,6 +72,11 @@ export function install(fake) {
   let nextId = 0x5e10
   const newId = () => (nextId++).toString(16).padStart(8, '0')
   let entries = []
+  // Copies set aside for a paired printer, each with its place among the entries.
+  let away = []
+  const awayTo = fake.args['peers-of'] != null ? 'Max 4' : 'Garage Max 4'
+  const newPlate = () => Math.random().toString(16).slice(2, 10)
+  let plate = newPlate()
   let last = null
   let saving = null
   let stopSaving = null
@@ -198,6 +204,8 @@ export function install(fake) {
     const queued = new Set(list.flatMap((e) => Object.entries(e.slots).filter(([t]) => !e.missing.includes(t)).map(([, slot]) => slot)))
     setChanged(OBJECT, {
       entries: list,
+      away: away.map(({ take, name, entry, place }) => ({ take, id: entry.id, file: entry.file, printer: 'paired', name, place: Math.min(place, entries.length), filaments: Object.fromEntries(Object.entries(entry.tools).map(([t, x]) => [t, x.filament])) })),
+      plate,
       next: list.find((e) => !e.problem && !e.missing.length)?.id ?? null,
       last: last && shown(last, files, present),
       takes_over: Object.fromEntries(present.map((slot) => [slot, takesOver(slot, queued)])),
@@ -252,6 +260,15 @@ export function install(fake) {
   }
   function change(p) {
     let entry
+    if (p.action === 'give_back') {
+      const copy = away.find((a) => a.take === p.take)
+      away = away.filter((a) => a !== copy)
+      const same = entries.find((e) => e.id === copy?.entry.id)
+      if (same) entries = entries.map((e) => (e === same ? { ...e, copies: e.copies + 1 } : e))
+      else if (copy) entries = entries.toSpliced(copy.place, 0, { ...copy.entry, copies: 1 })
+      publish()
+      return { ok: true }
+    }
     if (p.action === 'add') {
       full()
       entry = fresh(p)
@@ -312,6 +329,7 @@ export function install(fake) {
     const id = p.id ?? null
     const entry = id == null ? fresh(p) : null
     if (waiting) throw rpcError(`${waiting.file} already waits for the timelapse.`)
+    if (p.plate != null && p.plate !== plate) throw rpcError('Another print started since the build plate was cleared.')
     error = ''
     if (setup === 'video' && saving == null) {
       startable(id, entry)
@@ -386,6 +404,7 @@ export function install(fake) {
   fake.wrap('printer.print.start', (p, ws, next) => {
     const result = next(p, ws)
     error = ''
+    plate = newPlate()
     // The plate isn't clear any more for a print that waits.
     if (!starting) waiting = null
     record(p.filename)
@@ -436,6 +455,12 @@ export function install(fake) {
     const prints = name === 'none' ? [] : name.startsWith('short') ? [SHORT, ...QUEUED] : QUEUED
     entries = prints.map(([file, slots, copies]) => make(file, slots, null, null, copies))
     if (name === 'changed') entries[0].stamp = 'the file before'
+    away = []
+    if (name === 'away') {
+      const [first, second, ...rest] = entries
+      away = [{ take: 'take-1', name: awayTo, entry: first, place: 0 }, { take: 'take-2', name: awayTo, entry: second, place: 1 }]
+      entries = [{ ...second, copies: second.copies - 1 }, ...rest]
+    }
     arrange()
     publish()
     return `Print queue: ${name}`
@@ -444,7 +469,7 @@ export function install(fake) {
 
   let ready = false
   fake.status((status) => {
-    status[OBJECT] = { entries: [], next: null, last: null, takes_over: {}, saving: null, waiting: null, error: '' }
+    status[OBJECT] = { entries: [], away: [], plate, next: null, last: null, takes_over: {}, saving: null, waiting: null, error: '' }
     // Once every plugin has added its objects.
     queueMicrotask(() => {
       if (ready) arrange()

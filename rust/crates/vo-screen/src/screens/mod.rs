@@ -13,9 +13,11 @@ pub mod dry;
 pub mod filament_measure;
 pub mod files;
 pub mod frame;
+pub mod history;
 pub mod home;
 pub mod klipper;
 pub mod measure_charts;
+pub mod other_queues;
 pub mod peers;
 pub mod plate;
 pub mod preheat;
@@ -86,6 +88,8 @@ pub struct View {
     pub setup: Option<print_setup::Setup>,
     /// Prints' Queue tab, and a queued print's page.
     pub queue: queue::QueueView,
+    /// Prints' History tab, and a past print's page.
+    pub history: history::HistoryView,
     /// The print's pages, what's over them, and Tune's values on their way.
     pub print: print_flow::PrintView,
     /// The Box tab's Box, slot, and page, and the Spools tab's page.
@@ -171,6 +175,8 @@ pub enum Action {
     Schedule(home::ScheduleAct),
     /// The queue, and what opens it.
     Queue(queue::QueueAct),
+    /// Prints' History tab and a past print's page.
+    History(history::HistoryAct),
     /// The build plate question.
     Plate(plate::PlateAct),
 }
@@ -385,7 +391,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
         Tab::Files => match (setup, &queued) {
             (Some(p), _) => Some((format::display_name(&p.filename), Action::Files(files::FilesAction::Back))),
             (None, Some(q)) => Some((format::display_name(&q.entry.file), Action::Queue(queue::QueueAct::Back))),
-            (None, None) => None,
+            (None, None) => history::shown(view)
+                .map(|item| (format::display_name(&item.job.filename), Action::History(history::HistoryAct::Back))),
         },
         Tab::Box | Tab::Spools => {
             qbox::title(&view.qbox, s.language()).map(|t| (t, Action::Box(qbox::BoxAction::Back)))
@@ -452,6 +459,10 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
             (Some(p), _, _) => print_setup::draw(&mut ui, s, p),
             (None, Some(item), Some(q)) => queue::draw_item(&mut ui, s, item, q),
             _ if view.files.tab == files::FilesTab::Queue => queue::draw(&mut ui, s, &view.queue),
+            _ if view.files.tab == files::FilesTab::History => match history::shown(view) {
+                Some(item) => history::draw_item(&mut ui, s, item),
+                None => history::draw(&mut ui, s, &view.history),
+            },
             _ => files::draw(&mut ui, s, &view.files),
         },
         Tab::Box | Tab::Spools if box_under => qbox::over(&mut ui, s, &view.qbox),
@@ -466,6 +477,11 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
         match setup {
             Some(p) => print_setup::over(&mut ui, s, p),
             None if queued.is_some() => {}
+            None if history::shown(view).is_some() => {
+                if let Some(item) = history::shown(view).filter(|_| !klipper::shown(s)) {
+                    history::over(&mut ui, s, item);
+                }
+            }
             None => {
                 if !klipper::shown(s) {
                     files::title(&mut ui, s, &view.files, area);
@@ -602,6 +618,9 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     }
     if home && view.dialog.is_none() {
         print_flow::overlay(&mut ui, s, &view.print);
+    }
+    if let Some(take) = other_queues::take_shown(s, view) {
+        other_queues::draw_take(&mut ui, take, view.queue.take_sent);
     }
     // Over the content, under a toast, which may say Klipper refused the answer.
     if let Some(question) = blank_tag::shown(s, view) {

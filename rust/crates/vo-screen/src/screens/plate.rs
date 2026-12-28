@@ -9,6 +9,7 @@
 
 use super::frame::{Bar, CONTENT, RAIL};
 use super::home::ScheduleAct;
+use super::other_queues::HOME_PICTURE;
 use super::print_flow::{self, finished};
 use super::printing;
 use super::qbox::backup_source;
@@ -17,6 +18,7 @@ use super::{scroll, Action};
 use crate::data::format;
 use crate::data::i18n::Language;
 use crate::data::job::{Job, JobState};
+use crate::data::other_queues;
 use crate::data::print_queue::{self, missing_text, queue_needs, short_text, Problem, Queue, Queued, LAST};
 use crate::data::printer::Klippy;
 use crate::data::qbox::{self, slot_label, BoxState, EXTERNAL_SLOT};
@@ -29,11 +31,13 @@ use crate::data::{bed_dry, box_model, power_loss};
 use crate::gfx::color::Color;
 use crate::gfx::geom::Rect;
 use crate::gfx::icons::Icon;
+use crate::gfx::image::Image;
 use crate::gfx::text::{baseline, TextStyle};
 use crate::ui::frame::Ui;
 use crate::ui::step::Step;
 use crate::ui::widgets::{self, lh, ButtonKind, Label, BOLD, CONTROL, REGULAR, SEMIBOLD};
 use serde_json::Value;
+use std::rc::Rc;
 use std::time::Instant;
 
 const GAP: f32 = 12.0;
@@ -170,6 +174,10 @@ pub fn pictures(s: &State) -> Vec<(String, u32)> {
     if s.printer.job_active() {
         return next.map(|file| (file, STRIP_PICTURE)).into_iter().collect();
     }
+    // The last print's, beside what another printer has queued.
+    if let Some(job) = s.last_job.as_ref().filter(|_| next.is_none() && !other_queues::offered(s).is_empty()) {
+        return vec![(job.filename.clone(), HOME_PICTURE)];
+    }
     let held = |file: &str| {
         s.printer.text("print_stats", "filename") == file || s.last_job.as_ref().is_some_and(|job| job.filename == file)
     };
@@ -205,11 +213,16 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PlateView, job: &Job, page: &
 // ---- parts -------------------------------------------------------------------------------------------------------------
 
 /// A picture in the middle of its inset box.
-fn picture(ui: &mut Ui<Action>, s: &State, r: Rect, file: &str, size: u32) {
+pub(super) fn picture(ui: &mut Ui<Action>, s: &State, r: Rect, file: &str, size: u32) {
     let inset = ui.theme.inset;
     ui.push(Step::Box { r, radius: 12.0, fill: inset, ring: None });
     let own = s.queue_pictures.get(&(file.to_string(), size));
     let image = own.or_else(|| s.thumbs.get(file).filter(|_| size == LAST_PICTURE).map(|t| &t.image));
+    image_in(ui, r, image);
+}
+
+/// A picture in the middle of `r`, whose box is drawn.
+pub(super) fn image_in(ui: &mut Ui<Action>, r: Rect, image: Option<&Rc<Image>>) {
     let Some(image) = image else { return };
     let x = (r.center_x() - image.width as f32 / 2.0).round() as i32;
     let y = (r.center_y() - image.height as f32 / 2.0).round() as i32;
@@ -261,7 +274,7 @@ fn start_named(ui: &Ui<Action>, s: &State, file: &str, style: &TextStyle, width:
 
 /// A button in one line, or without that room in two of smaller text, before any of it is cut off. The icon goes first
 /// when the words are still too long.
-fn answer(
+pub(super) fn answer(
     ui: &mut Ui<Action>,
     r: Rect,
     kind: ButtonKind,

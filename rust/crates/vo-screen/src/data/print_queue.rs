@@ -94,6 +94,25 @@ fn by_tool<T>(v: &Value, read: impl Fn(&Value) -> T) -> BTreeMap<u32, T> {
     v.as_object().into_iter().flatten().filter_map(|(tool, v)| Some((tool.parse().ok()?, read(v)))).collect()
 }
 
+/// What each tool's slot held, from a print queued here or on a paired printer.
+pub fn filaments(v: &Value) -> BTreeMap<u32, Filament> {
+    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+    by_tool(v, |f| Filament {
+        kind: text(&f["type"]),
+        name: text(&f["name"]),
+        vendor: text(&f["vendor"]),
+        color: qbox::color(&f["color"]),
+    })
+}
+
+impl Away {
+    fn parse(v: &Value) -> Option<Away> {
+        let text = |key: &str| v[key].as_str().filter(|s| !s.is_empty()).map(String::from);
+        let place = v["place"].as_u64().unwrap_or(0) as usize;
+        Some(Away { take: text("take")?, file: text("file")?, name: text("name").unwrap_or_default(), place })
+    }
+}
+
 impl Queued {
     fn parse(v: &Value) -> Option<Queued> {
         let text = |v: &Value| v.as_str().unwrap_or("").to_string();
@@ -103,12 +122,7 @@ impl Queued {
             file,
             copies: v["copies"].as_u64().unwrap_or(1) as u32,
             slots: by_tool(&v["slots"], |slot| slot.as_u64().map(|n| n as usize)),
-            filaments: by_tool(&v["filaments"], |f| Filament {
-                kind: text(&f["type"]),
-                name: text(&f["name"]),
-                vendor: text(&f["vendor"]),
-                color: qbox::color(&f["color"]),
-            }),
+            filaments: filaments(&v["filaments"]),
             missing: v["missing"]
                 .as_array()
                 .into_iter()
@@ -127,9 +141,23 @@ impl Queued {
     }
 }
 
+/// A copy that a paired printer is taking. It doesn't start here.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Away {
+    pub take: String,
+    pub file: String,
+    /// The printer's name.
+    pub name: String,
+    /// The entry it comes before, 0 first.
+    pub place: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Queue {
     pub entries: Vec<Queued>,
+    pub away: Vec<Away>,
+    /// Changes with every print that starts, so an answer that the plate is clear holds until the next one.
+    pub plate: String,
     /// The first print that can start now.
     pub next: Option<String>,
     /// The print that started last, for printing it again.
@@ -149,6 +177,8 @@ pub fn queue(p: &Printer) -> Option<Queue> {
     let entries = status["entries"].as_array()?;
     Some(Queue {
         entries: entries.iter().filter_map(Queued::parse).collect(),
+        away: status["away"].as_array().into_iter().flatten().filter_map(Away::parse).collect(),
+        plate: status["plate"].as_str().unwrap_or("").to_string(),
         next: status["next"].as_str().map(String::from),
         last: Queued::parse(&status["last"]),
         saving: status["saving"].as_u64().map(|n| n as u32),
@@ -374,7 +404,7 @@ impl Choices {
         }
     }
 
-    fn into_params(self, mut params: Map<String, Value>) -> Value {
+    pub(super) fn into_params(self, mut params: Map<String, Value>) -> Value {
         let slots: Map<String, Value> = self.slots.iter().map(|(tool, slot)| (tool.to_string(), json!(slot))).collect();
         params.insert("slots".into(), slots.into());
         params.insert("mesh_profile".into(), json!(self.mesh));
@@ -387,7 +417,7 @@ const CHANGE: &str = "printer.vo_print_queue.change";
 const START: &str = "printer.vo_print_queue.start";
 const WAIT: &str = "printer.vo_print_queue.wait";
 
-fn params(v: Value) -> Map<String, Value> {
+pub(super) fn params(v: Value) -> Map<String, Value> {
     match v {
         Value::Object(map) => map,
         _ => Map::new(),
@@ -413,6 +443,11 @@ pub fn move_to(id: &str, to: usize) -> Call {
 
 pub fn remove(id: &str) -> Call {
     Call::new(CHANGE, json!({"action": "remove", "id": id}))
+}
+
+/// Puts a copy that a paired printer is taking back in its place.
+pub fn take_back(take: &str) -> Call {
+    Call::new(CHANGE, json!({"action": "give_back", "take": take}))
 }
 
 /// The plate is clear: starts a queued print, or [`LAST`] again.
@@ -454,5 +489,6 @@ mod tests {
         assert_eq!(change(copies("b2", 4)), json!({"action": "edit", "id": "b2", "copies": 4}));
         assert_eq!(change(move_to("b2", 0)), json!({"action": "move", "id": "b2", "to": 0}));
         assert_eq!(change(remove("b2")), json!({"action": "remove", "id": "b2"}));
+        assert_eq!(change(take_back("t1")), json!({"action": "give_back", "take": "t1"}));
     }
 }

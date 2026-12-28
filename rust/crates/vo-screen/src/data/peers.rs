@@ -5,6 +5,7 @@
 //! another release for a moment during an update.
 
 use super::i18n::{text, Language};
+use super::queue_text;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -25,11 +26,12 @@ pub enum Kind {
     Notifications,
     Alerts,
     Downloads,
+    Queue,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] =
-        [Kind::Filaments, Kind::Spools, Kind::Presets, Kind::Notifications, Kind::Alerts, Kind::Downloads];
+    pub const ALL: [Kind; 7] =
+        [Kind::Filaments, Kind::Spools, Kind::Presets, Kind::Notifications, Kind::Alerts, Kind::Downloads, Kind::Queue];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -39,6 +41,7 @@ impl Kind {
             Kind::Notifications => "notifications",
             Kind::Alerts => "alerts",
             Kind::Downloads => "downloads",
+            Kind::Queue => "queue",
         }
     }
 
@@ -55,6 +58,7 @@ impl Kind {
             Kind::Notifications => "Notification services",
             Kind::Alerts => "Alerts",
             Kind::Downloads => "Update downloads",
+            Kind::Queue => "Print queue",
         }
     }
 
@@ -115,6 +119,15 @@ pub struct Paired {
     pub progress: Option<f64>,
     /// The kinds not shared with it until a printer is updated, and that printer's ID.
     pub update: Option<(Vec<Kind>, String)>,
+    /// The prints queued there that this printer could take. None for another model, or one that doesn't share them.
+    pub queue: Option<Waiting>,
+}
+
+/// How many prints a queue holds, and a text that changes with them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waiting {
+    pub count: u64,
+    pub rev: String,
 }
 
 impl Paired {
@@ -214,6 +227,78 @@ impl Ended {
     }
 }
 
+/// How far a print taken from another printer's queue is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Asking,
+    Copying,
+    Starting,
+    Failed,
+}
+
+/// Another printer's queued print on its way here, until it has started, or why it didn't.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Take {
+    /// The name of the printer it comes from.
+    pub name: String,
+    pub file: String,
+    pub stage: Stage,
+    /// Whole percents of the file, while it's copied.
+    pub percent: u32,
+    pub reason: String,
+    /// Klipper's own words, when it refused the start.
+    pub message: String,
+}
+
+impl Take {
+    fn parse(v: &Value) -> Option<Take> {
+        let text = |key: &str| v[key].as_str().unwrap_or("").to_string();
+        Some(Take {
+            name: shown(&v["name"]),
+            file: text("file"),
+            stage: match v["stage"].as_str()? {
+                "asking" => Stage::Asking,
+                "copying" => Stage::Copying,
+                "starting" => Stage::Starting,
+                "failed" => Stage::Failed,
+                _ => return None,
+            },
+            percent: (v["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) * 100.0) as u32,
+            reason: text("reason"),
+            message: text("message"),
+        })
+    }
+
+    /// What it's doing, or for one that failed that it wasn't printed.
+    pub fn title(&self, language: Language) -> String {
+        let name = [("name", self.name.as_str())];
+        match self.stage {
+            Stage::Asking => queue_text::text(language, "other.asking", &name),
+            Stage::Copying => queue_text::text(language, "other.copying", &name),
+            Stage::Starting => queue_text::text(language, "other.starting", &[]),
+            Stage::Failed => {
+                let file = super::format::display_name(&self.file);
+                queue_text::text(language, "other.failed", &[("file", &file)])
+            }
+        }
+    }
+
+    /// Why it failed.
+    pub fn why(&self, language: Language) -> String {
+        let known = ["taken", "taken_back", "away", "changed", "full", "busy", "stopped"];
+        let reason = if known.contains(&self.reason.as_str()) { self.reason.as_str() } else { "refused" };
+        if reason == "refused" && !self.message.is_empty() {
+            return self.message.clone();
+        }
+        queue_text::text(language, &format!("other.reason.{reason}"), &[("name", &self.name)])
+    }
+
+    /// The print isn't in the other printer's queue as it was offered, so its options have no use any more.
+    pub fn gone(&self) -> bool {
+        self.stage == Stage::Failed && ["taken", "taken_back", "changed"].contains(&self.reason.as_str())
+    }
+}
+
 /// An item that can't be shared.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NotShared {
@@ -246,14 +331,14 @@ pub struct Peers {
     /// The kinds with items that look the same, and how many.
     pub questions: Vec<(Kind, u64)>,
     pub not_shared: Vec<NotShared>,
+    /// The print being taken from another printer's queue.
+    pub take: Option<Take>,
 }
 
 impl Peers {
     pub fn parse(v: &Value) -> Peers {
         let list = |key: &str| v[key].as_array().map(Vec::as_slice).unwrap_or_default();
-        // An ID goes into the service's addresses, and a printer that isn't paired chose its own.
-        let safe = |c: char| c.is_ascii_alphanumeric() || c == '-';
-        let has_id = |v: &&Value| v["id"].as_str().is_some_and(|id| !id.is_empty() && id.chars().all(safe));
+        let has_id = |v: &&Value| v["id"].as_str().is_some_and(safe_id);
         let own = Printer::parse(v);
         let update = |v: &Value| {
             let kinds = v["kinds"].as_array()?.iter().filter_map(|k| Kind::from_id(k.as_str()?)).collect::<Vec<_>>();
@@ -272,6 +357,9 @@ impl Peers {
                     state: p["state"].as_str().unwrap_or("").to_string(),
                     progress: p["progress"].as_f64().filter(|n| (0.0..=1.0).contains(n)),
                     update: update(&p["update_needed"]),
+                    queue: p["queue"]["count"]
+                        .as_u64()
+                        .map(|count| Waiting { count, rev: p["queue"]["rev"].as_str().unwrap_or("").to_string() }),
                 })
                 .collect(),
             found: list("found")
@@ -306,6 +394,7 @@ impl Peers {
                     })
                 })
                 .collect(),
+            take: Take::parse(&v["take"]),
         }
     }
 
@@ -357,6 +446,11 @@ impl Peers {
             switch.1 = on;
         }
     }
+}
+
+/// An ID goes into the service's addresses, and a printer that isn't paired chose its own.
+pub fn safe_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c: char| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// A text of another printer's, on one line.
@@ -649,14 +743,14 @@ mod tests {
         let peers = Peers::parse(&json!({
             "id": "a", "name": "Max 4", "share": {"alerts": true, "filaments": false, "moods": true, "presets": "yes"},
             "printers": [
-                {"id": "b", "model": "plus5", "online": true, "state": "dancing", "progress": 7},
+                {"id": "b", "model": "plus5", "online": true, "state": "dancing", "progress": 7, "queue": null},
                 {"id": "c", "name": "Two\r\nlines", "online": true, "state": "printing", "progress": 0.475,
-                 "update_needed": {"kinds": ["moods", "spools"], "printer": "a"}},
+                 "queue": {"count": 2, "rev": "x"}, "update_needed": {"kinds": ["moods", "spools"], "printer": "a"}},
                 {"name": "no ID"}, 7,
             ],
             "found": [{"id": "d/../../pair", "name": "x"}, {"id": "e", "address": "192.168.1.9"}],
             "pairing": {"side": "watching"}, "ended": {"reason": "weather", "printer": "x"}, "questions": {"presets": 0, "filaments": 2},
-            "not_shared": [{"name": "Discord", "reason": "colour"}], "new": {"field": 1}
+            "not_shared": [{"name": "Discord", "reason": "colour"}], "new": {"field": 1}, "take": {"stage": "flying"}
         }));
         assert_eq!(peers.share, [(Kind::Filaments, false), (Kind::Alerts, true)]);
         let en = Language::English;
@@ -670,6 +764,32 @@ mod tests {
         assert_eq!(peers.ended.unwrap().message(en), "Pairing with x didn't finish.");
         assert_eq!(peers.questions, [(Kind::Filaments, 2)]);
         assert_eq!(peers.not_shared[0].why(en), "colour");
+        let queues: Vec<_> = peers.printers.iter().map(|p| p.queue.clone()).collect();
+        assert_eq!(queues, [None, Some(Waiting { count: 2, rev: "x".into() })]);
+        assert_eq!(peers.take, None);
+    }
+
+    #[test]
+    fn a_take_says_what_it_does_and_why_it_failed() {
+        let take = |v: Value| Take::parse(&v).unwrap();
+        let en = Language::English;
+        let copying = take(json!({"name": "Garage", "file": "sub/lid.gcode", "stage": "copying", "progress": 0.625}));
+        assert_eq!((copying.title(en).as_str(), copying.percent, copying.gone()), ("Copying from Garage", 62, false));
+        let failed = |reason: &str, message: &str| {
+            take(
+                json!({"name": "Garage", "file": "sub/lid.gcode", "stage": "failed", "reason": reason, "message": message}),
+            )
+        };
+        assert_eq!(failed("away", "").title(en), "lid wasn't printed");
+        assert_eq!(failed("refused", "Move out of range").why(en), "Move out of range");
+        for language in
+            [en, Language::Russian, Language::French, Language::Hungarian, Language::Chinese, Language::Japanese]
+        {
+            for reason in ["taken", "taken_back", "away", "changed", "full", "busy", "stopped", "refused", "other"] {
+                let why = failed(reason, "").why(language);
+                assert!(!why.is_empty() && !why.contains("other.reason"), "{language:?} {reason}: {why}");
+            }
+        }
     }
 
     #[test]

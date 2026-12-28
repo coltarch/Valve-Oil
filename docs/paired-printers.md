@@ -2,7 +2,7 @@
 
 [← Back to the docs](README.md)
 
-Pair the Valve Oil printers on your network and you can control all of them from one address. They can also share your filaments, spools, temperature presets, and notification services, tell you when another one needs you, and pass Valve Oil updates on to each other. Up to 16 printers can be paired.
+Pair the Valve Oil printers on your network and you can control all of them from one address. They can also share your filaments, spools, temperature presets, and notification services, tell you when another one needs you, pass Valve Oil updates on to each other, and print what another one has queued. Up to 16 printers can be paired.
 
 Nothing is shared until you pair printers, and pairing has to be accepted on both of them.
 
@@ -39,8 +39,9 @@ The question to pair names what the printers will share. To change that, before 
 | **Notification services** | The [services](notifications.md) you set up. Each printer still sends its own messages. |
 | **Alerts** | A note in Valve Oil UI when another printer's print finished, failed, or paused, or its Klipper stopped |
 | **Update downloads** | New Valve Oil releases. The first printer to install one downloads it, and the others copy it. Each printer still installs only when its own [automatic updates](install.md#automatic-updates) say so, and checks the copy against GitHub's checksum. |
+| **Print queue** | The prints waiting on printers of the same model, so a free one can [print them](#print-it-on-a-free-printer). It shows only when you have two of a model. |
 
-Print files aren't shared, since a file is sliced for one printer model.
+Other print files aren't shared.
 
 A change reaches the other printers within a minute. One that is off gets it when it's back on. While a printer prints or is paused, it waits with changed filaments, presets, and notification services until the print ends.
 
@@ -49,6 +50,18 @@ A change reaches the other printers within a minute. One that is off gets it whe
 Two printers can have a filament, preset, or notification service with the same name. Valve Oil doesn't guess whether they are one. **Settings → Paired printers** lists them, with identical ones already marked, so one press joins them. Where they differ, pick whose values to keep, or keep both under different names.
 
 A tagged spool that both printers know is joined without asking, since each tag has its own serial number.
+
+## Print it on a free printer
+
+While a printer is free, it shows what is [queued](print-start.md#queue-prints) on your paired printers of the same model. It's in the queue, and on Home when nothing is queued on the free printer itself. Prints on other models don't show, since a file is sliced for one.
+
+1. Press **Print here** beside a print, on the free printer.
+2. Choose this printer's slots. A slot with the same filament and color is already chosen. Where nothing matches, pick one.
+3. Take the last part off the bed and start it. The file is copied first, which takes about 25 seconds for 50 MB while the other printer is printing.
+
+One copy leaves the other printer's queue. If the copying or the start fails, it goes back in its place. Once the print has started, it belongs to this printer, and you can print it again here if it fails.
+
+Meanwhile the other printer shows which printer the copy is going to, and goes on with its next print. If the two lose each other, the copy stays marked like that, so it isn't printed twice. Press **Take back** to have it in the queue again. If the free printer had already started it, both then print it.
 
 ## Unpair
 
@@ -60,7 +73,7 @@ Paired printers talk to each other directly on your network. **No port has to be
 
 | Port | From and to | Used for | Encrypted |
 |---|---|---|---|
-| TCP 80 | Between paired printers, both ways | Pairing, everything they share, alerts, and copies of updates | Yes, except the first greeting, the pairing request, and how two printers of a group agree on a key when they first talk. They sign that, so nothing can take a printer's place. |
+| TCP 80 | Between paired printers, both ways | Pairing, everything they share, alerts, queued prints, and copies of updates | Yes, except the first greeting, the pairing request, and how two printers of a group agree on a key when they first talk. They sign that, so nothing can take a printer's place. |
 | TCP 80 | From the printer you opened to the one you picked | Showing the other printer's Valve Oil UI | No, as when you open that printer yourself |
 | UDP 5729 | Each printer to the whole network (broadcast) | Finding printers | No |
 | UDP 5863 | Each printer to 239.255.255.250 (multicast) | Finding printers | No |

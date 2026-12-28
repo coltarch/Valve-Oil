@@ -31,8 +31,12 @@ export type QueuedPrint = {
   polarCooler: boolean | null
 }
 
+/** A copy that a paired printer is taking. It doesn't start here, and its place is the entry it comes before. */
+export type AwayPrint = { take: string; file: string; name: string; place: number }
+
 export type PrintQueue = {
   entries: QueuedPrint[]
+  away: AwayPrint[]
   /** The first print that can start now. */
   next: string | null
   /** The print that started last, for printing it again. */
@@ -45,10 +49,16 @@ export type PrintQueue = {
   error: string
   /** The slots a print goes on to by itself when a slot runs out. */
   takesOver: Record<number, number[]>
+  /** Changes with every print that starts, so an answer that the plate is clear holds only until the next one. */
+  plate: string
 }
 
 const PROBLEMS: readonly unknown[] = ['file_missing', 'file_changed', 'box_on', 'box_off']
 const byTool = <T>(value: unknown, read: (v: unknown) => T): Record<number, T> => Object.fromEntries(Object.entries(record(value)).map(([tool, v]) => [Number(tool), read(v)]))
+
+/** What each tool's slot held, from a print queued here or on a paired printer. */
+export const queuedFilaments = (value: unknown): Record<number, QueuedFilament> =>
+  byTool(value, (f) => ({ type: text(record(f).type), name: text(record(f).name), vendor: text(record(f).vendor), color: normalizeQidiColor(record(f).color) }))
 
 function queuedPrint(value: unknown): QueuedPrint | null {
   if (!isRecord(value) || !text(value.id) || !text(value.file)) return null
@@ -57,7 +67,7 @@ function queuedPrint(value: unknown): QueuedPrint | null {
     file: text(value.file),
     copies: num(value.copies) ?? 1,
     slots: byTool(value.slots, num),
-    filaments: byTool(value.filaments, (f) => ({ type: text(record(f).type), name: text(record(f).name), vendor: text(record(f).vendor), color: normalizeQidiColor(record(f).color) })),
+    filaments: queuedFilaments(value.filaments),
     missing: (Array.isArray(value.missing) ? value.missing : []).map(Number).filter(Number.isInteger),
     problem: PROBLEMS.includes(value.problem) ? (value.problem as QueueProblem) : null,
     mesh: typeof value.mesh_profile === 'string' ? value.mesh_profile : null,
@@ -71,12 +81,14 @@ export function printQueue(status: unknown): PrintQueue | null {
   const waiting = status.waiting
   return {
     entries: records(status.entries).map(queuedPrint).filter((e) => e != null),
+    away: records(status.away).flatMap((v) => (text(v.take) && text(v.file) ? [{ take: text(v.take), file: text(v.file), name: text(v.name), place: num(v.place) ?? 0 }] : [])),
     next: optionalText(status.next),
     last: queuedPrint(status.last),
     saving: num(status.saving),
     waiting: isRecord(waiting) && text(waiting.file) ? { id: optionalText(waiting.id), file: text(waiting.file) } : null,
     error: text(status.error),
     takesOver: byTool(status.takes_over, (list) => (Array.isArray(list) ? list.filter((n): n is number => Number.isInteger(n)) : [])),
+    plate: text(status.plate),
   }
 }
 
@@ -126,6 +138,8 @@ export const queueCommands = {
   /** `to` is its new place, 0 first. */
   move: (id: string, to: number) => change({ action: 'move', id, to }),
   remove: (id: string) => change({ action: 'remove', id }),
+  /** Puts a copy that a paired printer is taking back in its place. */
+  takeBack: (take: string) => change({ action: 'give_back', take }),
   /** Copies of the running print, first in the queue. */
   more: (copies: number) => change({ action: 'more', copies }),
   /** The plate is clear: starts a queued print, or 'last' again. Resolves with whether it waits for the timelapse. */

@@ -22,7 +22,7 @@ FEED = "/home/qidi/.cache/valve-oil/latest-release.json"
 BUILDS = f"{DATA}/config/vo_auto_update_state.json"
 ACTION = {"Content-Type": "application/json", "X-Valve-Oil": "peers"}
 SERVICES = (7125, 7133, 7135, 7136)
-KINDS = ("filaments", "spools", "presets", "notifications", "alerts", "downloads")
+KINDS = ("filaments", "spools", "presets", "notifications", "alerts", "downloads", "queue")
 
 
 def until(condition, message: str = "it", timeout: float = WAIT):

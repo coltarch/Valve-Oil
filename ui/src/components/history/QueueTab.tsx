@@ -1,34 +1,56 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Clock, Ellipsis, GripVertical, ListOrdered, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, Clock, Ellipsis, GripVertical, ListOrdered, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { Card, Dialog, DialogActions, Empty, Loading, MenuButton, confirm, SearchField } from '../ui'
 import { attempt } from '../toast'
 import { PrintDialog } from '../PrintDialog'
-import { QueueSlots, QueueThumb } from '../queue/parts'
+import { OtherThumb, PrintHereButton, TakeFailed, TakeProgress } from '../queue/OtherPrints'
+import { Copies, FilamentSpool, PrinterSwatch, QueueSlots, QueueThumb, timeAndGrams } from '../queue/parts'
+import { printerState } from '../printers/PrinterMenu'
 import { queueFiles } from '../files/queue'
 import { useBusy } from '../../lib/browser'
 import { qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { useBox, type BoxState } from '../../state/box'
 import { listAnd } from '../../state/box-model'
 import { useFileMeta, useFiles, useFilesMeta, type FileMeta } from '../../state/files'
-import { usePrintSchedule } from '../../state/job'
-import { canStart, queueCommands, usePrintQueue, type QueuedPrint } from '../../state/print-queue'
+import { betweenPrints, usePrintSchedule } from '../../state/job'
+import { otherTools, otherTypes, type OtherQueue } from '../../state/other-queues'
+import { useOtherQueues } from '../../state/peers'
+import { canStart, filamentName, queueCommands, usePrintQueue, type AwayPrint, type QueuedPrint } from '../../state/print-queue'
 import { missingText, useQueueNeeds } from '../../state/print-queue-needs'
 import { PRINT_SCHEDULE_CANCEL, type PrintSchedule } from '../../state/print-schedule'
-import { runGcode, useKlippyReady } from '../../state/printer'
+import { runGcode, useKlippyReady, usePrinter } from '../../state/printer'
 import type { SlotNeed } from '../../state/spool-needs'
-import { displayName, fmtDateTime, fmtDayTime, fmtDuration, fmtWeight } from '../../lib/format'
+import { displayName, fmtDateTime, fmtDayTime, fmtDuration } from '../../lib/format'
 import { movedPrint, queueTotals } from './logic'
 import { Thumb } from './bits'
 import { useSeen } from '../files/seen'
 import { t } from '../../i18n'
 
 const NONE: QueuedPrint[] = []
+const NONE_AWAY: AwayPrint[] = []
+
+/** This printer's queue, then what's queued on others of its model while it could print them. */
+export function QueueTab() {
+  const free = usePrinter((s) => betweenPrints(s.status.print_stats?.state ?? 'standby'))
+  const others = useOtherQueues(free)
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <TakeFailed />
+      <TakeProgress />
+      <OwnQueue />
+      {others.map((queue) => (
+        <OtherQueueCard key={queue.printer.id} queue={queue} />
+      ))}
+    </div>
+  )
+}
 
 /** The prints waiting for the build plate, in the order they print: add, reorder, choose slots, and remove. */
-export function QueueTab() {
+function OwnQueue() {
   const queue = usePrintQueue()
   const entries = queue?.entries ?? NONE
-  const metas = useFilesMeta(useMemo(() => entries.map((e) => e.file), [entries]))
+  const away = queue?.away ?? NONE_AWAY
+  const metas = useFilesMeta(useMemo(() => [...entries, ...away].map((e) => e.file), [entries, away]))
   const needs = useQueueNeeds(queue)
   const box = useBox()
   const ready = useKlippyReady()
@@ -65,6 +87,17 @@ export function QueueTab() {
   const dragging = move && !move.sent
   const movable = entries.length > 1
   const totals = queueTotals(entries, metas)
+  // A copy another printer is taking keeps its place, after the last entry too.
+  const awayAt = (place: number) =>
+    away
+      .filter((a) => (place < entries.length ? a.place === place : a.place >= place))
+      .map((a) => (
+        <Row key={a.take} file={a.file} thumb={<QueueThumb file={a.file} meta={metas[a.file]} size={44} />} handle={movable && <NoHandle />} place="" line={<span className="text-accent-ink">{t('queue.other.going', { name: a.name })}</span>}>
+          <button className="btn btn-sm flex-none" disabled={!ready || busy} onClick={() => act(() => queueCommands.takeBack(a.take))}>
+            <Undo2 size={13} /> {t('queue.other.take_back')}
+          </button>
+        </Row>
+      ))
   return (
     <Card
       title={t('queue.title')}
@@ -79,7 +112,7 @@ export function QueueTab() {
         </>
       }
     >
-      {!entries.length && !schedule ? (
+      {!entries.length && !away.length && !schedule ? (
         <Empty>{t('queue.empty')}</Empty>
       ) : (
         <div className="grid grid-cols-1 gap-1.5">
@@ -88,7 +121,7 @@ export function QueueTab() {
             className="grid grid-cols-1 gap-1.5 empty:hidden"
             onPointerMove={(e) => {
               if (!dragging || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-              const rows = Array.from(e.currentTarget.children)
+              const rows = Array.from(e.currentTarget.querySelectorAll('[data-queued]'))
               const at = rows.findIndex((row) => row.getBoundingClientRect().bottom >= e.clientY)
               const to = at < 0 ? rows.length - 1 : at
               if (to !== move.to) setMove({ ...move, to })
@@ -98,53 +131,57 @@ export function QueueTab() {
             onLostPointerCapture={() => setMove((m) => (m?.sent ? m : null))}
           >
             {shown.map((e, i) => (
-              <Row
-                key={e.id}
-                file={e.file}
-                copies={e.copies}
-                meta={metas[e.file]}
-                lifted={dragging && move.id === e.id}
-                handle={
-                  movable && (
-                    <button
-                      type="button"
-                      className="-m-2 flex-none cursor-grab touch-none border-0 bg-transparent p-2 text-ink-3 select-none max-sm:hidden"
-                      aria-label={t('queue.move', { name: displayName(e.file) })}
-                      aria-keyshortcuts="ArrowUp ArrowDown"
-                      onKeyDown={(event) => {
-                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-                        event.preventDefault()
-                        if (!busy) send(e.id, i + (event.key === 'ArrowUp' ? -1 : 1))
-                      }}
-                      onPointerDown={(event) => {
-                        if (!event.isPrimary || event.button !== 0 || busy || !ready) return
-                        // Captured on the list, since reordering can detach the handle and lose the drag.
-                        list.current?.setPointerCapture(event.pointerId)
-                        setMove({ id: e.id, to: i, sent: null })
-                      }}
-                    >
-                      <GripVertical size={16} />
-                    </button>
-                  )
-                }
-                place={i + 1}
-                line={<EntryLine entry={e} meta={metas[e.file]} short={needs.entries[e.id]?.short ?? []} box={box} />}
-                wraps={!canStart(e)}
-                slots={<QueueSlots entry={e} names />}
-              >
-                <MenuButton
-                  button={<Ellipsis size={16} />}
-                  label={t('queue.actions', { name: displayName(e.file) })}
-                  items={[
-                    // Without a Box the same dialog still changes the copies and the mesh.
-                    e.problem !== 'file_missing' && { label: box.boxCount > 0 ? t('queue.missing.choose_slots') : t('common.edit'), icon: <Pencil size={15} />, disabled: !ready, onSelect: () => setEditing(e) },
-                    i > 0 && { label: t('queue.move_up'), icon: <ArrowUp size={15} />, disabled: !ready || busy, onSelect: () => send(e.id, i - 1) },
-                    i < shown.length - 1 && { label: t('queue.move_down'), icon: <ArrowDown size={15} />, disabled: !ready || busy, onSelect: () => send(e.id, i + 1) },
-                    { label: t('common.remove'), icon: <Trash2 size={15} />, danger: true, disabled: !ready || busy, onSelect: () => act(() => queueCommands.remove(e.id)) },
-                  ]}
-                />
-              </Row>
+              <Fragment key={e.id}>
+                {awayAt(i)}
+                <Row
+                  queued
+                  file={e.file}
+                  copies={e.copies}
+                  thumb={<QueueThumb file={e.file} meta={metas[e.file]} size={44} />}
+                  lifted={dragging && move.id === e.id}
+                  handle={
+                    movable && (
+                      <button
+                        type="button"
+                        className="-m-2 flex-none cursor-grab touch-none border-0 bg-transparent p-2 text-ink-3 select-none max-sm:hidden"
+                        aria-label={t('queue.move', { name: displayName(e.file) })}
+                        aria-keyshortcuts="ArrowUp ArrowDown"
+                        onKeyDown={(event) => {
+                          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                          event.preventDefault()
+                          if (!busy) send(e.id, i + (event.key === 'ArrowUp' ? -1 : 1))
+                        }}
+                        onPointerDown={(event) => {
+                          if (!event.isPrimary || event.button !== 0 || busy || !ready) return
+                          // Captured on the list, since reordering can detach the handle and lose the drag.
+                          list.current?.setPointerCapture(event.pointerId)
+                          setMove({ id: e.id, to: i, sent: null })
+                        }}
+                      >
+                        <GripVertical size={16} />
+                      </button>
+                    )
+                  }
+                  place={i + 1}
+                  line={<EntryLine entry={e} meta={metas[e.file]} short={needs.entries[e.id]?.short ?? []} box={box} />}
+                  wraps={!canStart(e)}
+                  slots={<QueueSlots entry={e} names />}
+                >
+                  <MenuButton
+                    button={<Ellipsis size={16} />}
+                    label={t('queue.actions', { name: displayName(e.file) })}
+                    items={[
+                      // Without a Box the same dialog still changes the copies and the mesh.
+                      e.problem !== 'file_missing' && { label: box.boxCount > 0 ? t('queue.missing.choose_slots') : t('common.edit'), icon: <Pencil size={15} />, disabled: !ready, onSelect: () => setEditing(e) },
+                      i > 0 && { label: t('queue.move_up'), icon: <ArrowUp size={15} />, disabled: !ready || busy, onSelect: () => send(e.id, i - 1) },
+                      i < shown.length - 1 && { label: t('queue.move_down'), icon: <ArrowDown size={15} />, disabled: !ready || busy, onSelect: () => send(e.id, i + 1) },
+                      { label: t('common.remove'), icon: <Trash2 size={15} />, danger: true, disabled: !ready || busy, onSelect: () => act(() => queueCommands.remove(e.id)) },
+                    ]}
+                  />
+                </Row>
+              </Fragment>
             ))}
+            {awayAt(entries.length)}
           </div>
           {schedule && <ScheduledRow schedule={schedule} indent={movable} />}
         </div>
@@ -164,16 +201,19 @@ export function QueueTab() {
   )
 }
 
-function Row({ file, copies = 1, meta, handle, place, line, wraps, slots, lifted, children }: { file: string; copies?: number; meta: FileMeta | null | undefined; handle?: ReactNode; place: ReactNode; line: ReactNode; wraps?: boolean; slots?: ReactNode; lifted?: boolean | null; children: ReactNode }) {
+const NoHandle = () => <span className="w-4 flex-none max-sm:hidden" />
+
+/** A print in a queue. `queued` marks one that dragging counts among the places. */
+function Row({ file, copies = 1, thumb, handle, place, queued, line, wraps, slots, lifted, children }: { file: string; copies?: number; thumb: ReactNode; handle?: ReactNode; place?: ReactNode; queued?: boolean; line: ReactNode; wraps?: boolean; slots?: ReactNode; lifted?: boolean | null; children: ReactNode }) {
   return (
-    <div className={`well flex items-center gap-3 rounded-xl p-2 pr-3 ${lifted ? 'shadow-[inset_0_0_0_2px_var(--accent)]!' : ''}`}>
+    <div data-queued={queued} className={`well flex items-center gap-3 rounded-xl p-2 pr-3 ${lifted ? 'shadow-[inset_0_0_0_2px_var(--accent)]!' : ''}`}>
       {handle}
-      <span className="num grid w-4 flex-none place-items-center text-[12px] font-bold text-ink-3">{place}</span>
-      <QueueThumb file={file} meta={meta} size={44} />
+      {place != null && <span className="num grid w-4 flex-none place-items-center text-[12px] font-bold text-ink-3">{place}</span>}
+      {thumb}
       <div className="min-w-0 flex-1">
         <div className="flex font-semibold" title={file}>
           <span className="truncate">{displayName(file)}</span>
-          {copies > 1 && <span className="num ml-1.5 flex-none text-ink-3">×{copies}</span>}
+          <Copies n={copies} />
         </div>
         {/* Why a print can't start is read whole. */}
         <div className={`num text-[12.5px] text-ink-3 ${wraps ? '' : 'truncate'}`}>{line}</div>
@@ -193,7 +233,7 @@ function EntryLine({ entry, meta, short, box }: { entry: QueuedPrint; meta: File
       : short.length
         ? t('queue.short.row', { slot: listAnd(short.map((s) => qidiBoxSlotLabel(s.slot))) })
         : null
-  const facts = [...(meta?.estimated_time ? [fmtDuration(meta.estimated_time)] : []), ...(meta?.filament_weight_total ? [fmtWeight(Math.round(meta.filament_weight_total))] : [])].join(' · ')
+  const facts = timeAndGrams(meta).join(' · ')
   return (
     <>
       {facts}
@@ -207,6 +247,40 @@ function EntryLine({ entry, meta, short, box }: { entry: QueuedPrint; meta: File
   )
 }
 
+/** What waits on another printer, with Print here. */
+function OtherQueueCard({ queue: { printer, prints } }: { queue: OtherQueue }) {
+  return (
+    <Card title={<span className="min-w-0 truncate">{printer.name}</span>} icon={<PrinterSwatch printer={printer} />} asideClassName="num text-[12.5px] font-medium" aside={printerState(printer)}>
+      <div className="grid grid-cols-1 gap-1.5">
+        {prints.map((print) => (
+          <Row
+            key={print.id}
+            file={print.file}
+            copies={print.copies}
+            thumb={<OtherThumb printer={printer} print={print} />}
+            line={
+              <>
+                {timeAndGrams(print.meta).join(' · ')}
+                {/* The filaments' names need more room than a phone has. */}
+                <span className="sm:hidden">{otherTypes(print).map((type) => ` · ${type}`)}</span>
+              </>
+            }
+            slots={
+              <span className="flex flex-wrap gap-x-3 gap-y-1">
+                {otherTools(print).tools.map(({ tool, type, color }) => (
+                  <FilamentSpool key={tool} color={color} name={filamentName(print.filaments[tool]) || type} />
+                ))}
+              </span>
+            }
+          >
+            <PrintHereButton printer={printer} print={print} />
+          </Row>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
 /** The scheduled print, which starts by itself at its time, or joins the queue then once another print has started. */
 function ScheduledRow({ schedule, indent }: { schedule: PrintSchedule; indent: boolean }) {
   const meta = useFileMeta(schedule.file)
@@ -217,8 +291,8 @@ function ScheduledRow({ schedule, indent }: { schedule: PrintSchedule; indent: b
   return (
     <Row
       file={schedule.file}
-      meta={meta}
-      handle={indent && <span className="w-4 flex-none max-sm:hidden" />}
+      thumb={<QueueThumb file={schedule.file} meta={meta} size={44} />}
+      handle={indent && <NoHandle />}
       place={<Clock size={14} />}
       line={<span title={line}>{line}</span>}
     >

@@ -246,7 +246,7 @@ class SharedCase(PeersCase):
             until(lambda: len(printer.filaments()) == 2, "the filaments, which are on")
             since = json.loads(printer.read(GROUP))["since"]
             self.assertEqual(set(since), {kind for kind in KINDS if off.get(kind) is not printer})
-            self.assertEqual(printer.state()["share"], {kind: off.get(kind) is not printer for kind in KINDS})
+            self.assertEqual(printer.state()["share"], {kind: off.get(kind) is not printer for kind in KINDS if kind != "queue"})
         time.sleep(3.5)  # More than a minute there.
         for printer in (one, other):
             self.assertEqual(printer.names, [f"Preset of {printer.name}"])

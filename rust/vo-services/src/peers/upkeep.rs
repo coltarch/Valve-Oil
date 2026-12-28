@@ -57,6 +57,10 @@ pub enum Job {
     Find(Id),
     /// Tell a printer that it isn't paired any more.
     Unpaired { to: Id, address: Ipv4Addr, removal: Value },
+    /// Print here what another printer's queue has ([`super::queue`]).
+    Take,
+    /// Tell other printers what became of the copies taken from them.
+    Words,
 }
 
 impl Job {
@@ -104,10 +108,15 @@ impl Work {
         soon(due, self.was_read, READ_GAP, now);
     }
 
+    /// See what this printer is doing at once.
+    pub fn doing_soon(&mut self, now: Instant) {
+        self.doing = self.doing.map(|due| due.min(now));
+    }
+
     /// Nothing is due any more. What was asked for by an operator is still done.
     pub fn stop(&mut self) {
         let mut jobs = std::mem::take(&mut self.jobs);
-        jobs.retain(|job| matches!(job, Job::Unpaired { .. } | Job::Show));
+        jobs.retain(|job| matches!(job, Job::Unpaired { .. } | Job::Show | Job::Take));
         *self = Work {
             jobs,
             running: std::mem::take(&mut self.running),
@@ -292,6 +301,19 @@ impl Service {
 
     pub fn run(&self, job: &Job) {
         match job {
+            // It takes minutes, which the other jobs don't wait for.
+            Job::Take => {
+                let service = self.handle();
+                let go_on = move || service.go_on_with_take();
+                #[cfg(test)]
+                if self.web.net.is_some() {
+                    go_on();
+                    self.lock().work.done(job);
+                    return;
+                }
+                std::thread::spawn(go_on);
+            }
+            Job::Words => self.say_words(),
             Job::Show => self.push(),
             Job::Doing => self.see_doing(),
             Job::Look => self.look(),
@@ -463,9 +485,12 @@ impl Service {
         let (Some(gossip), Some(me)) = (&mut inner.gossip, me) else {
             return;
         };
-        let doing = json!({"state": own.state, "progress": own.progress, "color": own.color});
+        let queue = inner.book.known().filter(|group| group.shares(Kind::Queue));
+        let queue = queue.map(|_| own.queue.clone());
+        let doing = json!({"state": own.state, "progress": own.progress, "color": own.color, "queue": queue});
         let told = gossip.told_of(me, Topic::Doing).unwrap_or_default();
-        let step = told["state"] == doing["state"] && told["color"] == doing["color"];
+        let step =
+            told["state"] == doing["state"] && told["color"] == doing["color"] && told["queue"] == doing["queue"];
         let recent = inner
             .doing_told
             .is_some_and(|at| now.saturating_duration_since(at) < clock::seconds(PROGRESS));
@@ -483,6 +508,9 @@ impl Service {
             let mut inner = self.lock();
             self.tell_doing(&mut inner, now);
             inner.seek(now);
+            if inner.takes.has_words() {
+                inner.work.add(Job::Words);
+            }
         }
         self.wake();
         self.push();

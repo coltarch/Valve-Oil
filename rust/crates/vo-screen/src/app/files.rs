@@ -19,7 +19,7 @@ use crate::data::shares::on_share;
 use crate::gfx::image::Image;
 use crate::screens::files::{self as screen, FilesAction, FilesTab};
 use crate::screens::print_setup::{self, Setup};
-use crate::screens::{queue, scroll, Tab};
+use crate::screens::{history, other_queues, queue, scroll, Tab};
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -62,6 +62,9 @@ pub enum StartStep {
     Print,
     Schedule(String),
 }
+
+/// A picture to show: the file it's of, the size it's drawn at, and its place under the G-code folder.
+pub type Picture = (String, u32, String);
 
 /// A picture decoded on a worker.
 pub struct Decoded {
@@ -153,6 +156,8 @@ impl App {
         if let Some(item) = self.view.queue.item.as_mut() {
             item.forget();
         }
+        self.view.queue.returning = None;
+        self.history_reset();
     }
 
     /// Drops what Files held, when the operator leaves it. The print history stays, kept current by Moonraker's
@@ -166,6 +171,7 @@ impl App {
         self.files.meta_seen.clear();
         self.files.decoding = false;
         self.files.decodes = self.files.decodes.wrapping_add(1);
+        self.history_drop();
         self.share_leave();
     }
 
@@ -174,6 +180,7 @@ impl App {
         self.view.setup = None;
         self.queue_flush(std::time::Instant::now());
         self.view.queue = Default::default();
+        self.view.history = Default::default();
         self.view.files.sorting = false;
         if self.view.tab != Tab::Files {
             self.files_drop();
@@ -190,6 +197,10 @@ impl App {
             json!({ "filename": name }),
             Req::Files(FilesReq::SetupMeta(name.into())),
         );
+        self.ask_mesh_profiles();
+    }
+
+    pub(super) fn ask_mesh_profiles(&mut self) {
         self.request(
             "printer.objects.query",
             json!({"objects": {"bed_mesh": ["profiles"]}}),
@@ -204,6 +215,7 @@ impl App {
                 view.tab = tab;
                 view.scroll = 0.0;
                 self.view.queue.scroll = 0.0;
+                self.history_drop();
                 let path = screen::FilesView::tab_path(tab).to_string();
                 self.files_act(FilesAction::Folder(path))
             }
@@ -326,6 +338,9 @@ impl App {
         let info = print_setup::info(&self.state, setup);
         if !info.can_start {
             return;
+        }
+        if setup.other.is_some() {
+            return self.take_start();
         }
         if info.queues {
             let file = setup.filename.clone();
@@ -656,7 +671,8 @@ impl App {
 
     /// A finger dragging on Prints, a queued print's page, or the print setup scrolls it.
     pub(super) fn files_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
-        if self.view.tab != Tab::Files || self.view.dialog.is_some() {
+        let covered = other_queues::take_shown(&self.state, &self.view).is_some();
+        if self.view.tab != Tab::Files || self.view.dialog.is_some() || covered {
             return;
         }
         let target = match self.view.setup.as_mut() {
@@ -671,6 +687,10 @@ impl App {
                 let max = queue::max_scroll(&self.state);
                 Some((&mut self.view.queue.scroll, max))
             }
+            None if self.view.files.tab == FilesTab::History => match self.view.history.item.as_mut() {
+                Some(item) => (!item.asking).then(|| (&mut item.scroll, item.most.get())),
+                None => Some((&mut self.view.history.scroll, history::max_scroll(&self.state))),
+            },
             None if !self.view.files.sorting => {
                 let n = screen::item_count(&self.state, &self.view.files);
                 let max = screen::max_scroll(self.view.files.layout, n);
@@ -696,6 +716,11 @@ impl App {
         self.share_fetch();
         let mut keep: Vec<(String, u32)> = Vec::new();
         let mut want: Vec<(String, u32)> = Vec::new();
+        if self.view.setup.as_ref().is_some_and(|setup| setup.other.is_some()) {
+            self.others_match();
+            // The file isn't here, and one with its name here is another.
+            return self.want_pictures(keep, want);
+        }
         self.hold_queue_choice();
         let queued = queue::shown(&self.state, &self.view).map(|q| q.entry.file);
         if let Some(setup) = self.view.setup.clone() {
@@ -739,6 +764,10 @@ impl App {
                 self.ask_queued(files, screen::LIST_THUMB);
                 self.want_pictures(keep, want);
                 return;
+            }
+            if self.view.files.tab == FilesTab::History {
+                self.files.visible.clear();
+                return self.history_fetch();
             }
             if !self.files.history_read && !self.files.history {
                 self.files.history_read = true;
@@ -785,17 +814,34 @@ impl App {
 
     /// Keeps the pictures in `keep`, and decodes those in `want` that aren't yet, one at a time.
     fn want_pictures(&mut self, keep: Vec<(String, u32)>, want: Vec<(String, u32)>) {
-        self.prune_thumbs(&keep);
+        let picture = |(path, size): (String, u32)| {
+            let meta = self.state.files.meta(&path).or_else(|| self.state.meta.get(&path))?;
+            let picture = meta.thumbnail_path(meta.thumbnail_for(size)?);
+            Some((path, size, picture))
+        };
+        let want = want.into_iter().filter_map(picture).collect();
+        self.decode_pictures(&keep, want);
+    }
+
+    /// The same for pictures whose place is known without the files' metadata, all of them on the screen.
+    pub(super) fn show_pictures(&mut self, pictures: Vec<Picture>) {
+        let keep: Vec<(String, u32)> = pictures.iter().map(|(path, size, _)| (path.clone(), *size)).collect();
+        self.decode_pictures(&keep, pictures);
+    }
+
+    fn decode_pictures(&mut self, keep: &[(String, u32)], want: Vec<Picture>) {
+        self.prune_thumbs(keep);
         let root = self.roots.get("gcodes").cloned();
-        self.files.thumbs = want
-            .into_iter()
-            .filter(|k| !self.state.files.thumbs.contains_key(k) && !self.files.failed.contains(k))
-            .filter_map(|(path, size)| {
-                let meta = self.state.files.meta(&path).or_else(|| self.state.meta.get(&path))?;
-                let thumb = meta.thumbnail_for(size)?;
-                Some((path.clone(), size, root.as_ref()?.join(meta.thumbnail_path(thumb))))
-            })
-            .collect();
+        self.files.thumbs.clear();
+        for (path, size, picture) in want {
+            let key = (path, size);
+            let known = self.state.files.thumbs.contains_key(&key) || self.files.failed.contains(&key);
+            // A file printed more than once is on several of the history's rows.
+            let wanted = self.files.thumbs.iter().any(|(path, size, _)| (path, size) == (&key.0, &key.1));
+            if let Some(root) = root.as_ref().filter(|_| !known && !wanted) {
+                self.files.thumbs.push((key.0, key.1, root.join(picture)));
+            }
+        }
         self.decode_next();
     }
 

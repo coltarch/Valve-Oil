@@ -17,6 +17,7 @@ impl App {
     pub(super) fn queue_act(&mut self, act: QueueAct) {
         let now = Instant::now();
         match act {
+            QueueAct::StopTake | QueueAct::CloseTake => self.take_act(&act),
             QueueAct::Show => self.show_queue(),
             QueueAct::Choose(id) if id == LAST => {
                 let from = self.view.tab;
@@ -43,6 +44,13 @@ impl App {
                 item.removing = true;
                 let id = item.id.clone();
                 self.queue_change(id.clone(), print_queue::remove(&id));
+            }
+            QueueAct::PrintHere(printer, id) => self.print_here(&printer, &id),
+            QueueAct::TakeBack(take) => {
+                if self.view.queue.returning.as_ref() != Some(&take) {
+                    self.view.queue.returning = Some(take.clone());
+                    self.queue_change(take.clone(), print_queue::take_back(&take));
+                }
             }
         }
     }
@@ -187,6 +195,7 @@ impl App {
         if let Some(item) = self.view.queue.item.as_mut().filter(|item| item.id == id) {
             item.forget();
         }
+        self.view.queue.returning.take_if(|take| take == id);
         self.toast(Toast::error(message, Instant::now()));
     }
 }

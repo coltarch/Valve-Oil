@@ -32,6 +32,9 @@
 //! say to each other through `/printer/<id>/` is HTTP without encryption, as it is at the printer's own address, so a
 //! device that can read or change traffic between them can read and change that.
 //!
+//! A paired printer of the same model can see what is queued here, set a queued copy aside, and read the file of that copy
+//! and no other ([`queue`]).
+//!
 //! A paired printer is trusted with what is shared, and through [`access`] with whoever can open one of them. It can
 //! add and remove printers of the group. One that was removed can't undo that, but a printer that hasn't heard of it yet
 //! still takes its word on the others, so it could add another that way, which every printer then shows. A key that leaks from one printer opens only what that printer sends and gets.
@@ -56,6 +59,7 @@ mod own;
 mod owner;
 mod pairing;
 mod presets;
+mod queue;
 mod release;
 mod seal;
 #[cfg(test)]
@@ -101,6 +105,8 @@ const PRINTERS: &str = "/home/qidi/printer_data/valve_oil/printers.json";
 /// The same without keys, for the services that keep what is shared.
 const GROUP: &str = "/home/qidi/printer_data/valve_oil/group.json";
 const READ: &str = "/home/qidi/.cache/valve-oil/peers/read.json";
+/// The queued print of another printer on its way here, and what the others still have to hear ([`queue`]).
+const TAKES: &str = "/home/qidi/printer_data/valve_oil/takes.json";
 /// There while this printer asks another to pair, with that one's name, so it can say why nothing came of it when it
 /// restarts first.
 const ASKING: &str = "/home/qidi/.cache/valve-oil/peers/asking.json";
@@ -143,16 +149,18 @@ pub enum Kind {
     Notifications,
     Alerts,
     Downloads,
+    Queue,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [
+    pub const ALL: [Kind; 7] = [
         Kind::Filaments,
         Kind::Spools,
         Kind::Presets,
         Kind::Notifications,
         Kind::Alerts,
         Kind::Downloads,
+        Kind::Queue,
     ];
     /// Those whose changes are carried ([`carry`]).
     pub const CARRIED: [Kind; 4] = [Kind::Filaments, Kind::Spools, Kind::Presets, Kind::Notifications];
@@ -165,6 +173,7 @@ impl Kind {
             Kind::Notifications => "notifications",
             Kind::Alerts => "alerts",
             Kind::Downloads => "downloads",
+            Kind::Queue => "queue",
         }
     }
 
@@ -264,6 +273,7 @@ pub struct Inner {
     downloading: Option<(String, Instant)>,
     /// A release a paired printer saw, to ask GitHub about.
     ask_github: Option<String>,
+    takes: queue::Takes,
 }
 
 pub struct Service {
@@ -274,6 +284,8 @@ pub struct Service {
     hub: Hub,
     finder: Finder,
     trust: access::Trust,
+    desk: Box<dyn queue::Desk>,
+    pace: queue::Pace,
     inner: Mutex<Inner>,
     bell: Condvar,
     /// The requests being answered for devices that aren't known, and sealed ones.
@@ -338,14 +350,16 @@ impl Service {
             (Kind::Presets, Box::new(presets::Presets::new())),
         ]);
         let book = Book::open(host(PRINTERS), host(GROUP));
-        let service = Service::build(web, book, Carrier::new(host(READ), owners));
+        let desk = Box::new(queue::Moonraker::new(web.clone()));
+        let takes = queue::Takes::open(host(TAKES));
+        let service = Service::build(web, book, Carrier::new(host(READ), owners), desk, takes);
         if let Some(asking) = jobs::read_json(&host(ASKING), 4096) {
             service.lock().pairings.ended = Some(("restarted", group::text(&asking["printer"])));
         }
         service
     }
 
-    fn build(web: Web, book: Book, carrier: Carrier) -> Arc<Service> {
+    fn build(web: Web, book: Book, carrier: Carrier, desk: Box<dyn queue::Desk>, takes: queue::Takes) -> Arc<Service> {
         Arc::new_cyclic(|this| Service {
             this: this.clone(),
             own: own::Printer::new(web.clone()),
@@ -354,6 +368,8 @@ impl Service {
             finder: Finder::default(),
             trust: access::Trust::new(web.clone()),
             web,
+            desk,
+            pace: queue::Pace::default(),
             inner: Mutex::new(Inner {
                 book,
                 pairings: Pairings::default(),
@@ -370,6 +386,7 @@ impl Service {
                 sending: false,
                 downloading: None,
                 ask_github: None,
+                takes,
             }),
             bell: Condvar::new(),
             open: AtomicUsize::new(0),
@@ -382,6 +399,7 @@ impl Service {
         let own = self.own.read();
         self.lock().book.called(&own.name);
         self.group_changed();
+        self.resume_take();
         let run = |act: fn(&Service)| {
             let service = self.handle();
             std::thread::spawn(move || act(&service));
@@ -567,7 +585,7 @@ impl Service {
 
     /// The calls between printers. Anything on the network can make them.
     fn peer(&self, request: &mut Request, path: &str) -> Reply {
-        let sealed = matches!(path, "message" | "release");
+        let sealed = matches!(path, "message" | "release" | "file");
         let (count, most) = match sealed {
             true => (&self.sealed, MAX_SEALED),
             false => (&self.open, MAX_OPEN),
@@ -580,6 +598,7 @@ impl Service {
             ("GET", "hello") => self.hello(),
             ("POST", "message") => self.message(request),
             ("POST", "release") => self.release_asked(request),
+            ("POST", "file") => self.file_asked(request),
             ("POST", "pair/ask" | "pair/key" | "pair/result" | "key/ask" | "key/done") => {
                 let from = sent_from(request);
                 let body = match request.body(MAX_PAIR_BODY + 1) {
@@ -642,6 +661,10 @@ impl Service {
             }
             ("GET", ["route", id]) => return self.route(request, id),
             ("GET", ["questions", kind]) => self.questions(kind),
+            ("GET", ["queue"]) => Ok(self.queues()),
+            ("GET", ["queue", printer, id, "picture"]) => {
+                return self.queue_picture(printer, id).unwrap_or_else(not_found);
+            }
             ("POST" | "PATCH" | "DELETE", parts) => {
                 let body = match ACTION_CHECK.check(request) {
                     Ok(body) => body,
@@ -696,6 +719,11 @@ impl Service {
                 let id = Id::parse(id).ok_or_else(gone)?;
                 let kept = self.lock().book.change(|group| group.dismiss(id));
                 kept.map_err(|why| Refusal::new(500, why))
+            }
+            ("POST", ["queue", "take"]) => self.take_print(body),
+            ("POST", ["queue", what @ ("cancel" | "dismiss")]) => {
+                self.stop_take(*what == "dismiss");
+                Ok(())
             }
             ("DELETE", ["printers", id]) => self.unpair(Id::parse(id).ok_or_else(gone)?),
             ("PATCH", ["share"]) => {
@@ -787,16 +815,27 @@ impl Service {
         let Some(group) = inner.book.known() else {
             return json!({"id": null, "name": own.name, "model": own.model, "state": own.state,
                           "progress": own.progress, "color": own.color, "share": {}, "printers": [], "found": [],
-                          "pairing": null, "ended": null, "questions": {}, "not_shared": [], "message": message});
+                          "pairing": null, "ended": null, "questions": {}, "not_shared": [], "take": null,
+                          "message": message});
         };
+        // A queue is only for printers of the same model, so without one it has no switch.
+        let alike = |model: &str| !own.model.is_empty() && model == own.model;
+        let queue = group.printers().any(|(_, member)| alike(&member.model))
+            || found
+                .iter()
+                .any(|(_, greeting)| greeting.id != group.me && alike(&greeting.model));
         let share: Map<String, Value> = Kind::ALL
             .into_iter()
             .filter(|kind| *kind != Kind::Spools || own.spools)
+            .filter(|kind| *kind != Kind::Queue || queue)
             .map(|kind| (kind.name().to_string(), json!(group.shares(kind))))
             .collect();
         let printers: Vec<Value> = group
             .printers()
-            .map(|(id, member)| self.shown(group.me, id, member, inner.peers.get(&id)))
+            .map(|(id, member)| {
+                let queue = member.model == own.model && group.shares(Kind::Queue);
+                self.shown(group.me, id, member, inner.peers.get(&id), queue)
+            })
             .collect();
         let found: Vec<Value> = found
             .iter()
@@ -818,12 +857,12 @@ impl Service {
         let ended = inner.pairings.ended.as_ref();
         json!({"id": group.me.to_string(), "name": own.name, "model": own.model, "state": own.state,
                "progress": own.progress, "color": own.color, "share": share, "printers": printers, "found": found,
-               "pairing": inner.pairings.shown(&shared_kinds(group, &own)),
+               "pairing": inner.pairings.shown(&shared_kinds(group, &own), &group.models(&own.model)),
                "ended": ended.map(|(reason, printer)| json!({"reason": reason, "printer": printer})),
-               "questions": questions, "not_shared": not_shared})
+               "questions": questions, "not_shared": not_shared, "take": inner.takes.shown()})
     }
 
-    fn shown(&self, me: Id, id: Id, member: &group::Member, peer: Option<&Peer>) -> Value {
+    fn shown(&self, me: Id, id: Id, member: &group::Member, peer: Option<&Peer>, queue: bool) -> Value {
         let online = peer.is_some_and(Peer::online);
         let told = peer.map(|peer| &peer.told);
         let now = told.filter(|_| online);
@@ -845,7 +884,9 @@ impl Service {
             let kinds: Vec<&str> = apart.iter().map(|kind| kind.name()).collect();
             json!({"kinds": kinds, "printer": older.to_string()})
         });
+        let queue = now.filter(|_| queue && peer.is_some_and(|peer| peer.shares(Kind::Queue)));
         json!({"id": id.to_string(), "name": member.name, "model": member.model,
+               "queue": queue.map(|told| told.queue.clone()),
                "address": member.address.map(|address| address.to_string()), "version": member.version,
                "online": online, "state": now.and_then(|told| told.state),
                "progress": now.and_then(|told| told.progress), "color": told.and_then(|told| told.color.clone()),
