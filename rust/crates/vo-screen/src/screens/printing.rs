@@ -2,11 +2,12 @@
 //! title with Objects beside it when the file defines objects; the slicer's picture filling up as the print rises beside
 //! the percentage, layer, and time left; tiles for speed, flow, filament used, and fans; Pause, Tune, and Cancel; and a
 //! column with each heater's reading, power, and last ten minutes. Touching a heater opens the chart of all of them.
-//! While the print is paused on its own, a card in place of the tiles says why and what to do.
+//! While the print is paused on its own, a card in place of the tiles says why and what to do. Another shows while the
+//! print measures a new filament.
 
 use super::frame::content;
 use super::print_flow::{objects, PrintAction, PrintView};
-use super::{plate, Action};
+use super::{filament_measure, plate, Action};
 use crate::data::box_model;
 use crate::data::format;
 use crate::data::job::{FileMeta, Job, JobState};
@@ -237,6 +238,8 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
         pause_card(ui, tiles, &reason);
     } else if paused && !message.is_empty() {
         message_box(ui, tiles, &message, false);
+    } else if !paused && filament_measure::running(s) {
+        filament_measure::during_print(ui, tiles, s, view.skipping);
     } else {
         let values = live_tiles(s, job, meta);
         // Widths from the smaller sizes the tiles fall back to, so a long translation still fits.

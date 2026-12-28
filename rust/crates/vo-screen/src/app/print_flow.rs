@@ -64,6 +64,10 @@ impl App {
             calls.push(commands::print("cancel"));
             changed = true;
         }
+        if v.skipping && !crate::screens::filament_measure::running(&self.state) {
+            v.skipping = false;
+            changed = true;
+        }
         if v.resume_sent.is_some_and(|at| now.duration_since(at) > BUSY_AT_MOST) {
             v.resume_sent = None;
             changed = true;

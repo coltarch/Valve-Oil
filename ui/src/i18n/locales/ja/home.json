@@ -13,6 +13,7 @@
       "home_z": "Z をホーミング中",
       "mesh": "ベッドメッシュ",
       "measure_z": "Z オフセットを測定中",
+      "measure_filament": "フィラメントを測定中",
       "prime": "加熱とプライムライン"
     },
     "stage_temp": "{{temp}}°",
@@ -38,6 +39,8 @@
     "printing": "印刷中",
     "slicer": "スライサー",
     "print_again": "もう一度印刷",
+    "measuring_filament": "{{name}}を測定中",
+    "measuring_skip": "スキップ",
     "measured_pa": "測定した PA"
   },
   "runout": {
