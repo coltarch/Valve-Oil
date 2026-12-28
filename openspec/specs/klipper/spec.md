@@ -248,6 +248,13 @@ Normal install and update SHALL make Klipper keep each G-code template it compil
 - **WHEN** uninstall finds the package's path file and module
 - **THEN** it removes the path file, then the module and the cache file, and restarts Klipper, leaving QIDI's virtualenv as it was
 
+### Requirement: Valve Oil's Klipper sends a board on a UART nothing before its session
+Valve Oil's Klipper SHALL send a board on a UART nothing, and keep the port at the board's speed, before the first message of its own session.
+
+#### Scenario: Klipper connects to the Smart 5's mainboard
+- **WHEN** Klipper opens the mainboard's port, at a start or for another try
+- **THEN** the first bytes the mainboard gets are Klipper's `identify` at 500000 baud
+
 ### Requirement: Valve Oil's Klipper answers status queries at once
 Valve Oil's Klipper SHALL answer a status query that isn't a subscription with the objects' status when it is asked, rather than at the next pass of its subscription updates, and SHALL keep sending each subscriber every change once a second as before.
 
