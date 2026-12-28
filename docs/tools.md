@@ -72,9 +72,11 @@ The console shows when the toolhead sensor trips and whether it will pause.
 
 ## X/Y step-loss monitor
 
-On the Max 4, X and Y are driven by QIDI's closed-loop motors. When one slips, for example when the toolhead hits a curled part or a belt binds, the rest of the print is shifted and QIDI's software doesn't notice. The step-loss monitor checks both motors about twice a second while X and Y are homed and pauses the print when one slips. Printers without closed-loop X/Y motors, such as the Plus 5 and Smart 5, aren't affected.
+On the Max 4, X and Y are driven by QIDI's closed-loop motors. When one slips, for example when the toolhead hits a curled part or a belt binds, the rest of the print is shifted and QIDI's software doesn't notice. The step-loss monitor checks both motors about twice a second while X and Y are homed and pauses the print when one slips.
 
-It's **on by default**. To turn it off, run this in Fluidd's console with [recovery](#correcting-the-position-after-a-slip) off, or set it back to `1` to turn it on again. Neither needs a restart.
+On the Smart 5, [Valve Oil's mainboard firmware](firmware.md#mainboard-firmware) notices the slip instead. It can miss one in moves slower than about 45 mm/s. The Plus 5 and Q2 don't have the monitor.
+
+It's **on by default** on the Max 4 and **off by default** on the Smart 5. While it's off on the Smart 5, a slip is only written to `klippy.log`, and the print carries on. To turn it on or off, use **Settings → Printer** in Valve Oil UI, or run this in Fluidd's console with `1` for on or `0` for off. It doesn't need a restart. [Recovery](#correcting-the-position-after-a-slip) keeps it on.
 
 ```gcode
 SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0
@@ -87,14 +89,15 @@ SAVE_VARIABLE VARIABLE=vo_step_loss_monitor VALUE=0
 - With no print running, the console shows the same message without pausing.
 - During input shaper calibration (`SHAPER_CALIBRATE` or `TEST_RESONANCES`), the message also says where the test was, for example `It happened during the resonance test on X, between 98 and 104 Hz, so the test's results above 98 Hz may be wrong.` The test carries on with the toolhead off position. Home X and Y and run the calibration again.
 - On Valve Oil's Klipper, the message ends by saying whether Klipper was held up just before the slip, for example `In the 5 s before it, Klipper's main loop was held for 2.41 s and the boards ran out of steps, the next ones 460 ms late, which can slip the motors.` A slip with `the boards didn't run out of steps` came from the printer itself, such as the toolhead catching on the part or a belt binding. Include the message when you report a slip.
+- On the Smart 5, a motor can stop turning for a whole move. The message then says `didn't turn for a move`, since how far it slipped isn't known.
 - The warning stays until X and Y are homed again. Homing X and Y keeps the print's bed mesh.
 - **Resume** after a slip homes X and Y first, from the chute where the pause parked. The layers after it can sit up to about a millimetre off the ones before. To avoid that, run `VO_STEP_LOSS_CORRECT` (below) before **Resume**, and the resume won't home.
 
-The monitor catches a slip of one step cycle (0.78 mm of belt) or more, within about 0.7 seconds of it happening. The pause waits for the G-code line that's running to finish, so a long command, such as a QIDI Box filament change, runs to its end first. Filament cuts aren't checked, since pressing the cutter can make the motors report a slip that didn't move the toolhead.
+The monitor catches a slip of one step cycle (0.78 mm of belt) or more, within about 0.7 seconds of it happening. The pause waits for the G-code line that's running to finish, so a long command, such as a QIDI Box filament change, runs to its end first. On the Max 4, filament cuts aren't checked, since pressing the cutter can make the motors report a slip that didn't move the toolhead.
 
 ### Correcting the position after a slip
 
-A slipped motor reports exactly how far it fell behind, so Klipper's position can be moved to where the toolhead really is without homing. That's more exact than homing again, which can land up to about 1 mm off on the Max 4.
+A slipped motor reports exactly how far it fell behind, so Klipper's position can be moved to where the toolhead really is without homing. That's more exact than homing again, which can land up to about 1 mm off on the Max 4. When a Smart 5 motor didn't turn for a whole move, its position can't be corrected, so the print pauses and you home X and Y.
 
 Recovery is **off by default**. Turning it on keeps the step-loss monitor on as well:
 
@@ -222,7 +225,7 @@ It runs on [Valve Oil's Klipper](klipper.md) on every supported printer. On the 
 
 **On the Max 4** phase correction removes the motors' second and fourth harmonics, at 2 and 4 times their electrical frequency. Their first harmonic changes each time the closed-loop drivers power on and as the printer warms, so a saved correction can't follow it, and it stays as it is. On the test Max 4 the second and fourth harmonics measured 90% lower on X and 82% lower on Y. How much motor vibration is left overall depends on each power-on's first harmonic. The Max 4 is corrected from the first home after Klipper starts, and again after each time the motors turn on.
 
-**On the Smart 5** motor vibration measured 77% lower on X and 85% lower on Y with the correction on, and all toolhead vibration above 20 Hz 23% and 26% lower. X at about 43 mm/s didn't clearly improve. Phase correction knows this printer's mainboard firmware `02.01.01.110`. If a QIDI update brings another one, the correction stays off, and the tool says so, until a Valve Oil release supports it.
+**On the Smart 5** motor vibration measured 77% lower on X and 85% lower on Y with the correction on, and all toolhead vibration above 20 Hz 23% and 26% lower. X at about 43 mm/s didn't clearly improve. Phase correction knows this printer's mainboard firmware `02.01.01.110` and Valve Oil's build of it. If a QIDI update brings another one, the correction stays off, and the tool says so, until a Valve Oil release supports it.
 
 Run it from **Phase correction** in the list on Valve Oil UI's Tune → Motion screen, or from the console:
 

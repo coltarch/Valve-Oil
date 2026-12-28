@@ -32,6 +32,7 @@ const GROUP_ICONS: Record<VoSettingGroup, ReactNode> = {
 export function PrinterSettings() {
   const objects = usePrinter((s) => s.objects)
   const closedLoop = usePrinter((s) => !!s.settings['closed_loop x'])
+  const stepLoss = usePrinter((s) => s.status.vo_step_loss_monitor?.available === true)
   const box = useBoxPresent()
   const variables = usePrinter((s) => record(s.status.save_variables?.variables))
   const inUseValues = usePrinter((s) => IN_USE.map(([object, field]) => s.status[object]?.[field]))
@@ -44,11 +45,11 @@ export function PrinterSettings() {
   const gridStatus = usePrinter((s) => s.status.vo_bed_mesh_grid)
   const grid = useMemo(() => meshGridStatus(gridStatus), [gridStatus])
   const measuresFilament = usePrinter((s) => s.status.vo_pressure_curve?.supported === true)
-  const context: VoSettingContext = { objects, closedLoop, box, meshGrid: !!grid, measuresFilament }
+  const context: VoSettingContext = { objects, closedLoop, stepLoss, box, meshGrid: !!grid, measuresFilament }
   const shown = VO_SETTINGS.filter((s) => !s.when || s.when(context))
   const value = (name: string) => {
     const setting = VO_SETTINGS.find((s) => s.name === name)
-    return setting && setting.kind !== 'grid' && setting.kind !== 'window' ? voSettingValue(setting, variables) : undefined
+    return setting && setting.kind !== 'grid' && setting.kind !== 'window' ? voSettingValue(setting, variables, status) : undefined
   }
   // A switch another one forces on while that is on, as the module keeps it on.
   const forced = (name: string) => shown.some((s) => s.needs === name && s.forces && value(s.name) === true)

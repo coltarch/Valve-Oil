@@ -497,7 +497,7 @@ class CucBoard:
         self.current = {"stepper_x": 1.6, "stepper_y": 1.6}
         self.scale = 8
         self.slip = 0
-        self.lookup = 0x2d41
+        self.lookup = 0x2e51
 
     def send(self, args):
         order, addr = args
@@ -508,7 +508,7 @@ class CucBoard:
                 count = stepper.get_mcu_position() * (-1 if stepper.inverted else 1) + self.slip
                 words = {0x28: count & 0xffffffff, 0x2c: self.scale, 0x30: 0x20000044, 0x34: 0x20001044,
                          0x3c: int.from_bytes(struct.pack("<f", self.current[stepper.name]), "little"),
-                         0x120: self.lookup}
+                         0x11c: self.lookup}
                 return {"val": words[offset]}
         raise AssertionError(hex(addr))
 
@@ -666,6 +666,10 @@ class Printer:
         elif words[0] == "SAVE_VARIABLE":
             params = dict(word.split("=") for word in words[1:])
             self.variables[params["VARIABLE"]] = int(params["VALUE"])
+
+    def add_object(self, name, obj):
+        assert name not in self.objects
+        self.objects[name] = obj
 
     def lookup_object(self, name, default=None):
         return self.objects.get(name, default)
@@ -907,12 +911,19 @@ class PhaseCorrectionTest(unittest.TestCase):
         printer.tick()
         self.assertEqual(printer.why(), {"stepper_x": None, "stepper_y": "setup changed"})
 
+    def test_smart5_keeps_its_calibration_on_valve_oils_mainboard_firmware(self) -> None:
+        def firmware(printer):
+            printer.mcu.get_status = lambda eventtime=None: {"mcu_version": "02.01.01.110-valve-oil.1"}
+        printer = Printer(cuc=True, profile_for=cuc_calibrated, saved={"vo_phase_correction": 1}, prepare=firmware)
+        printer.home()
+        self.assertEqual(printer.why(), {"stepper_x": None, "stepper_y": None})
+
     def test_smart5_refuses_a_mainboard_it_does_not_know(self) -> None:
         def firmware(printer):
             printer.mcu.get_status = lambda eventtime=None: {"mcu_version": "02.01.01.111"}
 
         def layout(printer):
-            printer.cuc.lookup = 0x2d45
+            printer.cuc.lookup = 0x2e55
 
         def microsteps(printer):
             printer.cuc.scale = 16

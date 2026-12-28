@@ -1451,7 +1451,7 @@ class FirmwareUpdateTests(unittest.TestCase):
         printer.thr = "silent"
         self.assertEqual(printer.start().state, firmware_update.FAILED)
         message = printer.record()["message"]
-        self.assertIn(thr_firmware.POWER_CYCLE, message)
+        self.assertIn(thr_firmware.POWER_CYCLE.format('THR'), message)
         self.assertIn("run ./install.sh to finish the update", message)
         self.assertNotIn("Don't turn the printer off", message)
         self.assertEqual({unit for unit, state in printer.services.items() if state == "active"}, {"moonraker.service"})

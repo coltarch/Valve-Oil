@@ -573,10 +573,12 @@ class Pin:
 
 
 class Board:
-    """A board as Klipper's MCU: its name, oids, clock, pins, and the commands sent to it."""
+    """A board as Klipper's MCU: its name, firmware version, oids, clock, pins, memory, and the commands sent to it.
+    memory holds the words debug_read reads, by address."""
 
-    def __init__(self, printer, name):
-        self.printer, self.name = printer, name
+    def __init__(self, printer, name, version=None):
+        self.printer, self.name, self.version = printer, name, version
+        self.memory: dict[int, int] = {}
         self.reactor = printer.get_reactor()
         self.sent: list[McuCommand] = []
         self.config_cmds: list[str] = []
@@ -591,7 +593,7 @@ class Board:
         return self.printer
 
     def get_status(self, eventtime=None):
-        return {}
+        return {} if self.version is None else {"mcu_version": self.version}
 
     def create_oid(self):
         self._next_oid += 1
@@ -657,6 +659,8 @@ class Board:
             callback()
 
     def receive(self, name, params):
+        if name == "debug_read":
+            return {"val": self.memory.get(params["addr"], 0)}
         self.sent.append(McuCommand(self.name, name, dict(params), self.reactor.monotonic(),
                                     tuple(getattr(self.printer, "stack", ()))))
 
@@ -672,15 +676,12 @@ class BoxMcu(Board):
     slot it was last armed on, and doesn't tell Klipper."""
 
     def __init__(self, box, name, version=VALVE_OIL_FIRMWARE):
-        super().__init__(box.printer, name)
-        self.box, self.version = box, version
+        super().__init__(box.printer, name, version)
+        self.box = box
         self.feed = None
         self.pins: dict[str, list] = {}
         self._armed_slot = None
         self._timer = None
-
-    def get_status(self, eventtime=None):
-        return {"mcu_version": self.version}
 
     def add_config_cmd(self, cmd, is_init=False, on_restart=False):
         super().add_config_cmd(cmd, is_init, on_restart)
