@@ -2,6 +2,7 @@
 
 ## 26.12.27.2
 - The support bundle now includes each camera's settings, such as its stream type and FPS targets, the camera service's config and log, and your browser and the version of Valve Oil UI it has open. A camera's address can hold a password, so look through the bundle before you attach it.
+- Home and Tune in Valve Oil UI now show a camera set to **MJPEG Adaptive** in a new way, meant to stop it flickering in Firefox. 26.12.27.1 didn't stop it for everyone.
 
 ## 26.12.27.1
 - On the QIDI Q2 and Q2C, a QIDI Box slot that was loaded when the printer or Klipper restarted can be unloaded and ejected again. Before, it stopped with `Box slot 1C not moved because it is geared to the extruder`. The next print from that slot is also fed whenever the buffer asks again, and a tangled spool pauses it.
