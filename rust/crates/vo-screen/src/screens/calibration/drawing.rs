@@ -128,7 +128,6 @@ impl Plate {
 
 fn bed(ui: &mut Ui<Action>, grid: &Grid, frame: u8) {
     let t = ui.theme;
-    // A filled polygon forces the renderer to redraw the entire plate under a moving head.
     ui.push(Step::Polyline { points: grid.plate.outline.clone(), color: t.ink_3, width: 2.0, dash: None });
     for line in &grid.plate.lines {
         ui.push(Step::Polyline { points: line.clone(), color: t.line_strong, width: 1.0, dash: None });
