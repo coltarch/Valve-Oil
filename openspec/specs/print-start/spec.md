@@ -614,6 +614,25 @@ Valve Oil UI SHALL take a number of copies when a print is started now or added 
 - **WHEN** 2 copies of the running print are first in the queue with the same choices, and the operator asks for 3 more
 - **THEN** the queue shows it once, with 5 copies
 
+### Requirement: Each plate of a file is a print of its own
+When a print of a `.gcode.3mf` file with several plates starts from a slicer, a UI, or a schedule, the printer SHALL print the plate the start names, else the first, and SHALL queue the other plates first, each with the slots of its own filaments. Adding such a file to the queue SHALL add every plate. A queued print, printing the last one again, more of the running print, and a copy a paired printer takes SHALL each be of its one plate. Both UIs SHALL name the plate of such a print.
+
+#### Scenario: Print all from the slicer
+- **WHEN** a slicer sends a file with plates 1, 2, and 3 and starts plate 2
+- **THEN** plate 2 prints, plates 1 and 3 are first in the queue, and neither starts before the operator confirms the build plate
+
+#### Scenario: One plate from the slicer
+- **WHEN** a slicer sends a file with one plate and starts it
+- **THEN** nothing is added to the queue
+
+#### Scenario: Sent again
+- **WHEN** plates of a file are still queued and the file is sent again and started
+- **THEN** the new file's other plates take their place in the queue
+
+#### Scenario: Started again unchanged
+- **WHEN** a file is started whose other plates are still queued as they are in the file
+- **THEN** they aren't queued twice
+
 ### Requirement: The queue survives restarts
 The queue SHALL be kept through a Klipper or Moonraker restart, a lost connection, a power cut, and a Valve Oil update. None of these SHALL start a print from it.
 

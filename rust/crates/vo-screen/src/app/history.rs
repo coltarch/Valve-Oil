@@ -66,7 +66,7 @@ impl App {
                 self.view.history.item = job.cloned().map(Item::new);
             }
             HistoryAct::Back => self.view.history.item = None,
-            HistoryAct::Print(file) => self.open_setup(&file, Tab::Files),
+            HistoryAct::Print(file) => self.open_setup(&file, None, Tab::Files),
             HistoryAct::Delete => self.view.history.item.iter_mut().for_each(|item| item.asking = true),
             HistoryAct::DeleteAnswer(delete) => {
                 let Some(item) = self.view.history.item.as_mut().filter(|item| item.asking) else { return };

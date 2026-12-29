@@ -415,6 +415,8 @@ The grams are an estimate from the length of filament used and a typical density
 
 [Paired printers](paired-printers.md) share spools that have a tag or a weight and count together what each of them uses. A spool started on another printer shows that printer's name and its number there.
 
+**Spools** also lists what your paired printers have loaded in their slots, with the printer and slot, such as **Max 4 · 1A**. That includes a spool with no tag and no weight, which leaves the list once it's taken out there. It can take a few minutes for a change to show. The list keeps what a printer had when it was last on.
+
 The library stays on the printer through Valve Oil and QIDI firmware updates, and when you uninstall Valve Oil. It isn't in Valve Oil's [backups](troubleshooting.md). To keep your spools in Spoolman instead, or to turn counting off, see [Where spools are kept](spoolman.md#where-spools-are-kept).
 
 ## Spool tags

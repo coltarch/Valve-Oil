@@ -19,7 +19,7 @@ import { Left } from './Left'
 import { SpoolIcon } from './SpoolIcon'
 import { newSpoolCommand, spoolCount, spoolName, spoolUsed, weightFields, type WeightEntry } from './library'
 import { changeSlotSpool, deleteSpool, saveWeights, useOpenSpool, useSlotSpool, useSpoolSlots } from './library-store'
-import { spoolNumber, type Spool } from './spoolman'
+import { loadedOn, spoolNumber, type Spool } from './spoolman'
 
 type Opened = { slot: QidiBoxSlot; spool?: undefined } | { slot?: undefined; spool: Spool }
 
@@ -65,6 +65,7 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
   const name = slot && (slot.name ?? slot.type)
   // The slot's own page says which slot it is in its title.
   const at = slot || !spool ? undefined : slots.get(spool.id)
+  const there = picked && loadedOn(picked, nameOf)
   return (
     <Dialog
       open
@@ -96,6 +97,7 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
               <div className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 text-[17px] font-bold [overflow-wrap:anywhere]">{spool ? spoolName(spool) : slot && name ? brandedName(slot.vendor, name) : t('box.unknown_filament')}</span>
                 {at != null && <span className="pill pill-xs border border-line">{qidiBoxSlotLabel(at)}</span>}
+                {there && <span className="pill pill-xs border border-line">{there}</span>}
               </div>
               {spool && <div className="text-ink-3">{[spoolNumber(spool, nameOf), spool.filament.material].filter(Boolean).join(' · ')}</div>}
               <div className="num text-ink-2"><Left spool={spool}>{spoolCount(spool)}</Left>{spool?.remaining_weight != null && ` · ${spoolUsed(spool)}`}</div>

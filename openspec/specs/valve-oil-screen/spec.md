@@ -118,6 +118,18 @@ The VO screen SHALL list print files with their time and filaments, start a chos
 - **WHEN** the operator cancels, the printer pauses for a slip or the print finishes normally
 - **THEN** the screen does not report an automatic cancellation
 
+### Requirement: The print's picture and estimate are the running file's
+The VO screen SHALL show the picture, time left, and filament of the file and plate Klipper prints.
+
+#### Scenario: A file sent again under the same name
+- **WHEN** a file is replaced by another under the same name and that one prints
+- **THEN** the VO screen shows the new file's picture, time left, and filament
+- **AND** a file replaced while the VO screen had no connection to Moonraker is read again too
+
+#### Scenario: One plate of a file with several
+- **WHEN** a print of a `.gcode.3mf` archive with several plates is started on a plate other than the first
+- **THEN** the picture, time left, and filament are that plate's
+
 ### Requirement: Print options on the touchscreen
 Before starting a file, the VO screen SHALL offer the same one-print choices as VO UI's print dialog, through the same Klipper command. While printing, Tune SHALL set the speed, flow, pressure advance, Z offset, and fans as VO UI's Tune does, and the heaters' chart SHALL set the heater targets. Where the print dialog offers the polar cooler, Tune and Control → Fans SHALL each offer a switch that turns it on or off at once with VO UI's command.
 

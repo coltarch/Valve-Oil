@@ -22,7 +22,9 @@ FEED = "/home/qidi/.cache/valve-oil/latest-release.json"
 BUILDS = f"{DATA}/config/vo_auto_update_state.json"
 ACTION = {"Content-Type": "application/json", "X-Valve-Oil": "peers"}
 SERVICES = (7125, 7133, 7135, 7136)
-KINDS = ("filaments", "spools", "presets", "notifications", "alerts", "downloads", "queue")
+KINDS = ("filaments", "spools", "slots", "presets", "notifications", "alerts", "downloads", "queue")
+# The ones with a switch. Slots go by the one of spools.
+SWITCHES = tuple(kind for kind in KINDS if kind not in ("slots", "queue"))
 
 
 def until(condition, message: str = "it", timeout: float = WAIT):

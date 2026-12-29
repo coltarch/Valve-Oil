@@ -186,7 +186,7 @@ pub enum Effect {
     /// Set a library spool's starting weight, in grams.
     StartingWeight(u64, u32),
     /// Give the slot this spool of the library's, or None for a new one, and wait for Klipper to report it.
-    GiveSpool(usize, Option<crate::data::spoolman::Spool>),
+    GiveSpool(usize, Option<Box<crate::data::spoolman::Spool>>),
     /// Delete a spool from the library.
     DeleteSpool(u64),
     /// Read the library's spools for the page's search and material, from the newest.

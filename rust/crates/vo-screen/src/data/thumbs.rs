@@ -3,8 +3,9 @@
 
 use super::state::Thumb;
 use crate::gfx::image::{image_id, Image};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 /// The size every screen draws a thumbnail at so far (Home's last print and the print card).
 pub const SIZE: usize = 150;
@@ -22,6 +23,33 @@ pub struct Decoded {
     pub small: Image,
     pub small_faded: Image,
     pub part: (f32, f32),
+}
+
+/// A thumbnail's file, and when the G-code file it belongs to was written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub path: PathBuf,
+    pub modified: Option<f64>,
+}
+
+/// How often, and how many times, [`wait_written`] looks.
+const WRITTEN_EVERY: Duration = Duration::from_millis(250);
+const WRITTEN_LOOKS: u32 = 40;
+
+/// Waits for the pictures of a `.3mf` just sent, up to 10 seconds. The QIDI agent writes them once Moonraker says the
+/// file changed, as this screen reads its metadata, so until then the picture is missing or the replaced file's.
+pub fn wait_written(file: &Path, picture: &Path) {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    if !file.to_string_lossy().to_ascii_lowercase().ends_with(".3mf") {
+        return;
+    }
+    for _ in 0..WRITTEN_LOOKS {
+        let Some(sent) = modified(file) else { return };
+        if modified(picture).is_some_and(|written| written >= sent) {
+            return;
+        }
+        std::thread::sleep(WRITTEN_EVERY);
+    }
 }
 
 /// Reads and decodes a PNG thumbnail (or, for test fixtures, an SVG).

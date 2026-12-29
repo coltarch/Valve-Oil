@@ -17,7 +17,7 @@ use super::queue::QueueAct;
 use super::{scroll, Action};
 use crate::data::format;
 use crate::data::i18n::Language;
-use crate::data::job::{Job, JobState};
+use crate::data::job::{split_key, Job, JobState};
 use crate::data::other_queues;
 use crate::data::print_queue::{self, missing_text, queue_needs, short_text, Problem, Queue, Queued, LAST};
 use crate::data::printer::Klippy;
@@ -170,7 +170,7 @@ pub fn offers(queue: &Queue, id: &str) -> bool {
 /// The pictures Home needs for the queue now, besides the last print's, which it holds anyway.
 pub fn pictures(s: &State) -> Vec<(String, u32)> {
     let Some(queue) = print_queue::queue(&s.printer) else { return Vec::new() };
-    let next = queue.entries.first().map(|e| e.file.clone());
+    let next = queue.entries.first().map(Queued::key);
     if s.printer.job_active() {
         return next.map(|file| (file, STRIP_PICTURE)).into_iter().collect();
     }
@@ -181,7 +181,7 @@ pub fn pictures(s: &State) -> Vec<(String, u32)> {
     let held = |file: &str| {
         s.printer.text("print_stats", "filename") == file || s.last_job.as_ref().is_some_and(|job| job.filename == file)
     };
-    let last = queue.last.map(|e| e.file).filter(|file| next.is_some() && !held(file));
+    let last = queue.last.filter(|last| next.is_some() && !held(&last.file)).map(|last| last.key());
     let waiting = queue.waiting.map(|file| (file, WAITING_PICTURE));
     let next = next.map(|file| (file, NEXT_PICTURE));
     waiting.into_iter().chain(next).chain(last.map(|file| (file, LAST_PICTURE))).collect()
@@ -212,12 +212,12 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, view: &PlateView, job: &Job, page: &
 
 // ---- parts -------------------------------------------------------------------------------------------------------------
 
-/// A picture in the middle of its inset box.
-pub(super) fn picture(ui: &mut Ui<Action>, s: &State, r: Rect, file: &str, size: u32) {
+/// A picture in the middle of its inset box, by its print's [`print_key`].
+pub(super) fn picture(ui: &mut Ui<Action>, s: &State, r: Rect, key: &str, size: u32) {
     let inset = ui.theme.inset;
     ui.push(Step::Box { r, radius: 12.0, fill: inset, ring: None });
-    let own = s.queue_pictures.get(&(file.to_string(), size));
-    let image = own.or_else(|| s.thumbs.get(file).filter(|_| size == LAST_PICTURE).map(|t| &t.image));
+    let own = s.queue_pictures.get(&(key.to_string(), size));
+    let image = own.or_else(|| s.thumbs.get(split_key(key).0).filter(|_| size == LAST_PICTURE).map(|t| &t.image));
     image_in(ui, r, image);
 }
 
@@ -229,16 +229,23 @@ pub(super) fn image_in(ui: &mut Ui<Action>, r: Rect, image: Option<&Rc<Image>>) 
     ui.push(Step::Image { image: image.clone(), x, y, clip: r, radii: [12.0; 4], opacity: 1.0 });
 }
 
-/// A print's name with its copies, "headphone_stand ×3".
-fn name(ui: &mut Ui<Action>, at: (f32, f32), entry: &Queued, size: f32, width: f32) {
+/// A print's name with its plate and copies, "headphone_stand Plate 2 ×3".
+fn name(ui: &mut Ui<Action>, s: &State, at: (f32, f32), entry: &Queued, size: f32, width: f32) {
     let (ink, ink_3) = (ui.theme.ink, ui.theme.ink_3);
     let style = TextStyle::new(size, BOLD);
-    let copies = if entry.copies > 1 { format!("×{}", entry.copies) } else { String::new() };
+    let copies = beside(s, entry.plate, entry.copies);
     let count = TextStyle::new(size - 3.0, BOLD);
     let taken = if copies.is_empty() { 0.0 } else { ui.measure(&copies, &count) + 8.0 };
     let name = ui.fit(&format::display_name(&entry.file), &style, width - taken);
     let base = baseline(at.1, lh(size), size);
     widgets::text_runs(ui, at.0, base, &[(&name, style, ink, 0.0), (&copies, count, ink_3, 8.0)]);
+}
+
+/// What stands beside a print's name, where a long name can't push it out: its plate and copies.
+pub(super) fn beside(s: &State, plate: Option<u64>, copies: u32) -> String {
+    let plate = plate.map(|plate| print_queue::plate_label(&plate.to_string(), s.language()));
+    let copies = (copies > 1).then(|| format!("×{copies}"));
+    plate.into_iter().chain(copies).collect::<Vec<_>>().join(" ")
 }
 
 /// One copy's time and grams, as far as the file says.
@@ -266,10 +273,10 @@ fn in_queue(queue: &Queue, language: Language) -> String {
 }
 
 /// "Yes, start cable_clip instead", its name cut short where the whole doesn't fit two lines of `width`.
-fn start_named(ui: &Ui<Action>, s: &State, file: &str, style: &TextStyle, width: f32) -> String {
+fn start_named(ui: &Ui<Action>, s: &State, print: &Queued, style: &TextStyle, width: f32) -> String {
     let say = |name: &str| queue_text::text(s.language(), "plate.start_named", &[("name", name)]);
     let room = ((2.0 * width - ui.measure(&say(""), style)) * 0.8).min(width);
-    say(&ui.fit(&format::display_name(file), style, room))
+    say(&ui.fit(&print.name(s.language()), style, room))
 }
 
 /// A button in one line, or without that room in two of smaller text, before any of it is cut off. The icon goes first
@@ -452,17 +459,17 @@ fn next_print(ui: &mut Ui<Action>, s: &State, view: &PlateView, queue: &Queue, f
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let pic = Rect::new(inner.x, inner.y, 112.0, 112.0);
-    picture(ui, s, pic, &first.file, NEXT_PICTURE);
+    picture(ui, s, pic, &first.key(), NEXT_PICTURE);
     let x = pic.right() + 16.0;
     let w = inner.right() - x;
     widgets::section_label(ui, x, inner.y, &text("next_print"));
     let mut y = inner.y + lh(12.5) + 4.0;
-    name(ui, (x, y), first, 21.0, w);
+    name(ui, s, (x, y), first, 21.0, w);
     y += lh(21.0);
     let style = TextStyle::new(16.0, REGULAR);
     let there = first.problem != Some(Problem::FileMissing);
-    let done = done_at(s, &first.file).unwrap_or_default();
-    for (line, color) in [(facts(s, &first.file), ink_2), (done, ink_3)].into_iter().filter(|_| there) {
+    let done = done_at(s, &first.key()).unwrap_or_default();
+    for (line, color) in [(facts(s, &first.key()), ink_2), (done, ink_3)].into_iter().filter(|_| there) {
         if !line.is_empty() {
             widgets::text_fit(ui, x, y, lh(16.0), &line, style, color, w);
             y += lh(16.0);
@@ -480,7 +487,7 @@ fn next_print(ui: &mut Ui<Action>, s: &State, view: &PlateView, queue: &Queue, f
         bottom = button.y - GAP;
     } else if let Some(other) = instead {
         let icon = sending(view, &other.id, Icon::SkipForward);
-        let label = start_named(ui, s, &other.file, &TextStyle::new(17.0, CONTROL), button.w - 52.0);
+        let label = start_named(ui, s, other, &TextStyle::new(17.0, CONTROL), button.w - 52.0);
         let start = PlateAct::Start(other.id.clone()).into();
         answer(ui, button, ButtonKind::Primary, (icon, 19.0), &label, 16.0, start, enabled);
         bottom = button.y - GAP;
@@ -784,14 +791,20 @@ fn ended_card(ui: &mut Ui<Action>, s: &State, view: &PlateView, job: &Job, ended
     }
     y -= lh(19.0);
     let title = TextStyle::new(19.0, BOLD);
-    widgets::text_fit(ui, inner.x, y, lh(19.0), &format::display_name(&ended.file), title, ink, inner.w);
+    match &ended.last {
+        Some(last) => name(ui, s, (inner.x, y), last, 19.0, inner.w),
+        None => {
+            widgets::text_fit(ui, inner.x, y, lh(19.0), &format::display_name(&ended.file), title, ink, inner.w);
+        }
+    }
     let top = inner.y + lh(12.5) + 8.0;
     let pic = Rect::new(inner.x, top, inner.w, y - 6.0 - top);
     let message = s.printer.text("print_stats", "message").trim();
     if ended.loaded && job.state == JobState::Error && !message.is_empty() {
         printing::message_box(ui, pic, message, true);
     } else {
-        picture(ui, s, pic, &ended.file, LAST_PICTURE);
+        let key = ended.last.as_ref().map_or_else(|| ended.file.clone(), Queued::key);
+        picture(ui, s, pic, &key, LAST_PICTURE);
     }
 }
 
@@ -829,7 +842,16 @@ fn video(ui: &mut Ui<Action>, s: &State, view: &PlateView, queue: &Queue) {
     let mut y = pic.center_y() - (lh(12.5) + lh(21.0) + lines.len() as f32 * line) / 2.0;
     widgets::section_label(ui, x, y, &text("next_print"));
     y += lh(12.5);
-    widgets::text_fit(ui, x, y, lh(21.0), &format::display_name(file), TextStyle::new(21.0, BOLD), ink, w);
+    widgets::text_fit(
+        ui,
+        x,
+        y,
+        lh(21.0),
+        &print_queue::print_name(file, s.language()),
+        TextStyle::new(21.0, BOLD),
+        ink,
+        w,
+    );
     y += lh(21.0);
     for text in &lines {
         widgets::text(ui, x, y, line, text, waits, ink_2);
@@ -879,7 +901,7 @@ fn backup_needs(ui: &Ui<Action>, s: &State, queue: &Queue, held: &BoxState, slot
     let language = s.language();
     let left = print_queue::slot_grams(s).get(&slot).copied();
     let filament = held.slot(slot).and_then(|h| box_model::filament_name(h, language));
-    let file = queue.entries.first().map(|e| format::display_name(&e.file));
+    let file = queue.entries.first().map(|e| e.name(language));
     let (Some(left), Some(filament), Some(file), Some(need)) = (left, filament, file, need(s, queue, slot)) else {
         return Vec::new();
     };
@@ -1011,12 +1033,12 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, view: &PlateView, queue: &Queue
     ui.hit(r, PlateAct::Ask.into());
     let inner = r.inset(16.0);
     let pic = Rect::new(inner.x, inner.y, 108.0, 108.0);
-    picture(ui, s, pic, &first.file, NEXT_PICTURE);
+    picture(ui, s, pic, &first.key(), NEXT_PICTURE);
     let x = pic.right() + 14.0;
     let w = inner.right() - x;
     queue_link(ui, s, queue, Rect::new(x, inner.y, w, lh(12.5)));
     let mut y = inner.y + lh(12.5);
-    name(ui, (x, y), first, 20.0, w);
+    name(ui, s, (x, y), first, 20.0, w);
     y += lh(21.0);
     let style = TextStyle::new(15.0, SEMIBOLD);
     let cant = cant_start(s, first);
@@ -1026,7 +1048,7 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, view: &PlateView, queue: &Queue
         vec![queue.error.clone()]
     };
     if wrong.is_empty() {
-        let facts = facts(s, &first.file);
+        let facts = facts(s, &first.key());
         let plain = TextStyle::new(15.0, REGULAR);
         let short = next_needs(s, queue, first).short;
         let short =
@@ -1093,10 +1115,8 @@ fn clear_start(ui: &mut Ui<Action>, s: &State, view: &PlateView, entry: &Queued,
     let ink = if enabled { ink } else { ink.with_alpha(0.45) };
     let room = r.w - 24.0;
     let size = [15.0, 14.0, 13.0].into_iter().find(|size| ui.measure(&words, &TextStyle::new(*size, CONTROL)) <= room);
-    let rows = [
-        (words, TextStyle::new(size.unwrap_or(13.0), CONTROL)),
-        (format::display_name(&entry.file), TextStyle::new(14.0, 500)),
-    ];
+    let rows =
+        [(words, TextStyle::new(size.unwrap_or(13.0), CONTROL)), (entry.name(s.language()), TextStyle::new(14.0, 500))];
     let mut y = r.center_y() - rows.iter().map(|(_, style)| style.size * 1.25).sum::<f32>() / 2.0;
     for (text, style) in rows {
         let text = ui.fit(&text, &style, room);
@@ -1170,12 +1190,12 @@ pub fn scheduled_and_next(
     let wrong = cant_start(s, first).and_then(|(texts, _)| texts.into_iter().next());
     let lines = match &wrong {
         Some(text) => widgets::wrap(ui, text, &small, room, 2),
-        None => vec![facts(s, &first.file)],
+        None => vec![facts(s, &first.key())],
     };
     let mut y = inner.center_y() - (lh(12.5) + 19.0 * 1.3 + lines.len() as f32 * tight) / 2.0;
     queue_link(ui, s, queue, Rect::new(inner.x, y, room, lh(12.5)));
     y += lh(12.5);
-    name(ui, (inner.x, y - (lh(19.0) - 19.0 * 1.3) / 2.0), first, 17.0, room);
+    name(ui, s, (inner.x, y - (lh(19.0) - 19.0 * 1.3) / 2.0), first, 17.0, room);
     y += 19.0 * 1.3;
     for text in &lines {
         widgets::text_fit(ui, inner.x, y, tight, text, small, if wrong.is_some() { warn } else { ink_2 }, room);
@@ -1201,7 +1221,7 @@ pub fn strip(ui: &mut Ui<Action>, s: &State, queue: &Queue, r: Rect) {
     let (ink, ink_3, warn) = (t.ink, t.ink_3, t.warn);
     widgets::card(ui, r);
     let pic = Rect::new(r.x + 10.0, r.center_y() - 21.0, 42.0, 42.0);
-    picture(ui, s, pic, &first.file, STRIP_PICTURE);
+    picture(ui, s, pic, &first.key(), STRIP_PICTURE);
     // One whose filament is gone is marked here at once.
     let (icon, color) = if first.can_start() { (Icon::ChevronRight, ink_3) } else { (Icon::TriangleAlert, warn) };
     let end = r.right() - 10.0 - 19.0;
@@ -1215,7 +1235,7 @@ pub fn strip(ui: &mut Ui<Action>, s: &State, queue: &Queue, r: Rect) {
     let (small, title) = (13.5 * 1.25, 16.0 * 1.25);
     let y = r.center_y() - (small + title) / 2.0;
     widgets::text_fit(ui, x, y, small, &over, TextStyle::new(13.5, REGULAR), ink_3, w);
-    let file = format::display_name(&first.file);
+    let file = first.name(s.language());
     widgets::text_fit(ui, x, y + small, title, &file, TextStyle::new(16.0, BOLD), ink, w);
     ui.hit(r, Action::Queue(QueueAct::Show));
 }

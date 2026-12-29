@@ -8,6 +8,7 @@ import { listAnd } from './box-model'
 import { useBox, type BoxState } from './box'
 import { boxMetadata } from './file-tools'
 import { useFilesMeta, useGcodesFile, type FileMeta } from './files'
+import { metaOfPlate } from './plates'
 import { isActive, jobProgress, useJob } from './job'
 import { filamentName, type PrintQueue, type QueuedPrint } from './print-queue'
 import { gramsBySlot, spoolNeeds, type Need, type NeedResult, type SlotNeed } from './spool-needs'
@@ -41,7 +42,7 @@ export function useQueueNeeds(queue: PrintQueue | null, draft?: DraftPrint | nul
   const { toolMap, enabled, boxCount } = box
   return useMemo(() => {
     const needs: Need[] = []
-    const meta = running ? metas[running] : null
+    const meta = running ? metaOfPlate(metas[running], job.plate) : null
     if (running) {
       // From the slots its tools have now, which a runout changes.
       const tools = meta ? qidiBoxFileTools(boxMetadata(meta)).tools.map((x) => x.tool) : []
@@ -57,13 +58,13 @@ export function useQueueNeeds(queue: PrintQueue | null, draft?: DraftPrint | nul
     const byId = new Map(entries.map((e) => [e.id, e]))
     for (const id of places) {
       const e = id == null ? null : byId.get(id)!
-      needs.push(e ? { copies: e.copies, grams: gramsBySlot(metas[e.file], sourcesOf(metas[e.file], e.slots)) } : mine!)
+      needs.push(e ? { copies: e.copies, grams: gramsBySlot(metaOfPlate(metas[e.file], e.plate), sourcesOf(metaOfPlate(metas[e.file], e.plate), e.slots)) } : mine!)
     }
     const results = spoolNeeds({ left, takesOver: queue?.takesOver ?? {} }, needs).slice(running ? 1 : 0)
     const out: QueueNeeds = { entries: {}, draft: null }
     places.forEach((id, i) => (id == null ? (out.draft = results[i]) : (out.entries[id] = results[i])))
     return out
-  }, [left, metas, running, enabled, boxCount, toolMap, progress, entries, draft, queue?.takesOver])
+  }, [left, metas, running, job.plate, enabled, boxCount, toolMap, progress, entries, draft, queue?.takesOver])
 }
 
 const grams = (n: number) => Math.round(n)

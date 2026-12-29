@@ -86,6 +86,12 @@ The queue is under **History → Queue** in Valve Oil UI and **Prints → Queue*
 
 Each copy waits for a clear build plate, like any queued print.
 
+### Files with several plates
+
+When you use **Print all** in OrcaSlicer, it sends every plate in one file and starts the selected one. The other plates go first in the queue, each with the slots of its own filaments. Starting such a file from Valve Oil UI, the VO screen, or a schedule prints its first plate and queues the others the same way, and adding it to the queue adds every plate. Remove the ones you don't want from the queue.
+
+If you slice and send the file again, its new plates replace the old ones still in the queue. **Print again** and **Print more** on Home repeat only the plate that printed.
+
 ### When a print ends
 
 When a print finishes, fails, or is cancelled with others queued, Valve Oil UI and the VO screen ask **Is the build plate clear?** Take the part off, then answer on either one:

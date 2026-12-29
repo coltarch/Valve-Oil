@@ -2,6 +2,8 @@
   "title": "队列",
   "empty": "队列中没有打印任务。",
   "prints_other": "{{count}} 个打印任务",
+  "plate_number": "盘 {{n}}",
+  "plates_other": "{{count}} 盘",
   "count_other": "队列中 {{count}} 个",
   "open": "打开队列",
   "add": "添加到队列",

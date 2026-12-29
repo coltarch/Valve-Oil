@@ -3,7 +3,7 @@
 //! a screen can be drawn from a state loaded from a file (`vo-screen render`).
 
 use super::filaments::Filament;
-use super::job::{FileMeta, PastJob};
+use super::job::{split_key, FileMeta, PastJob};
 use super::printer::Printer;
 use crate::gfx::color::Color;
 use crate::gfx::image::Image;
@@ -113,7 +113,7 @@ pub struct State {
     pub outlines: Value,
     /// File metadata by file name.
     pub meta: HashMap<String, FileMeta>,
-    /// Thumbnails by file name.
+    /// Thumbnails by file name, the job's of the plate it prints.
     pub thumbs: HashMap<String, Thumb>,
     /// The queue's pictures Home shows, by file and size (`screens::plate::pictures`).
     pub queue_pictures: HashMap<(String, u32), Rc<Image>>,
@@ -168,14 +168,30 @@ impl State {
         shared.unwrap_or_else(|| format!("#{}", spool.id))
     }
 
+    /// The paired printer and slot a spool is in, "Max 4 · 1A".
+    pub fn loaded_on(&self, spool: &Spool) -> Option<String> {
+        let at = spool.loaded_on.as_ref()?;
+        let now = self.peers.as_ref().and_then(|p| p.name_of(&at.printer));
+        let name = now.or(Some(at.name.as_str()).filter(|name| !name.is_empty()));
+        let slot = super::qbox::slot_label(at.slot);
+        Some(name.map_or(slot.to_string(), |name| format!("{name} · {slot}")))
+    }
+
     /// Spools are kept on the printer.
     pub fn own_spools(&self) -> bool {
         self.place == Some(super::spool_library::Place::Printer)
     }
 
-    /// A queued file's metadata, read for the queue, or for Files.
-    pub fn queue_meta(&self, path: &str) -> Option<&FileMeta> {
-        self.meta.get(path).or_else(|| self.files.meta(path))
+    /// The metadata of what Klipper's job prints: of its plate, in a `.3mf` with several.
+    pub fn job_meta(&self) -> Option<&FileMeta> {
+        let meta = self.meta.get(self.printer.text("print_stats", "filename"))?;
+        Some(meta.plate(self.printer.text("print_stats", "plateindex")))
+    }
+
+    /// A queued print's metadata by its [`print_key`], read for the queue, or for Files.
+    pub fn queue_meta(&self, key: &str) -> Option<&FileMeta> {
+        let (path, plate) = split_key(key);
+        self.meta.get(path).or_else(|| self.files.meta(path)).map(|meta| meta.plate(plate))
     }
 
     /// A Spoolman server keeps the spools.

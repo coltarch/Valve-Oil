@@ -7,11 +7,12 @@
 //! is never given out again.
 
 use std::cell::Cell;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use rusqlite::{params, Connection, ErrorCode, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior};
@@ -21,6 +22,8 @@ use vo_common::jobs::utc;
 use super::density;
 use super::events::Hub;
 use super::shared::{self, Filaments, Rows};
+use super::there;
+use super::Answer;
 use crate::share::{self, Ask, Change, Group, Log};
 
 const SCHEMA: &str = include_str!("schema.sql");
@@ -46,14 +49,16 @@ const NEXT_OF_FILAMENT: &str = "SELECT last, id FROM spool WHERE filament = ?1 A
      ORDER BY last DESC, id DESC LIMIT 1";
 const NUMBERED: &str = "SELECT s.last, s.id, s.filament, f.material FROM spool s CROSS JOIN filament f \
      ON f.id = s.filament WHERE s.id = ?1";
-const MATERIALS: &str = "SELECT DISTINCT f.material FROM filament f WHERE f.material IS NOT NULL AND EXISTS \
-     (SELECT 1 FROM spool s WHERE s.filament = f.id) ORDER BY f.material";
+const MATERIALS: &str = "SELECT DISTINCT f.material FROM filament f WHERE f.material IS NOT NULL AND (EXISTS \
+     (SELECT 1 FROM spool s WHERE s.filament = f.id) OR ?1 AND EXISTS (SELECT 1 FROM there t \
+     WHERE t.filament = f.id)) ORDER BY f.material";
 /// The colors of every library filament earlier spools have, the last used first.
 const COLORS: &str = "SELECT library, colors FROM (SELECT f.library, f.colors, (SELECT s.last FROM spool s \
      WHERE s.filament = f.id AND s.id NOT IN (SELECT spool FROM loose) ORDER BY s.last DESC LIMIT 1) AS newest \
      FROM filament f WHERE f.library IS NOT NULL) WHERE newest IS NOT NULL ORDER BY newest DESC";
 pub const DROP_UNUSED_FILAMENT: &str =
-    "DELETE FROM filament WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM spool WHERE filament = ?1)";
+    "DELETE FROM filament WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM spool WHERE filament = ?1) \
+     AND NOT EXISTS (SELECT 1 FROM there WHERE filament = ?1)";
 pub const DROP_ELSEWHERE: &str =
     "DELETE FROM elsewhere WHERE filament = ?1 AND NOT EXISTS (SELECT 1 FROM filament WHERE id = ?1)";
 const SAME_FILAMENT: &str = "SELECT id FROM filament f WHERE vendor IS ?1 AND name IS ?2 AND material IS ?3 \
@@ -128,6 +133,8 @@ pub struct Page {
     pub before: Option<Place>,
     pub search: String,
     pub material: Option<String>,
+    /// With what is only in other printers' slots ([`there`]).
+    pub there: bool,
 }
 
 #[derive(Default)]
@@ -143,6 +150,10 @@ pub struct Store {
     /// Whether a charge may not have reached storage.
     unsaved: AtomicBool,
     log: Log,
+    /// The log of the printers' slots.
+    slots: Log,
+    /// The group the file was last made to follow ([`Store::enter`]).
+    entered: Mutex<Option<Group>>,
     /// This printer and those it is paired with.
     group: Box<dyn Fn() -> Group + Send + Sync>,
     pub hub: Hub,
@@ -179,6 +190,8 @@ impl Store {
             state: Mutex::default(),
             unsaved: AtomicBool::default(),
             log: Log::default(),
+            slots: Log::default(),
+            entered: Mutex::default(),
             group: Box::new(group),
             hub: Hub::default(),
         }
@@ -190,6 +203,7 @@ impl Store {
         let mut events = Events::new();
         let result = (|| {
             if state.connection.is_none() {
+                *self.entered() = None;
                 state.connection = Some(open(&self.path)?);
             }
             work(state.connection.as_mut().expect("just opened"), &mut events)
@@ -220,6 +234,25 @@ impl Store {
             group: &*self.group,
             sent: Cell::new(false),
         })
+    }
+
+    #[cfg(test)]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn entered(&self) -> MutexGuard<'_, Option<Group>> {
+        self.entered.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Make the file follow the group, which costs something for each printer and so is done only once the group is
+    /// another than before.
+    fn enter(&self, work: &Work, group: &Group, filaments: &dyn Filaments) -> Result<(), Failed> {
+        if self.entered().as_ref() != Some(group) {
+            shared::begin(work, group)?;
+            there::follow(work, group, Some(filaments))?;
+        }
+        Ok(())
     }
 
     /// Save a change made here, and tell the other printers there is one.
@@ -374,15 +407,37 @@ impl Store {
 
     /// A page of earlier spools, newest use first, and the spool the next page follows.
     pub fn page(&self, page: &Page) -> Result<(Vec<Value>, Option<Place>), Failed> {
+        if page.there {
+            // Nobody asks for changes once this printer is unpaired or shares no spools, so what was there goes here.
+            let group = (self.group)();
+            if self.entered().as_ref() != Some(&group) {
+                self.change(|work, _| there::follow(work, &group, None))?;
+                // What went is found again by the next call that has the filaments.
+                *self.entered() = None;
+            }
+        }
         self.with(|connection, _| {
             let before = page.before.unwrap_or((i64::MAX, i64::MAX));
             // One more than the page, to know whether another follows.
             let wanted = page.limit + 1;
             let mut rows = if page.search.is_empty() && page.material.is_none() {
-                connection
+                let mut rows = connection
                     .prepare_cached(PAGE)?
                     .query_map(params![before.0, before.1, wanted as i64], row_of)?
-                    .collect::<Result<Vec<_>, _>>()?
+                    .collect::<Result<Vec<_>, _>>()?;
+                if page.there {
+                    let there: Vec<Place> = connection
+                        .prepare_cached(there::PAGE)?
+                        .query_map(params![before.0, before.1, wanted as i64], |row| {
+                            Ok((row.get(0)?, row.get(1)?))
+                        })?
+                        .collect::<Result<_, _>>()?;
+                    for place in there {
+                        rows.push(row_there(connection, place)?);
+                    }
+                    rows.sort_by_key(|row| Reverse((row.last, row.id)));
+                }
+                rows
             } else {
                 filtered(connection, page, before, wanted)?
             };
@@ -391,7 +446,19 @@ impl Store {
             let next = rows.last().filter(|_| more).map(|row| (row.last, row.id));
             let spools = rows
                 .iter()
-                .map(|row| described(connection, row))
+                .map(|row| {
+                    let mut spool = described(connection, row)?;
+                    if page.there {
+                        let loaded = match row.id < 0 {
+                            true => Some(there::loaded(connection, row.id)?),
+                            false => there::of_spool(connection, row.id)?,
+                        };
+                        if let Some(loaded) = loaded {
+                            spool["loaded_on"] = loaded;
+                        }
+                    }
+                    Ok::<_, Failed>(spool)
+                })
                 .collect::<Result<_, _>>()?;
             Ok((spools, next))
         })
@@ -400,10 +467,7 @@ impl Store {
     /// The changes another printer hasn't had ([`Log::page`]). A page may be empty with more after it, while the spools
     /// that were there before the sharing are being numbered.
     pub fn changes(&self, ask: &Ask, filaments: &dyn Filaments) -> Result<Value, Failed> {
-        let group = (self.group)();
-        self.change(|work, _| {
-            shared::begin(work, &group)?;
-            shared::find_filaments(work, filaments)?;
+        self.sharing(filaments, |work, group, _| {
             let page = |ask: &Ask| {
                 self.log.page(&Rows(work), &group.me, ask, &mut |item| {
                     let id = item.local.as_deref().and_then(|id| id.parse().ok()).unwrap_or(0);
@@ -435,13 +499,55 @@ impl Store {
         })
     }
 
+    /// Run `work` for the printers this one shares with, in a file that follows the group.
+    fn sharing(&self, filaments: &dyn Filaments, work: impl FnOnce(&Work, &Group, &mut Events) -> Answer) -> Answer {
+        let group = (self.group)();
+        let answer = self.change(|transaction, events| {
+            self.enter(transaction, &group, filaments)?;
+            shared::find_filaments(transaction, filaments)?;
+            work(transaction, &group, events)
+        })?;
+        *self.entered() = Some(group);
+        Ok(answer)
+    }
+
+    /// The printers' slots another printer hasn't had, with those of this one as they are now: `slots` has the spool
+    /// in each, and is None when that isn't known.
+    pub fn slots_changes(
+        &self,
+        ask: &Ask,
+        slots: Option<&BTreeMap<i64, i64>>,
+        now: i64,
+        filaments: &dyn Filaments,
+    ) -> Answer {
+        self.sharing(filaments, |work, group, _| {
+            if let Some(slots) = slots {
+                there::told(work, &self.slots, &group.me, slots, now, filaments)?;
+            }
+            there::page(work, &self.slots, &group.me, ask)
+        })
+    }
+
+    /// Take the slots of other printers, as [`Store::take`] does spools.
+    pub fn slots_take(&self, changes: &[Change], filaments: &dyn Filaments) -> Answer {
+        self.sharing(filaments, |work, group, _| {
+            let mut taken = 0;
+            for change in changes {
+                match there::take(work, &self.slots, group, change, filaments) {
+                    Ok(new) => taken += usize::from(new),
+                    Err(Failed::Bad(message)) => crate::filaments::log(&message),
+                    Err(failed) => return Err(failed),
+                }
+            }
+            let state = there::state(work)?;
+            Ok(json!({"taken": taken, "waiting": 0, "log": state.log, "last": state.last}))
+        })
+    }
+
     /// Take changes from another printer, returning how many had anything new, and where the log is then. One that
     /// can't be read is left out.
     pub fn take(&self, changes: &[Change], filaments: &dyn Filaments) -> Result<Value, Failed> {
-        let group = (self.group)();
-        self.change(|work, events| {
-            shared::begin(work, &group)?;
-            shared::find_filaments(work, filaments)?;
+        self.sharing(filaments, |work, _, events| {
             let mut taken = 0;
             for change in changes {
                 match shared::take(work, change, filaments, events) {
@@ -461,11 +567,11 @@ impl Store {
         (self.group)().shares(super::KIND)
     }
 
-    /// The materials earlier spools have, sorted.
-    pub fn materials(&self) -> Result<Vec<String>, Failed> {
+    /// The materials earlier spools have, sorted, and with `there` also those only in other printers' slots.
+    pub fn materials(&self, there: bool) -> Result<Vec<String>, Failed> {
         self.with(|connection, _| {
             let mut statement = connection.prepare_cached(MATERIALS)?;
-            let materials = statement.query_map([], |row| row.get(0))?;
+            let materials = statement.query_map([there], |row| row.get(0))?;
             Ok(materials.collect::<Result<_, _>>()?)
         })
     }
@@ -499,7 +605,8 @@ fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let tables: i64 = connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
     connection.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
     let schema = if tables == 0 { SCHEMA } else { "" };
-    connection.execute_batch(&format!("BEGIN IMMEDIATE;\n{schema}\n{}\nCOMMIT;", shared::SCHEMA))?;
+    let more = [shared::SCHEMA, there::SCHEMA].join("\n");
+    connection.execute_batch(&format!("BEGIN IMMEDIATE;\n{schema}\n{more}\nCOMMIT;"))?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(connection)
 }
@@ -683,7 +790,9 @@ fn filtered(connection: &Connection, page: &Page, before: Place, wanted: usize) 
     let search = page.search.to_lowercase();
     let words: Vec<&str> = search.split_whitespace().collect();
     let mut next = connection.prepare_cached(NEXT_OF_FILAMENT)?;
-    let mut newest_of = |filament: i64, before: Place| {
+    let mut next_there = connection.prepare_cached(there::NEXT_OF_FILAMENT)?;
+    let mut newest_of = |there: bool, filament: i64, before: Place| {
+        let next = if there { &mut next_there } else { &mut next };
         next.query_row(params![filament, before.0, before.1], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
         })
@@ -738,8 +847,10 @@ fn filtered(connection: &Connection, page: &Page, before: Place, wanted: usize) 
             continue;
         }
         numbered.retain(|(_, filament, _)| *filament != id);
-        if let Some((last, spool)) = newest_of(id, before)? {
-            newest.push((last, spool, Some(id)));
+        for there in [false, true].into_iter().filter(|there| page.there || !there) {
+            if let Some((last, spool)) = newest_of(there, id, before)? {
+                newest.push((last, spool, Some(id)));
+            }
         }
     }
     for ((last, id), ..) in numbered {
@@ -750,9 +861,12 @@ fn filtered(connection: &Connection, page: &Page, before: Place, wanted: usize) 
         let Some((last, id, filament)) = newest.pop() else {
             break;
         };
-        spools.push(connection.prepare_cached(SPOOL)?.query_row([id], row_of)?);
+        spools.push(match id < 0 {
+            true => row_there(connection, (last, id))?,
+            false => connection.prepare_cached(SPOOL)?.query_row([id], row_of)?,
+        });
         if let Some(filament) = filament {
-            if let Some((last, id)) = newest_of(filament, (last, id))? {
+            if let Some((last, id)) = newest_of(id < 0, filament, (last, id))? {
                 newest.push((last, id, Some(filament)));
             }
         }
@@ -786,6 +900,28 @@ fn row_of(row: &Row) -> Result<SpoolRow, rusqlite::Error> {
             material: row.get(9)?,
             colors: row.get(10)?,
         },
+    })
+}
+
+/// What is only in another printer's slot, as a spool that nothing is known to be used from.
+fn row_there(connection: &Connection, (last, id): Place) -> Result<SpoolRow, rusqlite::Error> {
+    connection.prepare_cached(there::ROW)?.query_row([id], |row| {
+        Ok(SpoolRow {
+            id,
+            start: None,
+            used: 0,
+            first: None,
+            last,
+            filament_id: row.get(1)?,
+            filament: Filament {
+                library: row.get(2)?,
+                elsewhere: None,
+                vendor: row.get(3)?,
+                name: row.get(4)?,
+                material: row.get(5)?,
+                colors: row.get(6)?,
+            },
+        })
     })
 }
 
@@ -899,6 +1035,7 @@ mod tests {
                     before,
                     search: search.into(),
                     material: material.map(str::to_string),
+                    there: false,
                 })
                 .unwrap();
             out.push(spools.iter().map(|spool| spool["id"].as_i64().unwrap()).collect());
@@ -947,9 +1084,9 @@ mod tests {
         assert_eq!(found("", Some("PETG")), [3, 2]);
         assert_eq!(found("nothing", None), [] as [i64; 0]);
         assert_eq!(pages(&store, 1, "1", None), [[2], [1]]);
-        assert_eq!(store.materials().unwrap(), ["PETG", "PLA"]);
+        assert_eq!(store.materials(false).unwrap(), ["PETG", "PLA"]);
         store.delete(1).unwrap();
-        assert_eq!(store.materials().unwrap(), ["PETG"]);
+        assert_eq!(store.materials(false).unwrap(), ["PETG"]);
     }
 
     #[test]
@@ -1035,6 +1172,11 @@ mod tests {
             shared::STARTED_ON,
             shared::NEXT_TAGS,
             shared::NEXT_SPOOLS,
+            there::WHERE,
+            there::PAGE,
+            there::NEXT_OF_FILAMENT,
+            there::ROW,
+            there::OF_PRINTER,
         ];
         store
             .with(|connection, _| {
