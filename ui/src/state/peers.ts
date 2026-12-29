@@ -279,6 +279,11 @@ function originOf(s: Link): string | null {
   return address ? `http://${address}` : null
 }
 export const usePrinterOrigin = () => useStore(first.store, originOf)
+/** A paired printer's own address for what a page loads from it, or null while it isn't known, or on an HTTPS page, whose browser refuses it. */
+export const usePrinterAddress = (id: string | undefined) => useStore(first.store, (s) => {
+  const address = id && !pageOrigin().startsWith('https:') && s.peers?.printers.find((p) => p.id === id)?.address
+  return address ? `http://${address}` : null
+})
 export const printerOrigin = () => originOf(first.store.get())
 /** Its host alone, for a file's name. */
 export const printerHost = () => {
@@ -301,9 +306,10 @@ export const useMissingName = () => useStore(first.store, (s) => (s.away ? s.pee
 export const useAwayPrinter = () => useStore(first.store, awayPrinter)
 
 /**
- * Whether cameras are held to one still a second: they come through a printer that prints, or whose state isn't known.
+ * Whether cameras that come through the first printer are held to one still a second, as it prints or its state isn't
+ * known.
  */
-export const useSlowStills = () => useStore(first.store, (s) => through != null && s.peers?.state !== 'idle' && s.peers?.state !== 'klipper')
+export const useSlowStills = () => useStore(first.store, (s) => s.peers?.state !== 'idle' && s.peers?.state !== 'klipper')
 
 // ---- going to another printer ----
 

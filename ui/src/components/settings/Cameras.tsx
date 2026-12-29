@@ -6,7 +6,7 @@ import { useBusy } from '../../lib/browser'
 import { resolveAddress } from '../../lib/page'
 import { client, useConnected } from '../../state/printer'
 import { InputRow, Row, SettingsCard, TextField, ToggleRow } from './common'
-import { passesThrough, stillEveryMs, useSnapshots } from '../camera-stills'
+import { stillEveryMs, useCameraSource, useSnapshots } from '../camera-stills'
 import { stopOnRemove, useOnScreen, usePageVisible, useReconnectKey } from '../visibility'
 import { withCacheBust } from './snapshots'
 import { t } from '../../i18n'
@@ -269,8 +269,16 @@ function NumberInput({ value, onChange, label }: { value: number; onChange: (v: 
 /** The camera as the form has it now: a stream, snapshots at the FPS target, a video, or the page. */
 export function CameraPreview({ cam }: { cam: Webcam }) {
   const [failed, setFailed] = useState(false)
-  const adaptive = cam.service === 'mjpegstreamer-adaptive' || (['mjpegstreamer', 'uv4l-mjpeg', 'ipstream'].includes(cam.service) && passesThrough(camUrl(cam.stream_url)))
-  const url = camUrl(adaptive ? cam.snapshot_url : cam.stream_url)
+  // An MJPEG stream runs only while it can be seen, as Home's does, and ends when the form closes.
+  const box = useRef<HTMLDivElement>(null)
+  const pageVisible = usePageVisible()
+  const onScreen = useOnScreen(box)
+  const live = pageVisible && onScreen
+  const from = useCameraSource(camUrl(cam.stream_url), live)
+  const adaptive = cam.service === 'mjpegstreamer-adaptive' || (['mjpegstreamer', 'uv4l-mjpeg', 'ipstream'].includes(cam.service) && from.stills)
+  const address = camUrl(adaptive ? cam.snapshot_url : cam.stream_url)
+  // A camera's own page keeps the address in the browser.
+  const url = cam.service === 'iframe' ? address : from.at(address)
   // Another address or service tries again.
   const source = JSON.stringify([url, cam.service])
   const [tried, setTried] = useState(source)
@@ -278,11 +286,6 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
     setTried(source)
     setFailed(false)
   }
-  // An MJPEG stream runs only while it can be seen, as Home's does, and ends when the form closes.
-  const box = useRef<HTMLDivElement>(null)
-  const pageVisible = usePageVisible()
-  const onScreen = useOnScreen(box)
-  const live = pageVisible && onScreen
   const session = useReconnectKey(live)
   // Snapshots at the FPS target, each asked for once the last has arrived (as Fluidd's adaptive stream does). Without a
   // target, which the form refuses, one still.
