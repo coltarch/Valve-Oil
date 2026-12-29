@@ -104,6 +104,17 @@
     "auto_init_detect": "启动时检测",
     "auto_init_detect_help": "每次启动时，Box 会读取每个槽位的耗材信息，约需 1 分钟。"
   },
+  "cutter": {
+    "title": "耗材切刀",
+    "cuts_other": "已切割 {{count}} 次",
+    "replaced": "刀片更换：{{ago}}",
+    "started": "开始计数：{{ago}}",
+    "total": "共 {{count}} 次",
+    "none": "尚无切割记录",
+    "blade_replaced": "已更换刀片",
+    "ask": "已更换切刀刀片？",
+    "ask_body": "新刀片的切割次数从 0 重新计数，总次数保留。"
+  },
   "motion": {
     "title": "加载/卸载运动",
     "labels": {
@@ -123,18 +134,20 @@
       "feed_accel": "送料加速度",
       "feed_length": "送料长度"
     },
-    "reset_all_confirm": "将所有 Box 运动设置和每个槽位的覆盖值重置为默认值？",
+    "reset_all_confirm": "将所有 Box 运动设置和每个槽位的覆盖值重置为默认值？打印机会从下次加载起重新测量长度。",
     "reset_field": "将{{name}}重置为 {{value}}",
     "reset_slot": "重置槽位",
-    "reset_slot_confirm": "清除槽位 {{slot}} 的所有覆盖值？",
+    "reset_slot_confirm": "清除槽位 {{slot}} 的所有覆盖值？打印机会从下次加载起重新测量长度。",
     "slot_same": "与所有槽位相同",
     "saved_invalid": "保存的值 {{value}} 无效；应用即可清除",
     "whole_number": "整数 {{range}}",
     "locked": "打印期间只能更改送料设置。",
     "feed_title": "打印时送料",
     "feed_length_warning": "除非有理由更改，否则请将送料长度保持为 {{value}}。每次送料过长可能使 Box 的缓冲器过满，过短可能使其变空，两者都可能导致打印停止。",
-    "global_hint": "适用于所有槽位。留空的字段使用默认值。",
-    "slot_hint": "留空的字段跟随全局设置。"
+    "global_hint": "适用于所有槽位。留空的字段使用打印机测得的值，没有时使用默认值。",
+    "slot_hint": "留空的字段跟随全局设置，没有时使用打印机测得的值。",
+    "measured": "由打印机测得",
+    "measured_short": "测得"
   },
   "tools": {
     "title": "工具"

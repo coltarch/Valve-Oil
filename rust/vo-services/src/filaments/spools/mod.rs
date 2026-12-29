@@ -425,7 +425,7 @@ fn hex(text: &str) -> Option<Vec<u8>> {
 }
 
 /// A query string's names and values, decoded as a form's.
-fn parameters(query: &str) -> Vec<(String, String)> {
+pub fn parameters(query: &str) -> Vec<(String, String)> {
     query
         .split('&')
         .map(|pair| pair.split_once('=').unwrap_or((pair, "")))

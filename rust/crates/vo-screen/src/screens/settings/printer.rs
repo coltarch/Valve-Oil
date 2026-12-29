@@ -5,16 +5,18 @@
 //! Play beside it, and its light is a switch, as is the light when a print finishes. Skew correction opens a list of Off
 //! and the skew profiles, which VO UI's Tune → Skew adds, once there is one. The bed mesh's area and probe
 //! points (`vo_bed_mesh_grid`) are a card of their own, each X and Y a value that opens the number keypad. Polar cooler
-//! attached is a switch on printers with the cooler's pin, and measuring new filaments during prints on those that can. Quiet hours are a card of their own: the switch, the start
+//! attached is a switch on printers with the cooler's pin, the filament cutter's cuts are counted with Blade replaced
+//! beside them, and measuring new filaments during prints on those that can. Quiet hours are a card of their own: the switch, the start
 //! and end hours each opening a grid of the day's hours, the print speed and exhaust fan limit as − value +, and the
 //! lights and beeper switches, the rows under the switch dimmed while it's off, as VO UI dims them.
 
 use super::super::filament_measure;
 use super::{open_button, row, row_height, stepper, Act, Choose, MeshKeypad};
 use crate::data::box_model::{runout_mode, RunoutMode};
+use crate::data::control;
 use crate::data::files;
 use crate::data::gcode;
-use crate::data::i18n::Language;
+use crate::data::i18n::{plural, Language};
 use crate::data::lights::CASELIGHT_PIN;
 use crate::data::mesh_grid::{self, Field, Grid};
 use crate::data::printer::Printer;
@@ -400,6 +402,51 @@ fn polar_cooler_row(p: &Printer) -> bool {
 
 const POLAR_COOLER_TITLE: &str = "Polar cooler attached";
 
+const CUTTER_TITLE: &str = "Filament cutter";
+const BLADE_REPLACED: &str = "Blade replaced";
+
+/// How many cuts the blade in use made and since when, as VO UI's `CutterBlade` says it. None without a count.
+fn cutter_text(s: &State) -> Option<String> {
+    let cuts = control::cut_count(&s.printer)?;
+    let language = s.language();
+    let ago = |at| crate::data::format::ago(at, s.now, language);
+    let (blade, total) = (cuts.blade, cuts.total);
+    let made = match language {
+        Language::English => format!("{blade} {}", if blade == 1 { "cut" } else { "cuts" }),
+        Language::French => format!("{blade} {}", if blade < 2 { "coupe" } else { "coupes" }),
+        Language::Russian => format!("{blade} {}", plural(blade, "рез", "реза", "резов")),
+        Language::Hungarian => format!("{blade} vágás"),
+        Language::Chinese => format!("已切割 {blade} 次"),
+        Language::Japanese => format!("{blade} 回カット"),
+    };
+    let since = |at| match language {
+        Language::English => format!("Counting started {}", ago(at)),
+        Language::French => format!("Comptage commencé {}", ago(at)),
+        Language::Russian => format!("Начало подсчёта: {}", ago(at)),
+        Language::Hungarian => format!("Számlálás kezdete: {}", ago(at)),
+        Language::Chinese => format!("开始计数：{}", ago(at)),
+        Language::Japanese => format!("カウント開始: {}", ago(at)),
+    };
+    let replaced = |at| match language {
+        Language::English => format!("Blade replaced {} · {total} in total", ago(at)),
+        Language::French => format!("Lame remplacée {} · {total} au total", ago(at)),
+        Language::Russian => format!("Замена лезвия: {} · Всего {total}", ago(at)),
+        Language::Hungarian => format!("Pengecsere: {} · Összesen {total}", ago(at)),
+        Language::Chinese => format!("刀片更换：{} · 共 {total} 次", ago(at)),
+        Language::Japanese => format!("刃の交換: {} · 合計 {total} 回", ago(at)),
+    };
+    Some(match (cuts.replaced, cuts.since) {
+        (Some(at), _) => format!("{made} · {}", replaced(at)),
+        (None, _) if total == 0 => crate::data::i18n::text(language, "No cuts counted yet").to_string(),
+        (None, Some(at)) => format!("{made} · {}", since(at)),
+        (None, None) => made,
+    })
+}
+
+fn cutter_row_height(ui: &Ui<Action>, text: &str) -> f32 {
+    row_height(ui, viewport().w, Some(text), ROW)
+}
+
 /// The runout row shows with `vo_box_runout_continue` and a Box (VO UI's `when`).
 fn runout_row(p: &Printer) -> bool {
     p.has("vo_box_runout_continue") && qbox::box_count(p) > 0
@@ -689,6 +736,9 @@ fn card_heights(ui: &Ui<Action>, s: &State, quiet: Option<[u32; 2]>) -> Vec<f32>
     if runout_row(&s.printer) {
         cards.push(choice_row_height(ui, RUNOUT_TITLE, &runout_choices(ui)));
     }
+    if let Some(text) = cutter_text(s) {
+        cards.push(cutter_row_height(ui, &text));
+    }
     let (has_tune, has_light) = alert_rows(&s.printer);
     if has_tune {
         cards.push(tune_row_height(ui, s) + if has_light { ROW } else { 0.0 });
@@ -800,6 +850,20 @@ fn draw_rows(ui: &mut Ui<Action>, s: &State, top: f32, quiet: Option<[u32; 2]>) 
     if runout_row(&s.printer) {
         let modes = runout_choices(ui);
         y = choice_row(ui, y, RUNOUT_TITLE, &modes, runout_mode(&s.printer), Act::BoxRunout, ready) + GAP;
+    }
+
+    if let Some(text) = cutter_text(s) {
+        let card = Rect::new(c.x, y, c.w, cutter_row_height(ui, &text));
+        widgets::card(ui, card);
+        let r = row(ui, card, CUTTER_TITLE, Some(&text), true);
+        // A blade that hasn't cut has nothing to start again.
+        if control::cut_count(&s.printer).is_some_and(|cuts| cuts.blade > 0) {
+            let label = Label::new(ui.tr(BLADE_REPLACED), 17.0);
+            let w = label.width(ui) + 32.0;
+            let b = Rect::new(r.right() - w, r.center_y() - 22.0, w, 44.0);
+            widgets::button(ui, b, ButtonKind::Plain, label, Action::Settings(Act::BladeReplaced), ready);
+        }
+        y = card.bottom() + GAP;
     }
 
     let (has_tune, has_light) = alert_rows(&s.printer);
@@ -1034,6 +1098,24 @@ mod tests {
     }
 
     #[test]
+    fn the_cutters_cuts_are_worded_as_vo_ui_words_them() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings-printer.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        let (now, day) = (s.now, 86400.0);
+        let mut text = |cuts: serde_json::Value| {
+            s.printer.merge(&json!({"vo_cold_cut": {"cuts": cuts}}));
+            cutter_text(&s)
+        };
+        assert_eq!(text(json!(null)), None);
+        let none = json!({"total": 0, "blade": 0, "since": null, "replaced": null});
+        assert_eq!(text(none).unwrap(), "No cuts counted yet");
+        let first = json!({"total": 1, "blade": 1, "since": now - 3.0 * day, "replaced": null});
+        assert_eq!(text(first).unwrap(), "1 cut · Counting started 3 days ago");
+        let replaced = json!({"total": 453, "blade": 41, "since": now - 90.0 * day, "replaced": now - 3.0 * day});
+        assert_eq!(text(replaced).unwrap(), "41 cuts · Blade replaced 3 days ago · 453 in total");
+    }
+
+    #[test]
     fn hours_show_on_the_printers_clock_and_equal_hours_say_why() {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings-printer-quiet-hours.json");
@@ -1086,6 +1168,7 @@ mod tests {
             expected.push(Action::Settings(Act::MeasureZOffsetPause(false)));
             expected.push(Action::Settings(Act::MeasureNewFilaments(true)));
             expected.push(Action::Settings(Act::PolarCoolerAttached(false)));
+            expected.push(Action::Settings(Act::BladeReplaced));
             expected.extend(RunoutMode::ALL.map(|m| Action::Settings(Act::BoxRunout(m))));
             expected.extend([
                 Action::Settings(Act::PlayTune),

@@ -368,7 +368,7 @@ class PrintFlows:
         return method(flow)
 
     # ---------------------------------------------------------- the change
-    def _change(self, target, temperature=None):
+    def _change(self, target, temperature=None, kind="change"):
         """Bring TARGET's filament to the toolhead: purge the rest of a slot
         that ran out, then flow 13 unless TARGET is already loaded. True once
         its filament is at the toolhead, with the feed armed on it. A failed
@@ -385,8 +385,11 @@ class PrintFlows:
                 "then try again." % (self._label(target),), CODE_UNRECOGNIZED)
         if self._ran_out(loaded, target):
             self.unpurged = loaded
-            if engine.toolhead_filament() and not self._purge_rest(loaded):
-                return False
+            if engine.toolhead_filament():
+                self.box.recorder.prepare(kind)
+                if not self._purge_rest(loaded):
+                    self.box.recorder.end("failed")
+                    return False
             moved = getattr(self.printer.lookup_object(
                 "vo_box_runout_continue", None), "move_tools", None)
             if callable(moved):
@@ -399,7 +402,7 @@ class PrintFlows:
         unloading = None if loaded == engine.EXTERNAL_SLOT else loaded
         done = engine.run(engine.TOOL_CHANGE_FLOW, target,
                           unloading_slot=unloading, temperature=temperature,
-                          methods={"BOX_CUT": self.tool_change_cut,
+                          kind=kind, methods={"BOX_CUT": self.tool_change_cut,
                                    "BOX_UNLOAD": self.tool_change_unload,
                                    "BOX_LOAD": self.tool_change_load})
         if not done:
@@ -421,7 +424,7 @@ class PrintFlows:
             "%s ran out. Purging the rest of its filament at the chute before "
             "the next slot loads." % (label,))
         purged = 0.
-        with self._part_fan_kept():
+        with self._part_fan_kept(), self.box.recorder.extruding():
             self.engine.run_gcode("MOVE_TO_TRASH")
             while self.engine.toolhead_filament():
                 if purged >= limit:
@@ -588,6 +591,7 @@ class PrintFlows:
         if not self._box_on():
             return
         self.engine.set_tool_change(True)
+        self.box.recorder.begin_change()
         start = gcmd.get_int("F", -1)
         end = gcmd.get_int("T", -1)
         if 0 <= start < 16 and 0 <= end < 16 and self.same_slot is None \
@@ -626,10 +630,12 @@ class PrintFlows:
 
     def cmd_CLEAR_TOOLCHANGE_STATE(self, gcmd):
         self.engine.set_tool_change(False)
+        self.box.recorder.end_change()
 
     def _end_change(self):
         """End a filament change: its moves go through again."""
         self.engine.set_tool_change(False)
+        self.box.recorder.end_change()
         same_slot, self.same_slot = self.same_slot, None
         if same_slot is not None:
             same_slot.remove()
@@ -662,7 +668,7 @@ class PrintFlows:
         engine.run_gcode("MOVE_TO_TRASH\nM109 S%g" % (temperature,))
         try:
             with self._sensor_off():
-                done = self._change(target, temperature)
+                done = self._change(target, temperature, "start")
         except self.printer.command_error as e:
             if self.printer.is_shutdown() or self.position_lost():
                 raise

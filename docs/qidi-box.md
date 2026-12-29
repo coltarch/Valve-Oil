@@ -157,36 +157,29 @@ Fluidd and Valve Oil UI show **Box 1 is too humid for its filament.** until that
 
 A load pushes filament from the spool to the Box hub, then fast toward the toolhead, then slowly until the toolhead filament sensor trips. An unload has the extruder and the Box pull the filament back together until the toolhead filament sensor clears, then the Box pulls it back fast to the hub and its parked position.
 
-The installer saves its values for your printer unless you've already saved any of these settings, in which case yours are kept. Change them under **Load/unload motion** in Valve Oil UI's Box settings, or with `VO_BOX_MOTION` in the console. `VO_BOX_MOTION` with no parameters shows the current settings.
+If the slot's motor slips on the way and the hub still has filament in it, one slow pull of up to 500 mm brings the rest back. If a slot slips often, check that its spool turns freely and the filament on it isn't crossed. The motor that pulls the filament back also turns the spool to wind it up.
+
+The printer measures the length of the tube to the toolhead as it loads, and sets `FAST_LENGTH` for each slot by itself. See [What the printer measures](#what-the-printer-measures). Change any of the settings under **Load/unload motion** in Valve Oil UI's Box settings, or with `VO_BOX_MOTION` in the console. `VO_BOX_MOTION` with no parameters shows the current settings.
 
 Every printer has the same settings.
 
 | Parameter | What it sets | Default | Allowed |
 |---|---|---|---|
-| `HUB_SPEED` | Speed from the spool to the Box hub, in mm/s. At most 60 while reading a spool tag | 150 | 10–150 |
+| `HUB_SPEED` | Speed from the spool to the Box hub, in mm/s. At most 60 while reading a spool tag | 125 | 10–150 |
 | `HUB_ACCEL` | Acceleration from the spool to the hub, in mm/s² | 300 | 20–400 |
-| `FAST_LENGTH` | How far the fast push toward the toolhead goes, in mm | By printer, below | 100–2000 |
-| `FAST_SPEED` | Speed of the fast push, in mm/s | 150 | 10–150 |
+| `FAST_LENGTH` | How far the fast push toward the toolhead goes, in mm | [Measured](#what-the-printer-measures) | 100–2000 |
+| `FAST_SPEED` | Speed of the fast push, in mm/s | 125 | 10–150 |
 | `APPROACH_SPEED` | Speed for the rest of the way to the toolhead sensor, in mm/s | 25 | 2–40 |
 | `LOAD_ACCEL` | Acceleration of the fast push and the approach, in mm/s² | 300 | 20–400 |
-| `UNLOAD_EXTRUDER_LENGTH` | How far the extruder may pull filament back, on top of 50 mm, for the toolhead sensor to clear, in mm | 55 | 20–300 |
-| `UNLOAD_SPEED` | Speed back to the hub, in mm/s | 150 | 10–150 |
+| `UNLOAD_EXTRUDER_LENGTH` | How far the extruder may pull filament back, on top of 50 mm, for the toolhead sensor to clear, in mm | 55, or more if [measured](#what-the-printer-measures) | 20–300 |
+| `UNLOAD_SPEED` | Speed back to the hub, in mm/s | 125 | 10–150 |
 | `UNLOAD_ACCEL` | Acceleration out of the toolhead and back to the hub, in mm/s² | 300 | 20–400 |
 | `PARK_LENGTH` | How far behind the hub the filament parks after an unload, or after it's inserted, in mm | 260 | 260–1000 |
-| `PARK_SPEED` | Speed from the hub back to the parked position, in mm/s. At most 60 while reading a spool tag | 150 | 10–150 |
+| `PARK_SPEED` | Speed from the hub back to the parked position, in mm/s. At most 60 while reading a spool tag | 125 | 10–150 |
 | `PARK_ACCEL` | Acceleration from the hub back to the parked position, in mm/s² | 300 | 20–400 |
 | `FEED_SPEED` | Speed of each push when the Box feeds the loaded slot, in mm/s | 26 | 10–26 |
 | `FEED_ACCEL` | Acceleration of each of those pushes, in mm/s² | 40 | 20–100 |
 | `FEED_LENGTH` | How far each of those pushes goes, in mm. [Leave it at 18](#a-quieter-box-during-a-print) | 18 | 5–120 |
-
-The `FAST_LENGTH` default follows the length of the tube, and the installer saves different values where a printer has been measured:
-
-| Printer | `FAST_LENGTH` default | What the installer saves |
-|---|---|---|
-| Max 4 | 930 | `FAST_LENGTH=950` |
-| Plus 5 | 720 | `FAST_LENGTH=850` |
-| Smart 5 | 610 | Nothing |
-| Q2 and Q2C | 660 | Nothing |
 
 ```gcode
 VO_BOX_MOTION HUB_SPEED=85 PARK_SPEED=80
@@ -194,8 +187,26 @@ VO_BOX_MOTION HUB_SPEED=85 PARK_SPEED=80
 
 Settings take effect the next time the Box moves filament that way. A value outside the allowed range is refused. If a saved setting isn't valid, the Box uses its default and the console says which setting and why.
 
-- **One setting back to its default:** the reset arrow above it in Valve Oil UI, or `PARAM=default` in the console, for example `HUB_SPEED=default`. The others keep their values.
-- **Everything back to the defaults,** including slot settings and the values the installer saved: `VO_BOX_MOTION RESET=1`. Updates don't save the installer's values again after that.
+- **One setting back to its default,** or to what the printer measured: the reset arrow above it in Valve Oil UI, or `PARAM=default` in the console, for example `HUB_SPEED=default`. The others keep their values.
+- **Everything back to the defaults,** including slot settings: **Reset** in Valve Oil UI, or `VO_BOX_MOTION RESET=1`. The printer also forgets what it measured, and measures again from the next loads.
+
+### What the printer measures
+
+You don't have to set these two. The printer works them out for each slot from its last 10 loads or unloads, and keeps following them if you change a tube.
+
+- **`FAST_LENGTH`** ends 25 mm before the shortest distance from the hub to the toolhead sensor. A slot uses its own loads once it has 3, and before that those of the other slots on its Box. Loads that needed a retry don't count.
+- **`UNLOAD_EXTRUDER_LENGTH`** goes up when the filament takes more than 55 mm to clear the toolhead sensor, to at most 120 mm. It goes back down once later unloads clear sooner, never below 55 mm.
+
+Until the first 3 loads, the fast push is this long:
+
+| Printer | `FAST_LENGTH` |
+|---|---|
+| Max 4 | 950 |
+| Plus 5 | 820 |
+| Smart 5 | 610 |
+| Q2 and Q2C | 660 |
+
+A value you save is used instead of the measured one, and the printer goes on measuring. **Load/unload motion** and `VO_BOX_MOTION` show which lengths were measured.
 
 ### A quieter Box during a print
 
@@ -235,8 +246,8 @@ Keep it shorter than the whole tube from the slot to the hub. A longer park pull
 
 ### Choosing values
 
-- **`FAST_LENGTH`** is used exactly as set. The fast push stops at the toolhead sensor, so setting it past the sensor brings filament to the toolhead at full speed. On a Max 4, filament reached the sensor 1001–1016 mm into the push, and on a Plus 5 about 845 mm.
-- **`UNLOAD_EXTRUDER_LENGTH`** plus 50 mm is the farthest the extruder pulls, 105 mm by default. The pull ends as soon as the toolhead sensor clears, so a longer setting doesn't slow an unload down. How far the filament needs to clear the sensor varies between printers. If the sensor hasn't cleared by the end, the unload [stops](#filament-caught-at-the-toolhead). If unloads stop that way and the filament comes out freely by hand, raise this setting, for example to 120 mm with `VO_BOX_MOTION UNLOAD_EXTRUDER_LENGTH=120`.
+- **`FAST_LENGTH`** needs setting by hand only if your tube is so long that every load needs a retry, as those loads aren't measured. Set it to about 25 mm less than the tube from the hub to the toolhead, then put it back to `default` once loads work. The fast push stops at the toolhead sensor, so a value past the sensor brings filament to the toolhead at full speed.
+- **`UNLOAD_EXTRUDER_LENGTH`** plus 50 mm is the farthest the extruder pulls, 105 mm by default. The pull ends as soon as the toolhead sensor clears, so a longer setting doesn't slow an unload down. How far the filament needs to clear the sensor varies between printers. If the sensor hasn't cleared by the end, the unload [stops](#filament-caught-at-the-toolhead). The printer raises the setting itself when a retry gets the filament out. If unloads still stop and the filament comes out freely by hand, set it higher, for example to 150 mm with `VO_BOX_MOTION UNLOAD_EXTRUDER_LENGTH=150`.
 
 ## Inserting filament
 
@@ -270,6 +281,10 @@ A slot is in use, and can't be ejected this way, when one of the print's tools m
 - It's refused while a print is running or paused, or while the Box is busy, including while a failed Box step waits for `FLOW_RETRY` or `FLOW_STOP`.
 
 Every other cut, by hand, while paused, or in a filament change, also moves the toolhead off the cutter even if the cut stops with an error. If the toolhead is already stuck, see [The toolhead is stuck in the filament cutter](troubleshooting.md#the-toolhead-is-stuck-in-the-filament-cutter).
+
+### How many cuts the blade has made
+
+The printer counts every cut, by hand and in prints. The count is under **Filament cutter** in Valve Oil UI's Box settings and in **Settings → Printer** on the VO screen. Press **Blade replaced** after you put a new blade in, or send `VO_BLADE_REPLACED`, and the count starts again from 0. The total stays.
 
 ### Unloading and ejecting cold
 
