@@ -53,9 +53,10 @@ export function cameraRatio(cam: Webcam, measured?: number | null) {
 /**
  * One camera's stream with its name and Full screen. `fit` gives it the camera's own shape, and in a row of cameras a
  * share of the width in proportion to that shape, so cameras side by side are the same height. `name` replaces the
- * name tag, for a camera picker.
+ * name tag, for a camera picker. `base` is the web server of a camera that isn't the shown printer's, on a page with
+ * many of them.
  */
-export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: ReactNode; fit?: boolean; name?: ReactNode }) {
+export function CameraView({ cam, toggle, fit, name, base }: { cam: Webcam; toggle?: ReactNode; fit?: boolean; name?: ReactNode; base?: string }) {
   const [failed, setFailed] = useState(false)
   const [exhausted, setExhausted] = useState(false)
   const [retryKey, setRetryKey] = useState(0)
@@ -73,8 +74,9 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const pageVisible = usePageVisible()
   const onScreen = useOnScreen(fs.box)
   const live = pageVisible && onScreen
-  const source = useCameraSource(resolveAddress(cam.stream_url, client.httpBase), live)
-  const streamUrl = source.at(resolveAddress(cam.stream_url, client.httpBase))
+  const at = (url: string) => resolveAddress(url, base ?? client.httpBase)
+  const source = useCameraSource(at(cam.stream_url), live, base != null)
+  const streamUrl = source.at(at(cam.stream_url))
   const clearRetry = () => {
     if (retryTimer.current) clearTimeout(retryTimer.current)
     retryTimer.current = null
@@ -113,7 +115,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   // that prints.
   const adaptive = cam.service === 'mjpegstreamer-adaptive' || source.stills
   const focused = useWindowFocused()
-  const stills = useSnapshots(adaptive && live ? source.at(resolveAddress(cam.snapshot_url, client.httpBase)) : null, stillEveryMs((focused ? cam.target_fps : cam.target_fps_idle) || (cam.service === 'mjpegstreamer-adaptive' ? undefined : STREAM_STILLS_FPS)))
+  const stills = useSnapshots(adaptive && live ? source.at(at(cam.snapshot_url)) : null, stillEveryMs((focused ? cam.target_fps : cam.target_fps_idle) || (cam.service === 'mjpegstreamer-adaptive' ? undefined : STREAM_STILLS_FPS)))
   const still = live && !stills.failed ? stills.image : null
   const unavailable = adaptive ? live && stills.failed : failed
   const readShape = (el: HTMLImageElement | null) => {

@@ -263,6 +263,13 @@ export const useMenu = () => {
   return { printers: menuPrinters(peers), shown: through ?? peers?.id ?? null }
 }
 
+/** Whether the first printer has the Printers page: it is paired, and its release knows the page. */
+export const useHasOverview = () => useStore(first.store, (s) => !!s.peers?.printers.length && s.peers.stats != null)
+/** The Printers page, which is always the first printer's. */
+export const overviewHref = () => (through ? `${pageOrigin()}/#/printers` : '#/printers')
+/** Where the web server of a printer in the menu starts, as this page reaches it. */
+export const baseOf = (id: string) => (id === first.store.get().peers?.id ? (through ? pageOrigin() : serviceOrigin()) : `${pageOrigin()}/printer/${encodeURIComponent(id)}`)
+
 /** The current name of a paired printer, for what names one by its ID, such as a spool. */
 export const usePrinterNames = () => {
   const names = useStore(own.store, (s) => Object.fromEntries((s.peers?.printers ?? []).map((p) => [p.id, p.name])))

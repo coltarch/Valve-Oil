@@ -15,11 +15,11 @@ While printers are paired, Valve Oil UI SHALL have a Printers page with each pri
 
 #### Scenario: One plate of several
 - **WHEN** a printer prints the second plate of a file
-- **THEN** its time left and picture are that plate's
+- **THEN** its time left is that plate's
 
 #### Scenario: A printer without a camera
 - **WHEN** a printer has no camera
-- **THEN** it shows the picture of its print, if there is one
+- **THEN** it shows everything else
 
 #### Scenario: A printer is off or stopped
 - **WHEN** a printer can't be reached, or its Klipper has stopped
@@ -50,7 +50,7 @@ The overview SHALL ask a printer for its camera, temperatures, and file only whi
 
 #### Scenario: Only the first printer can be reached
 - **WHEN** the browser can't reach another printer's own address, or the page is open over HTTPS
-- **THEN** that printer's camera shows as stills through the first one, and all of them together load at most one a second while the first one prints or is paused
+- **THEN** that printer's camera shows as stills through the first one, at most one a second for each camera while the first one prints or is paused
 
 #### Scenario: A camera set to stills
 - **WHEN** an operator set a printer's camera to be shown as stills at an FPS target
@@ -77,7 +77,7 @@ The Printers page SHALL show the hours printed, the filament used, and the print
 
 #### Scenario: A printer on an earlier release
 - **WHEN** a paired printer's release gives no statistics
-- **THEN** the page says that this printer needs an update for them, and the totals name how many printers they cover
+- **THEN** the page says that this printer needs an update for them, and the totals leave it out
 
 ### Requirement: What print statistics count
 Print statistics SHALL come from the printer's own job history, prints from before pairing included. The time SHALL be that spent printing, and the filament what was used, whether the print finished or not. A running print SHALL count once it ends. Weights SHALL be marked as approximate.
