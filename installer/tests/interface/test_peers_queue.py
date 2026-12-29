@@ -8,6 +8,7 @@ import threading
 import time
 import types
 import urllib.parse
+import zipfile
 
 from installer.tests.interface.harness import for_each_implementation
 from installer.tests.interface.peers_printer import DATA, PeerPrinter, until
@@ -64,6 +65,9 @@ class QueuePrinter(PeerPrinter):
                 return result(self.klippy(url.path.rsplit("/", 1)[1], **json.loads(body)))
             except CommandError as error:
                 return self._json(handler, 400, {"error": {"code": 400, "message": str(error)}})
+        if url.path == "/server/files/metadata" and query["filename"].endswith(".3mf"):
+            return result({"filename": query["filename"], "estimated_time": 60, "vo_plates": [
+                {"index": 1, "estimated_time": 60}, {"index": 2, "estimated_time": 120}]})
         if url.path == "/server/files/metadata":
             return result({"filename": query["filename"], "estimated_time": 4320, "thumbnails": [
                 {"width": 300, "height": 300, "size": len(PNG), "relative_path": ".thumbs/a.png"}]})
@@ -128,6 +132,24 @@ class QueueCase(PeersCase):
         self.assertNotIn(self.content[:256], b"".join(answer for *_, answer in self.network.passed))
         # It prints now, and takes no other.
         self.assertEqual(self.take(free, self.clip)[0], 409)
+
+    def test_one_plate_of_a_file_is_printed_alone(self) -> None:
+        busy, free = self.two_max4()
+        with zipfile.ZipFile(busy.path(GCODES) / "toy.gcode.3mf", "w") as archive:
+            archive.writestr("Metadata/slice_info.config", "<config>%s</config>" % "".join(
+                f'<plate><metadata key="index" value="{plate}"/><filament id="1"/></plate>' for plate in (1, 2)))
+            for plate in (1, 2):
+                archive.writestr(f"Metadata/plate_{plate}.gcode", f"M118 plate {plate}\n")
+        busy.klippy("change", action="add", file="toy.gcode.3mf", slots={"0": 16})
+        toys = lambda: [toy for toy in free.ui("GET", "queue")[1]["printers"][0]["prints"] if toy["file"] == "toy.gcode.3mf"]
+        until(lambda: len(toys()) == 2, "both plates")
+        self.assertEqual([(toy["plateindex"], toy["metadata"]["estimated_time"]) for toy in toys()], [(1, 60), (2, 120)])
+        self.assertNotIn("vo_plates", toys()[0]["metadata"])
+        self.assertEqual(self.take(free, toys()[1]["id"], file="toy.gcode.3mf")[0], 200)
+        until(lambda: free.klipper.print_stats.state == "printing", "the start")
+        self.assertIn("PLATEINDEX=2", free.klipper.scripts[-1])
+        self.assertEqual(free.names(), [])
+        self.assertEqual([entry["plateindex"] for entry in busy.status()["entries"]], [None, None, 1])
 
     def test_a_printing_printer_sends_slowly(self) -> None:
         busy, free = self.two_max4()

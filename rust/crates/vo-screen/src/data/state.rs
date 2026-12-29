@@ -3,7 +3,7 @@
 //! a screen can be drawn from a state loaded from a file (`vo-screen render`).
 
 use super::filaments::Filament;
-use super::job::{FileMeta, PastJob};
+use super::job::{split_key, FileMeta, PastJob};
 use super::printer::Printer;
 use crate::gfx::color::Color;
 use crate::gfx::image::Image;
@@ -113,7 +113,7 @@ pub struct State {
     pub outlines: Value,
     /// File metadata by file name.
     pub meta: HashMap<String, FileMeta>,
-    /// Thumbnails by file name.
+    /// Thumbnails by file name, the job's of the plate it prints.
     pub thumbs: HashMap<String, Thumb>,
     /// The queue's pictures Home shows, by file and size (`screens::plate::pictures`).
     pub queue_pictures: HashMap<(String, u32), Rc<Image>>,
@@ -173,9 +173,16 @@ impl State {
         self.place == Some(super::spool_library::Place::Printer)
     }
 
-    /// A queued file's metadata, read for the queue, or for Files.
-    pub fn queue_meta(&self, path: &str) -> Option<&FileMeta> {
-        self.meta.get(path).or_else(|| self.files.meta(path))
+    /// The metadata of what Klipper's job prints: of its plate, in a `.3mf` with several.
+    pub fn job_meta(&self) -> Option<&FileMeta> {
+        let meta = self.meta.get(self.printer.text("print_stats", "filename"))?;
+        Some(meta.plate(self.printer.text("print_stats", "plateindex")))
+    }
+
+    /// A queued print's metadata by its [`print_key`], read for the queue, or for Files.
+    pub fn queue_meta(&self, key: &str) -> Option<&FileMeta> {
+        let (path, plate) = split_key(key);
+        self.meta.get(path).or_else(|| self.files.meta(path)).map(|meta| meta.plate(plate))
     }
 
     /// A Spoolman server keeps the spools.

@@ -21,6 +21,7 @@ pub type Picture = (String, String, u32);
 pub struct OtherPrint {
     pub id: String,
     pub file: String,
+    pub plate: Option<u64>,
     pub copies: u32,
     /// What each tool's slot held on its printer.
     pub filaments: BTreeMap<u32, Filament>,
@@ -34,6 +35,7 @@ impl OtherPrint {
         (peers::safe_id(id) && !file.is_empty()).then(|| OtherPrint {
             id: id.to_string(),
             file: file.to_string(),
+            plate: v["plateindex"].as_u64(),
             copies: v["copies"].as_u64().unwrap_or(1) as u32,
             filaments: print_queue::filaments(&v["filaments"]),
             meta: FileMeta::parse(file, &v["metadata"]),

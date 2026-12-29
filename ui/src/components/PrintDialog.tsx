@@ -8,9 +8,10 @@ import { boxLeftOn, completeMeta, queueSlots } from './files/queue'
 import { client, runGcode, usePrinter } from '../state/printer'
 import { PRINT_CHOICE_CLEAR, polarCoolerOffered, printChoiceCommand, printChoiceDefaults, type PrintChoice } from '../state/print-choice'
 import { deleteItem, fetchMeta, thumbnailUrl, type FileMeta } from '../state/files'
+import { metaOfPlate, metaOfPlates, plateCount } from '../state/plates'
 import { useBox, QIDI_BOX_EXTERNAL_SLOT } from '../state/box'
 import { chooseSource, externalChosen, sourceCommands, sourceSlots, sourcesOk, type PrintSources } from '../state/print-sources'
-import { MAX_COPIES, queueChoice, queueCommands, usePrintQueue, type PrintQueue, type QueuedPrint } from '../state/print-queue'
+import { MAX_COPIES, printName, queueChoice, queueCommands, usePrintQueue, type PrintQueue, type QueuedPrint } from '../state/print-queue'
 import { shortText, useQueueNeeds, type DraftPrint } from '../state/print-queue-needs'
 import { matchOtherSlots, otherSlots, otherTools, type OtherPrint } from '../state/other-queues'
 import { otherPicture, takePrint } from '../state/peers'
@@ -43,9 +44,16 @@ function entrySources(entry: QueuedPrint, tools: QidiBoxTool[], slots: QidiBoxSl
  * external spool. Later schedules the print, with the same choices, for a date and time up to 7 days ahead. Queue adds
  * it to the queue, which is all that's offered while a print runs. With `entry` it changes that queued print. With
  * `other` it prints one queued on a paired printer here, whose file comes over once the plate is confirmed.
+ *
+ * A file with several plates prints as all of them: the first starts and the others go in the queue, or all are queued.
+ * With `plate`, as for printing the last one again, it's that plate alone.
  */
-export function PrintDialog({ filename, entry, other, onClose }: { filename: string; entry?: QueuedPrint; other?: { printer: PairedPrinter; print: OtherPrint }; onClose: () => void }) {
-  const [meta, setMeta] = useState<FileMeta | null>(other?.print.meta ?? null)
+export function PrintDialog({ filename, plate = null, entry, other, onClose }: { filename: string; plate?: number | null; entry?: QueuedPrint; other?: { printer: PairedPrinter; print: OtherPrint }; onClose: () => void }) {
+  const [fileMeta, setMeta] = useState<FileMeta | null>(other?.print.meta ?? null)
+  const onePlate = entry || other || plate != null
+  const plateIndex = entry ? entry.plate : plate
+  const meta = useMemo(() => (onePlate ? metaOfPlate(fileMeta, plateIndex) : metaOfPlates(fileMeta)), [fileMeta, onePlate, plateIndex])
+  const plates = onePlate ? 1 : plateCount(fileMeta)
   const box = useBox()
   // Whether a print runs, and its file, rather than the whole job, whose numbers change with every status.
   const busy = useJobActive()
@@ -72,7 +80,7 @@ export function PrintDialog({ filename, entry, other, onClose }: { filename: str
   const queue = usePrintQueue()
   const canStart = printStart && !busy
   // Later is offered where Start is, on a printer with vo_print_schedule, and not while a print runs or is paused.
-  const scheduleOffered = usePrinter((s) => s.objects.includes(PRINT_SCHEDULE_OBJECT)) && canStart && !entry && !other
+  const scheduleOffered = usePrinter((s) => s.objects.includes(PRINT_SCHEDULE_OBJECT)) && canStart && !entry && !other && plate == null
   const [when, setWhen] = useState<When>('now')
   // The queue stays chosen once a print runs, so Add to queue doesn't turn into Start print as that print ends.
   if (queue && !entry && !other && !canStart && !starting && when !== 'queue') setWhen('queue')
@@ -146,8 +154,8 @@ export function PrintDialog({ filename, entry, other, onClose }: { filename: str
   const start = () =>
     whileStarting(() =>
       attempt(async () => {
-        if (copies > 1) {
-          const { waiting } = await queueCommands.startFile(filename, { slots, copies, ...queueChoice(chosen, defaults) })
+        if (copies > 1 || plate != null) {
+          const { waiting } = await queueCommands.startFile(filename, { slots, copies, plate, ...queueChoice(chosen, defaults) })
           // Home shows a print that waits for the timelapse.
           if (!waiting) toast(t('app.print.started', { name: displayName(filename) }))
           location.hash = '#/home'
@@ -196,7 +204,7 @@ export function PrintDialog({ filename, entry, other, onClose }: { filename: str
   const add = () =>
     whileStarting(() =>
       attempt(async () => {
-        await queueCommands.add(filename, { slots, copies, ...queueChoice(chosen, defaults) })
+        await queueCommands.add(filename, { slots, copies, plate, ...queueChoice(chosen, defaults) })
         toast(t('queue.added', { name: displayName(filename) }))
         onClose()
       }),
@@ -216,7 +224,7 @@ export function PrintDialog({ filename, entry, other, onClose }: { filename: str
     void attempt(() => deleteItem('gcodes', { kind: 'file', path: filename, modified: meta?.modified }))
   }
 
-  const copiesRow = copiesOffered && <CopiesRow text={copiesText} ok={typedOk} rest={queued ? 0 : copies - 1} onChange={setTypedCopies} />
+  const copiesRow = copiesOffered && <CopiesRow text={copiesText} ok={typedOk} rest={queued ? 0 : copies * plates - 1} onChange={setTypedCopies} />
   // While this print starts it reads as running, and the dialog stays as it was until it closes.
   const startOffered = !entry && !other && (canStart || (starting && !queued))
   const action = other ? (
@@ -249,7 +257,7 @@ export function PrintDialog({ filename, entry, other, onClose }: { filename: str
       open
       onClose={onClose}
       size={hasBox ? 'wide' : undefined}
-      title={<span className="block truncate">{displayName(filename)}</span>}
+      title={<span className="block truncate">{plates > 1 ? `${displayName(filename)} · ${t('queue.plates', { count: plates })}` : printName({ file: filename, plate: other ? other.print.plate : plateIndex })}</span>}
       footer={
         <>
           {!entry && !other && (

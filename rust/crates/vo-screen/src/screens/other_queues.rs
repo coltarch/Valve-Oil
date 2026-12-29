@@ -156,7 +156,7 @@ pub fn home_card(ui: &mut Ui<Action>, s: &State, r: Rect) -> bool {
     } else {
         widgets::text_fit(ui, x, y, label, &waiting, style, ink_2, room);
     }
-    let copies = if print.copies > 1 { format!("×{}", print.copies) } else { String::new() };
+    let copies = plate::beside(s, print.plate, print.copies);
     let count = TextStyle::new(15.0, BOLD);
     let taken = if copies.is_empty() { 0.0 } else { ui.measure(&copies, &count) + 8.0 };
     let name = ui.fit(&format::display_name(&print.file), &title, room - taken);

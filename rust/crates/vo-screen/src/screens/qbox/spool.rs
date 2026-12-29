@@ -440,7 +440,7 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
                 own.choosing = false;
                 return vec![Effect::GiveSpool(slot, Some(sp.clone()))];
             }
-            let meta = s.meta.get(s.printer.text("print_stats", "filename"));
+            let meta = s.job_meta();
             let chosen = spool.and_then(|id| known(s, id));
             let questions = sm::questions(chosen, loaded(s, p), &s.printer, meta, s.spool_warn);
             if questions.is_empty() {

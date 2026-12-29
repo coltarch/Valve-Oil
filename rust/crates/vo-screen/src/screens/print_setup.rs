@@ -19,7 +19,7 @@ use crate::data::files::{
     choice_defaults, file_tools, match_slots, slicer_name, slots_for_tool, FileTool, PrintChoice,
 };
 use crate::data::format;
-use crate::data::job::FileMeta;
+use crate::data::job::{print_key, FileMeta};
 use crate::data::other_queues::{self, From, OtherPrint};
 use crate::data::print_queue::{self, Choices, Draft, Place};
 use crate::data::qbox::{self, BoxState, Slot, EXTERNAL_SLOT};
@@ -60,6 +60,8 @@ const FOOTNOTE: &str = "For this print only. The printer's settings stay as they
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Setup {
     pub filename: String,
+    /// The one plate to print of a file with several, as for printing the last one again. Without it, all of them.
+    pub plate: Option<u64>,
     /// Each tool's chosen source: a Box slot, or [`EXTERNAL_SLOT`] for every tool when the external spool is chosen.
     pub mapping: BTreeMap<u32, usize>,
     /// The slots were matched to the file's tools once its metadata came.
@@ -93,6 +95,17 @@ impl Setup {
     pub fn new(filename: &str) -> Setup {
         Setup { filename: filename.to_string(), from: Tab::Files, ..Setup::default() }
     }
+
+    /// The metadata of what it prints here: the plate's, or every plate's together.
+    pub fn meta<'a>(&self, s: &'a State) -> Option<&'a FileMeta> {
+        let meta = s.files.meta(&self.filename)?;
+        Some(self.plate.map_or_else(|| meta.whole(), |plate| meta.plate(&plate.to_string())))
+    }
+
+    /// Its picture's [`print_key`].
+    pub fn key(&self) -> String {
+        print_key(&self.filename, self.plate)
+    }
 }
 
 /// What the print setup shows and allows, from the state and the choices.
@@ -123,7 +136,7 @@ pub struct Info<'a> {
 pub fn info<'a>(s: &'a State, setup: &'a Setup) -> Info<'a> {
     // Another file can have its name here.
     let other = setup.other.as_deref().map(|from| &from.print);
-    let meta = other.map_or_else(|| s.files.meta(&setup.filename), |print| Some(&print.meta));
+    let meta = other.map_or_else(|| setup.meta(s), |print| Some(&print.meta));
     let qbox = qbox::derive(&s.printer);
     let has_box = qbox.box_count > 0;
     let use_box = qbox::box_enabled(&s.printer);
@@ -170,6 +183,17 @@ pub fn info<'a>(s: &'a State, setup: &'a Setup) -> Info<'a> {
         queues,
         can_start,
     }
+}
+
+/// The page's title: the file with the plate it prints, or how many.
+pub fn title(s: &State, setup: &Setup) -> String {
+    let plate = setup.other.as_ref().map_or(setup.plate, |from| from.print.plate);
+    let plates = s.files.meta(&setup.filename).map_or(0, |meta| meta.plates.len());
+    if plate.is_some() || setup.other.is_some() || plates < 2 {
+        return print_queue::print_name(&print_key(&setup.filename, plate), s.language());
+    }
+    let plates = queue_text::plural(s.language(), "plates", plates as u64, &[]);
+    format!("{} · {plates}", format::display_name(&setup.filename))
 }
 
 /// Each tool's slot as the queue takes them, None for one still to be chosen. A file that doesn't name its tools lists
@@ -346,7 +370,7 @@ fn left_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, i: &Info, r: Rect) {
             let key = (from.printer.clone(), from.print.id.clone(), THUMB);
             image(ui, s.others.pictures.get(&key), pic)
         }
-        None => picture(ui, s, &setup.filename, pic),
+        None => picture(ui, s, &setup.key(), pic),
     }
     let m = i.meta;
     let dash = || "—".to_string();
@@ -903,6 +927,8 @@ fn start_card(ui: &mut Ui<Action>, s: &State, setup: &Setup, has_queue: bool, r:
         (ui.tr("Now"), !queued && setup.later.is_none(), FilesAction::Later(false)),
         (ui.tr("Later"), !queued && setup.later.is_some(), FilesAction::Later(true)),
     ];
+    // A scheduled print is of the whole file.
+    choices.retain(|(.., action)| setup.plate.is_none() || *action != FilesAction::Later(true));
     choices.extend(queue.as_deref().map(|queue| (queue, queued, FilesAction::ToQueue)));
     // Each as wide as its word needs, and at least 96 while there's room beside the row's label, which French's words
     // leave little of.

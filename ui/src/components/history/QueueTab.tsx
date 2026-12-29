@@ -4,7 +4,7 @@ import { Card, Dialog, DialogActions, Empty, Loading, MenuButton, confirm, Searc
 import { attempt } from '../toast'
 import { PrintDialog } from '../PrintDialog'
 import { OtherThumb, PrintHereButton, TakeFailed, TakeProgress } from '../queue/OtherPrints'
-import { Copies, FilamentSpool, PrinterSwatch, QueueSlots, QueueThumb, timeAndGrams } from '../queue/parts'
+import { Copies, FilamentSpool, PlateOf, PrinterSwatch, QueueSlots, QueueThumb, timeAndGrams } from '../queue/parts'
 import { printerState } from '../printers/PrinterMenu'
 import { queueFiles } from '../files/queue'
 import { useBusy } from '../../lib/browser'
@@ -12,10 +12,11 @@ import { qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { useBox, type BoxState } from '../../state/box'
 import { listAnd } from '../../state/box-model'
 import { useFileMeta, useFiles, useFilesMeta, type FileMeta } from '../../state/files'
+import { metaOfPlate } from '../../state/plates'
 import { betweenPrints, usePrintSchedule } from '../../state/job'
 import { otherTools, otherTypes, type OtherQueue } from '../../state/other-queues'
 import { useOtherQueues } from '../../state/peers'
-import { canStart, filamentName, queueCommands, usePrintQueue, type AwayPrint, type QueuedPrint } from '../../state/print-queue'
+import { canStart, filamentName, printName, queueCommands, usePrintQueue, type AwayPrint, type QueuedPrint } from '../../state/print-queue'
 import { missingText, useQueueNeeds } from '../../state/print-queue-needs'
 import { PRINT_SCHEDULE_CANCEL, type PrintSchedule } from '../../state/print-schedule'
 import { runGcode, useKlippyReady, usePrinter } from '../../state/printer'
@@ -92,7 +93,7 @@ function OwnQueue() {
     away
       .filter((a) => (place < entries.length ? a.place === place : a.place >= place))
       .map((a) => (
-        <Row key={a.take} file={a.file} thumb={<QueueThumb file={a.file} meta={metas[a.file]} size={44} />} handle={movable && <NoHandle />} place="" line={<span className="text-accent-ink">{t('queue.other.going', { name: a.name })}</span>}>
+        <Row key={a.take} file={a.file} plate={a.plate} thumb={<QueueThumb file={a.file} meta={metaOfPlate(metas[a.file], a.plate)} size={44} />} handle={movable && <NoHandle />} place="" line={<span className="text-accent-ink">{t('queue.other.going', { name: a.name })}</span>}>
           <button className="btn btn-sm flex-none" disabled={!ready || busy} onClick={() => act(() => queueCommands.takeBack(a.take))}>
             <Undo2 size={13} /> {t('queue.other.take_back')}
           </button>
@@ -136,15 +137,16 @@ function OwnQueue() {
                 <Row
                   queued
                   file={e.file}
+                  plate={e.plate}
                   copies={e.copies}
-                  thumb={<QueueThumb file={e.file} meta={metas[e.file]} size={44} />}
+                  thumb={<QueueThumb file={e.file} meta={metaOfPlate(metas[e.file], e.plate)} size={44} />}
                   lifted={dragging && move.id === e.id}
                   handle={
                     movable && (
                       <button
                         type="button"
                         className="-m-2 flex-none cursor-grab touch-none border-0 bg-transparent p-2 text-ink-3 select-none max-sm:hidden"
-                        aria-label={t('queue.move', { name: displayName(e.file) })}
+                        aria-label={t('queue.move', { name: printName(e) })}
                         aria-keyshortcuts="ArrowUp ArrowDown"
                         onKeyDown={(event) => {
                           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
@@ -163,13 +165,13 @@ function OwnQueue() {
                     )
                   }
                   place={i + 1}
-                  line={<EntryLine entry={e} meta={metas[e.file]} short={needs.entries[e.id]?.short ?? []} box={box} />}
+                  line={<EntryLine entry={e} meta={metaOfPlate(metas[e.file], e.plate)} short={needs.entries[e.id]?.short ?? []} box={box} />}
                   wraps={!canStart(e)}
                   slots={<QueueSlots entry={e} names />}
                 >
                   <MenuButton
                     button={<Ellipsis size={16} />}
-                    label={t('queue.actions', { name: displayName(e.file) })}
+                    label={t('queue.actions', { name: printName(e) })}
                     items={[
                       // Without a Box the same dialog still changes the copies and the mesh.
                       e.problem !== 'file_missing' && { label: box.boxCount > 0 ? t('queue.missing.choose_slots') : t('common.edit'), icon: <Pencil size={15} />, disabled: !ready, onSelect: () => setEditing(e) },
@@ -204,7 +206,7 @@ function OwnQueue() {
 const NoHandle = () => <span className="w-4 flex-none max-sm:hidden" />
 
 /** A print in a queue. `queued` marks one that dragging counts among the places. */
-function Row({ file, copies = 1, thumb, handle, place, queued, line, wraps, slots, lifted, children }: { file: string; copies?: number; thumb: ReactNode; handle?: ReactNode; place?: ReactNode; queued?: boolean; line: ReactNode; wraps?: boolean; slots?: ReactNode; lifted?: boolean | null; children: ReactNode }) {
+function Row({ file, plate = null, copies = 1, thumb, handle, place, queued, line, wraps, slots, lifted, children }: { file: string; plate?: number | null; copies?: number; thumb: ReactNode; handle?: ReactNode; place?: ReactNode; queued?: boolean; line: ReactNode; wraps?: boolean; slots?: ReactNode; lifted?: boolean | null; children: ReactNode }) {
   return (
     <div data-queued={queued} className={`well flex items-center gap-3 rounded-xl p-2 pr-3 ${lifted ? 'shadow-[inset_0_0_0_2px_var(--accent)]!' : ''}`}>
       {handle}
@@ -213,6 +215,7 @@ function Row({ file, copies = 1, thumb, handle, place, queued, line, wraps, slot
       <div className="min-w-0 flex-1">
         <div className="flex font-semibold" title={file}>
           <span className="truncate">{displayName(file)}</span>
+          <PlateOf n={plate} />
           <Copies n={copies} />
         </div>
         {/* Why a print can't start is read whole. */}
@@ -256,6 +259,7 @@ function OtherQueueCard({ queue: { printer, prints } }: { queue: OtherQueue }) {
           <Row
             key={print.id}
             file={print.file}
+            plate={print.plate}
             copies={print.copies}
             thumb={<OtherThumb printer={printer} print={print} />}
             line={

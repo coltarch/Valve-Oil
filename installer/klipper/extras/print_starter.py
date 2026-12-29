@@ -11,7 +11,7 @@
 #
 # The choices are {"file", "slots": {tool: slot}, "mesh_profile",
 # "polar_cooler"}, with None for a mesh or polar cooler left to the printer's
-# settings. start() is called with the G-code lock held, so nothing else
+# settings, and "plateindex" for one plate of a 3MF with several. start() is called with the G-code lock held, so nothing else
 # starts a print while its file is copied, and raises why a start failed.
 
 import logging
@@ -43,6 +43,34 @@ def plate(path):
     except Exception as e:
         logging.info("vo_print_starter: no plate read from %s: %s", path, e)
     return 1
+
+
+def plates(path):
+    """[(index, the tools it uses)] for each plate of a 3MF with several, in
+    its order, or [] for any other file. Only a plate whose G-code is there
+    can be printed."""
+    if not path.lower().endswith(".3mf"):
+        return []
+    found = []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = set(archive.namelist())
+            root = xml.etree.ElementTree.fromstring(
+                archive.read("Metadata/slice_info.config"))
+        for item in root.iter("plate"):
+            index = next((int(entry.get("value", ""))
+                          for entry in item.findall("metadata")
+                          if entry.get("key") == "index"), 0)
+            if index > 0 and "Metadata/plate_%d.gcode" % index in names \
+                    and index not in [other for other, _ in found]:
+                # Numbered from 1 there.
+                found.append((index, sorted({
+                    int(filament.get("id", "")) - 1
+                    for filament in item.findall("filament")})))
+    except Exception as e:
+        logging.info("vo_print_starter: no plates read from %s: %s", path, e)
+        return []
+    return found if len(found) > 1 else []
 
 
 class PrintStarter:
@@ -114,6 +142,8 @@ class PrintStarter:
                 quoted(choices["file"]), " ".join(words)))
         start = "SDCARD_PRINT_FILE FILENAME=%s" % quoted(choices["file"])
         if choices["file"].lower().endswith(".3mf"):
-            start += " PLATEINDEX=%d" % plate(self.source(choices["file"]))
+            start += " PLATEINDEX=%d" % (
+                choices.get("plateindex")
+                or plate(self.source(choices["file"])))
         script.append(start)
         return "\n".join(script)
