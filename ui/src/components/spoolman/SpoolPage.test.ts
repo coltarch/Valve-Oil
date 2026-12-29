@@ -8,12 +8,13 @@ import { SLOT_SPOOL } from '../box/BoxUnits'
 import { PAGE_SPOOLS } from './library'
 
 const at = '2026-12-27T10:00:00Z'
-type Row = { id: number; used: number; start?: number; filament?: Record<string, unknown>; from?: { id: string; name?: string; spool: number } }
-const view = ({ id, used, start, filament = {}, from }: Row) => ({
+type Row = { on?: { id: string; name: string; slot: number }; id: number; used: number; start?: number; filament?: Record<string, unknown>; from?: { id: string; name?: string; spool: number } }
+const view = ({ id, used, start, filament = {}, from, on }: Row) => ({
+  ...(on ? { loaded_on: on } : {}),
   ...(from ? { started_on: from } : {}),
   id, archived: false, registered: at, first_used: at, last_used: at, used_weight: used,
   ...(start == null ? {} : { initial_weight: start, remaining_weight: Math.max(0, start - used) }),
-  filament: { id, registered: at, density: 1.24, diameter: 1.75, name: 'QIDI PLA Basic', material: 'PLA', color_hex: 'FF0000', external_id: 'QFA01', vendor: { id: 1, registered: at, name: 'QIDI' }, ...filament },
+  filament: { id: Math.abs(id), registered: at, density: 1.24, diameter: 1.75, name: 'QIDI PLA Basic', material: 'PLA', color_hex: 'FF0000', external_id: 'QFA01', vendor: { id: 1, registered: at, name: 'QIDI' }, ...filament },
 })
 const LISTS = {
   database: [
@@ -442,6 +443,29 @@ it('goes back to the list when the open spool is deleted elsewhere, and says so'
   await p.settle()
   expect(page()).toBeNull()
   expect(p.text()).not.toContain('This spool was deleted.')
+})
+
+it("lists what paired printers have in their slots, and opens only the spools this printer's library has", async () => {
+  layout()
+  const max4 = { id: 'm', name: 'Max 4', slot: 0 }
+  const p = await start([{ id: 1, used: 12 }, { id: 2, used: 5, start: 1000, on: { ...max4, slot: 5 } }, { id: -33, used: 0, filament: { name: 'Polymaker PLA' }, on: max4 }], {}, 'library', '#/filaments/spools')
+  const el = await p.show('screen')
+  const rows = [...el.querySelectorAll<HTMLButtonElement>('[data-page] button')]
+  expect(rows.map((r) => r.querySelector('.pill')?.textContent)).toEqual([undefined, 'Max 4 · 2B', 'Max 4 · 1A'])
+  expect(rows[2].textContent).not.toMatch(/ g |#|used/i)
+  expect(rows.map((r) => r.disabled)).toEqual([false, false, true])
+  await click(rows[1])
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Max 4 · 2B')
+  expect(p.requests.find((r) => r.path === '/v1/spool')!.query).toContain('there=1')
+})
+
+it("doesn't offer another printer's slots as a spool for one here", async () => {
+  layout()
+  const p = await start(FULL, { slot0: 1 })
+  await p.show('page')
+  await click(button(document.body, 'Choose a spool')!)
+  await p.settle()
+  expect(p.requests.filter((r) => r.path === '/v1/spool').every((r) => !r.query!.includes('there'))).toBe(true)
 })
 
 it('finds out that the open spool was deleted while Moonraker was away', async () => {
