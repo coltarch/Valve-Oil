@@ -31,6 +31,7 @@ Set with `SAVE_VARIABLE VARIABLE=<name> VALUE=<value>`. They survive restarts an
 | [`vo_step_loss_recovery`](tools.md#correcting-the-position-after-a-slip) | `0` | `1` corrects the toolhead position after a print's first slip and keeps printing instead of pausing. It keeps the step-loss monitor on, whatever `vo_step_loss_monitor` says. Max 4 and Smart 5 only. |
 | [`vo_hotend_fan_pin`](tools.md#max-4-fans) | `"thr:pa15"` | The toolhead board pin the hotend fan is on: `thr:pa15`, QIDI's, or `thr:pb10`. Unset, the pin in `printer.cfg` is used, and saved here when it's `THR:PB10`. Quote it: `VALUE='"thr:pb10"'`. Takes effect when Klipper next restarts. Max 4 only. |
 | [`vo_board_fan_speed`](tools.md#max-4-fans) | `60` | The mainboard fan's speed in %, from `60`, QIDI's, to `100`. Unset, the speed in `printer.cfg` is used. Max 4 only. |
+| [`vo_exhaust_fan_frequency`](tools.md#fan-pwm-frequency) | `100` | How often the exhaust fan switches on and off below full speed, in Hz, from `30` to `1000`. Takes effect when Klipper next restarts. |
 | [`vo_resonance_sweep`](tools.md#input-shaper-calibration) | `1` | `0` runs QIDI's resonance test for input shaper calibration instead of the newer sweeping one. |
 | [`vo_box_humidity_warning`](qidi-box.md#box-humidity) | `1` | `0` stops the console line and printer warning when a print takes a QIDI Box slot in a humid Box. |
 | [`vo_box_humidity_all_types`](qidi-box.md#box-humidity) | `0` | `1` includes all known filament types in the humidity warning. By default only moisture-sensitive types warn. |
@@ -38,6 +39,11 @@ Set with `SAVE_VARIABLE VARIABLE=<name> VALUE=<value>`. They survive restarts an
 | [`vo_box_runout`](qidi-box.md#when-a-spool-runs-out) | `"pause"` | What a print does when a QIDI Box slot with no backups runs out: `pause`, `type` to carry on from a loaded slot of the same filament type, or `type_color` from one of the same type and color. Quote it: `VALUE='"type"'`. |
 | [`vo_box_fan_threshold`](qidi-box.md#box-fans-on-a-warm-printer) | `35` | Box air temperature in °C, from `35` to `45`, above which USB QIDI Box circulation fans run. |
 | [`vo_box_fan_hysteresis`](qidi-box.md#box-fans-on-a-warm-printer) | `0.5` | How far in °C, from `0` to `2`, the Box air falls below `vo_box_fan_threshold` before the fans start their minute's run-on. |
+| [`vo_box1_left_fan_speed`](qidi-box.md#box-fan-speed) | `100` | Speed in %, from `0` to `100`, of the left circulation fan of USB QIDI Box 1 until its side of the heating plate gets hot. `vo_box2_left_fan_speed` is Box 2's, up to `vo_box4_left_fan_speed`. |
+| [`vo_box1_right_fan_speed`](qidi-box.md#box-fan-speed) | `100` | The same for the right fan. |
+| [`vo_box_fan_ramp_start`](qidi-box.md#box-fan-speed) | `80` | Heating plate temperature in °C, from `40` to `130`, above which a Box fan set below `100` gets faster. |
+| [`vo_box_fan_ramp_full`](qidi-box.md#box-fan-speed) | `100` | Heating plate temperature in °C, from `40` to `130`, from which every Box fan runs at full speed. |
+| [`vo_box_fan_frequency`](tools.md#fan-pwm-frequency) | `100` | How often the circulation fans of every USB QIDI Box switch on and off below full speed, in Hz, from `30` to `1000`. Takes effect when Klipper next restarts. |
 | [`vo_box_heater_pwm_cycle_time`](qidi-box.md#box-heater-switching-speed) | `0.1` | Seconds per on-off cycle of each USB QIDI Box heater, from `0.01` to `0.1`. Shorter can stop lights flickering. Takes effect when Klipper next restarts. |
 | [`vo_load_alert_tune`](qidi-box.md#load-alert) | `"fanfare"` | The tune the beeper plays while an external spool load waits for filament, and when a print pauses on its own: `fanfare`, `chime`, `cuckoo`, `arcade`, `robot`, `waltz`, or `off`. Quote it: `VALUE='"robot"'`. |
 | [`vo_load_alert_light`](qidi-box.md#load-alert) | `1` | `0` stops the RGB light breathing amber while an external spool load waits for filament or a print has paused on its own. Max 4, Plus 5, and Smart 5. |
