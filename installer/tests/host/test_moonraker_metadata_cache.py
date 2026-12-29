@@ -159,6 +159,30 @@ class BoxToolMetadataTests(unittest.TestCase):
                 self.assertEqual(metadata.get("filament_weights"), weights)
                 self.assertEqual(metadata["filament_weight_total"], 1.5)
 
+    def test_a_3mf_with_several_plates_has_each_ones_numbers(self):
+        archive = self.root / "gcodes/plates.gcode.3mf"
+        info = (
+            '<config><plate><metadata key="index" value="1"/><metadata key="prediction" value="22680"/>'
+            '<metadata key="weight" value="122.5"/><metadata key="nozzle_diameters" value="0.4"/>'
+            '<filament id="1" used_m="41.25" used_g="122.5"/></plate>'
+            '<plate><metadata key="index" value="2"/><metadata key="prediction" value="14040"/>'
+            '<metadata key="weight" value="80"/><filament id="3" used_m="27.5" used_g="80"/></plate>'
+            '<plate><metadata key="index" value="4"/></plate></config>')
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("Metadata/slice_info.config", info)
+        metadata = self.extract(archive.name, str(archive))
+        self.assertEqual((metadata["estimated_time"], metadata["filament_total"]), (22680, 41250))
+        self.assertEqual(metadata["vo_plates"], [
+            {"index": 1, "estimated_time": 22680, "filament_total": 41250, "filament_weight_total": 122.5,
+             "used_extruders": [0], "filament_weights": [122.5]},
+            {"index": 2, "estimated_time": 14040, "filament_total": 27500, "filament_weight_total": 80,
+             "used_extruders": [2], "filament_weights": [0, 0, 80]},
+            # One that wasn't sliced says nothing, and the file keeps its metadata.
+            {"index": 4, "estimated_time": None, "filament_total": 0, "filament_weight_total": None,
+             "used_extruders": [], "filament_weights": None},
+        ])
+        self.assertNotIn("vo_plates", self.archive([(2, [1])]))
+
     def test_an_earlier_releases_patch_is_brought_up_to_date_and_an_edited_file_left_alone(self):
         qidi = _patched_moonraker_metadata_text(STOCK_METADATA)
         earlier, patched = earlier_release(STOCK_METADATA), patch_used_extruders(qidi)
@@ -167,6 +191,11 @@ class BoxToolMetadataTests(unittest.TestCase):
         for newline in ("\n", "\r\n"):
             self.assertEqual(patch_used_extruders(earlier.replace("\n", newline)), patched.replace("\n", newline))
             self.assertEqual(patch_used_extruders(patched.replace("\n", newline)), patched.replace("\n", newline))
+            # As the print queue first wrote it.
+            queue = patched.replace("\n".join(moonraker_used_extruders.SLICE_INFO_PATCHED),
+                                    "\n".join(moonraker_used_extruders.SLICE_INFO_WEIGHTS))
+            self.assertNotEqual(queue, patched)
+            self.assertEqual(patch_used_extruders(queue.replace("\n", newline)), patched.replace("\n", newline))
         for what, text in (
             ("QIDI's without the plate selection", STOCK_METADATA),
             ("another list of fields", qidi.replace("    'used_extruders']\n", "    'used_extruders', 'mine']\n")),

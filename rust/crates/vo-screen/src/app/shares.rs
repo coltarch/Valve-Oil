@@ -214,7 +214,7 @@ impl App {
         }
         self.shares.mine = None;
         match &copy.state {
-            CopyState::Done if self.view.setup.is_none() => self.open_setup(&copy.file, Tab::Files),
+            CopyState::Done if self.view.setup.is_none() => self.open_setup(&copy.file, None, Tab::Files),
             CopyState::Failed(why) if why.code == "printing" => {
                 let stopped = "The copy stopped because the printer started something else.";
                 self.toast(Toast::error(text(self.state.language(), stopped), Instant::now()));

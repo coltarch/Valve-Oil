@@ -438,9 +438,9 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
                     return Vec::new();
                 };
                 own.choosing = false;
-                return vec![Effect::GiveSpool(slot, Some(sp.clone()))];
+                return vec![Effect::GiveSpool(slot, Some(Box::new(sp.clone())))];
             }
-            let meta = s.meta.get(s.printer.text("print_stats", "filename"));
+            let meta = s.job_meta();
             let chosen = spool.and_then(|id| known(s, id));
             let questions = sm::questions(chosen, loaded(s, p), &s.printer, meta, s.spool_warn);
             if questions.is_empty() {
@@ -1059,7 +1059,10 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
         widgets::rounded(ui, r, 12.0, t.inset);
     }
     let own = p.own.is_some();
-    if p.slot.is_none() {
+    let there = sp.only_there();
+    if there {
+        // Nothing of it can be opened here.
+    } else if p.slot.is_none() {
         ui.hit(r, SpoolAct::Open(sp.id).into());
     } else if !(own && here) {
         // The library's spool the slot already has is only marked.
@@ -1079,7 +1082,13 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
         );
         right = b.x - 12.0;
     }
-    let (left, of) = if own { (count(sp, language), None) } else { amounts(sp, language) };
+    let (left, of) = if there {
+        (String::new(), None)
+    } else if own {
+        (count(sp, language), None)
+    } else {
+        amounts(sp, language)
+    };
     let top = r.center_y() - (lh(17.0) * 0.95 + lh(14.0)) / 2.0;
     let lw = widgets::text_right(ui, right, top, lh(17.0), &left, TextStyle::new(17.0, BOLD), grams_ink(ui, sp, t.ink));
     let mut amount_w = right - lw;
@@ -1102,17 +1111,22 @@ fn row(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, r: Rect, sp: &Spool, here:
     let tx = r.x + 12.0 + 42.0 + 12.0;
     let tw = right - amount_w - 12.0 - tx;
     let name_style = TextStyle::new(17.0, BOLD);
-    let label = slot.map(slot_label);
+    let label = slot.map(|slot| slot_label(slot).to_string()).or_else(|| s.loaded_on(sp));
     let pill_w = label.as_ref().map_or(0.0, |l| super::parts::pill_width(ui, l, 12.0) + 8.0);
     let nw = widgets::text_fit(ui, tx, top, lh(17.0), &sp.name, name_style, t.ink, tw - pill_w);
     if let Some(l) = &label {
         let (fill, ink) = if here { (t.accent_tint, t.accent_ink) } else { (Color::TRANSPARENT, t.ink) };
         super::parts::pill(ui, tx + nw + 8.0, top + (lh(17.0) - lh(13.5) - 8.0) / 2.0, l, 12.0, fill, ink);
     }
-    let mut details = vec![s.spool_number(sp)];
+    let mut details = Vec::new();
+    if !there {
+        details.push(s.spool_number(sp));
+    }
     details.extend(sp.material.clone());
     details.extend(sp.location.clone());
-    details.push(last_used(ui, s, sp));
+    if !there {
+        details.push(last_used(ui, s, sp));
+    }
     details.extend(sp.comment.clone());
     let st = TextStyle::new(14.0, REGULAR);
     widgets::text_fit(ui, tx, top + lh(17.0), lh(14.0), &details.join(" · "), st, t.ink_2, tw);

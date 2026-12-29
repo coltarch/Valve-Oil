@@ -8,7 +8,7 @@ import { attempt } from '../toast'
 import { PrintDialog } from '../PrintDialog'
 import { BackupPicker, type BackupNeed } from './BackupPicker'
 import { TakeFailed } from './OtherPrints'
-import { Copies, QueueSlots, QueueThumb, QueueWarning, timeAndGrams } from './parts'
+import { Copies, PlateOf, QueueSlots, QueueThumb, QueueWarning, timeAndGrams } from './parts'
 import { useBusy, useTicking } from '../../lib/browser'
 import { displayName, fmtEta } from '../../lib/format'
 import { session } from '../../lib/page'
@@ -16,7 +16,8 @@ import { href } from '../../lib/router'
 import { qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { useBox } from '../../state/box'
 import { useFileMeta, type HistoryJob } from '../../state/files'
-import { canStart, nextPrints, queueCommands, type PrintQueue, type QueuedPrint } from '../../state/print-queue'
+import { metaOfPlate } from '../../state/plates'
+import { canStart, nextPrints, printName, queueCommands, type PrintQueue, type QueuedPrint } from '../../state/print-queue'
 import { missingText, shortText, useQueueNeeds } from '../../state/print-queue-needs'
 import { useKlippyReady, usePrinter } from '../../state/printer'
 import { cancelTake, useTake } from '../../state/peers'
@@ -64,7 +65,7 @@ function QueueLink({ queue }: { queue: PrintQueue }) {
 }
 
 function NextInfo({ queue, entry }: { queue: PrintQueue; entry: QueuedPrint }) {
-  const meta = useFileMeta(entry.file)
+  const meta = metaOfPlate(useFileMeta(entry.file), entry.plate)
   // When it would be done moves on with the clock.
   useTicking(true, 30_000)
   const line = [...timeAndGrams(meta), ...(meta?.estimated_time ? [t('queue.done_at', { time: fmtEta(meta.estimated_time) })] : [])]
@@ -78,6 +79,7 @@ function NextInfo({ queue, entry }: { queue: PrintQueue; entry: QueuedPrint }) {
         </div>
         <div className="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere" title={entry.file}>
           {displayName(entry.file)}
+          <PlateOf n={entry.plate} />
           <Copies n={entry.copies} />
         </div>
         {line.length > 0 && <div className="num text-[12.5px] text-ink-3">{line.join(' · ')}</div>}
@@ -133,7 +135,7 @@ function BackupButton({ slot, change, onClick }: { slot: number; change: boolean
 function Spools({ queue, entry, running }: { queue: PrintQueue; entry: QueuedPrint; running?: boolean }) {
   const needs = useQueueNeeds(queue).entries[entry.id]
   const [open, setOpen] = useState<BackupNeed | null>(null)
-  const pick = (slot: number, need: number) => () => setOpen({ slot, need, name: displayName(entry.file) })
+  const pick = (slot: number, need: number) => () => setOpen({ slot, need, name: printName(entry) })
   const short = canStart(entry) ? (needs?.short ?? []) : []
   // A warning that counts the backup says more than that it takes over.
   const takeovers = running || !canStart(entry) ? [] : (needs?.takeovers ?? []).filter((x) => !short.some((s) => s.slot === x.slot))
@@ -160,7 +162,7 @@ function Spools({ queue, entry, running }: { queue: PrintQueue; entry: QueuedPri
 function useChooseSlots() {
   const [choosing, setChoosing] = useState<QueuedPrint | null>(null)
   const close = () => setChoosing(null)
-  const dialog = choosing && (choosing.id === 'last' ? <PrintDialog filename={choosing.file} onClose={close} /> : <PrintDialog filename={choosing.file} entry={choosing} onClose={close} />)
+  const dialog = choosing && (choosing.id === 'last' ? <PrintDialog filename={choosing.file} plate={choosing.plate} onClose={close} /> : <PrintDialog filename={choosing.file} entry={choosing} onClose={close} />)
   return [dialog, setChoosing] as const
 }
 
@@ -238,13 +240,13 @@ export function PlateQuestion({ queue, ended, onNotNow, children }: { queue: Pri
         ) : (
           instead && (
             <button className="btn btn-primary btn-lg whitespace-normal!" disabled={disabled} onClick={() => start(instead.id)}>
-              <SkipForward size={14} className="flex-none" /> <span className="min-w-0 wrap-anywhere">{t('queue.plate.start_named', { name: displayName(instead.file) })}</span>
+              <SkipForward size={14} className="flex-none" /> <span className="min-w-0 wrap-anywhere">{t('queue.plate.start_named', { name: printName(instead) })}</span>
             </button>
           )
         )}
-        {last && !again && <CantStart entry={last} name={displayName(last.file)} onChoose={() => choose(last)} />}
+        {last && !again && <CantStart entry={last} name={printName(last)} onChoose={() => choose(last)} />}
         <div className={`grid gap-2 ${again ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-1'}`}>
-          {again && <AgainButton name={displayName(again.file)} disabled={disabled} onClick={() => start(again.id)} />}
+          {again && <AgainButton name={printName(again)} disabled={disabled} onClick={() => start(again.id)} />}
           <button className="btn" onClick={onNotNow}>
             {t('queue.plate.not_now')}
           </button>
@@ -274,7 +276,7 @@ export function NextPrint({ queue }: { queue: PrintQueue }) {
           <span className="min-w-0">
             {t('queue.plate.clear_start')}
             {/* Another than the one shown above. */}
-            {starts !== first && <span className="block text-[12.5px] font-medium wrap-anywhere">{displayName(starts.file)}</span>}
+            {starts !== first && <span className="block text-[12.5px] font-medium wrap-anywhere">{printName(starts)}</span>}
           </span>
         </button>
       )}
@@ -286,7 +288,7 @@ export function NextPrint({ queue }: { queue: PrintQueue }) {
 /** The next print under a running one. */
 export function NextRow({ queue }: { queue: PrintQueue }) {
   const entry = queue.entries[0]
-  const meta = useFileMeta(entry?.file)
+  const meta = metaOfPlate(useFileMeta(entry?.file), entry?.plate)
   const [dialog, choose] = useChooseSlots()
   if (!entry) return null
   return (
@@ -299,7 +301,7 @@ export function NextRow({ queue }: { queue: PrintQueue }) {
         <QueueThumb file={entry.file} meta={meta} size={40} />
         <div className="min-w-0 flex-1 basis-32">
           <div className="truncate font-semibold" title={entry.file}>
-            {displayName(entry.file)}
+            {printName(entry)}
             <Copies n={entry.copies} />
           </div>
           <div className="num text-[12.5px] text-ink-3">{timeAndGrams(meta).join(' · ')}</div>
@@ -314,8 +316,8 @@ export function NextRow({ queue }: { queue: PrintQueue }) {
 }
 
 /** The confirmed print while the last one's timelapse is saved. It starts by itself once that is done. */
-export function VideoWait({ queue, file }: { queue: PrintQueue; file: string }) {
-  const meta = useFileMeta(file)
+export function VideoWait({ queue, file, plate }: { queue: PrintQueue; file: string; plate?: number | null }) {
+  const meta = metaOfPlate(useFileMeta(file), plate)
   const ready = useKlippyReady()
   const [busy, whileBusy] = useBusy()
   // Klipper starts it in a few seconds then, so there's nothing left to skip.
@@ -335,7 +337,7 @@ export function VideoWait({ queue, file }: { queue: PrintQueue; file: string }) 
         <div className="grid min-w-0 flex-1 gap-1">
           <span className="lbl">{t('queue.next_print')}</span>
           <div className="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere" title={file}>
-            {displayName(file)}
+            {printName({ file, plate })}
           </div>
           <div className="text-[12.5px] text-ink-3">{t('queue.video.waits')}</div>
         </div>

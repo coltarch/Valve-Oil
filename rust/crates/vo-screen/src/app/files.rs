@@ -10,7 +10,7 @@
 use super::{App, Event, Req};
 use crate::data::commands::{self, Call};
 use crate::data::files::{self, match_slots, parse_listing, PastPrint, Sort, HISTORY_JOBS, HISTORY_PAGE};
-use crate::data::job::FileMeta;
+use crate::data::job::{split_key, FileMeta};
 use crate::data::print_queue;
 use crate::data::qbox;
 use crate::data::queue_text;
@@ -60,6 +60,8 @@ pub enum StartStep {
     Slots(String),
     Choice(String),
     Print,
+    /// One plate alone, in one request to the queue.
+    Plate(u64, print_queue::Choices),
     Schedule(String),
 }
 
@@ -188,10 +190,10 @@ impl App {
     }
 
     /// Opens the print setup for `name`, coming back to `from`.
-    pub(super) fn open_setup(&mut self, name: &str, from: Tab) {
+    pub(super) fn open_setup(&mut self, name: &str, plate: Option<u64>, from: Tab) {
         self.view.dialog = None;
         self.view.tab = Tab::Files;
-        self.view.setup = Some(Setup { from, ..Setup::new(name) });
+        self.view.setup = Some(Setup { from, plate, ..Setup::new(name) });
         self.request(
             "server.files.metadata",
             json!({ "filename": name }),
@@ -257,7 +259,7 @@ impl App {
             }
             FilesAction::File(path) => match on_share(&path) {
                 Some(path) => self.share_copy(path),
-                None => self.open_setup(&path, Tab::Files),
+                None => self.open_setup(&path, None, Tab::Files),
             },
             FilesAction::CancelCopy => self.share_cancel(),
             FilesAction::Back => {
@@ -344,7 +346,7 @@ impl App {
         }
         if info.queues {
             let file = setup.filename.clone();
-            let call = print_queue::add(&file, print_setup::queue_choices(&info, setup));
+            let call = print_queue::add(&file, setup.plate, print_setup::queue_choices(&info, setup));
             if let Some(setup) = self.view.setup.as_mut() {
                 setup.starting = true;
                 setup.error = None;
@@ -352,7 +354,10 @@ impl App {
             self.request(call.method, call.params, Req::Files(FilesReq::Queue(file)));
             return;
         }
-        if let Some((script, at)) = print_setup::schedule_script(&self.state, setup) {
+        if let Some(plate) = setup.plate.filter(|_| setup.later.is_none()) {
+            self.files.start = vec![StartStep::Plate(plate, print_setup::queue_choices(&info, setup))];
+            self.files.scheduled_at = None;
+        } else if let Some((script, at)) = print_setup::schedule_script(&self.state, setup) {
             self.files.start = vec![StartStep::Schedule(script)];
             self.files.scheduled_at = Some(at);
         } else {
@@ -404,6 +409,7 @@ impl App {
                 Call::gcode(script.clone())
             }
             StartStep::Print => commands::print_start(&filename),
+            StartStep::Plate(plate, choices) => print_queue::start_plate(&filename, *plate, choices.clone()),
             StartStep::Schedule(script) => Call::gcode(script.clone()),
         };
         self.request(call.method, call.params, Req::Files(FilesReq::Start(step)));
@@ -468,11 +474,12 @@ impl App {
                 }
                 let meta = FileMeta::parse(&path, &v);
                 let named = !meta.tools.is_empty();
-                let tools = files::file_tools(&meta);
+                let tools = files::file_tools(meta.whole());
                 // The short spool warning needs each filament's own weight, which older metadata leaves out.
                 let unweighed =
                     screen::queue_offered(&self.state) && tools.0.len() > 1 && meta.filament_weights.is_empty();
-                let same = self.state.files.meta(&path).is_some_and(|before| files::file_tools(before) == tools);
+                let same =
+                    self.state.files.meta(&path).is_some_and(|before| files::file_tools(before.whole()) == tools);
                 if let Some(queued) = self.state.meta.get_mut(&path) {
                     *queued = meta.clone();
                 }
@@ -621,7 +628,7 @@ impl App {
             self.state.files.meta.remove(path);
             let inside = format!("{path}/");
             self.state.files.times.retain(|p, _| p != path && !p.starts_with(&inside));
-            self.state.files.thumbs.retain(|(p, _), _| p != path);
+            self.state.files.thumbs.retain(|(key, _), _| split_key(key).0 != path);
             // Only a change in the folder shown, or to the folder itself, reads it again.
             if parent(path) == shown || path == shown || shown.starts_with(&format!("{path}/")) {
                 self.files.relist = true;
@@ -722,11 +729,11 @@ impl App {
             return self.want_pictures(keep, want);
         }
         self.hold_queue_choice();
-        let queued = queue::shown(&self.state, &self.view).map(|q| q.entry.file);
+        let queued = queue::shown(&self.state, &self.view).map(|q| q.entry.key());
         if let Some(setup) = self.view.setup.clone() {
-            keep.push((setup.filename.clone(), print_setup::THUMB));
-            want.push((setup.filename.clone(), print_setup::THUMB));
-            let meta = self.state.files.meta(&setup.filename).cloned();
+            keep.push((setup.key(), print_setup::THUMB));
+            want.push((setup.key(), print_setup::THUMB));
+            let meta = setup.meta(&self.state).cloned();
             if let (false, Some(meta)) = (setup.matched, meta) {
                 if !self.loading.contains("filament-list") {
                     let b = qbox::derive(&self.state.printer);
@@ -805,19 +812,22 @@ impl App {
     }
 
     /// Asks the metadata of the queued files on the screen that the app doesn't keep, such as the scheduled print's.
-    fn ask_queued(&mut self, files: Vec<String>, size: u32) {
-        let unknown = files.into_iter().filter(|f| !self.state.meta.contains_key(f));
-        self.files.visible = unknown.map(|f| (f, size)).collect();
+    fn ask_queued(&mut self, prints: Vec<String>, size: u32) {
+        let mut files: Vec<String> = prints.iter().map(|key| split_key(key).0.to_string()).collect();
+        files.dedup();
+        files.retain(|f| !self.state.meta.contains_key(f));
+        self.files.visible = files.into_iter().map(|f| (f, size)).collect();
         self.files_ask();
         self.prune_meta();
     }
 
     /// Keeps the pictures in `keep`, and decodes those in `want` that aren't yet, one at a time.
     fn want_pictures(&mut self, keep: Vec<(String, u32)>, want: Vec<(String, u32)>) {
-        let picture = |(path, size): (String, u32)| {
-            let meta = self.state.files.meta(&path).or_else(|| self.state.meta.get(&path))?;
+        let picture = |(key, size): (String, u32)| {
+            let (path, plate) = split_key(&key);
+            let meta = self.state.files.meta(path).or_else(|| self.state.meta.get(path))?.plate(plate);
             let picture = meta.thumbnail_path(meta.thumbnail_for(size)?);
-            Some((path, size, picture))
+            Some((key, size, picture))
         };
         let want = want.into_iter().filter_map(picture).collect();
         self.decode_pictures(&keep, want);
@@ -968,6 +978,61 @@ mod tests {
         app.state = state;
         app.view = view;
         app
+    }
+
+    /// A file with a plate of T0 and one of T1, in the print options, for one plate or both.
+    fn plates_app(plate: Option<u64>) -> App {
+        let mut app = app();
+        let meta = json!({"estimated_time": 3600, "filament_type": "PLA;PLA", "used_extruders": [0],
+            "thumbnails": [{"width": 300, "height": 300, "relative_path": ".thumbs/toy.gcode/plate_1.png"}],
+            "vo_plates": [{"index": 1, "estimated_time": 3600, "used_extruders": [0]},
+                          {"index": 2, "estimated_time": 7200, "used_extruders": [1]}]});
+        app.state.files.meta.insert("toy.gcode.3mf".into(), Some(FileMeta::parse("toy.gcode.3mf", &meta)));
+        app.view.setup =
+            Some(Setup { plate, matched: true, mapping: [(0, 1), (1, 2)].into(), ..Setup::new("toy.gcode.3mf") });
+        app.state.printer.merge(&json!({"vo_print_queue": {"entries": []}}));
+        app
+    }
+
+    #[test]
+    fn a_file_with_several_plates_starts_as_all_of_them_and_the_last_one_alone() {
+        let mut app = plates_app(None);
+        let setup = app.view.setup.clone().unwrap();
+        assert_eq!(print_setup::title(&app.state, &setup), "toy · 2 plates");
+        let info = print_setup::info(&app.state, &setup);
+        assert_eq!(info.meta.unwrap().estimated_time, Some(10800.0));
+        assert_eq!(info.tools.unwrap().0.iter().map(|t| t.tool).collect::<Vec<_>>(), [0, 1]);
+        app.act(Action::Files(FilesAction::Start));
+        assert!(matches!(waiting(&app), Some((_, StartStep::Slots(_)))), "Klipper queues the others as it starts");
+
+        let mut app = plates_app(Some(2));
+        let setup = app.view.setup.clone().unwrap();
+        assert_eq!(print_setup::title(&app.state, &setup), "toy · Plate 2");
+        app.act(Action::Files(FilesAction::Start));
+        let (id, step) = waiting(&app).unwrap();
+        let StartStep::Plate(2, choices) = &step else { panic!("{step:?}") };
+        assert_eq!(choices.slots, [(1, Some(2))].into());
+        app.moonraker(Incoming::Reply { id, result: Ok(json!({"waiting": false})) });
+        assert!(waiting(&app).is_none() && app.view.setup.is_none());
+    }
+
+    #[test]
+    fn each_queued_plate_has_its_own_picture() {
+        let mut app = plates_app(None);
+        app.view.setup = None;
+        app.roots.insert("gcodes".into(), "/nonexistent".into());
+        let entry = |id: &str, plate: u64| json!({"id": id, "file": "toy.gcode.3mf", "plateindex": plate, "copies": 1});
+        app.state.printer.merge(&json!({"vo_print_queue": {"entries": [entry("a", 1), entry("b", 2)]}}));
+        app.view.files.tab = FilesTab::Queue;
+        let prints = queue::visible_files(&app.state, &app.view.queue);
+        app.files.decoding = true;
+        app.want_pictures(Vec::new(), prints.into_iter().map(|print| (print, 64)).collect());
+        let files: Vec<_> = app.files.thumbs.iter().map(|(.., file)| file.file_name().unwrap().to_owned()).collect();
+        assert_eq!(files, ["plate_1.png", "plate_2.png"]);
+        let queue = print_queue::queue(&app.state.printer).unwrap();
+        let time = |e: &print_queue::Queued| app.state.queue_meta(&e.key()).unwrap().estimated_time;
+        assert_eq!(queue.entries.iter().map(time).collect::<Vec<_>>(), [Some(3600.0), Some(7200.0)]);
+        assert_eq!(queue.entries[1].name(app.state.language()), "toy · Plate 2");
     }
 
     /// The Start step waiting for its answer, and its request id.

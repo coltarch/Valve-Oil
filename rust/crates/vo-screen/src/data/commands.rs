@@ -142,10 +142,13 @@ pub fn spools_status() -> Call {
     Call::new("server.spoolman.status", Value::Null)
 }
 
-/// One page of the library's spools, from `before`, matching the search and material.
-pub fn spools_page(before: Option<&str>, search: &str, material: Option<&str>) -> Call {
+/// One page of the library's spools, from `before`, matching the search and material, and with `there` what's in paired
+/// printers' slots too.
+pub fn spools_page(before: Option<&str>, search: &str, material: Option<&str>, there: bool) -> Call {
     let mut query = format!("limit={}", super::spool_library::PAGE);
-    for (key, value) in [("before", before), ("search", Some(search)), ("material", material)] {
+    for (key, value) in
+        [("before", before), ("search", Some(search)), ("material", material), ("there", there.then_some("1"))]
+    {
         if let Some(value) = value.filter(|v| !v.is_empty()) {
             query.push_str(&format!("&{key}="));
             for b in value.bytes() {
@@ -161,9 +164,13 @@ pub fn spools_page(before: Option<&str>, search: &str, material: Option<&str>) -
     Call::new("server.spoolman.proxy", params)
 }
 
-/// The materials of the library's spools.
-pub fn spool_materials() -> Call {
-    Call::new("server.spoolman.proxy", super::spoolman::proxy("GET", "/v1/material", None))
+/// The materials of the library's spools, and with `there` of what's in paired printers' slots.
+pub fn spool_materials(there: bool) -> Call {
+    let mut params = super::spoolman::proxy("GET", "/v1/material", None);
+    if there {
+        params["query"] = "there=1".into();
+    }
+    Call::new("server.spoolman.proxy", params)
 }
 
 /// Fluidd's sort order for the spool list, which VO UI's Spool selection saves too (`useDbItem`).
@@ -630,14 +637,14 @@ mod tests {
     #[test]
     fn library_calls_match_the_service() {
         assert_eq!(new_spool(16), Call::gcode("VO_SPOOL_LIBRARY SLOT=16 NEW=1".into()));
-        let first = spools_page(None, "", None);
+        let first = spools_page(None, "", None, false);
         assert_eq!((first.method, &first.params["path"]), ("server.spoolman.proxy", &json!("/v1/spool")));
         assert_eq!(first.params["query"], "limit=50");
         assert_eq!(first.params["use_v2_response"], true);
-        let next = spools_page(Some("17:9"), "катушка & 1", Some("PLA+"));
+        let next = spools_page(Some("17:9"), "катушка & 1", Some("PLA+"), true);
         assert_eq!(
             next.params["query"],
-            "limit=50&before=17%3A9&search=%D0%BA%D0%B0%D1%82%D1%83%D1%88%D0%BA%D0%B0%20%26%201&material=PLA%2B"
+            "limit=50&before=17%3A9&search=%D0%BA%D0%B0%D1%82%D1%83%D1%88%D0%BA%D0%B0%20%26%201&material=PLA%2B&there=1"
         );
         let start = starting_weight(17, 750).params;
         assert_eq!((&start["request_method"], &start["path"]), (&json!("PATCH"), &json!("/v1/spool/17")));

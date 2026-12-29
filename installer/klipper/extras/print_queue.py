@@ -50,6 +50,15 @@
 # rest first, or id=last for the print that started last, which takes nothing
 # from the queue.
 #
+# Each entry prints one plate. A 3MF with several plates, as a slicer sends for
+# all of them, is one print a plate: adding it adds them all, and when a print
+# of one starts, from a slicer, Moonraker, or a start with its file, the other
+# plates go first in the queue with the slots of their own filaments. An entry
+# names its plate in `plateindex`, None for a file with one. A start or add
+# with plateindex takes that plate alone, and so do id=last and action=more.
+# The plates of a file that was sent again take the place of those it left in
+# the queue, and one that is queued already isn't queued twice.
+#
 # A paired printer of the same model can take a copy (vo-services peers). It
 # has the copy set aside here first, under a take ID it made up, and copies the
 # file. It starts nothing before a commit was answered with ok, so until then
@@ -112,6 +121,7 @@ EXTERNAL_SLOT = 16
 MAX_ENTRIES = 50
 MAX_COPIES = 100
 MAX_TOOLS = 16
+MAX_PLATE = 9999
 # The takes that were ended without a start, of which a start may still come.
 MAX_ENDED = 32
 # Between looks at the queued files, seconds.
@@ -169,7 +179,9 @@ def _saved_entry(value):
                  "size": value["size"], "mtime": value["mtime"],
                  "copies": value["copies"], "tools": tools,
                  "mesh_profile": value["mesh_profile"],
-                 "polar_cooler": value["polar_cooler"]}
+                 "polar_cooler": value["polar_cooler"],
+                 # One saved by an earlier release has none.
+                 "plateindex": value.get("plateindex")}
     except (KeyError, TypeError, AttributeError):
         return None
     if not isinstance(entry["id"], str) or not entry["id"] \
@@ -178,6 +190,8 @@ def _saved_entry(value):
             or not (entry["mesh_profile"] is None
                     or isinstance(entry["mesh_profile"], str)) \
             or entry["polar_cooler"] not in (None, 0, 1) \
+            or not (entry["plateindex"] is None
+                    or _is_int(entry["plateindex"], 1, MAX_PLATE)) \
             or not all(_is_int(tool, 0, MAX_TOOLS - 1)
                        and (held["slot"] is None
                             or _is_int(held["slot"], 0, EXTERNAL_SLOT))
@@ -223,13 +237,18 @@ class PrintQueue:
         # what it started with, for the tools its file turns out to use.
         self.last = None
         self.started = None
+        # The file this module asked Klipper to print, until it does: what else
+        # it has is queued already. And the entries of the other plates of the
+        # print that runs.
+        self.asked = None
+        self.siblings = ()
         # vo-actor: a print that starts; only saves what it started with, once
         # its file's tools are read, and stops when the print ends.
         self.timer = self.reactor.register_timer(self._record)
         # The timelapse being saved: percent, and when that was last heard.
         self.saving = None
-        # The confirmed print that waits for it: its id, its entry when it
-        # isn't in the queue, and when a video that was given up is no longer
+        # The confirmed print that waits for it: its id, its entries, one for
+        # each plate, when it isn't in the queue, and when a video that was given up is no longer
         # waited for.
         self.waiting = None
         self.error = ""
@@ -453,7 +472,8 @@ class PrintQueue:
                     saving=(self.saving[0] if self._saving(eventtime)
                             else None),
             waiting=None if waiting is None else {
-                "id": waiting["id"], "file": waiting["file"]})
+                "id": waiting["id"], "file": waiting["file"],
+                "plateindex": waiting["plateindex"]})
 
     def _note_runout(self, before, loaded):
         """Mark the queued prints that lost a filament because the spool that
@@ -488,7 +508,8 @@ class PrintQueue:
                 "filaments": self._filaments(entry),
                 "problem": self._problem(entry, self.files.get(entry["file"])),
                 "mesh_profile": entry["mesh_profile"],
-                "polar_cooler": entry["polar_cooler"]}
+                "polar_cooler": entry["polar_cooler"],
+                "plateindex": entry["plateindex"]}
 
     def _filaments(self, entry):
         return {str(tool): dict(zip(
@@ -500,6 +521,7 @@ class PrintQueue:
         return {"take": away["take"], "id": entry["id"], "file": entry["file"],
                 "printer": away["printer"], "name": away["name"],
                 "place": self._place(entry),
+                "plateindex": entry["plateindex"],
                 "filaments": self._filaments(entry)}
 
     def _place(self, entry):
@@ -531,9 +553,11 @@ class PrintQueue:
 
     def _note_start(self):
         self.started = None
+        self.siblings = ()
         now = self.reactor.monotonic()
-        filename = (self.printer.lookup_object("print_stats").get_status(
-            now).get("filename") or "").lstrip("/")
+        print_stats = self.printer.lookup_object("print_stats").get_status(now)
+        filename = (print_stats.get("filename") or "").lstrip("/")
+        own, self.asked = self.asked == filename, None
         stamp = self._stamp(filename) if filename else None
         if stamp is None:
             # QIDI's power-loss resume prints its copy outside the G-code
@@ -558,10 +582,73 @@ class PrintQueue:
             "id": LAST, "file": filename, "size": stamp[0],
             "mtime": stamp[1], "copies": 1, "tools": tools,
             "mesh_profile": choice.get("mesh_profile"),
-            "polar_cooler": choice.get("polar_cooler")}
+            "polar_cooler": choice.get("polar_cooler"), "plateindex": None}
+        plates = _starter.plates(self.starter.source(filename))
+        index = str(print_stats.get("plateindex"))
+        if index in [str(other) for other, _ in plates]:
+            self.started["plateindex"] = int(index)
+            if not own:
+                self._queue_others(plates)
         self._set_last(None if tools else self.started)
         if tools:
             self.reactor.update_timer(self.timer, now + RECORD_WAIT)
+
+    # ------------------------------------------- a file's other plates
+    def _on_plate(self, entry, index, tools):
+        """`entry` for one plate, with the slots of the tools it uses."""
+        slots = entry["tools"]
+        if slots and tools:
+            slots = {tool: slots.get(tool) or self._tool(None)
+                     for tool in tools}
+        return dict(entry, plateindex=index, tools=slots)
+
+    def _split(self, entry):
+        """An entry for each plate of the entry's file, the first in its
+        place, or the entry alone when it names its plate or has just one."""
+        if entry["plateindex"] is not None:
+            return [entry]
+        plates = _starter.plates(self.starter.source(entry["file"]))
+        return [dict(self._on_plate(entry, index, tools),
+                     id="%s-%d" % (entry["id"], index) if place
+                     else entry["id"])
+                for place, (index, tools) in enumerate(plates)] or [entry]
+
+    def _with_plates(self, plates):
+        """The queue with these prints of one file's plates first. Past
+        MAX_ENTRIES too, since nobody may be there to make room."""
+        entries, new = [], []
+        for entry in self.entries:
+            if entry["file"] != plates[0]["file"] \
+                    or entry["plateindex"] is None \
+                    or (entry["size"], entry["mtime"]) \
+                    == (plates[0]["size"], plates[0]["mtime"]):
+                entries.append(entry)
+        for plate in plates:
+            at = next((at for at, entry in enumerate(entries)
+                       if entry["file"] == plate["file"]
+                       and entry["plateindex"] == plate["plateindex"]), None)
+            if at is None:
+                new.append(plate)
+            else:
+                entries[at] = dict(entries[at], copies=max(
+                    entries[at]["copies"], plate["copies"]))
+        return new + entries
+
+    def _queue_others(self, plates):
+        """Queue the other plates of the print that started."""
+        try:
+            entry_id = os.urandom(4).hex()
+            others = [dict(self._on_plate(self.started, index, tools),
+                           id="%s-%d" % (entry_id, index))
+                      for index, tools in plates
+                      if index != self.started["plateindex"]]
+            self._replace(self._with_plates(others))
+            self.siblings = tuple(entry["id"] for entry in others)
+            logging.info("vo_print_queue: queued the other plates of %s",
+                         self.started["file"])
+        except Exception:
+            # The print goes on.
+            logging.exception("vo_print_queue: queueing the other plates")
 
     def _set_last(self, entry):
         if entry != self.last:
@@ -600,6 +687,13 @@ class PrintQueue:
             return
         held = self._tool(slot)
         self.started["tools"][tool] = held
+        if any(entry["id"] in self.siblings and tool in entry["tools"]
+               for entry in self.entries):
+            # The file's other plates wait for the same filament.
+            self._replace([
+                dict(entry, tools={**entry["tools"], tool: held})
+                if entry["id"] in self.siblings and tool in entry["tools"]
+                else entry for entry in self.entries])
         if self.last is not None and tool in self.last["tools"]:
             tools = dict(self.last["tools"])
             tools[tool] = held
@@ -621,16 +715,19 @@ class PrintQueue:
                 "mtime": mtime, "copies": 1,
                 "tools": {tool: self._tool(slot)
                           for tool, slot in slots.items()},
-                "mesh_profile": mesh, "polar_cooler": polar}
+                "mesh_profile": mesh, "polar_cooler": polar,
+                "plateindex": None}
 
     def put_first(self, value):
-        """Put a saved entry first, past MAX_ENTRIES too, since nobody may be
-        there to make room."""
+        """Put a saved entry first, for each plate of its file, past
+        MAX_ENTRIES too, since nobody may be there to make room."""
         entry = _saved_entry(value)
         if entry is None:
             raise ValueError("not a queued print: %r" % (value,))
-        self._replace([entry] + [other for other in self.entries
-                                 if other["id"] != entry["id"]])
+        new = self._split(entry)
+        ids = [plate["id"] for plate in new]
+        self._replace(new + [other for other in self.entries
+                             if other["id"] not in ids])
 
     # ----------------------------------------------------------- changes
     def _choices(self, web_request, entry):
@@ -677,10 +774,13 @@ class PrintQueue:
         filename = os.path.normpath(filename.lstrip("/"))
         if filename.split("/")[0] in ("", ".", ".."):
             raise web_request.error("file is a G-code file's path.")
+        plate = web_request.get("plateindex", None)
+        if not (plate is None or _is_int(plate, 1, MAX_PLATE)):
+            raise web_request.error("plateindex is a plate's number.")
         return self._choices(web_request, {
             "id": os.urandom(4).hex(), "file": filename, "size": None,
             "mtime": None, "copies": 1, "tools": {}, "mesh_profile": None,
-            "polar_cooler": None})
+            "polar_cooler": None, "plateindex": plate})
 
     def _handle_change(self, web_request):
         action = web_request.get("action")
@@ -689,16 +789,24 @@ class PrintQueue:
             return
         entries = list(self.entries)
         if action == "add":
-            if len(entries) >= MAX_ENTRIES:
+            new = self._split(self._new(web_request))
+            if len(entries) + len(new) > MAX_ENTRIES:
                 raise web_request.error(
                     "The queue holds %d prints." % (MAX_ENTRIES,))
-            entry = self._new(web_request)
-            entries.append(entry)
+            entry = new[0]
+            entries.extend(new)
         elif action in ("edit", "move", "remove"):
             index = self._index(web_request.get("id"))
             entry = entries.pop(index)
             if action == "edit":
+                stamp = entry["size"], entry["mtime"]
                 entry = self._choices(web_request, entry)
+                if stamp != (entry["size"], entry["mtime"]):
+                    # The file sent since may not have its plate.
+                    plates = [plate for plate, _ in _starter.plates(
+                        self.starter.source(entry["file"]))]
+                    if entry["plateindex"] not in plates:
+                        entry["plateindex"] = plates[0] if plates else None
                 entries.insert(index, entry)
             elif action == "move":
                 to = web_request.get("to")
@@ -726,7 +834,7 @@ class PrintQueue:
         same = first is not None and all(
             first[key] == self.last[key] for key in (
                 "file", "size", "mtime", "tools", "mesh_profile",
-                "polar_cooler"))
+                "polar_cooler", "plateindex"))
         most = MAX_COPIES - (first["copies"] if same else 0)
         if not _is_int(copies, 1, most):
             raise web_request.error("The queue holds up to %d copies of a"
@@ -773,7 +881,7 @@ class PrintQueue:
                          found["file"], take)
         web_request.send({"ok": True} if action != "set_aside" else {
             "ok": True, "file": found["file"], "size": found["size"],
-            "mtime": found["mtime"]})
+            "mtime": found["mtime"], "plateindex": found["plateindex"]})
 
     def _set_aside(self, web_request, take):
         printer, name = web_request.get("printer"), web_request.get("name")
@@ -916,7 +1024,11 @@ class PrintQueue:
 
     def _answer_start(self, web_request, take):
         entry_id = web_request.get("id", None)
-        new = self._new(web_request) if entry_id is None else None
+        # Each plate of the file, the one that starts first. A take is of one.
+        new = None
+        if entry_id is None:
+            new = self._new(web_request)
+            new = self._split(new) if take is None else [new]
         if self.waiting is not None:
             raise web_request.error(
                 "%s already waits for the timelapse." % (
@@ -931,7 +1043,8 @@ class PrintQueue:
         # What would keep it from starting is said now, not after the wait.
         entry = self._startable(entry_id, new)
         self.waiting = {"id": entry_id, "entry": new, "file": entry["file"],
-                        "until": None, "take": take}
+                        "plateindex": entry["plateindex"], "until": None,
+                        "take": take}
         # vo-actor: the operator's answer that the plate is clear, given while a
         # timelapse was being saved. It is registered by that answer and never
         # without one, starts once the timelapse has ended, does nothing once
@@ -954,8 +1067,9 @@ class PrintQueue:
             raise error("A print is already running.")
         if entry_id == LAST and self.last is None:
             raise error("There is no print to run again.")
-        entry = new or (self.last if entry_id == LAST
-                        else self.entries[self._index(entry_id)])
+        entry = new[0] if new else (
+            self.last if entry_id == LAST
+            else self.entries[self._index(entry_id)])
         problem = self._problem(entry, self._stamp(entry["file"]))
         if problem:
             raise error(PROBLEMS[problem] % (entry["file"],))
@@ -985,9 +1099,11 @@ class PrintQueue:
                 self._save(TAKE_VARIABLE, take)
             self.waiting = None
             self.starting = True
+            self.asked = entry["file"]
             try:
                 self._start(entry)
             except Exception:
+                self.asked = None
                 if take is not None:
                     self._save(TAKE_VARIABLE, "")
                 raise
@@ -998,10 +1114,13 @@ class PrintQueue:
             rest = dict(entry, copies=entry["copies"] - 1)
             entries = [other for other in self.entries
                        if other["id"] != entry["id"]]
-            if rest["copies"]:
+            if new and len(new) > 1:
+                entries = self._with_plates(
+                    ([rest] if rest["copies"] else []) + new[1:])
+            elif rest["copies"]:
                 # A queued print keeps its place, one skipped to included.
                 entries.insert(0 if new else self._index(entry_id), rest)
-            if new is None or rest["copies"]:
+            if new is None or rest["copies"] or len(new) > 1:
                 try:
                     self._replace(entries)
                 except Exception:
@@ -1018,7 +1137,8 @@ class PrintQueue:
             self.starter.start({
                 "file": entry["file"], "slots": slots,
                 "mesh_profile": entry["mesh_profile"],
-                "polar_cooler": entry["polar_cooler"]})
+                "polar_cooler": entry["polar_cooler"],
+                "plateindex": entry["plateindex"]})
         except Exception as e:
             # A 3MF reads as extracting before it's opened, so only a print
             # that still runs counts as started.

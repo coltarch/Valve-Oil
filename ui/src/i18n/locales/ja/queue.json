@@ -2,6 +2,8 @@
   "title": "キュー",
   "empty": "キューに印刷はありません。",
   "prints_other": "{{count}}件の印刷",
+  "plate_number": "プレート {{n}}",
+  "plates_other": "{{count}} プレート",
   "count_other": "キューに{{count}}件",
   "open": "キューを開く",
   "add": "キューに追加",

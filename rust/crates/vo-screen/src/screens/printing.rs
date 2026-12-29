@@ -65,7 +65,7 @@ pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Opti
 fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>, beside: f32) -> f32 {
     let t = ui.theme;
     let (ink, ink_2) = (t.ink, t.ink_2);
-    let meta = s.meta.get(&job.filename);
+    let meta = s.job_meta();
     let b = qbox::derive(&s.printer);
     let slot = b.loaded.and_then(|i| b.slot(i));
     let beside = if beside > 0.0 { beside + 12.0 } else { 0.0 };
@@ -162,7 +162,7 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     let (ink, ink_3) = (t.ink, t.ink_3);
     widgets::card(ui, r);
     let inner = r.inset(16.0);
-    let meta = s.meta.get(&job.filename);
+    let meta = s.job_meta();
     match objects_width(ui, s) {
         Some((w, n)) => {
             let right = title_beside(ui, inner, s, job, None, w);

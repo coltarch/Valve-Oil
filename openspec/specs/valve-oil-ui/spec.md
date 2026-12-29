@@ -92,6 +92,10 @@ Thumbnails and the G-code preview's download SHALL be requested so the browser k
 - **WHEN** a file is uploaded again with a different picture
 - **THEN** Home and Files show the new thumbnail without a page reload
 
+#### Scenario: One plate of a file with several
+- **WHEN** a print of a `.gcode.3mf` archive with several plates is started on a plate other than the first
+- **THEN** Home shows that plate's thumbnail, time left, and filament
+
 ### Requirement: Search shows every match
 A search in Files SHALL list every matching file in the chosen sort order.
 
