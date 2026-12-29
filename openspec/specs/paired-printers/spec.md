@@ -150,8 +150,12 @@ A printer SHALL pass a browser on to a paired printer only when its own Moonrake
 Showing another printer SHALL NOT take CPU, memory, or storage the first printer's print needs. Files passing through SHALL NOT be written to the first printer.
 
 #### Scenario: Another printer's camera
-- **WHEN** a camera is watched through another printer
-- **THEN** it shows as stills, at most one a second while the printer in between prints
+- **WHEN** an operator watches another printer's camera and their browser can reach that printer's own address
+- **THEN** it is live and comes from that printer, and the printer in between carries nothing of it
+
+#### Scenario: A camera that only the first printer reaches
+- **WHEN** the browser can't reach the other printer's own address, or the page is open over HTTPS
+- **THEN** the camera comes through the printer in between, live while that one doesn't print, and as stills, at most one a second, while it prints or is paused
 
 #### Scenario: Uploading through a printing printer
 - **WHEN** a large file is uploaded to the Plus 5 through a Max 4 that is printing
