@@ -1141,12 +1141,14 @@ def apply_timelapse(module):
         self.server.register_remote_method(
             "vo_timelapse_stop", self._vo_saving.stop)
 
-    async def told_render(self, webrequest=None):
+    # QIDI's newer component also passes render the name of the print.
+    async def told_render(self, *args, **kwargs):
         # Asked again while it runs, or without frames, it saves nothing.
         saving = self._vo_saving
         if self.renderisrunning:
-            return await render(self, webrequest)
-        result = await saving.around(lambda: render(self, webrequest))
+            return await render(self, *args, **kwargs)
+        result = await saving.around(
+            lambda: render(self, *args, **kwargs))
         if saving.stopped:
             try:
                 saving.remove_unfinished()
@@ -1154,11 +1156,11 @@ def apply_timelapse(module):
                 logging.exception("vo_moonraker_fixes: the stopped video")
         return result
 
-    async def told_save_frames(self, webrequest=None):
+    async def told_save_frames(self, *args, **kwargs):
         if self.saveisrunning:
-            return await save_frames(self, webrequest)
+            return await save_frames(self, *args, **kwargs)
         return await self._vo_saving.around(
-            lambda: save_frames(self, webrequest))
+            lambda: save_frames(self, *args, **kwargs))
 
     def told_progress(self, response):
         progress(self, response)
