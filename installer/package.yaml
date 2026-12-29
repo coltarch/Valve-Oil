@@ -379,6 +379,9 @@ install:
     - id: box_motion
       source: "klipper/extras/box_motion.py"
       destination: "klippy/extras/vo_box_motion.py"
+    - id: box_flow_record
+      source: "klipper/extras/box_flow_record.py"
+      destination: "klippy/extras/vo_box_flow_record.py"
     - id: box_motion_feed
       source: "klipper/extras/box_motion_feed.py"
       destination: "klippy/extras/vo_box_motion_feed.py"

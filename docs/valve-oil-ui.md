@@ -17,7 +17,7 @@ The screens are along the left, or along the bottom on a phone with the rest und
 - **Control** has the toolhead, heaters, fans, lights, macros, and the speed and acceleration limits. The nozzle, bed, and chamber go no higher than the temperatures QIDI advertises for the printer, here, in temperature presets, and on the VO screen. That's a 370 °C nozzle, a 120 °C bed, and a 65 °C chamber on the Max 4, Plus 5, Q2, and Q2C, and a 300 °C nozzle and an 80 °C bed on the Smart 5. Klipper shuts the printer down a few degrees above them. A higher target from the console, a macro, or a print file heats to the same limit, and the console says so.
 - **Console** sends G-code and shows Klipper's replies. It works while Klipper is stopped, to read why. **Flip layout** puts the newest line at the top, and search, filters, **Copy**, **Clear**, and the command list are there too. Home's console has the same controls.
 - **Tune** starts with **Full calibration**. It guides you through input shaper, optional [chopper tuning](tools.md#chopper-tuning) and phase correction where the printer has them, a full bed mesh, and the print Z offset, in that order, with the camera beside it. A warning after the toolhead firmware is flashed links straight to it. **Bed**, **Probe**, **Motion**, **Filament**, and **Skew** keep the individual tools below. **Bed** shows and calibrates the bed mesh, runs the [bed soak test](tools.md#bed-soak-test), and levels the bed, with the [bed screws](tools.md#bed-screws) check and its dial at each screw. **Probe** runs probe accuracy and charts each sample, and has the [load-cell check](tools.md#nozzle-load-cell-check) and the endstops. **Motion** runs [Shake&Tune](tools.md#shaketune), [chopper tuning](tools.md#chopper-tuning), and [phase correction](tools.md#phase-correction), and shows the toolhead's accelerometer live, on printers with a `[resonance_tester]` section. **Filament** measures the loaded filament's [pressure advance](tools.md#pressure-advance) and [max flow](tools.md#max-flow). **Skew** has the [skew profiles](tools.md#skew-correction) that correct slanted prints. **Bed** and **Probe** show the camera beside their calibrations. The mesh's corners are named as you face the printer, and X0 Y0 is the front left on every supported printer.
-- **History**, **Queue**, and **Timelapse** are past prints, the [prints waiting to start](print-start.md#queue-prints), and timelapse videos. Select several timelapses, or all of them, to download them as one zip or delete them.
+- **History**, **Queue**, and **Timelapse** are past prints, the [prints waiting to start](print-start.md#queue-prints), and timelapse videos. Select several timelapses, or all of them, to download them as one zip or delete them. With a QIDI Box, **Box** shows [what the Box did](#what-the-box-did).
 - **System** shows the printer's load, each board's firmware, services, logs, and [Diagnostics](#diagnostics).
 - **The printer menu** switches between your [paired printers](paired-printers.md) at the same address.
 - **Settings** has the printer's name, color, and icon, the language, theme, [Printer settings](#printer-settings), cameras, temperature presets, which can also set the auxiliary fan's speed, [Paired printers](paired-printers.md), [Add-ons](addons.md), and [Network](#network).
@@ -106,6 +106,20 @@ The console button at the top of every screen, under **More** on a phone, or Ctr
 - The shell keeps running for 10 minutes after you close or reload the page, and the same browser picks it up again with what it showed. **Disconnect** ends it straight away. After 30 minutes without typing, the console asks for the password again, unless it's QIDI's default, and whatever you started keeps running meanwhile. Installing a Valve Oil update ends open shells.
 - Three wrong passwords in a row make the console wait 30 seconds before the next try. Up to four shells can run at once.
 - Commands run as `qidi`, as over SSH, and `sudo` asks for the password. During a print, don't run commands that read or copy very large files, which can take the memory Klipper needs.
+
+## What the Box did
+
+The **Box** tab of **History** lists every load, unload, filament change, eject, and insertion of a QIDI Box, with its time, how long it took, and whether it worked. Filter the list by slot, by what the Box did, or by result, for example to find every load that failed. It works during a print and while Klipper is stopped.
+
+**Load distances** shows what a load is made of, and you can change the distances where they're drawn. They apply to every slot without its own value.
+
+- **Parking distance** is how far behind the hub the filament waits.
+- **Hub to toolhead** is the distance the printer measured over the loads so far.
+- **Fast push** and **Slow push** share that distance, so changing one changes the other. The printer [sets them itself](qidi-box.md#what-the-printer-measures) until you save your own, and the arrow beside the field goes back to that.
+
+Select a line to replay it. The replay shows where the filament's end was, what each sensor read, and how far and how fast each move went. The extruder changes speed as it goes, so its moves show an average. Play it, step from move to move, or drag the timeline. A replay moves nothing on the printer. The newest 500 can be replayed, and the newest 100 that failed or needed recovery stay after that.
+
+**Save replay** saves it as a file, and **Open a replay** opens one saved on any printer. Attach the file when you [report a Box problem](troubleshooting.md#reporting-a-problem). It has the names of the filament and the print in it.
 
 ## Resuming after a power cut
 
