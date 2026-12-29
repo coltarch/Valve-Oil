@@ -586,6 +586,9 @@ function TopBar() {
   )
 }
 
+/** The warnings about a waiting release, QIDI firmware, or board firmware. */
+const UPDATE_WAITING = /^valve_oil_(release|firmware|board)_waiting$/
+
 /**
  * The printer's warnings. A phone or a short window shows the start of the most serious one, with a button for the rest,
  * so they leave room for the page.
@@ -593,9 +596,10 @@ function TopBar() {
 export function Warnings() {
   const small = useMedia('(max-width: 767px), (max-height: 640px)')
   const [all, setAll] = useState(false)
-  // Klipper's word that an update is running repeats the update banner, or on Updates its card.
+  // While an update runs, Klipper's word that it does repeats the update banner, or on Updates its card, and what's
+  // waiting is being installed.
   const running = useUpdateRunning()
-  const reported = useWarnings().filter((w) => !(running && w.id === 'valve_oil_update_running'))
+  const reported = useWarnings().filter((w) => !(running && (w.id === 'valve_oil_update_running' || UPDATE_WAITING.test(w.id))))
   const warnings = small ? [...reported].sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error')) : reported
   const folded = small && !all
   const [clipped, setClipped] = useState(false)

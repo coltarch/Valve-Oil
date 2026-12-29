@@ -12,7 +12,6 @@
     "experimental_error": "実験的なアップデートの設定を変更できませんでした: {{error}}",
     "installed_build": "インストール済みのビルド: {{build}}",
     "available_build": "利用可能なビルド: {{build}}",
-    "updating": "アップデート中",
     "waiting": "インストール待ち",
     "up_to_date": "最新",
     "release": "Valve Oil リリース",

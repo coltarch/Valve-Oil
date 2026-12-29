@@ -765,7 +765,6 @@ pub fn french(source: &str) -> &str {
         "Update failed" => "Échec de la mise à jour",
         "Update now" => "Mettre à jour",
         "Updates" => "Mises à jour",
-        "Updating" => "Mise à jour",
         "Updating QIDI's update folder" => "Mise à jour du dossier de mise à jour QIDI",
         "Updating the board firmware" => "Mise à jour du firmware des cartes",
         "Updating the closed-loop motor drivers" => "Mise à jour des pilotes en boucle fermée",
