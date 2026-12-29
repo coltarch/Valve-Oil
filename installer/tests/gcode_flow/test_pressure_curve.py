@@ -292,6 +292,64 @@ class PressureCurveTests(checks.FlowTestCase):
         self.assertIsNone(self.in_use(printer))
         self.assertEqual(list(printer.variables()["vo_pressure_curves"]), [OTHER])
 
+    def test_an_edit_changes_the_running_print_and_resets_to_what_was_measured(self):
+        flows = {PLA: {"name": NAMES[PLA], "temp": 220, "at": 1, "flow": 18, "least": True, "steps": [[18, .5, .9]]}}
+        variables = dict(VARIABLES, vo_max_flows=flows)
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest(printer_id):
+                printer = self.printer(printer_id, variables=variables)
+                extruder, seen = printer.lookup_object("extruder"), []
+                printer.gcode.register_command("NOTE_EDIT", lambda gcmd: seen.append(
+                    (extruder.extruder_stepper.curve[1], extruder.max_flow)))
+                edit = f"VO_PRESSURE_CURVE_EDIT FILAMENT={PLA}"
+                printer.start_print("\n".join(["T0", *ROWS, "NOTE_EDIT", f"{edit} EXTRA=.03,.07,.15,.2 MAX_FLOW=15.5",
+                                               *ROWS, "NOTE_EDIT", f"{edit} RESET=1", *ROWS, "NOTE_EDIT", ""]))
+                self.settle(printer)
+                self.assertEqual(printer.status("print_stats")["state"], "complete")
+                self.assertEqual([flow for _, flow in seen], [0., 15.5, 0.])
+                self.assertEqual(seen[0], seen[2])
+                self.assertAlmostEqual(seen[1][0][-1], .2, places=4)
+                saved_now = printer.variables()
+                self.assertEqual((saved_now["vo_pressure_curves"], saved_now["vo_max_flows"]),
+                                 (variables["vo_pressure_curves"], flows))
+
+    def test_edits_keep_what_was_measured_and_leave_other_filaments_alone(self):
+        flows = {PLA: {"name": NAMES[PLA], "temp": 220, "at": 1, "flow": 18, "least": True}}
+        printer = self.printer(variables=dict(VARIABLES, vo_max_flows=flows))
+        for flow in (15, 12):
+            printer.command(f"VO_PRESSURE_CURVE_EDIT FILAMENT={PLA} MAX_FLOW={flow}")
+        printer.command(f"VO_PRESSURE_CURVE_EDIT FILAMENT={PLA} EXTRA=.03,.07,.15,.2")
+        status = printer.status("vo_pressure_curve")
+        self.assertEqual([(each["flow"], each["least"], each["measured"]) for each in status["flows"]],
+                         [(12., False, {"flow": 18, "least": True})])
+        curves = {each["id"]: each for each in status["curves"]}
+        self.assertEqual(curves[PLA]["measured"], {"extra": saved(NAMES[PLA])["extra"]})
+        self.assertNotIn("measured", curves[OTHER])
+        self.settle(printer)
+        self.assertAlmostEqual(printer.lookup_object("extruder").extruder_stepper.curve[1][-1], .2, places=4)
+
+    def test_an_edit_leaves_a_print_on_its_own_values(self):
+        printer = self.printer()
+        self.assertEqual(self.printed(printer, [
+            "SET_PRESSURE_CURVE ENABLE=0", *ROWS, f"VO_PRESSURE_CURVE_EDIT FILAMENT={PLA} EXTRA=.03,.07,.15,.2",
+            *ROWS]), [None])
+
+    def test_an_edit_that_cant_be_used_saves_nothing(self):
+        flows = {PLA: {"name": NAMES[PLA], "temp": 220, "at": 1, "flow": 18, "least": False}}
+        variables = dict(VARIABLES, vo_max_flows=flows)
+        printer = self.printer(variables=variables)
+        for params, reason in (("EXTRA=.03,.07,.06,.2 MAX_FLOW=15", "must both rise"), ("EXTRA=.03,.07", "needs 4 values"),
+                               ("EXTRA=.03,.07,x,.2", "a list of numbers"), ("EXTRA=.03,.07,nan,.2", "out of range"),
+                               ("EXTRA=.03,.07,.15,.2 MAX_FLOW=2", "minimum of 4"), ("MAX_FLOW=nan", "unable to parse"),
+                               ("RESET=1", "Nothing was edited"), ("", "or RESET=1"), ("RESET=1 MAX_FLOW=9", "or RESET=1")):
+            with self.subTest(params), self.assertRaisesRegex(printer.command_error, reason):
+                printer.command(f"VO_PRESSURE_CURVE_EDIT FILAMENT={PLA} {params}")
+        with self.assertRaisesRegex(printer.command_error, "wasn't measured"):
+            printer.command(f"VO_PRESSURE_CURVE_EDIT FILAMENT={OTHER} MAX_FLOW=9")
+        saved_now = printer.variables()
+        self.assertEqual((saved_now["vo_pressure_curves"], saved_now["vo_max_flows"]),
+                         (variables["vo_pressure_curves"], flows))
+
     def test_a_stopped_calibration_keeps_the_saved_curve(self):
         printer = self.printer()
 

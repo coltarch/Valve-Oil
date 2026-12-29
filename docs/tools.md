@@ -298,6 +298,16 @@ It takes about 7 minutes and 2 g of filament. The bed stays cold, and a print le
 
 Measure a filament again after you change to another kind of nozzle or print it much hotter or cooler.
 
+### Edit what was measured
+
+1. Open **Library → Filaments** in Valve Oil UI and choose the filament's **PA curve** or max flow. The same tags open it on the Box card's slot and on a spool's page, and so does the pencil under **Measured on this printer** in **Tune → Filament**.
+2. Drag a point of the curve, or type its pressure advance value under the chart. **Max flow** has a field of its own.
+3. Choose **Save**. A print that runs with that filament uses the new values right away.
+
+A higher flow has to push the filament further ahead than a lower one, so a point can't pass the ones beside it. A max flow you typed holds prints to it, also where the result had a **≥**.
+
+**Reset** puts back what was measured, and so does measuring again.
+
 **When it can't measure:**
 
 - **It needs Valve Oil's toolhead firmware.** The page shows only on a printer whose toolhead runs `open-valve-oil.7` or later. See [Firmware](firmware.md).
@@ -309,6 +319,8 @@ From the console:
 ```gcode
 VO_PRESSURE_CURVE_CALIBRATE TEMP=245
 VO_PRESSURE_CURVE_REMOVE FILAMENT=QFA00
+VO_PRESSURE_CURVE_EDIT FILAMENT=QFA00 MAX_FLOW=18
+VO_PRESSURE_CURVE_EDIT FILAMENT=QFA00 RESET=1
 SET_PRESSURE_CURVE ENABLE=0
 ```
 

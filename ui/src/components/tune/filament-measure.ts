@@ -20,11 +20,11 @@ export const STAGE_TEXT: Record<MeasureStage, MessageKey> = {
 }
 export const KIND_TEXT: Record<MeasureKind, MessageKey> = { advance: 'tune.help.pressure_advance.title', flow: 'tune.help.max_flow.title' }
 
-/** One measurement of a filament: the nozzle temperature and when. */
-export type Measured = { temp: number | null; at: number | null }
+/** One measurement of a filament: the nozzle temperature, when, and whether the operator edited the result since. */
+export type Measured = { temp: number | null; at: number | null; edited: boolean }
 export type MeasuredAdvance = Measured & { curve: Curve }
-/** `flow` is the max flow in mm³/s, or with `least`, the most the printer tried. */
-export type MeasuredFlow = Measured & { flow: number; least: boolean; steps: ForceStep[] }
+/** `flow` is the max flow in mm³/s, or with `least`, the most the printer tried. `held` is what the measurement itself found. */
+export type MeasuredFlow = Measured & { flow: number; least: boolean; held: number; steps: ForceStep[] }
 /** A filament that was measured. `key` names it to the printer; `id` is its ID now, or null when it's gone from the library. */
 export type MeasuredFilament = { key: string; id: string | null; name: string; advance: MeasuredAdvance | null; flow: MeasuredFlow | null }
 export type MeasureStatus = {
@@ -52,12 +52,12 @@ function advanceOf(raw: Record<string, unknown>): MeasuredAdvance | null {
   const [flow, extra] = [list(raw.flow), list(raw.extra)]
   if (flow.length < 2 || flow.length !== extra.length) return null
   const points = pairs(raw.points).flatMap(([f, e]) => (f != null && e != null ? [[f, e] as [number, number]] : []))
-  return { temp: num(raw.temp), at: num(raw.at), curve: { flow, extra, highest: num(raw.highest), points } }
+  return { temp: num(raw.temp), at: num(raw.at), edited: raw.measured != null, curve: { flow, extra, highest: num(raw.highest), points } }
 }
 
 function flowOf(raw: Record<string, unknown>): MeasuredFlow | null {
   const flow = num(raw.flow)
-  return flow == null ? null : { temp: num(raw.temp), at: num(raw.at), flow, least: raw.least === true, steps: forceSteps(raw.steps) }
+  return flow == null ? null : { temp: num(raw.temp), at: num(raw.at), edited: raw.measured != null, flow, least: raw.least === true, held: num(record(raw.measured).flow) ?? flow, steps: forceSteps(raw.steps) }
 }
 
 export function measureStatus(raw: Record<string, unknown> | undefined): MeasureStatus {
@@ -95,6 +95,13 @@ export const measureShown = (raw: Record<string, unknown> | undefined) => raw !=
 export const measureCommand = (kind: MeasureKind, temp: number) => `${kind === 'advance' ? 'VO_PRESSURE_CURVE_CALIBRATE' : 'VO_MAX_FLOW_CALIBRATE'} TEMP=${temp}`
 /** Removes both of a filament's measurements. */
 export const removeMeasured = (key: string) => `VO_PRESSURE_CURVE_REMOVE FILAMENT=${key}`
+/** Changes a filament's curve, as the filament pushed ahead at each of its flows, or its max flow. A print that runs goes on with them. */
+export const editMeasured = (key: string, { extra, flow }: { extra?: number[]; flow?: number }) =>
+  [`VO_PRESSURE_CURVE_EDIT FILAMENT=${key}`, extra && `EXTRA=${extra.map((e) => e.toFixed(5)).join(',')}`, flow != null && `MAX_FLOW=${flow}`].filter(Boolean).join(' ')
+/** Puts back what was measured. */
+export const resetMeasured = (key: string) => `VO_PRESSURE_CURVE_EDIT FILAMENT=${key} RESET=1`
+/** What an edit may set the max flow to. */
+export const FLOW_RANGE = { min: 4, max: 100 }
 /** Stops at once. A command would wait for the measurement to end, since it holds Klipper's G-code queue. */
 export const MEASURE_STOP_METHOD = 'printer.vo_pressure_curve.stop'
 /** What the module measures at. */
