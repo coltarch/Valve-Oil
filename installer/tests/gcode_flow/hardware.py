@@ -1384,6 +1384,10 @@ class Homing:
                 toolhead.set_position(pos)
                 self.printer.lookup_object("heaters").apply_z_limit()
             pos[i] = home
+        # The motors drive X and Y to their ends from where they really are, wherever Klipper took them to be.
+        kin = toolhead.kin
+        real = kin.calc_position({stepper.get_name(): stepper.position for stepper in kin.steppers})
+        kin.note_move(real, [pos[i] if i in axes and i < 2 else real[i] for i in range(3)])
         toolhead.set_position(pos, homing_axes=axes)
         self.printer.send_event("homing:home_rails_end", homing_state, [])
         # gcode_move takes the homed axes' G92 offsets back to its homing position, as after Klipper's G28.

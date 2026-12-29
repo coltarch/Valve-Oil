@@ -110,13 +110,13 @@ DETECTOR_TIMEOUT = 0.6
 READ_TIMEOUT = 0.6
 ARM_ATTEMPTS = 2
 # How far, in mm, Klipper's position may have moved against the step counts
-# since an axis was homed and still be that home's after the motors were off.
-# Each probe touch moves it by up to half a microstep.
+# since an axis was homed and still count as that home's. Each probe touch
+# moves it by up to half a microstep.
 FRAME_SLACK = .1
 # How many reads a motor's microstep counter gets to give the same twice.
 COUNTER_READS = 3
 # The X/Y homes' own log, beside klippy.log. An X/Y home writes at most about
-# 1.3 KB, so the log's one rotated copy alone holds about 400 homes.
+# 1.7 KB, so the log's one rotated copy alone holds 300 homes or more.
 HOMES_LOG = "vo_homes.log"
 HOMES_LOG_BYTES = 512 * 1024
 # The lines kept for a disk that doesn't answer, and the seconds Klipper's
@@ -775,25 +775,37 @@ class HomeShift:
 
     Both also log each X/Y motor's step count and where Klipper commands it
     to be at that standstill, with its microstep counter where a TMC2240
-    drives it (Plus 5 and Q2). The counter is the angle of the motor's field,
-    which with the other two tells a later home's position from this one's
-    within an electrical cycle, across a power loss too. A motor that drops
-    back a whole cycle shows in none of them until the next home of an axis.
+    drives it (Plus 5 and Q2). The counter is the angle of the motor's field.
+    The Smart 5's mainboard works the angle out from the step count, 8 of 1024
+    a step from 0 as it starts, so the step count gives it there. The angle
+    and the commanded position tell a home from one before a power cut, less
+    whole electrical cycles of 0.78 mm of belt. The Max 4's drivers find
+    their angle anew each time they start, so its homes can't be compared
+    across one. A motor that drops back a whole cycle shows in none of these
+    until the next home of an axis.
 
     Only an axis whose position came from a home is compared. AXES are the
     axes about to be homed: until their report, a home that fails part way
     leaves them at a made-up position Klipper still calls homed. MADE_UP
     are axes the home sets to a made-up position whether or not it homes
     them, as the Max 4's `_VO_PREP_XY_HOME` sets both X and Y to 150, so
-    after an X-only home there Y isn't compared at the next home. An axis
-    whose motors were turned off since its home, as after every print, is
-    compared while Klipper's position is still that home's, and the line says
-    so, since the toolhead could have been moved by hand.
+    after an X-only home there Y isn't compared at the next home. The line
+    says when the motors were turned off since the last home, as after every
+    print, since the toolhead could have been moved by hand.
+
+    SET_KINEMATIC_POSITION, as in QIDI's resume and a move without homing,
+    and VO_STEP_LOSS_CORRECT set Klipper's position after a home, and what
+    they set can be made up. The step counts still say where the toolhead is
+    by that home, so the difference is then from there, and the line gives
+    Klipper's position apart from it.
 
     HomeLog also gets a line each time Klipper starts and a print starts or
-    resumes after a power loss, so its homes can be read without klippy.log.
-    The order of its lines holds where their times don't, since the clock can
-    be hours behind after a power cut."""
+    resumes, so its homes can be read without klippy.log. QIDI's resume from
+    the saved state runs after a power cut and after a Klipper error, with a
+    FIRMWARE_RESTART and no power cut (vo-services' qidi_agent/resume.rs).
+    The seconds in the line for Klipper's start before it tell which, few
+    after a power cut. The order of the lines holds where their times don't,
+    since the clock can be hours behind after a power cut."""
 
     def __init__(self, printer):
         self.printer = printer
@@ -801,13 +813,18 @@ class HomeShift:
         self.homed = set()
         # Each homed axis's position less its step counts', at its home.
         self.frames = {}
-        # (axes compared, those of them whose motors were off, X/Y position,
-        # X/Y from step counts) at the mark.
+        # Axes whose motors were turned off since their home.
+        self.off = set()
+        # (axes compared, those of them whose motors were off, how far each
+        # one's position was set from its home's, X/Y position, X/Y from step
+        # counts) at the mark.
         self.mark = None
         self.log = HomeLog(printer)
         printer.register_event_handler("klippy:ready", self._ready)
         printer.register_event_handler(
             "print_stats:printer_stats_changed", self._print_state)
+        printer.register_event_handler("stepper_enable:motor_off",
+                                       self._motor_off)
         gcode = printer.lookup_object("gcode")
         gcode.register_command(
             "_VO_HOME_SHIFT_MARK", self.cmd_MARK,
@@ -835,11 +852,14 @@ class HomeShift:
         if new != "printing" or old == "paused":
             return
         # QIDI's virtual_sdcard holds the restore it is about to run, and
-        # only for a power-loss resume.
+        # only when it resumes from the saved state.
         sdcard = self.printer.lookup_object("virtual_sdcard", None)
         resume = getattr(sdcard, "_printer_off_power_resume", None)
         self.log.write("print starts" if resume is None
-                       else "print resumes after a power loss")
+                       else "print resumes from its saved state")
+
+    def _motor_off(self, *args):
+        self.off |= self.homed
 
     def _positions(self):
         """The toolhead's X/Y, and its X/Y worked out from the motors' step
@@ -875,11 +895,16 @@ class HomeShift:
                 name = stepper.get_name()
                 if name not in XY_MOTORS:
                     continue
-                counter = self._counter(name)
+                try:
+                    counter = self._counter(name)
+                    counter = "" if counter is None else "counter %d, " % (
+                        counter,)
+                except Exception as e:
+                    counter = "counter not read (%s), " % (e,)
                 steps = stepper.get_mcu_position()
                 motors.append("%s %sstep %d, commanded %.4f mm" % (
-                    name, "" if counter is None else "counter %d, " % counter,
-                    steps, stepper.mcu_to_commanded_position(steps)))
+                    name, counter, steps,
+                    stepper.mcu_to_commanded_position(steps)))
             line = "; ".join(motors)
         except Exception as e:
             # Homing goes on without them.
@@ -902,11 +927,11 @@ class HomeShift:
             status = toolhead.get_status(
                 self.printer.get_reactor().monotonic())
             homed &= homing
-            off = homed - set(status.get("homed_axes", ""))
-            homed -= {axis for axis in off
-                      if abs(self._frame(axis, position, steps)
-                             - self.frames[axis]) > FRAME_SLACK}
-            self.mark = (homed, off, position, steps)
+            off = homed & (self.off | (homed - set(
+                status.get("homed_axes", ""))))
+            moved = {axis: self._frame(axis, position, steps)
+                     - self.frames[axis] for axis in homed}
+            self.mark = (homed, off, moved, position, steps)
             self._log_motors("before homing", toolhead.get_kinematics())
         except Exception:
             logging.exception("vo_homing_guard: home shift mark failed")
@@ -924,26 +949,35 @@ class HomeShift:
         try:
             toolhead, position, steps = self._positions()
             self.frames[axis] = self._frame(axis, position, steps)
+            self.off.discard(axis)
         except Exception:
             self.homed.discard(axis)
             logging.exception("vo_homing_guard: home shift report failed")
             return
         if self.mark is None:
             return
-        homed, off, marked, marked_steps = self.mark
+        homed, off, moved, marked, marked_steps = self.mark
+        index, name = STEPPERS.index(axis), axis.upper()
         if axis in homed:
-            index = STEPPERS.index(axis)
             found = position[index] - (steps[index] - marked_steps[index])
-            self.log.write(
-                "%s home found the toolhead at %s=%.3f where Klipper had"
-                " %s=%.3f, %+.3f mm off%s" % (
-                    axis.upper(), axis.upper(), found, axis.upper(),
-                    marked[index], found - marked[index],
-                    ", with the motors off in between" if axis in off else ""))
+            had = marked[index]
+            between = ", with the motors off in between" if axis in off else ""
+            if abs(moved[axis]) > FRAME_SLACK:
+                self.log.write(
+                    "%s home found the toolhead at %s=%.3f, %+.3f mm off from"
+                    " where the steps since the last %s home put it%s."
+                    " Klipper's position was set since then and had %s=%.3f"
+                    % (name, name, found, found - (had - moved[axis]), name,
+                       between, name, had))
+            else:
+                self.log.write(
+                    "%s home found the toolhead at %s=%.3f where Klipper had"
+                    " %s=%.3f, %+.3f mm off%s" % (
+                        name, name, found, name, had, found - had, between))
         else:
             self.log.write("%s home, no earlier %s home to compare with"
-                           % (axis.upper(), axis.upper()))
-        self._log_motors("after the %s home" % (axis.upper(),),
+                           % (name, name))
+        self._log_motors("after the %s home" % (name,),
                          toolhead.get_kinematics())
 
 
