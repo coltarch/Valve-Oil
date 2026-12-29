@@ -343,6 +343,29 @@ pub fn fan_speed_gcode(object: &str, pct: f64, has_m106_macro: bool) -> String {
     format!("SET_FAN_SPEED FAN={} SPEED={}", encode_param(name), gcode_number(pct / 100.0))
 }
 
+/// The filament cutter's cuts, counted by `cold_cut.py`.
+pub const COLD_CUT: &str = "vo_cold_cut";
+
+/// The cuts counted in all and by the blade in use, with when counting started and when the blade was last replaced
+/// (`cutCount` in VO UI's `state/box-model.ts`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CutCount {
+    pub total: u64,
+    pub blade: u64,
+    pub since: Option<f64>,
+    pub replaced: Option<f64>,
+}
+
+pub fn cut_count(p: &Printer) -> Option<CutCount> {
+    let cuts = p.get(COLD_CUT, "cuts");
+    Some(CutCount {
+        total: cuts["total"].as_u64()?,
+        blade: cuts["blade"].as_u64()?,
+        since: cuts["since"].as_f64(),
+        replaced: cuts["replaced"].as_f64(),
+    })
+}
+
 /// The polar cooler's pin. VO UI switches it from Home's Fans and lights card.
 pub const POLAR_COOLER: &str = "output_pin polar_cooler";
 
