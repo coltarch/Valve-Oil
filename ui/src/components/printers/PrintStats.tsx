@@ -39,11 +39,9 @@ export function PrintStats() {
         {all.seconds > 0 ? <HoursChart key={period} bars={stats.bars} months={period === 365} /> : <Empty>{t('printers.stats.empty')}</Empty>}
         <table className="block">
           <tbody className="block">
-            {printers.map((p, i) => {
+            {printers.map((p) => {
               const own = stats.printers[p.id]
-              if (own) return <Row key={p.id} name={p.name} since={own.since} sums={own} />
-              // The first printer has statistics to give whenever this page shows, so it's only without a history.
-              return <Row key={p.id} name={i ? t('printers.stats.update', { name: p.name }) : p.name} />
+              return <Row key={p.id} name={own ? p.name : t('printers.stats.update', { name: p.name })} since={own?.since} sums={own} />
             })}
             <Row name={t('printers.stats.all')} sums={all} />
           </tbody>

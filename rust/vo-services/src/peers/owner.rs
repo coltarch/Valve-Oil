@@ -1,5 +1,6 @@
 //! The services that keep what is shared, and take and give its changes: vo-filaments for filaments and spools,
-//! vo-notify for notification services, and [`super::presets`] in this program for temperature presets.
+//! vo-notify for notification services, and in this program [`super::presets`] for temperature presets and
+//! [`super::stats`] for print statistics.
 //!
 //! This service passes changes on without knowing what one holds. An owner decides what a change means and when to
 //! take it over, such as after a print.

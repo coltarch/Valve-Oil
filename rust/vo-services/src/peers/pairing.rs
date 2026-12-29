@@ -319,7 +319,7 @@ impl Pairings {
         // The others of its group come without their models, and one of them may be of a model here.
         let queue = models.contains(&them.model) || !now.said.others.is_empty();
         let share = ours.keys().filter(|kind| common(ours, &now.said.share, **kind));
-        let share = share.filter(|kind| kind.switch() == **kind && (**kind != Kind::Queue || queue));
+        let share = share.filter(|kind| kind.switch() == Some(**kind) && (**kind != Kind::Queue || queue));
         let share: Vec<&str> = share.map(|kind| kind.name()).collect();
         Some(json!({"side": side, "share": share,
                     "printer": {"id": them.id.to_string(), "name": called(them), "model": them.model,
@@ -997,9 +997,10 @@ mod tests {
             .into();
         book.change(|group| group.join(&others)).unwrap();
         let carrier = Carrier::new(dir.join("read.json"), Default::default());
+        let stats = super::super::Stats::open(dir.join("print-stats.json"), dir.join("group.json"));
         let desk = Box::new(super::super::queue::Moonraker::new(Web::new()));
         let takes = super::super::queue::Takes::open(dir.join("takes.json"));
-        (Service::build(Web::new(), book, carrier, desk, takes), others)
+        (Service::build(Web::new(), book, carrier, stats, desk, takes), others)
     }
 
     /// What another device gets for `text` sealed as the asking printer.

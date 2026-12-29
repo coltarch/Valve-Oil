@@ -193,11 +193,13 @@ impl Group {
     }
 
     pub fn shares(&self, kind: Kind) -> bool {
-        self.share[kind.switch() as usize]
+        kind.switch().is_none_or(|switch| self.share[switch as usize])
     }
 
     pub fn set_share(&mut self, kind: Kind, on: bool) {
-        self.share[kind.switch() as usize] = on;
+        if let Some(switch) = kind.switch() {
+            self.share[switch as usize] = on;
+        }
     }
 
     /// The models of the group, with this printer's.
@@ -1186,5 +1188,13 @@ pub mod tests {
         assert!(!read.shares(Kind::Slots) && !read.shares(Kind::Spools) && read.shares(Kind::Presets));
         assert_eq!(group.json()["share"].as_object().unwrap().len(), 7);
         assert!(!Kind::switches().any(|kind| kind == Kind::Slots));
+    }
+
+    #[test]
+    fn print_statistics_are_always_shared() {
+        let mut group = Group::new();
+        group.set_share(Kind::Stats, false);
+        assert!(group.read_back().shares(Kind::Stats));
+        assert!(!Kind::switches().any(|kind| kind == Kind::Stats));
     }
 }
