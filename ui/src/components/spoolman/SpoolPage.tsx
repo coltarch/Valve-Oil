@@ -100,7 +100,7 @@ export function SpoolPage({ slot, spool: picked, onClose }: Opened & { onClose: 
               {spool && <div className="text-ink-3">{[spoolNumber(spool, nameOf), spool.filament.material].filter(Boolean).join(' · ')}</div>}
               <div className="num text-ink-2"><Left spool={spool}>{spoolCount(spool)}</Left>{spool?.remaining_weight != null && ` · ${spoolUsed(spool)}`}</div>
               <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
-                <MeasuredChips here={here} filament={filament} missing />
+                <MeasuredChips here={here} filament={filament} missing edit />
                 <ClearMeasured here={here} filament={filament} />
               </div>
             </div>

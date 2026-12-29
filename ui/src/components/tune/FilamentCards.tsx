@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Check, FileText, Gauge, Square, Trash2 } from 'lucide-react'
+import { Check, FileText, Gauge, Pencil, Square, Trash2 } from 'lucide-react'
 import { Card, confirm, Notice, Spinner, Stepper } from '../ui'
 import { attempt } from '../toast'
 import { Spool } from '../Spool'
@@ -10,7 +10,6 @@ import { send } from '../control/common'
 import { usePressureCurve } from '../control/PressureCurve'
 import { num } from '../../lib/json'
 import { t, type MessageKey } from '../../i18n'
-import { fmtDate } from './bed-soak-format'
 import { confirmedMove, usePrinterFlags } from './common'
 import { CurveChart, CurveSpark } from './CurveChart'
 import { paAt, sampleFlows } from './curve-math'
@@ -18,12 +17,10 @@ import { ForceChart } from './ForceChart'
 import { HelpTip } from './HelpTip'
 import { KIND_TEXT, MEASURE_STOP_METHOD, MEASURE_TEMP, measureCommand, measureStatus, removeMeasured, STAGE_TEXT, type Measured, type MeasuredFilament, type MeasureKind, type MeasureStatus } from './filament-measure'
 import { flowText } from './MeasuredChips'
+import { measuredAt, MeasuredDialog } from './MeasuredDialog'
 
 const CONFIRMS: Record<MeasureKind, MessageKey> = { advance: 'tune.filament.confirm_advance', flow: 'tune.filament.confirm_flow' }
 const HELP = { advance: 'pressure_advance', flow: 'max_flow' } as const
-
-/** "245 °C · Dec 27, 2026" */
-const measuredAt = (m: Measured) => [m.temp != null && `${m.temp} °C`, m.at != null && fmtDate(m.at)].filter(Boolean).join(' · ')
 
 /** The loaded filament, lit in its own color, with the temperature both measurements run at. */
 function Hero({ status, temp, onTemp, max }: { status: MeasureStatus; temp: number; onTemp: ((temp: number) => void) | null; max: number }) {
@@ -152,6 +149,7 @@ function Tiles({ curve }: { curve: NonNullable<MeasuredFilament['advance']>['cur
 
 function Measured({ filament, busy }: { filament: MeasuredFilament; busy: boolean }) {
   const { advance, flow, name } = filament
+  const [editing, setEditing] = useState(false)
   const remove = async () => {
     const changes = [advance && t('tune.filament.remove_body'), flow && !flow.least && t('tune.filament.remove_flow_body')].filter(Boolean)
     if (await confirm({ title: t('common.remove_named', { name }), body: changes.join(' ') || undefined, confirm: t('common.remove'), danger: true })) send(removeMeasured(filament.key))
@@ -165,9 +163,11 @@ function Measured({ filament, busy }: { filament: MeasuredFilament; busy: boolea
           <span className="num text-[12px] text-ink-3">{newest && measuredAt(newest)}</span>
         </span>
         {flow && <span className="chip num mt-0.5">{flowText(flow)}</span>}
+        <button className="iconbtn -my-1" title={t('common.edit_named', { name })} aria-label={t('common.edit_named', { name })} onClick={() => setEditing(true)}><Pencil size={15} /></button>
         {!busy && <button className="iconbtn -my-1" title={t('common.remove_named', { name })} aria-label={t('common.remove_named', { name })} onClick={remove}><Trash2 size={15} /></button>}
       </div>
       {advance ? <CurveSpark curve={advance.curve} height={52} /> : <span className="px-3.5 pb-3 text-[12.5px] text-ink-3">{t('tune.filament.no_curve')}</span>}
+      {editing && <MeasuredDialog filament={filament} onClose={() => setEditing(false)} />}
     </div>
   )
 }
@@ -217,7 +217,7 @@ export function FilamentCards() {
               <>
                 {/* A measurement turns the curve off for its own extrusions, which says nothing about prints. */}
                 {!running && (<span className={using != null ? 'text-[15px] font-semibold text-accent-ink' : 'text-[15px] text-ink-2'}>{using != null ? t('control.extruder.curve_ignores_file') : t('tune.filament.uses_file')}</span>)}
-                <CurveChart curve={own.advance.curve} pa={pa} />
+                <CurveChart curve={own.advance.curve} pa={pa} edited={own.advance.edited} />
                 <Tiles curve={own.advance.curve} />
               </>
             ) : (
@@ -231,7 +231,7 @@ export function FilamentCards() {
                   <span className="text-[48px] leading-none font-bold tracking-tight">{own.flow.least && '≥ '}{own.flow.flow}</span>
                   <span className="text-[17px] font-semibold text-ink-3">mm³/s</span>
                 </div>
-                {own.flow.steps.length > 0 && <ForceChart steps={own.flow.steps} held={own.flow.flow} columns />}
+                {own.flow.steps.length > 0 && <ForceChart steps={own.flow.steps} held={own.flow.held} columns />}
                 <span className="text-ink-2">{t(own.flow.least ? 'tune.filament.flow_least' : 'tune.filament.flow_held')}</span>
               </>
             ) : (

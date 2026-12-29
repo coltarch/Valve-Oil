@@ -8,6 +8,8 @@
 #   VO_PRESSURE_CURVE_CALIBRATE TEMP=<nozzle temperature>
 #   VO_MAX_FLOW_CALIBRATE TEMP=<nozzle temperature>
 #   VO_PRESSURE_CURVE_REMOVE FILAMENT=<ID in the filament library>
+#   VO_PRESSURE_CURVE_EDIT FILAMENT=<ID> [EXTRA=<mm>,<mm>,...] [MAX_FLOW=<mm3/s>]
+#   VO_PRESSURE_CURVE_EDIT FILAMENT=<ID> RESET=1
 #   VO_MAX_FLOW_LIMIT ENABLE=<0 or 1>
 #
 # The calibration extrudes the loaded filament at the waste chute. The
@@ -32,7 +34,10 @@
 #
 # Curves are saved in vo_pressure_curves and max flows in vo_max_flows by
 # filament ID, with the name the filament had, so one follows its filament to a
-# new ID and never passes to another filament that takes the ID.
+# new ID and never passes to another filament that takes the ID. An edit gives
+# the curve another extra filament at each of its flows, or another max flow,
+# and keeps what was measured beside it for RESET=1. It works during a print
+# too, which goes on with the new values.
 #
 # Which curve is used: the loaded slot's filament's, turned on or off within a
 # second of the slot changing, between two G-code commands. A tool change is
@@ -63,6 +68,8 @@ import struct
 import subprocess
 import sys
 import time
+
+from kinematics import extruder
 
 from . import bulk_sensor
 from .vo_measure_z_offset import read_settings
@@ -122,6 +129,8 @@ HOLD_TIME = 8.
 # 1.76 times past that.
 EARLY = 1., 1.5
 GROWTH_LIMIT = 1.3
+# The most an edit may set
+HIGHEST_FLOW = 100.
 
 # Orca's pressure advance tests, by their objects' names and their files'
 TEST_OBJECT = re.compile(r"pa-calibration|pressure_advance|tower_with_seam", re.I)
@@ -349,6 +358,9 @@ class PressureCurve:
         self.gcode.register_command(
             "VO_PRESSURE_CURVE_REMOVE", self.cmd_REMOVE,
             desc="Remove a filament's pressure curve and max flow")
+        self.gcode.register_command(
+            "VO_PRESSURE_CURVE_EDIT", self.cmd_EDIT,
+            desc="Change a filament's measured pressure curve or max flow")
         self.gcode.register_command(
             "VO_MAX_FLOW_LIMIT", self.cmd_LIMIT,
             desc="Hold this print to the loaded filament's max flow, or don't")
@@ -632,16 +644,20 @@ class PressureCurve:
         self.unlimited = not limited
         self._hold_to_limit()
 
+    def _keys(self, filament, saved):
+        """What saved results of a filament are under, from the ID they were
+        saved with or the filament's ID now."""
+        return [filament] if filament in saved else [
+            key for key, each in saved.items()
+            if self._filament_now(key, each) == filament]
+
     def cmd_REMOVE(self, gcmd):
         filament = gcmd.get("FILAMENT")
         found = False
         for variable, saved in ((VARIABLE, self.curves()),
                                 (FLOW_VARIABLE, self.flows()),
                                 (FAILED_VARIABLE, self._failures())):
-            # The ID it was saved with, or the filament's ID now
-            gone = [filament] if filament in saved else [
-                key for key, each in saved.items()
-                if self._filament_now(key, each) == filament]
+            gone = self._keys(filament, saved)
             if gone:
                 found = True
                 self._save(variable, {key: each for key, each in saved.items()
@@ -649,6 +665,61 @@ class PressureCurve:
         if not found:
             raise gcmd.error("Nothing was measured for %s." % (filament,))
         self.cmd_FOLLOW(gcmd)
+
+    def cmd_EDIT(self, gcmd):
+        filament = gcmd.get("FILAMENT")
+        extra = gcmd.get("EXTRA", None)
+        flow = gcmd.get_float("MAX_FLOW", None, minval=MAX_FLOWS[0],
+                              maxval=HIGHEST_FLOW)
+        reset = gcmd.get_int("RESET", 0, minval=0, maxval=1)
+        if bool(reset) == (extra is not None or flow is not None):
+            raise gcmd.error("Give EXTRA, MAX_FLOW, or both, or RESET=1.")
+        changes = []
+        for variable, saved, kind, values in (
+                (VARIABLE, self.curves(), "advance",
+                 extra is not None and {"extra": extra}),
+                (FLOW_VARIABLE, self.flows(), "flow",
+                 flow is not None and {"flow": flow, "least": False})):
+            found = [key for key in self._keys(filament, saved)
+                     if values or reset and "measured" in saved[key]]
+            if values and not found:
+                raise gcmd.error("The %s wasn't measured for %s."
+                                 % (KINDS[kind], filament))
+            for key in found:
+                each = saved[key]
+                if reset:
+                    each.update(each.pop("measured"))
+                    continue
+                if kind == "advance":
+                    values["extra"] = self._extra(gcmd, extra, each["flow"])
+                each.setdefault("measured",
+                                {name: each.get(name) for name in values})
+                each.update(values)
+            if found:
+                changes.append((variable, saved))
+        if not changes:
+            raise gcmd.error("Nothing was edited for %s." % (filament,))
+        # Saved once both are known to be right
+        for variable, saved in changes:
+            self._save(variable, saved)
+        self._hold_to_limit()
+        # The watch takes the curve over, unless the print uses its own values
+
+    def _extra(self, gcmd, given, flows):
+        """An edit's extra filament at each of a curve's flows."""
+        try:
+            extra = [round(float(value), 5) for value in given.split(",")]
+        except ValueError:
+            raise gcmd.error("EXTRA is a list of numbers.")
+        if len(extra) != len(flows):
+            raise gcmd.error("EXTRA needs %d values, one for each flow of the"
+                             " curve." % (len(flows),))
+        try:
+            # What Klipper takes doesn't depend on the filament's area
+            extruder.pressure_curve(list(zip(flows, extra)))
+        except ValueError as error:
+            raise gcmd.error("Pressure curve: %s." % (error,))
+        return extra
 
     # --------------------------------------------------------- calibration
     def _handle_stop(self, web_request):
