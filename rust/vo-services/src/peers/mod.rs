@@ -140,7 +140,7 @@ fn unix_time() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// What printers share, each with a switch.
+/// What printers share, each with a switch but the slots, which go with the spools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Filaments,
@@ -150,10 +150,12 @@ pub enum Kind {
     Alerts,
     Downloads,
     Queue,
+    /// Which spool is in which slot.
+    Slots,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Filaments,
         Kind::Spools,
         Kind::Presets,
@@ -161,9 +163,29 @@ impl Kind {
         Kind::Alerts,
         Kind::Downloads,
         Kind::Queue,
+        Kind::Slots,
     ];
     /// Those whose changes are carried ([`carry`]).
-    pub const CARRIED: [Kind; 4] = [Kind::Filaments, Kind::Spools, Kind::Presets, Kind::Notifications];
+    pub const CARRIED: [Kind; 5] = [
+        Kind::Filaments,
+        Kind::Spools,
+        Kind::Presets,
+        Kind::Notifications,
+        Kind::Slots,
+    ];
+
+    /// Those with a switch of their own.
+    pub fn switches() -> impl Iterator<Item = Kind> {
+        Kind::ALL.into_iter().filter(|kind| kind.switch() == *kind)
+    }
+
+    /// The kind whose switch this one goes by.
+    fn switch(self) -> Kind {
+        match self {
+            Kind::Slots => Kind::Spools,
+            kind => kind,
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -174,6 +196,7 @@ impl Kind {
             Kind::Alerts => "alerts",
             Kind::Downloads => "downloads",
             Kind::Queue => "queue",
+            Kind::Slots => "slots",
         }
     }
 
@@ -212,7 +235,7 @@ fn own_kinds() -> Protocols {
 /// The kinds this printer shares now. Spools that are kept elsewhere have no switch.
 fn shared_kinds(group: &group::Group, own: &own::Own) -> Protocols {
     let mut kinds = own_kinds();
-    kinds.retain(|kind, _| group.shares(*kind) && (*kind != Kind::Spools || own.spools));
+    kinds.retain(|kind, _| group.shares(*kind) && (kind.switch() != Kind::Spools || own.spools));
     kinds
 }
 
@@ -346,6 +369,7 @@ impl Service {
         let owners: BTreeMap<Kind, Box<dyn Owner>> = BTreeMap::from([
             loopback(Kind::Filaments, FILAMENTS_SERVICE),
             loopback(Kind::Spools, FILAMENTS_SERVICE),
+            loopback(Kind::Slots, FILAMENTS_SERVICE),
             loopback(Kind::Notifications, NOTIFY_SERVICE),
             (Kind::Presets, Box::new(presets::Presets::new())),
         ]);
@@ -525,7 +549,7 @@ impl Service {
 
     /// Whether this printer shares `kind` with anyone.
     fn shares(&self, kind: Kind) -> bool {
-        let here = kind != Kind::Spools || self.own.last().spools;
+        let here = kind.switch() != Kind::Spools || self.own.last().spools;
         let inner = self.lock();
         let group = inner.book.known();
         here && group.is_some_and(|group| group.is_paired() && group.shares(kind))
@@ -824,8 +848,7 @@ impl Service {
             || found
                 .iter()
                 .any(|(_, greeting)| greeting.id != group.me && alike(&greeting.model));
-        let share: Map<String, Value> = Kind::ALL
-            .into_iter()
+        let share: Map<String, Value> = Kind::switches()
             .filter(|kind| *kind != Kind::Spools || own.spools)
             .filter(|kind| *kind != Kind::Queue || queue)
             .map(|kind| (kind.name().to_string(), json!(group.shares(kind))))
@@ -869,8 +892,7 @@ impl Service {
         // The older printer of the two is the one with the lower number.
         let ours = own_kinds();
         let apart: Vec<Kind> = match told {
-            Some(told) if !told.kinds.is_empty() => Kind::ALL
-                .into_iter()
+            Some(told) if !told.kinds.is_empty() => Kind::switches()
                 .filter(|kind| !link::common(&ours, &told.kinds, *kind))
                 .collect(),
             _ => Vec::new(),

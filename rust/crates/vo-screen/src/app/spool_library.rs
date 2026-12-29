@@ -180,7 +180,8 @@ impl App {
         let run = self.library_run;
         let materials = self.state.library.pages.take().and_then(|e| e.materials);
         self.state.library.pages = Some(SpoolPages::new(&p.search, p.material.as_deref(), materials, run));
-        self.library_ask(commands::spool_materials(), LibraryReq::Materials(run));
+        let call = commands::spool_materials(p.slot.is_none());
+        self.library_ask(call, LibraryReq::Materials(run));
         self.dirty = true;
     }
 
@@ -193,11 +194,13 @@ impl App {
         let (first, last) = spool::visible_rows(&self.state, p);
         let Some(pages) = &mut self.state.library.pages else { return };
         let run = pages.run;
-        let calls: Vec<(usize, Call)> = pages
-            .show(first, last)
-            .into_iter()
-            .map(|(i, before)| (i, commands::spools_page(before.as_deref(), &pages.search, pages.material.as_deref())))
-            .collect();
+        // Another printer's spool can't be put in a slot here from the list.
+        let there = p.slot.is_none();
+        let page = |pages: &SpoolPages, before: Option<String>| {
+            commands::spools_page(before.as_deref(), &pages.search, pages.material.as_deref(), there)
+        };
+        let calls: Vec<(usize, Call)> =
+            pages.show(first, last).into_iter().map(|(i, before)| (i, page(pages, before))).collect();
         for (i, call) in calls {
             self.library_ask(call, LibraryReq::Page(run, i));
         }

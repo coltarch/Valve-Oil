@@ -13,8 +13,8 @@ import zipfile
 from dataclasses import replace
 
 from installer.tests.interface.harness import for_each_implementation
-from installer.tests.interface.peers_printer import (ACTION, BUILDS, FEED, GROUP, KEPT, KINDS, PRINTERS, Network,
-                                                     PeerPrinter, until)
+from installer.tests.interface.peers_printer import (ACTION, BUILDS, FEED, GROUP, KEPT, KINDS, PRINTERS, SWITCHES,
+                                                     Network, PeerPrinter, until)
 from installer.tests.interface.status_printer import StatusCase
 
 MAX4, PLUS5, SMART5, Q2 = "10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.7"
@@ -434,7 +434,7 @@ class PagesCase(PeersCase):
             self.assertIn("message", answer)
         self.assertEqual(one.ui("PATCH", "share", {"nonsense": True})[0], 400)
         # No printer of its model is there to share a queue with.
-        share = {kind: True for kind in KINDS if kind != "queue"}
+        share = {kind: True for kind in SWITCHES}
         self.assertEqual(one.state()["share"], share)
         self.assertFalse(one.ui("PATCH", "share", {"spools": False})[1]["share"]["spools"])
         one.restart()

@@ -1190,7 +1190,7 @@ impl App {
                     let call = commands::starting_weight(id, grams);
                     self.request(call.method, call.params, Req::SpoolWeight);
                 }
-                Effect::GiveSpool(slot, spool) => self.give_spool(slot, spool),
+                Effect::GiveSpool(slot, spool) => self.give_spool(slot, spool.map(|spool| *spool)),
                 Effect::DeleteSpool(id) => self.delete_spool(id),
                 Effect::LibraryPages => self.pages_read(),
                 Effect::Sort(order) => {

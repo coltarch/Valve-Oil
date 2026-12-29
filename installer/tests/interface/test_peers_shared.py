@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from installer.runtime import filament_library
 from installer.tests.interface.harness import FakeMoonraker, Service, for_each_implementation
-from installer.tests.interface.peers_printer import DATA, GROUP, KINDS, until
+from installer.tests.interface.peers_printer import DATA, GROUP, KINDS, SWITCHES, until
 from installer.tests.interface.test_notify import HELPER
 from installer.tests.interface.test_peers import MAX4, MODELS, PLUS5, PeersCase
 from installer.tests.interface.test_shared_presets import PresetsPrinter, preset
@@ -84,9 +84,9 @@ class WholePrinter(PresetsPrinter):
         listed = self.ask(7135, "GET", "/api/library")["filaments"]
         return {item["name"]: item["id"] for item in listed if item["origin"] != "valve_oil"}
 
-    def insert(self, slot: int, library: str | None, uid: str) -> dict:
-        """A tagged spool put in a slot, as Moonraker's component tells it."""
-        filament = {"library": library, "vendor": "Acme", "name": "Shop PETG", "material": "PETG", "colors": ["FF0000"]}
+    def insert(self, slot: int, library: str | None, uid: str | None, name: str = "Shop PETG") -> dict:
+        """A spool put in a slot, with its tag if it has one, as Moonraker's component tells it."""
+        filament = {"library": library, "vendor": "Acme", "name": name, "material": "PETG", "colors": ["FF0000"]}
         body = {"slot": slot, "action": "start", "spool": None, "tag": uid, "filament": filament}
         return self.ask(7135, "POST", "/spools/api/v1/spool/slot", body)["spool"]
 
@@ -95,6 +95,19 @@ class WholePrinter(PresetsPrinter):
 
     def spools(self) -> list[dict]:
         return self.ask(7135, "GET", "/spools/api/v1/spool")["spools"]
+
+    def everywhere(self) -> dict[str, tuple]:
+        """The Spools page's list, which has what is in the other printers' slots too: whether a spool can be opened here,
+        and where another printer has it."""
+        listed = self.ask(7135, "GET", "/spools/api/v1/spool?there=1")["spools"]
+        at = [spool.get("loaded_on") for spool in listed]
+        return {spool["filament"]["name"]: (spool["id"] > 0, where and (where["name"], where["slot"]))
+                for spool, where in zip(listed, at)}
+
+    def slots(self, spools: dict[int, int]) -> None:
+        """What Klipper saves of the spools in the slots."""
+        kept = {f"slot{slot}": spool for slot, spool in spools.items()}
+        self.write(f"{DATA}/config/saved_variables.cfg", f"[Variables]\nvo_spool_library_spools = {kept}\n")
 
     def add_service(self, name: str) -> None:
         body = {"id": None, "name": name, "url": f"ntfys://{SECRET}-{name.replace(' ', '-')}",
@@ -145,6 +158,22 @@ class SharedCase(PeersCase):
         self.assertEqual((one.state()["questions"], other.state()["questions"]), ({}, {}))
         for *_, request, answer in self.network.passed:
             self.assertNotIn(SECRET.encode(), request + answer)
+
+    def test_the_spools_page_shows_what_is_in_the_other_printers_slots(self) -> None:
+        one, other = self.two()
+        tagged = one.insert(1, None, UID)["id"]
+        loose = one.insert(0, None, None, "Shop PLA")["id"]
+        one.slots({0: loose, 1: tagged})
+        self.pair(one, other)
+        name = one.name
+        until(lambda: other.everywhere() == {"Shop PLA": (False, (name, 0)), "Shop PETG": (True, (name, 1))}, "both slots")
+        # Only that page has it, and the printer they are in says nothing of itself.
+        self.assertEqual([spool["filament"]["name"] for spool in other.spools()], ["Shop PETG"])
+        self.assertEqual(one.everywhere(), {"Shop PLA": (True, None), "Shop PETG": (True, None)})
+        one.slots({1: tagged})
+        until(lambda: other.everywhere() == {"Shop PETG": (True, (name, 1))}, "the emptied slot")
+        self.assertEqual(one.ui("DELETE", f"printers/{other.service_id}")[0], 200)
+        until(lambda: other.everywhere() == {"Shop PETG": (True, None)}, "nothing of an unpaired printer's slots")
 
     def test_an_unpaired_printer_keeps_its_items_and_gets_no_more(self) -> None:
         one, other = self.two()
@@ -237,8 +266,8 @@ class SharedCase(PeersCase):
             printer.presets = [preset(f"Preset of {printer.name}", 1, extruder=220)]
             printer.add_service(f"Service of {printer.name}")
         # One printer's switch is enough, whichever printer asks.
-        off = {"presets": one, "spools": one, "notifications": other}
-        for kind, printer in off.items():
+        off = {"presets": one, "spools": one, "slots": one, "notifications": other}
+        for kind, printer in ((kind, off[kind]) for kind in SWITCHES if kind in off):
             status, state = printer.ui("PATCH", "share", {kind: False})
             self.assertEqual((status, state["share"][kind]), (200, False))
         self.pair(one, other)
@@ -246,7 +275,7 @@ class SharedCase(PeersCase):
             until(lambda: len(printer.filaments()) == 2, "the filaments, which are on")
             since = json.loads(printer.read(GROUP))["since"]
             self.assertEqual(set(since), {kind for kind in KINDS if off.get(kind) is not printer})
-            self.assertEqual(printer.state()["share"], {kind: off.get(kind) is not printer for kind in KINDS if kind != "queue"})
+            self.assertEqual(printer.state()["share"], {kind: off.get(kind) is not printer for kind in SWITCHES})
         time.sleep(3.5)  # More than a minute there.
         for printer in (one, other):
             self.assertEqual(printer.names, [f"Preset of {printer.name}"])
