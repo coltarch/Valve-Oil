@@ -16,6 +16,7 @@
 //   paired     paired with it
 //   twin       paired with another Max 4, which has three prints queued, one in a color that isn't loaded here
 //   group      also with a Smart 5 that's off and a Q2 on an earlier release, which can't share spools yet
+//   many       16 printers in all, of which only the second one's page opens
 //   questions  paired, with items that look the same: 20 identical filaments, and others with different values
 //   alerts     paired, with an alert of every kind from it
 //   over       takes the alerts back
@@ -34,6 +35,12 @@ const PRINTERS = {
   smart5: { id: ID.smart5, name: 'Smart 5 in the shed', model: 'smart5', address: '192.168.1.52', version: '26.12.27.1', color: '#5bb974' },
   q2: { id: ID.q2, name: 'Q2', model: 'q2', address: '192.168.1.53', version: '26.12.20.2', color: null },
 }
+const MANY = Array.from({ length: 14 }, (_, i) => {
+  const { model, name, color } = Object.values(PRINTERS)[i % 5]
+  return { id: `66666666-6666-4666-8666-6666666666${i + 10}`, name: `${name} no. ${i + 2}`, model, address: `192.168.1.${i + 60}`, version: '26.12.27.1', color }
+})
+// How many days back a printer's prints go. The others have a few weeks.
+const HISTORY = { [ID.max4]: 365, [ID.plus5]: 43, [ID.smart5]: 113 }
 const KINDS = ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads', 'queue']
 const TAKES = ['ok', 'taken', 'taken_back', 'away', 'changed', 'full', 'busy', 'stopped', 'refused']
 const COPY_STEPS = 20
@@ -47,6 +54,25 @@ const RED = { type: 'PLA', name: 'PLA Basic', vendor: 'QIDI', color: '#D32F2F' }
 
 const filament = (name, vendor, max, more = {}) => ({ name: `${vendor} ${name}`, origin: 'own', entry: { filament_vendor: vendor, type: 'PETG', nozzle_temperature: [230, max], box_temperature_range_high: ['60'], chamber_temperatures: '0', filament_is_support: '0', ...more } })
 const preset = (name, nozzle, bed, gcode) => ({ name, values: { extruder: { value: nozzle, type: 'heater', active: true }, heater_bed: { value: bed, type: 'heater', active: true } }, ...(gcode ? { gcode } : {}) })
+
+// A printer's print statistics by day, with the same numbers in every run.
+function printStats(id) {
+  const now = new Date()
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000
+  const back = HISTORY[id] ?? 10 + Number(id.slice(-2))
+  const days = []
+  for (let ago = back; ago >= 0; ago--) {
+    const n = (ago * 62 + back) % 97
+    if (ago < back && n % 5 < 2) continue
+    const seconds = 2400 + n * 560
+    const mm = Math.round(seconds * 2.4)
+    // On a day without either, a print went on past midnight.
+    const [finished, other] = [n % 4, n % 7 ? 0 : 1]
+    const ended = finished + other
+    days.push([today - ago, seconds, mm, Math.round(mm * 2.98), finished, other, ended > 1 ? Math.round(seconds * 0.6) : ended * seconds])
+  }
+  return { id, since: today - back, days }
+}
 
 function questions() {
   const q = (id, mine, theirs, same = false) => ({ id, mine, theirs, same, printer: ID.plus5 })
@@ -93,6 +119,8 @@ export function install(fake) {
     return { state: printing ? print : 'idle', progress: printing ? (fake.state.status.virtual_sdcard?.progress ?? 0) : null }
   }
   const peer = (p, more = {}) => ({ ...p, online: true, state: 'idle', progress: null, last_seen: Math.floor(Date.now() / 1000), update_needed: null, ...more })
+  // A printer on an earlier release gives none, and one that is off is still counted.
+  const counted = () => [self, ...sc.printers.filter((p) => !p.update_needed)].map((p) => p.id)
   const state = () => ({
     id: self.id, name: self.name, model: self.model, color: self.color, ...doing(),
     share, printers: sc.printers.map((p) => ({ ...p, queue: p.id === ID.garage && p.online && share.queue ? { count: garageQueue.reduce((sum, e) => sum + e.copies, 0), rev: String(rev) } : null })), found: sc.found, ended: sc.ended,
@@ -101,6 +129,7 @@ export function install(fake) {
     questions: Object.fromEntries(Object.entries(sc.questions).map(([kind, list]) => [kind, list.length]).filter(([, n]) => n)),
     not_shared: sc.notShared,
     take,
+    stats: counted().join(),
   })
   const tell = (message) => { for (const ws of pages) ws.send(JSON.stringify(message)) }
   const changed = () => tell({ type: 'state', state: state() })
@@ -168,7 +197,7 @@ export function install(fake) {
     sc = { name, printers: [], found: [], pairing: null, ended: null, questions: {}, notShared: [], alerts: [] }
     const plus5 = { ...PRINTERS.plus5, offer: name === 'found' }
     if (['found', 'asking', 'asked', 'joining'].includes(name)) sc.found = [plus5]
-    if (['paired', 'twin', 'group', 'questions', 'alerts'].includes(name)) pairUp()
+    if (['paired', 'twin', 'group', 'many', 'questions', 'alerts'].includes(name)) pairUp()
     else stopSecond()
     if (name === 'asking') ask()
     if (name === 'asked' || name === 'joining') sc.pairing = { side: 'asked', printer: plus5, group: name === 'joining' ? [PRINTERS.smart5.name] : [], digits: '604218', expires: Math.floor(Date.now() / 1000) + 300 }
@@ -179,6 +208,7 @@ export function install(fake) {
       )
       sc.notShared = [{ kind: 'notifications', name: 'Workshop chat', reason: 'full' }]
     }
+    if (name === 'many') sc.printers.push(...MANY.map((p, i) => peer(p, [{}, { state: 'printing', progress: (i + 1) / 16 }, { state: 'paused', progress: 0.5 }][i % 3])))
     if (name === 'questions') sc.questions = questions()
     if (name === 'alerts') sc.alerts = ALERTS
     changed()
@@ -271,6 +301,7 @@ export function install(fake) {
     const [head, id, last] = route.split('/')
     if (req.method === 'GET') {
       if (route === 'state') return send(200, state())
+      if (route === 'stats') return send(200, { printers: counted().map(printStats) })
       if (route === 'queue') return send(200, queued())
       if (head === 'queue' && route.endsWith('/picture')) {
         const file = GARAGE_QUEUE[Number(last.split('-')[1]) - 1]?.[0]

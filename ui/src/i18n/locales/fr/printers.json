@@ -74,5 +74,27 @@
     "name_for": "Nouveau nom pour celui de {{name}}",
     "name_taken": "Il faut un autre nom.",
     "join_n": "Fusionner ({{n}})"
+  },
+  "overview": {
+    "none": "Aucune imprimante associée.",
+    "open": "Ouvrir {{name}}"
+  },
+  "stats": {
+    "title": "Statistiques d’impression",
+    "period": "Période",
+    "days": "{{n}} j",
+    "all": "Toutes les imprimantes",
+    "time": "Durée d’impression",
+    "finished": "Terminées : {{n}} sur {{total}}",
+    "since": "Depuis le {{date}}",
+    "update": "Mise à jour nécessaire pour que {{name}} compte ici.",
+    "empty": "Aucune impression sur cette période.",
+    "longest": "Impression la plus longue",
+    "busiest": "Imprimante la plus active",
+    "reach": "Filament bout à bout",
+    "reach_eiffel": "{{n}}× la hauteur de la tour Eiffel",
+    "reach_bridge": "{{n}}× la longueur du pont du Golden Gate",
+    "reach_everest": "{{n}}× la hauteur de l’Everest",
+    "reach_marathon": "{{n}}× un marathon"
   }
 }

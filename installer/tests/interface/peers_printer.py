@@ -22,9 +22,9 @@ FEED = "/home/qidi/.cache/valve-oil/latest-release.json"
 BUILDS = f"{DATA}/config/vo_auto_update_state.json"
 ACTION = {"Content-Type": "application/json", "X-Valve-Oil": "peers"}
 SERVICES = (7125, 7133, 7135, 7136)
-KINDS = ("filaments", "spools", "slots", "presets", "notifications", "alerts", "downloads", "queue")
-# The ones with a switch. Slots go by the one of spools.
-SWITCHES = tuple(kind for kind in KINDS if kind not in ("slots", "queue"))
+KINDS = ("filaments", "spools", "slots", "presets", "notifications", "alerts", "downloads", "queue", "stats")
+# The ones with a switch. Slots go by the one of spools, and print statistics are always shared.
+SWITCHES = tuple(kind for kind in KINDS if kind not in ("slots", "queue", "stats"))
 
 
 def until(condition, message: str = "it", timeout: float = WAIT):
@@ -150,6 +150,7 @@ class PeerPrinter(Printer):
         self.settings: dict[tuple[str, str], object] = {}
         self.components = ["vo_spool_library"]
         self.print_state, self.progress = "standby", 0.0
+        self.jobs: list[dict] = []  # Moonraker's history, newest first.
         self.trusted = True
         self.questions: dict[str, dict] = {}
         self.owner_calls: list[tuple[str, str, dict]] = []
@@ -173,6 +174,13 @@ class PeerPrinter(Printer):
         if url.path == "/server/database/item":
             value = self.settings.get((query["namespace"], query["key"]))
             return self._json(handler, 404 if value is None else 200, {"result": {"value": value}})
+        if url.path == "/server/history/list":
+            jobs = [job for job in self.jobs if job["start_time"] > float(query.get("since", 0))]
+            if query.get("order") == "asc":
+                jobs.reverse()
+            start = int(query.get("start", 0))
+            page = jobs[start:start + int(query.get("limit", 50))]
+            return self._json(handler, 200, {"result": {"count": len(jobs), "jobs": page}})
         status = {"webhooks": {"state": "ready"}, "print_stats": {"state": self.print_state},
                   "virtual_sdcard": {"progress": self.progress}, "display_status": {"progress": 0}}
         self._json(handler, 200, {"result": {"status": status}})
