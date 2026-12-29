@@ -364,6 +364,19 @@ SAVE_VARIABLE VARIABLE=vo_board_fan_speed VALUE=80
 
 Any other value is ignored and `klippy.log` says so.
 
+## Fan PWM frequency
+
+Below full speed, the exhaust fan and a USB QIDI Box's circulation fans are switched on and off 100 times a second, and some fans whine or buzz with it. If a fan is noisy at part speed and quiet at 100%, try another frequency from 30 to 1000 Hz. In Valve Oil UI's [Settings → Printer](valve-oil-ui.md#printer-settings), set **Exhaust fan PWM frequency** under **Fans** or **Circulation fan PWM frequency** under **QIDI Box**, then restart Klipper.
+
+A higher frequency can be quieter but rougher at low speeds, or keep a fan from turning at all. If a fan you set no longer turns, go back to 100 Hz. The fans of an RS-485 Box aren't changed.
+
+From the console:
+
+```gcode
+SAVE_VARIABLE VARIABLE=vo_exhaust_fan_frequency VALUE=250
+SAVE_VARIABLE VARIABLE=vo_box_fan_frequency VALUE=250
+```
+
 ## Nozzle temperature control
 
 The nozzle runs on PID, as QIDI ships it. Model predictive control (MPC) is an alternative that works out the power the nozzle needs from the part fan's speed and the filament being printed, instead of waiting for the temperature to move. It holds the temperature about as closely as PID with a much steadier heater, and a stray sensor reading doesn't swing the heater between off and full power. The nozzle stays on PID until you calibrate MPC and save.
