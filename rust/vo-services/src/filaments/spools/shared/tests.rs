@@ -261,6 +261,7 @@ fn a_spool_goes_on_with_its_count_on_another_printer() {
             before: None,
             search: text.into(),
             material: None,
+            there: false,
         };
         let (mut spools, next) = two[1].store.page(&page).unwrap();
         if next.is_some() {
@@ -277,7 +278,8 @@ fn a_spool_goes_on_with_its_count_on_another_printer() {
                 limit: 9,
                 before: None,
                 search: String::new(),
-                material: None
+                material: None,
+                there: false,
             })
             .unwrap()
             .0[0]["started_on"],

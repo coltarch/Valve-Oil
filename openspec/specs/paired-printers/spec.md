@@ -284,6 +284,40 @@ Printers sharing spools SHALL have the same tagged spools and spools with a weig
 - **WHEN** a spool was started on another printer
 - **THEN** it shows with that printer's name and the number it has there, and a search by that number finds it
 
+### Requirement: Spools in other printers' slots
+While printers share spools, the Spools page of Valve Oil UI and of the VO screen SHALL also list what the others have in their slots, with the printer and slot, searched and sorted with the rest. A spool with neither a tag nor a weight SHALL be listed there and nowhere else, SHALL NOT be opened or changed there, and SHALL be gone once it leaves its slot.
+
+#### Scenario: A spool without a tag or weight
+- **WHEN** an untagged spool with no weight is loaded in the Max 4's 1A
+- **THEN** the Plus 5 lists it as in the Max 4's 1A, and no longer once it is taken out there
+
+#### Scenario: A spool all printers have
+- **WHEN** a tagged spool is in the Max 4's 2B
+- **THEN** the Plus 5 lists it once, with its weight and that it is in the Max 4's 2B
+
+#### Scenario: The other printer is off
+- **WHEN** the Max 4 is off or can't be reached
+- **THEN** the Plus 5 still lists what it last had in its slots
+
+#### Scenario: Unpaired or not sharing any more
+- **WHEN** a printer is unpaired, or spools are turned off on this one
+- **THEN** what is in the other's slots is no longer listed
+
+#### Scenario: Choosing a slot's spool
+- **WHEN** an operator chooses a spool for a slot from the library
+- **THEN** a spool known only from another printer's slot isn't offered
+
+### Requirement: Sending what is in the slots
+A printer SHALL send its slots to the others only when a spool goes into or out of one, and the others SHALL keep one record of them a printer. Opening the Spools page SHALL ask no other printer.
+
+#### Scenario: Printing from a spool
+- **WHEN** a print uses filament from a spool in a slot
+- **THEN** nothing is sent about the slots
+
+#### Scenario: A large group
+- **WHEN** thousands of printers share their slots
+- **THEN** a page of the list and a search show no wait the operator would notice, and each printer still asks only a few others for changes
+
 ### Requirement: Shared temperature presets
 Printers sharing presets SHALL have the same ones, except that a printer SHALL only get a preset whose heaters, fans, and commands it has and whose temperatures it can reach. One it can't use SHALL still be passed on to the others.
 

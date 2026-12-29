@@ -4,6 +4,8 @@
 //!
 //! - `GET spool/<id>`, `PUT spool/<id>/use`, `PATCH spool/<id>`, and `DELETE spool/<id>`: one spool.
 //! - `GET spool?limit=&before=&search=&material=`: a page of earlier spools. `GET material`: the materials they have.
+//!   With `there=1` both have what is only in paired printers' slots too, with an ID below 0, and `loaded_on` says which
+//!   printer has a spool in which slot ([`there`]).
 //!   `GET color`: the filament library's filaments they have, each with its spools' colors.
 //! - `POST spool/slot`: Klipper asks for the spool of a slot.
 //! - WebSocket `spool`: every change ([`events`]).
@@ -18,7 +20,9 @@ mod density;
 mod events;
 mod shared;
 mod store;
+mod there;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -33,6 +37,7 @@ use store::{Action, Failed, Filament, Page, SlotRequest, Store, Use};
 const PREFIX: &str = "/spools/";
 /// What spools are among what paired printers share.
 pub const KIND: &str = "spools";
+pub const SLOTS_KIND: &str = there::KIND;
 /// What every printer knows a filament of Valve Oil's by, before its ID.
 const SHIPPED: &str = "shipped:";
 const MAX_BODY: usize = 64 * 1024;
@@ -104,7 +109,7 @@ impl Spools {
         };
         let answer = body.and_then(|body| match (method.as_str(), route) {
             ("GET", ["info"]) => Ok(Some(json!({"version": env!("CARGO_PKG_VERSION")}))),
-            ("GET", ["material"]) => Ok(Some(json!(self.store.materials()?))),
+            ("GET", ["material"]) => Ok(Some(json!(self.store.materials(asks_there(&query))?))),
             ("GET", ["color"]) => Ok(Some(json!(self.store.colors()?))),
             ("GET", ["spool"]) => self.page(&query).map(Some),
             ("POST", ["spool", "slot"]) => self.slot(&body, described).map(Some),
@@ -165,6 +170,7 @@ impl Spools {
             before,
             search: value("search").unwrap_or("").to_string(),
             material: value("material").map(str::to_string),
+            there: asks_there(query),
         })?;
         Ok(json!({"spools": spools, "next": next.map(|(last, id)| format!("{last}-{id}"))}))
     }
@@ -280,6 +286,52 @@ impl<H, F: Fn() -> Library<H>> Owner for Sharing<'_, F> {
     }
 }
 
+/// What is in the printers' slots, as paired printers share it. `slots` reads the spool in each slot here.
+pub struct SharingSlots<'a, F, S> {
+    pub spools: Sharing<'a, F>,
+    pub slots: S,
+}
+
+impl<H, F: Fn() -> Library<H>, S: Fn() -> Option<BTreeMap<i64, i64>>> Owner for SharingSlots<'_, F, S> {
+    fn changes(&self, ask: &Ask) -> share::Answer {
+        let slots = (self.slots)();
+        self.spools
+            .call(|store, filaments| store.slots_changes(ask, slots.as_ref(), now(), filaments))
+    }
+
+    fn take(&self, _: &str, changes: &[Change]) -> share::Answer {
+        self.spools
+            .call(|store, filaments| store.slots_take(changes, filaments))
+    }
+}
+
+/// The library's spool in each slot, `vo_spool_library_spools` in Klipper's `save_variables` file. None when the file is
+/// just being written.
+pub fn slot_spools(text: &str) -> Option<BTreeMap<i64, i64>> {
+    let mut lines = text.lines().map(str::trim);
+    lines.find(|line| line.eq_ignore_ascii_case("[variables]"))?;
+    let saved = lines.find_map(|line| {
+        let (name, value) = line.split_once(['=', ':'])?;
+        name.trim()
+            .eq_ignore_ascii_case("vo_spool_library_spools")
+            .then_some(value)
+    });
+    // A Python dict of `'slot3': 17`. 0 is a slot the operator left without a spool.
+    let entries = saved.unwrap_or("").trim().trim_matches(['{', '}']).split(',');
+    let entry = |entry: &str| {
+        let (slot, spool) = entry.split_once(':')?;
+        let slot = slot
+            .trim()
+            .trim_matches(['\'', '"'])
+            .strip_prefix("slot")?
+            .parse()
+            .ok()?;
+        let spool = spool.trim().parse().ok().filter(|spool| *spool > 0)?;
+        (0..=LAST_SLOT).contains(&slot).then_some((slot, spool))
+    };
+    Some(entries.filter_map(entry).collect())
+}
+
 /// The filament library, None when it can't be opened, with a hold that keeps each filament's ID its own meanwhile.
 pub struct Library<H> {
     pub connection: Option<Connection>,
@@ -324,6 +376,11 @@ impl<H> shared::Filaments for Library<H> {
         item.local
             .filter(|library| !item.deleted && self.own(library) == Some(true))
     }
+}
+
+/// Whether a request wants what is in paired printers' slots too.
+fn asks_there(query: &[(String, String)]) -> bool {
+    query.iter().any(|(name, value)| name == "there" && value == "1")
 }
 
 fn bad(message: &str) -> Failed {
