@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Camera, RotateCcw } from 'lucide-react'
 import { stopImage, useOnScreen, usePageVisible, useWindowFocused } from '../visibility'
-import { passesThrough, stillEveryMs, useSnapshots } from '../camera-stills'
+import { stillEveryMs, useCameraSource, useSnapshots } from '../camera-stills'
 import { client } from '../../state/printer'
 import { readLocal, saveLocal } from '../../lib/browser'
 import { resolveAddress } from '../../lib/page'
@@ -73,6 +73,8 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
   const pageVisible = usePageVisible()
   const onScreen = useOnScreen(fs.box)
   const live = pageVisible && onScreen
+  const source = useCameraSource(resolveAddress(cam.stream_url, client.httpBase), live)
+  const streamUrl = source.at(resolveAddress(cam.stream_url, client.httpBase))
   const clearRetry = () => {
     if (retryTimer.current) clearTimeout(retryTimer.current)
     retryTimer.current = null
@@ -92,7 +94,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     setShapeRead(false)
     setRetryKey(0)
     return clearRetry
-  }, [cam.stream_url])
+  }, [streamUrl])
   // Paused, a retry waits; back, the stream starts again on a new connection, so the browser can't show a cached frame.
   // The new address is set in the same render that shows the image again, so the stream is asked for once.
   const [wasLive, setWasLive] = useState(live)
@@ -107,12 +109,11 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
     if (!live) clearRetry()
   }, [live])
   // An adaptive camera shows stills at its FPS target, and at its target for an unfocused page while this one isn't
-  // focused, as Fluidd does, rather than its full-rate stream. So does one whose stream would pass through another
-  // printer.
-  const streamUrl = resolveAddress(cam.stream_url, client.httpBase)
-  const adaptive = cam.service === 'mjpegstreamer-adaptive' || passesThrough(streamUrl)
+  // focused, as Fluidd does, rather than its full-rate stream. So does one whose stream would pass through a printer
+  // that prints.
+  const adaptive = cam.service === 'mjpegstreamer-adaptive' || source.stills
   const focused = useWindowFocused()
-  const stills = useSnapshots(adaptive && live ? resolveAddress(cam.snapshot_url, client.httpBase) : null, stillEveryMs((focused ? cam.target_fps : cam.target_fps_idle) || (cam.service === 'mjpegstreamer-adaptive' ? undefined : STREAM_STILLS_FPS)))
+  const stills = useSnapshots(adaptive && live ? source.at(resolveAddress(cam.snapshot_url, client.httpBase)) : null, stillEveryMs((focused ? cam.target_fps : cam.target_fps_idle) || (cam.service === 'mjpegstreamer-adaptive' ? undefined : STREAM_STILLS_FPS)))
   const still = live && !stills.failed ? stills.image : null
   const unavailable = adaptive ? live && stills.failed : failed
   const readShape = (el: HTMLImageElement | null) => {
@@ -176,6 +177,7 @@ export function CameraView({ cam, toggle, fit, name }: { cam: Webcam; toggle?: R
             clearRetry()
             const attempt = ++failures.current
             setFailed(true)
+            source.check()
             const delays = [1000, 3000, 8000]
             if (attempt <= delays.length) {
               retryTimer.current = setTimeout(() => {

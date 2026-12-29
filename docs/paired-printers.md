@@ -25,7 +25,7 @@ With printers paired, Valve Oil UI has a menu of them, with what each is doing. 
 - Each printer shows its own Valve Oil UI, so two printers on different releases can look a little different.
 - The first printer has to be on. If it's off, open any other printer's address.
 - It works for the devices that the first printer's Moonraker trusts, which are all those with a private network address unless you changed `trusted_clients` in `moonraker.conf`. The other printers see such a device as the first printer.
-- Another printer's camera shows still pictures rather than video.
+- Another printer's camera comes straight from that printer. Where your browser can reach only the first one, as with Tailscale on one printer or over HTTPS, it comes through the first printer, as still pictures while that one prints.
 
 ## Choose what to share
 
@@ -77,6 +77,7 @@ Paired printers talk to each other directly on your network. **No port has to be
 | TCP 80 | From the printer you opened to the one you picked | Showing the other printer's Valve Oil UI | No, as when you open that printer yourself |
 | UDP 5729 | Each printer to the whole network (broadcast) | Finding printers | No |
 | UDP 5863 | Each printer to 239.255.255.250 (multicast) | Finding printers | No |
+| TCP 80 | From your browser to each printer | Another printer's camera | No, as when you open that printer yourself |
 | TCP 443 | Each printer to GitHub | Checking for updates, and downloading one that no paired printer has | Yes |
 | TCP 7140 | Inside each printer only | The pairing service | It can't be reached from the network |
 
@@ -88,7 +89,7 @@ Any device on your network can ask a printer for its name, model, Valve Oil vers
 
 - **Printers on the same network** need nothing, unless the router keeps devices apart. Guest Wi-Fi often does, and so does a setting called client isolation or AP isolation. Put the printers on a network without it.
 - **Printers on two networks or VLANs** need TCP 80 allowed between them, both ways. That's all they need. They won't find each other, because announcements stay within a network, so use **Add by address**.
-- **Your phone or computer** needs only the printer whose address you open, on TCP 80.
+- **Your phone or computer** needs only the printer whose address you open, on TCP 80. To see the other printers' cameras live while that one prints, it needs TCP 80 on them too.
 - **Give printers fixed addresses** in the router if they are on separate networks. On one network, a paired printer that gets a new address is found again by itself.
 
 ### A printer isn't found or isn't answering

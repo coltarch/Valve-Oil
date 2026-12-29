@@ -106,7 +106,8 @@ export function install(fake) {
   const changed = () => tell({ type: 'state', state: state() })
 
   const paired = () => (sc.name === 'twin' ? 'garage' : 'plus5')
-  const other = () => peer(second ? PRINTERS.max4 : PRINTERS[paired()], second ? {} : { state: 'printing', progress: 0.42 })
+  // At the address of its own fake, which its camera streams from.
+  const other = () => peer(second ? PRINTERS.max4 : PRINTERS[paired()], second ? { address: `localhost:${port - 1}` } : { address: `localhost:${port + 1}`, state: 'printing', progress: 0.42 })
   function pairUp() {
     sc.printers = [...sc.printers, other(), ...(sc.pairing?.group.length ? [peer(PRINTERS.smart5)] : [])]
     Object.assign(sc, { pairing: null, found: [], ended: null })
