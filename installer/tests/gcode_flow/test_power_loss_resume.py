@@ -66,6 +66,24 @@ class PowerLossResumeTests(checks.FlowTestCase):
                 self.assertEqual([m.end[:2] for m in printed if m.end[0] < 90], [])
                 self.assertEqual(sum(1 for m in printed if m.end[0] > 90), 20)
 
+    def test_the_homes_log_tells_a_resumes_home_from_a_print_starts(self):
+        """QIDI's own virtual_sdcard says which one it runs. A shifted print's homes are looked up by these marks."""
+        lines = two_parts()
+        lost_at = sum(len(line) + 1 for line in lines[:5 + WALL_LINES - 20])
+        for printer_id in (*FIRMWARE, "q2"):
+            with self.subTest(printer=printer_id):
+                printer = FlowPrinter(printer_id, box=BoxSetup())
+                printer.print_file("G28 X Y\nM84")
+                (printer.root / ".cache/job.gcode").write_text("\n".join(lines), encoding="utf-8")
+                printer.job_lines = lines
+                printer.command("SDCARD_POWER_OFF_CONTINUES_PINT_FILE STATE=%s" % (saved_state(lost_at, []),))
+                printer.send_event("klippy:disconnect")
+                log = [line[20:] for line in (printer.root / "logs/vo_homes.log").read_text().splitlines()]
+                self.assertRegex(log[0], r"^Klipper ready \d+ s after the printer started: stepper_x 0\.\d+ mm a step")
+                marks = [line for line in log if line.startswith(("print ", "before homing"))]
+                self.assertEqual([line.split(":")[0] for line in marks],
+                                 ["print starts", "before homing", "print resumes after a power loss", "before homing"])
+
     def test_a_power_loss_inside_a_filament_change_in_a_cancelled_part_finishes_the_change(self):
         """Power lost during a filament change that runs inside a cancelled part (OrcaSlicer writes the change inside
         the label of the part printed before it): QIDI's resume restarts 4 KiB back, inside that part. The change has

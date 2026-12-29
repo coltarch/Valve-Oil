@@ -107,7 +107,7 @@ class HomingTests(checks.FlowTestCase):
                     self.assertIn("x", printer.status("toolhead")["homed_axes"])
                     self.assertIn("y", printer.status("toolhead")["homed_axes"])
 
-    def test_a_print_starts_and_a_resumes_home_log_both_motors(self):
+    def test_every_home_logs_both_motors(self):
         """A report of a print that carried on beside its part after a power loss couldn't be settled, since the log had
         neither both motors' angles at one standstill nor where the toolhead stood before the home. Every X/Y home logs
         both motors before it and after each axis, and the home after a print's motors-off still says how far off the
@@ -124,16 +124,19 @@ class HomingTests(checks.FlowTestCase):
                             driver.mcu_tmc = types.SimpleNamespace(get_register=lambda name, counter=counter: counter)
                     printer.command(command)
                     printer.command("M84")
-                    with self.assertLogs(level="INFO") as logs:
-                        printer.command(command)
+                    printer.command(command)
                     checks.assert_no_errors(self, printer)
-                    motors = [line for line in logs.output if "stepper_x " in line and "stepper_y " in line]
-                    self.assertEqual([line.split(":")[3].strip() for line in motors],
+                    # Klipper's end waits for the log's last lines.
+                    printer.send_event("klippy:disconnect")
+                    log = (printer.root / "logs/vo_homes.log").read_text(encoding="utf-8").splitlines()
+                    second = log[[i for i, line in enumerate(log) if " before homing: " in line][-1]:]
+                    motors = [line for line in second if "stepper_x " in line and "stepper_y " in line]
+                    self.assertEqual([line[20:].split(":")[0] for line in motors],
                                      ["before homing"] + ["after the %s home" % axis for axis in XY_TOUCHES[printer_id]])
                     for line in motors:
                         self.assertEqual("stepper_x counter 100, " in line and "stepper_y counter 900, " in line,
                                          printer_id in ("plus5", "q2"))
-                    self.assertEqual(len([line for line in logs.output if "with the motors off in between" in line]),
+                    self.assertEqual(len([line for line in second if "with the motors off in between" in line]),
                                      len(XY_TOUCHES[printer_id]))
 
     def test_motors_off_clears_qidis_homed_flag_and_says_nothing(self):

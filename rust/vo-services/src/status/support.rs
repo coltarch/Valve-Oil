@@ -322,10 +322,9 @@ fn newest_log(dir: &Path, prefix: &str, suffix: &str) -> Option<(String, PathBuf
 }
 
 /// What a support issue needs, by its name in the bundle: Klipper's and Moonraker's logs, today's and the last rotated
-/// one, Valve Oil's Box link log, memory log, and Klipper modules report, the newest install and uninstall logs and the
-/// USB hand-off's log, the boot animation's log of the last boot, the camera service's log, and what Valve Oil's own
-/// runs wrote. The last
-/// Diagnostics report goes in dated ([`dated_diagnostics`]).
+/// one, Valve Oil's X/Y homing log, Box link log, memory log, and Klipper modules report, the newest install and
+/// uninstall logs and the USB hand-off's log, the boot animation's log of the last boot, the camera service's log, and
+/// what Valve Oil's own runs wrote. The last Diagnostics report goes in dated ([`dated_diagnostics`]).
 fn files() -> Vec<(String, PathBuf)> {
     let logs = host(LOGS);
     let mut files = Vec::new();
@@ -340,6 +339,10 @@ fn files() -> Vec<(String, PathBuf)> {
         "logs/valve-oil-usb-handoff.log".into(),
         logs.join("valve-oil-usb-handoff.log"),
     ));
+    // Weeks of X/Y homes, which klippy.log's newest part can miss (installer/klipper/extras/homing_guard.py).
+    for name in ["vo_homes.log", "vo_homes.log.1"] {
+        files.push((format!("logs/{name}"), logs.join(name)));
+    }
     files.push(("logs/vo_box_link.log".into(), logs.join("vo_box_link.log")));
     files.push(("logs/vo_memory.log".into(), host(super::memory::LOG)));
     files.extend(newest_log(&logs, "vo_memory.log.", ""));
