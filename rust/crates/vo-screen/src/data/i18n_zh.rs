@@ -772,7 +772,6 @@ pub fn chinese(source: &str) -> &str {
         "Update failed" => "更新失败",
         "Update now" => "立即更新",
         "Updates" => "更新",
-        "Updating" => "正在更新",
         "Updating QIDI's update folder" => "正在更新 QIDI 的更新文件夹",
         "Updating the board firmware" => "正在更新板卡固件",
         "Updating the closed-loop motor drivers" => "正在更新闭环电机驱动",

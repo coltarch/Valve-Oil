@@ -13,7 +13,6 @@
     "experimental_error": "Impossible de changer les mises à jour expérimentales : {{error}}",
     "installed_build": "Version installée : {{build}}",
     "available_build": "Version disponible : {{build}}",
-    "updating": "Mise à jour en cours",
     "waiting": "En attente d’installation",
     "up_to_date": "À jour",
     "release": "Version de Valve Oil",
