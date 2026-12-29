@@ -101,6 +101,7 @@ export const VO_SETTINGS: VoSetting[] = [
 
   { name: 'vo_hotend_fan_pin', group: 'fans', kind: 'choice', default: 'thr:pa15', options: HOTEND_FAN_PINS, restart: true, bare: true, inUse: ['vo_max4_fans', 'hotend_fan_pin'], when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
   { name: 'vo_board_fan_speed', group: 'fans', kind: 'number', default: 60, min: 60, max: 100, step: 5, digits: 0, unit: '%', bare: true, when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
+  { name: 'vo_exhaust_fan_frequency', group: 'fans', kind: 'number', default: 100, min: 30, max: 1000, step: 10, digits: 0, unit: 'Hz', restart: true, when: has('fan_generic chamber_circulation_fan'), doc: 'tools.md#fan-pwm-frequency' },
 
   { name: 'vo_box_humidity_warning', group: 'box', kind: 'switch', default: true, when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
   { name: 'vo_box_humidity_all_types', group: 'box', kind: 'switch', default: false, bare: true, needs: 'vo_box_humidity_warning', when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
@@ -108,6 +109,7 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_box_runout', group: 'box', kind: 'choice', default: 'pause', options: [...BOX_RUNOUT_MODES], bare: true, inUse: ['vo_box_runout_continue', 'mode'], when: (c) => c.box && c.objects.includes('vo_box_runout_continue'), doc: 'qidi-box.md#when-a-spool-runs-out' },
   { name: 'vo_box_fan_threshold', group: 'box', kind: 'number', default: 35, min: 35, max: 45, step: 1, digits: 0, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_fan_hysteresis', group: 'box', kind: 'number', default: 0.5, min: 0, max: 2, step: 0.1, digits: 1, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
+  { name: 'vo_box_fan_frequency', group: 'box', kind: 'number', default: 100, min: 30, max: 1000, step: 10, digits: 0, unit: 'Hz', restart: true, when: usbBox, doc: 'tools.md#fan-pwm-frequency' },
   { name: 'vo_box_heater_pwm_cycle_time', group: 'box', kind: 'number', default: 0.1, min: 0.01, max: 0.1, step: 0.01, digits: 2, unit: 's', restart: true, when: usbBox, doc: 'qidi-box.md#box-heater-switching-speed' },
 
   { name: 'vo_load_alert_tune', group: 'alerts', kind: 'choice', default: 'fanfare', options: LOAD_ALERT_TUNES, test: 'VO_LOAD_ALERT_TEST', when: has('vo_load_alert'), doc: 'qidi-box.md#load-alert' },
