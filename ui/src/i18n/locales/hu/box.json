@@ -104,6 +104,18 @@
     "auto_init_detect": "Észlelés indításkor",
     "auto_init_detect_help": "A Box minden indításkor leolvassa az összes rekesz száladatait. Ez kb. 1 perc."
   },
+  "cutter": {
+    "title": "Szálvágó",
+    "cuts_one": "{{count}} vágás",
+    "cuts_other": "{{count}} vágás",
+    "replaced": "Pengecsere: {{ago}}",
+    "started": "Számlálás kezdete: {{ago}}",
+    "total": "Összesen {{count}}",
+    "none": "Még nincs megszámolt vágás",
+    "blade_replaced": "Penge kicserélve",
+    "ask": "Kicserélted a vágó pengéjét?",
+    "ask_body": "Az új penge vágásait 0-tól számolja újra. Az összes vágás száma megmarad."
+  },
   "motion": {
     "title": "Betöltés és visszahúzás",
     "labels": {
@@ -123,18 +135,20 @@
       "feed_accel": "Adagolási gyorsulás",
       "feed_length": "Adagolási hossz"
     },
-    "reset_all_confirm": "Visszaállítod a Box összes mozgásbeállítását és az egyes rekeszek felülírásait az alapértékekre?",
+    "reset_all_confirm": "Visszaállítod a Box összes mozgásbeállítását és az egyes rekeszek felülírásait az alapértékekre? A nyomtató a következő betöltésektől újra megméri a hosszakat.",
     "reset_field": "{{name}} visszaállítása · {{value}}",
     "reset_slot": "Hely visszaállítása",
-    "reset_slot_confirm": "Törlöd a(z) {{slot}} rekesz összes egyedi beállítását?",
+    "reset_slot_confirm": "Törlöd a(z) {{slot}} rekesz összes egyedi beállítását? A nyomtató a következő betöltésektől újra megméri a hosszakat.",
     "slot_same": "Ugyanaz, mint minden rekeszre",
     "saved_invalid": "A mentett érték ({{value}}) hibás. Az Alkalmaz gomb törli.",
     "whole_number": "Egész szám ({{range}})",
     "locked": "Nyomtatás közben csak az adagolás beállításai módosíthatók.",
     "feed_title": "Adagolás nyomtatás közben",
     "feed_length_warning": "Hagyd az Adagolási hosszt {{value}} értéken, hacsak nincs okod megváltoztatni. A hosszabb tolás túltöltheti a Box pufferét, a rövidebb pedig üresen hagyhatja, és mindkettő leállíthatja a nyomtatást.",
-    "global_hint": "Minden rekeszre érvényes. Az üres mezők az alapértéket használják.",
-    "slot_hint": "Az üres mezők az általános beállítást követik."
+    "global_hint": "Minden rekeszre érvényes. Az üres mezők a nyomtató által mért értéket, annak híján az alapértéket használják.",
+    "slot_hint": "Az üres mezők az általános beállítást, annak híján a nyomtató által mért értéket követik.",
+    "measured": "A nyomtató mérte",
+    "measured_short": "mért"
   },
   "tools": {
     "title": "Eszközök"
