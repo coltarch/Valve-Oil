@@ -561,7 +561,8 @@ impl Service {
 
     /// Ask a printer for a release or a file, whose answer is read as it comes.
     pub fn request_stream(&self, id: Id, purpose: Use, path: &str, body: &Value, wait: Duration) -> Option<Answered> {
-        let address = self.address(id)?;
+        // One that was just paired is there before its key checked out at an address.
+        let address = self.address(id).or_else(|| self.checked_address(id))?;
         let post = |sealed: &[u8]| self.web.stream(address, path, sealed, wait);
         let (body, secret, to, salt) = self.send(id, purpose, body, post).ok()?;
         Some(Answered {

@@ -68,6 +68,7 @@ class _Ports:
     BLOCKS = range(12000, 32000, 200)
 
     def __init__(self) -> None:
+        self.kept: set[int] = set()  # never given again
         for block in self.BLOCKS:
             holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             try:
@@ -84,6 +85,8 @@ class _Ports:
     def free(self, count: int, kind: int) -> list[int]:
         found: list[int] = []
         for candidate in itertools.islice(self.next, self.BLOCKS.step - 1):
+            if candidate in self.kept:
+                continue
             with socket.socket(socket.AF_INET, kind) as listener, contextlib.suppress(OSError):
                 listener.bind(("127.0.0.1", candidate))
                 found.append(candidate)
@@ -101,6 +104,7 @@ def free_ports(count: int, kind: int = socket.SOCK_STREAM) -> list[int]:
 
 
 PORTS = dict(zip(FIXED_PORTS, free_ports(len(FIXED_PORTS))))
+_ports.kept.update(PORTS.values())
 
 
 def port(fixed: int) -> int:
@@ -354,7 +358,11 @@ class WebSocketClient:
         return first & 0x0F, self._read(length)
 
     def json(self, timeout: float = 10.0) -> dict:
+        """The next message with text. A ping before it is answered, as a browser does by itself."""
         opcode, payload = self.message(timeout)
+        while opcode == 0x9:
+            self.send(0xA, payload)
+            opcode, payload = self.message(timeout)
         assert opcode == 0x1, (opcode, payload[:40])
         return json.loads(payload)
 
