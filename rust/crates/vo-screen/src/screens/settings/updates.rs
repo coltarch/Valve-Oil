@@ -255,12 +255,10 @@ fn notes_card(ui: &mut Ui<Action>, r: Rect, notes: &Notes, viewport: Rect) -> Re
     r
 }
 
-/// The headline and its color: updating, checking, waiting, or up to date.
+/// The headline and its color while no update runs: checking, waiting, or up to date.
 fn headline(ui: &Ui<Action>, u: &Updates, st: &Status) -> (&'static str, crate::gfx::color::Color) {
     let t = ui.theme;
-    if st.busy {
-        ("Updating", t.accent_ink)
-    } else if !u.fresh {
+    if !u.fresh {
         ("Checking…", t.ink_2)
     } else if !st.pending.is_empty() || st.source_changed() {
         ("Waiting to install", t.accent_ink)
@@ -290,12 +288,19 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
         return r;
     };
     let view = st.update_now_view();
-    let offered = view.offered;
+    // While an update runs, the card under this one says so, and nothing here can start.
+    let offered = view.offered && !st.busy;
     // `.btn` with 16 px sides: Check now with its 18 px icon, and Update now or Continue above it when offered.
     let label_w = |ui: &Ui<Action>, s: &str| ui.measure(s, &TextStyle::new(16.0, widgets::CONTROL));
     let check_w = 32.0 + 18.0 + 7.0 + label_w(ui, ui.tr("Check now"));
-    let buttons_w = if offered { check_w.max(32.0 + label_w(ui, ui.tr("Update now"))) } else { check_w };
-    let text_w = c.w - 32.0 - buttons_w - 16.0;
+    let buttons_w = if st.busy {
+        0.0
+    } else if offered {
+        check_w.max(32.0 + label_w(ui, ui.tr("Update now")))
+    } else {
+        check_w
+    };
+    let text_w = c.w - 32.0 - buttons_w - if st.busy { 0.0 } else { 16.0 };
 
     // Lines under the headline, most important first: a refusal, the last update's result (closable), why Update now
     // can't start, what's waiting, failed checks, and the rest. What doesn't fit above the toggles and Uninstall is
@@ -352,7 +357,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
         };
         notes.push((text, color, Some(up.id.clone())));
     }
-    if offered && !view.allowed && !st.busy {
+    if offered && !view.allowed {
         notes.push((vo_status::update_blocked_text(&view.blocked_by, s.language()), ink_3, None));
     }
     if u.fresh && !st.busy && !st.pending.is_empty() {
@@ -421,7 +426,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
         };
         notes.push((text, ink_3, None));
     }
-    let head_h = lh(12.5) + lh(22.0) + lh(15.0);
+    let head_h = lh(12.5) + lh(22.0) + if st.busy { 0.0 } else { lh(15.0) };
     let note_style = TextStyle::new(14.0, 400);
     // Room left with the toggles card (rows 60 tall) and Uninstall under this card.
     let budget = c.h - 32.0 - head_h - 6.0 - GAP - 121.0 - GAP - usb_room - 52.0 - 8.0;
@@ -439,7 +444,13 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
     }
     let notes_h = used;
 
-    let buttons_h = if offered { 52.0 + 8.0 + 52.0 } else { 52.0 };
+    let buttons_h = if st.busy {
+        0.0
+    } else if offered {
+        52.0 + 8.0 + 52.0
+    } else {
+        52.0
+    };
     let inner_h = (head_h + if notes_h > 0.0 { 6.0 + notes_h } else { 0.0 }).max(buttons_h);
     let r = Rect::new(c.x, c.y, c.w, 32.0 + inner_h);
     widgets::card(ui, r);
@@ -502,8 +513,11 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
             None => head.to_string(),
         }
     };
-    widgets::text_fit(ui, inner.x, y, lh(15.0), &line, TextStyle::new(15.0, 400), color, text_w);
-    y += lh(15.0) + 6.0;
+    if !st.busy {
+        widgets::text_fit(ui, inner.x, y, lh(15.0), &line, TextStyle::new(15.0, 400), color, text_w);
+        y += lh(15.0);
+    }
+    y += 6.0;
     for (lines, color, close) in &note_lines {
         if let Some(id) = close {
             // Closes the result, as VO UI's notice closes.
@@ -533,7 +547,7 @@ fn valve_oil_card(ui: &mut Ui<Action>, s: &State, u: &Updates, usb_room: f32) ->
         );
         by += 60.0;
     }
-    if st.check_now.is_some() {
+    if st.check_now.is_some() && !st.busy {
         let b = Rect::new(bx, by, buttons_w, 52.0);
         let icon = if checking { Icon::LoaderCircle } else { Icon::RefreshCw };
         let enabled = !u.check_now_disabled();
@@ -1072,6 +1086,31 @@ mod tests {
         assert!(!titles("settings-updates-check-hours"), "a release waits without notes");
         let short = frame("settings-updates-notes-short", Language::English, 0.0);
         assert!(!short.items.iter().any(|i| matches!(&i.step, Step::Text { text, .. } if text == NOTE_MORE)));
+    }
+
+    #[test]
+    fn a_running_update_shows_only_in_its_own_card() {
+        for (name, busy, shown) in [
+            ("settings-updates-progress", true, false),
+            ("settings-updates-running", true, false),
+            ("settings-updates-notes", true, false),
+            ("settings-updates-notes", false, true),
+        ] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{name}.json"));
+            let (mut s, _) = crate::fixture::load(&path).unwrap();
+            s.system.updates.status.as_mut().unwrap().busy = busy;
+            let look = Look::new(&s.identity);
+            let fonts = crate::gfx::text::Fonts::new();
+            let mut ui = Ui::new(&fonts, &look.theme, None);
+            valve_oil_card(&mut ui, &s, &s.system.updates, 0.0);
+            let f = ui.finish();
+            let text =
+                |what: &str| f.items.iter().any(|i| matches!(&i.step, Step::Text { text, .. } if text.contains(what)));
+            assert_eq!(text("Check now"), shown, "{name}, busy {busy}");
+            assert_eq!(text("checked"), shown, "{name}, busy {busy}");
+            assert!(!text("Updating"), "{name}, busy {busy}");
+            assert_eq!(text("Update now"), shown, "{name}, busy {busy}");
+        }
     }
 
     #[test]

@@ -13,7 +13,6 @@
     "experimental_error": "No se pudieron cambiar las actualizaciones experimentales: {{error}}",
     "installed_build": "Compilación instalada: {{build}}",
     "available_build": "Compilación disponible: {{build}}",
-    "updating": "Actualizando",
     "waiting": "Pendiente de instalar",
     "up_to_date": "Al día",
     "release": "Versión de Valve Oil",

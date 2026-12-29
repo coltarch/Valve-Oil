@@ -15,7 +15,6 @@
     "experimental_error": "Не удалось изменить настройку экспериментальных обновлений: {{error}}",
     "installed_build": "Установленная сборка: {{build}}",
     "available_build": "Доступная сборка: {{build}}",
-    "updating": "Обновление",
     "waiting": "Ожидает установки",
     "up_to_date": "Актуально",
     "release": "Версия Valve Oil",

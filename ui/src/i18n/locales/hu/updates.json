@@ -13,7 +13,6 @@
     "experimental_error": "A kísérleti frissítések módosítása sikertelen: {{error}}",
     "installed_build": "Telepített változat: {{build}}",
     "available_build": "Elérhető változat: {{build}}",
-    "updating": "Frissítés",
     "waiting": "Telepítésre vár",
     "up_to_date": "Naprakész",
     "release": "Valve Oil-kiadás",
