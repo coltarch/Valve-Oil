@@ -70,6 +70,14 @@ Giving a slot its spool in Valve Oil UI or on the VO screen also sets the slot's
 
 The spools are saved, so they survive restarts and updates.
 
+## Browsing your spools
+
+**Library → Spools** in Valve Oil UI and the **Spools** tab on the VO screen list the spools in Spoolman or FilaMan, with the slot each one is in. Archived spools are left out. Search, sort, or filter them by material, and open one to see its details and [set the filament left](#setting-the-filament-left).
+
+Add, edit, and delete spools in Spoolman or FilaMan. **Open in Spoolman** on a spool in Valve Oil UI takes you to it there. To give a slot a spool, start from the slot, as above.
+
+**Library → Filaments** is still Valve Oil's own [filament library](qidi-box.md#the-filament-library). It has the Box and drying temperatures each slot needs, which Spoolman doesn't keep.
+
 ## Seeing each spool's slot in Spoolman
 
 Valve Oil can set the location of each slot's spool in Spoolman or FilaMan to the printer and slot it's in, for example `Garage Q2 · 1A`. It's off by default, since it replaces the location you gave the spool while the spool is in a slot.
@@ -82,7 +90,7 @@ Open a slot's spool picker and turn on **Show slots as locations in Spoolman**. 
 
 ## Setting the filament left
 
-After weighing a spool, you can correct how much filament Spoolman has left on it. Open the slot's spool list as above, in Valve Oil UI or on the VO screen, and tap the pencil on the slot's own spool. Enter the grams of filament left, without the empty spool's weight, and choose **Set**. It can't be more than the spool's filament weight in Spoolman. The pencil shows only for a spool whose filament weight is set in Spoolman.
+After weighing a spool, you can correct how much filament Spoolman has left on it. Open the slot's spool list as above, in Valve Oil UI or on the VO screen, and tap the pencil on the slot's own spool, or open any spool under [**Spools**](#browsing-your-spools). Enter the grams of filament left, without the empty spool's weight, and choose **Set**. It can't be more than the spool's filament weight in Spoolman. You can set it only on a spool whose filament weight is set in Spoolman.
 
 ## Spools with tags
 

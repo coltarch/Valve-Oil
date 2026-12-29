@@ -41,7 +41,7 @@ class InvalidSpoolmanResponse extends TypeError {
 const proxy = (path: string) => spoolsProxy('GET', path)
 
 /** The spool, null when Spoolman has none by that ID, or undefined when its reply isn't one. */
-async function readSpool(id: number) {
+export async function readSpool(id: number) {
   try {
     const spool = await proxy(`/v1/spool/${id}`)
     if (spool === null || (isSpool(spool) && spool.id === id)) return spool
@@ -278,6 +278,12 @@ export function startSpoolman() {
     cards--
     stop()
   }
+}
+
+/** The same, with the spools to choose from kept current. */
+export function startCatalog() {
+  const stop = [watchCatalog(), startSpoolman()]
+  return () => stop.forEach((end) => end())
 }
 
 export async function setActiveSpool(id: number | null) {

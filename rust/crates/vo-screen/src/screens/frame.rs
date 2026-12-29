@@ -92,9 +92,9 @@ pub fn frame(ui: &mut Ui<Action>, s: &State, look: &Look, view: &View, bar: &Bar
         let clip = Rect::new(x, y, w, h);
         ui.push(Step::Image { image: logo.clone(), x: x as i32, y: y as i32, clip, radii: [0.0; 4], opacity: 1.0 });
     }
-    // Spools only while the printer keeps them. The items share the rail's height under the icon, 4 apart, up to
+    // Spools only while they're kept somewhere. The items share the rail's height under the icon, 4 apart, up to
     // 68 tall, and stand closer on a shorter screen or with six.
-    let spools = s.own_spools();
+    let spools = s.place.is_some();
     let tabs: Vec<_> = TABS.iter().filter(|(tab, ..)| spools || *tab != Tab::Spools).collect();
     let step = ((height - 64.0 - 8.0 + 4.0) / tabs.len() as f32).min(72.0).floor();
     let height = step - 4.0;

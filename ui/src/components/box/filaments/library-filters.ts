@@ -26,7 +26,7 @@ export type LibraryRow = {
 export type Picked = Record<Filter, readonly string[]>
 export const NONE_PICKED: Picked = { material: [], brand: [], color: [], show: [] }
 
-/** Every filament of the library, with the spools' colors by filament ID, or null while the printer keeps no spools. */
+/** Every filament of the library, with the spools' colors by filament ID, or null while spools are kept nowhere. */
 export function libraryRows(filaments: readonly VoFilament[], slots: readonly QidiBoxSlot[], spools: ReadonlyMap<string, readonly string[]> | null): LibraryRow[] {
   const holding = slots.filter(holdsFilament)
   return filaments.map((f) => {

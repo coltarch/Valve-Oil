@@ -337,7 +337,7 @@ Edit it in Valve Oil UI under **Library → Filaments**, with or without a Box. 
 The page lists the filaments by material. In each, the ones in a slot come first, then the ones you have a spool of. Narrow the list with the search and these filters:
 
 - **Material** and **Brand** can have several picks each, such as PLA and PETG.
-- **Color** goes by the spools you have and the filament in your slots, since a filament in the library has no color of its own. If you keep your spools [on a Spoolman server](spoolman.md#where-spools-are-kept), it goes by the slots alone.
+- **Color** goes by the spools you have and the filament in your slots, since a filament in the library has no color of its own. Spools [on a Spoolman server](spoolman.md#where-spools-are-kept) count too, each for the filament a slot would get from it.
 - **Show** picks the filaments you have a spool of, the ones in a slot, your own and edited ones, or the fiber-filled, support, or flexible ones, or those that heat the Box.
 
 - **Valve Oil's filaments** are QIDI's list plus the [spool brands' filaments](#anycubic-elegoo-bambu-lab-and-creality-filaments). A Valve Oil update can change them, adding QIDI's changes in each QIDI firmware Valve Oil brings your printer to.
@@ -382,7 +382,7 @@ Click the grams on a slot or on the External spool card to open its spool.
 - **Choose a spool** lists the spools the printer knows, the last used first. Search by number, brand, name, or material, and pick one to give it to the slot with its filament.
 - **Delete** removes the spool and its count.
 
-**Library → Spools** in Valve Oil UI lists every spool, in a slot or not, to change its weight or delete it.
+**Library → Spools** in Valve Oil UI lists every spool, in a slot or not, to change its weight or delete it. With a Spoolman server, it lists [Spoolman's spools](spoolman.md#browsing-your-spools) instead.
 
 The grams are an estimate from the length of filament used and a typical density for its material. After weighing a spool, enter what's left to correct it.
 
