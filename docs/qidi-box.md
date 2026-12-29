@@ -127,6 +127,7 @@ A USB Box's two circulation fans run at full speed. If they're loud, or make the
 A slower fan gets faster on its own as its side of the heating plate gets hot, from your speed at 80 °C to full speed at 100 °C. While the Box holds its temperature, the heater comes and goes, so you may hear the fans rise and fall every several minutes. Once a fan is set below 100%, **Fans speed up from** and **Full fan speed at** change those two temperatures for every Box.
 
 - Many fans sound rough below about 60%, and may not turn at all below 20%.
+- If a fan whines or buzzes at every speed below 100%, try another [PWM frequency](tools.md#fan-pwm-frequency).
 - A slower fan can make the Box take longer to heat. If the heating plate passes 110 °C, Valve Oil holds the heater back.
 
 From the console, `SAVE_VARIABLE VARIABLE=vo_box1_left_fan_speed VALUE=60` sets the left fan of Box 1 to 60%. The others are in [Saved settings](settings.md#saved-settings). RS-485 Boxes are unchanged.
