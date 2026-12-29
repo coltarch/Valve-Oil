@@ -183,7 +183,10 @@ impl Web {
             .map_err(away)?;
         match answer.status().as_u16() {
             200 => Ok(Body(Box::new(answer.into_body().into_reader()))),
-            status => Err(Error::Status(status, Vec::new())),
+            // Its body says which number to use after a restart there.
+            status => Err(whole(Ok(answer), MAX_ANSWER)
+                .err()
+                .unwrap_or(Error::Status(status, Vec::new()))),
         }
     }
 
