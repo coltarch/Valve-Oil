@@ -5,6 +5,8 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { Dialog, DialogActions, Notice, SectionLabel, ToggleLabel } from '../../ui'
 import { draftDifferences, draftOf, draftProblems, fullName, type DraftField, type FilamentDraft, type ValueProblem, type VoFilament } from '../../../state/filament-library-model'
 import { t } from '../../../i18n'
+import { MeasuredChips } from '../../tune/MeasuredChips'
+import { useMeasuredHere } from '../../tune/use-measured'
 import { draftLabel, draftValue } from './draft-text'
 
 export function FilamentEditDialog({ filament, initial, names, vendors, types, maxTemp, busy, onSave, onReset, onClose }: {
@@ -23,6 +25,7 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
 }) {
   const [d, setD] = useState<FilamentDraft>({ ...initial })
   const set = <K extends keyof FilamentDraft>(k: K, v: FilamentDraft[K]) => setD((x) => ({ ...x, [k]: v }))
+  const here = useMeasuredHere()
   const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 
   const problems = draftProblems(d, names)
@@ -93,6 +96,14 @@ export function FilamentEditDialog({ filament, initial, names, vendors, types, m
         {field('bedDryHours', (id) => <Unit id={id} value={d.bedDryHours} unit={t('common.hours_unit')} onChange={(v) => set('bedDryHours', num(v))} />)}
         <button type="submit" hidden />
       </form>
+      {filament && here.of(filament.id) && (
+        <div className="mt-4 grid gap-2">
+          <SectionLabel>{t('tune.filament.measured_here')}</SectionLabel>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <MeasuredChips here={here} filament={filament.id} missing={false} edit />
+          </div>
+        </div>
+      )}
       <div className="mt-4 text-[12.5px] text-ink-3">{t('box.filaments.edit.listed_as', { name: fullName(d) })}</div>
     </Dialog>
   )

@@ -479,7 +479,7 @@ fn flow_card(ui: &mut Ui<Action>, r: Rect, own: Option<&MaxFlow>, can: bool) {
     let y = lines(ui, (body.x, y, body.w), text, hint, ink_2, 3) + 6.0;
     if charted {
         let chart = Rect::new(body.x, y, body.w, body.bottom() - y);
-        charts::force(ui, chart, &own.forces, Some(own.flow), true);
+        charts::force(ui, chart, &own.forces, Some(own.held), true);
     }
 }
 
