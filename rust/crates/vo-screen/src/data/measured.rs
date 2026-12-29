@@ -92,6 +92,8 @@ pub struct MaxFlow {
     pub temp: Option<i64>,
     pub flow: f64,
     pub least: bool,
+    /// The flow the measurement itself found, where the operator edited `flow` in VO UI since.
+    pub held: f64,
     /// The force at each flow it tried. Empty in a result saved without them.
     pub forces: Vec<Force>,
 }
@@ -116,7 +118,8 @@ pub fn advance(p: &Printer, id: &str) -> Option<Advance> {
 pub fn max_flow(p: &Printer, id: &str) -> Option<MaxFlow> {
     let v = saved(p, "flows", id)?;
     let flow = v["flow"].as_f64()?;
-    Some(MaxFlow { temp: v["temp"].as_i64(), flow, least: v["least"] == true, forces: forces(&v["steps"]) })
+    let held = v["measured"]["flow"].as_f64().unwrap_or(flow);
+    Some(MaxFlow { temp: v["temp"].as_i64(), flow, least: v["least"] == true, held, forces: forces(&v["steps"]) })
 }
 
 /// What names a filament's results to the module, once it has any.
@@ -212,7 +215,11 @@ mod tests {
         assert_eq!(key(&p, "QFA00").as_deref(), Some("QFX02"));
         let flow = max_flow(&p, "QFB01").unwrap();
         assert_eq!((flow.number().as_str(), flow.forces.len()), ("≥ 18", 1));
+        assert_eq!(flow.held, 18.0);
         assert_eq!((advance(&p, "QFB01"), key(&p, "QFZ99")), (None, None));
+        let edited = json!({"id": "QFB01", "flow": 15, "least": false, "measured": {"flow": 18, "least": true}});
+        let flow = max_flow(&printer(json!({OBJECT: {"flows": [edited]}})), "QFB01").unwrap();
+        assert_eq!((flow.number().as_str(), flow.held), ("15", 18.0));
     }
 
     #[test]
