@@ -4,10 +4,10 @@ import { Stepper, Toggle } from '../ui'
 import { gcode } from '../control/gcode'
 import { usePrinter, useKlippyReady } from '../../state/printer'
 import { useBoxPresent } from '../../state/box'
-import { VO_SETTING_GROUPS, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type Pair, type VoChoice, type VoHourWindow, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
+import { VO_SETTING_GROUPS, VO_SETTINGS, boxFansSlowed, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voDocUrl, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type Pair, type VoChoice, type VoHourWindow, type VoMeshGrid, type VoSettingContext, type VoSettingGroup, type VoValueSetting } from '../../state/vo-settings'
 import { HourSelect, Row, SettingsCard } from './common'
 import { t, type MessageKey } from '../../i18n'
-import { send } from '../control/common'
+import { Slider, send } from '../control/common'
 import { record } from '../../lib/json'
 import { fmtHour } from '../../lib/format'
 
@@ -46,6 +46,7 @@ export function PrinterSettings() {
   const grid = useMemo(() => meshGridStatus(gridStatus), [gridStatus])
   const measuresFilament = usePrinter((s) => s.status.vo_pressure_curve?.supported === true)
   const context: VoSettingContext = { objects, closedLoop, stepLoss, box, meshGrid: !!grid, measuresFilament }
+  context.boxFanSlowed = boxFansSlowed(context, variables)
   const shown = VO_SETTINGS.filter((s) => !s.when || s.when(context))
   const value = (name: string) => {
     const setting = VO_SETTINGS.find((s) => s.name === name)
@@ -101,7 +102,7 @@ function ResetButton({ value, disabled, onClick }: { value: string; disabled: bo
 }
 
 function SettingRow({ setting, value, disabled, inactive, locked }: { setting: VoValueSetting; value: boolean | number | string; disabled: boolean; inactive: boolean; locked: boolean }) {
-  const name = t(`settings.printer.${setting.name}` as MessageKey)
+  const name = setting.boxTitle ? t(`settings.printer.${setting.boxTitle.key}` as MessageKey, { n: setting.boxTitle.n }) : t(`settings.printer.${setting.name}` as MessageKey)
   const save = (v: boolean | number | string) => send(voSettingSave(setting, v))
   const title = <SettingTitle name={name} doc={setting.doc} />
   const sub = (!setting.bare || setting.restart) && (
@@ -119,7 +120,9 @@ function SettingRow({ setting, value, disabled, inactive, locked }: { setting: V
     )
   return (
     <Row title={title} sub={sub} wide className={className}>
-      {setting.kind === 'number' ? (
+      {setting.kind === 'number' && setting.slider ? (
+        <Slider label={name} value={value as number} onCommit={save} min={setting.min} max={setting.max} step={setting.step} format={(v) => `${v}${setting.unit}`} disabled={disabled} />
+      ) : setting.kind === 'number' ? (
         <Stepper label={name} value={value as number} onChange={save} step={setting.step} min={setting.min} max={setting.max} digits={setting.digits} unit={unitLabel(setting.unit)} disabled={disabled} />
       ) : setting.kind === 'choice' ? (
         <Choice setting={setting} value={value as string} disabled={disabled} onChange={save} label={name} />
