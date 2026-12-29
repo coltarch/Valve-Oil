@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import errno
 import math
+import os
+import threading
 import types
 import unittest
+from unittest import mock
 
-from installer.tests.helpers import REPO_ROOT
+from installer.tests.helpers import REPO_ROOT, temp_path
 from installer.tests.klipper_fakes import NEVER, CommandError, Reactor, load_extra, load_source
 
 
@@ -78,6 +82,9 @@ class Stepper:
     def get_rotation_distance(self):
         return 39., 200
 
+    def get_step_dist(self):
+        return .00609375
+
 
 class Status:
     def __init__(self, **status):
@@ -108,7 +115,8 @@ def homing_move(endstop, name):
 class GuardPrinter:
     command_error = CommandError
 
-    def __init__(self, closed_loop=True, variables=None):
+    def __init__(self, closed_loop=True, variables=None, log_file=None):
+        self.start_args = {"log_file": str(log_file)} if log_file else {}
         self.reactor = Reactor()
         self.cl = ClInterface()
         self.console = Console()
@@ -128,6 +136,9 @@ class GuardPrinter:
 
     def get_printer(self):
         return self
+
+    def get_start_args(self):
+        return self.start_args
 
     def is_shutdown(self):
         return False
@@ -1156,6 +1167,175 @@ class HomeShiftTest(unittest.TestCase):
                     lines = [line.strip() for line in macro.split("\n[")[0].splitlines()
                              if line.strip()]
                     self.assertEqual(lines[-2:], ["M400", "_VO_HOME_SHIFT_REPORT AXIS=%s" % axis])
+
+
+class HomesLogTest(unittest.TestCase):
+    """vo_homes.log, the X/Y homes' own log. A print that carried on beside its part after a power loss was reported with
+    the homes at its start gone from the bundle's part of klippy.log, so these lines have a file that keeps weeks of
+    them. It is written while the printer homes, just before the power may go, on storage that can be full, slow, or
+    gone."""
+
+    def setUp(self):
+        self.logs = temp_path("vo-homes-")
+        self.path = self.logs / "vo_homes.log"
+
+    def printer(self):
+        """A printer that has started, with a toolhead that can home."""
+        printer = GuardPrinter(log_file=self.logs / "klippy.log")
+        printer.objects["toolhead"] = ShiftToolhead(ShiftKinematics())
+        return printer
+
+    def home(self, printer):
+        commands = printer.console.commands
+        commands["_VO_HOME_SHIFT_MARK"](ShiftGcmd(AXES="XY"))
+        for axis in "YX":
+            commands["_VO_HOME_SHIFT_REPORT"](ShiftGcmd(AXIS=axis))
+
+    @staticmethod
+    def written(printer):
+        """Wait for the lines so far, as Klipper's end does."""
+        printer.send_event("klippy:disconnect")
+
+    def lines(self, path=None):
+        return (path or self.path).read_text(encoding="utf-8").splitlines()
+
+    def test_a_print_a_power_cut_and_its_resume_read_from_the_file_alone(self):
+        printer = self.printer()
+        sdcard = printer.objects["virtual_sdcard"] = types.SimpleNamespace(_printer_off_power_resume=None)
+        with self.assertLogs(level="INFO") as klippy_log:
+            printer.send_event("print_stats:printer_stats_changed", "standby", "printing")
+            self.home(printer)
+            # A pause and its end start nothing.
+            printer.send_event("print_stats:printer_stats_changed", "printing", "paused")
+            printer.send_event("print_stats:printer_stats_changed", "paused", "printing")
+            self.written(printer)
+        printer = self.printer()
+        # QIDI's virtual_sdcard holds its restore while it tells of the print's start, and runs it next.
+        sdcard = printer.objects["virtual_sdcard"] = types.SimpleNamespace(_printer_off_power_resume=lambda: None)
+        printer.send_event("print_stats:printer_stats_changed", "standby", "printing")
+        sdcard._printer_off_power_resume = None
+        self.home(printer)
+        self.written(printer)
+
+        homes = [r"before homing: stepper_x step -?\d+, commanded \S+ mm; stepper_y step -?\d+, commanded \S+ mm",
+                 r"Y home, no earlier Y home to compare with", r"after the Y home: stepper_x step .*",
+                 r"X home, no earlier X home to compare with", r"after the X home: stepper_x step .*"]
+        ready = r"Klipper ready \d+ s after the printer started: " \
+                r"stepper_x 0\.00609375 mm a step, stepper_y 0\.00609375 mm a step"
+        wanted = [ready, "print starts", *homes, ready, "print resumes after a power loss", *homes]
+        lines = self.lines()
+        self.assertEqual(len(lines), len(wanted), lines)
+        for line, pattern in zip(lines, wanted):
+            self.assertRegex(line, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d %s$" % pattern)
+        # klippy.log has them too.
+        self.assertEqual([line.split("vo_homing_guard: ")[1] for line in klippy_log.output],
+                         [line[20:] for line in lines[1:7]])
+
+    def test_a_full_log_moves_to_one_copy_and_the_two_stay_small(self):
+        self.path.write_text("older\n" * (homing_guard.HOMES_LOG_BYTES // 6 + 1), encoding="utf-8")
+        printer = self.printer()
+        self.written(printer)
+        self.assertEqual(sorted(os.listdir(self.logs)), ["vo_homes.log", "vo_homes.log.1"])
+        self.assertEqual(set(self.lines(self.logs / "vo_homes.log.1")), {"older"})
+        self.assertEqual(len(self.lines()), 1)
+        with mock.patch.object(homing_guard, "HOMES_LOG_BYTES", 4000):
+            for _ in range(40):
+                self.home(printer)
+                self.written(printer)
+        self.assertEqual(sorted(os.listdir(self.logs)), ["vo_homes.log", "vo_homes.log.1"])
+        for name in ("vo_homes.log", "vo_homes.log.1"):
+            self.assertLess((self.logs / name).stat().st_size, 4000 + 1300)
+        # The newest home is there whole, across the two.
+        both = self.lines(self.logs / "vo_homes.log.1") + self.lines()
+        self.assertIn("after the X home", both[-1])
+        self.assertIn("before homing", both[-5])
+
+    def test_each_line_is_synced_to_the_disk_off_klippers_main_thread(self):
+        """The storage can take seconds, and a home waits for nothing. Lines written meanwhile are kept in order."""
+        synced, first, go = [], threading.Event(), threading.Event()
+        sync = os.fsync
+
+        def slow_sync(handle):
+            synced.append(threading.current_thread())
+            first.set()
+            self.assertTrue(go.wait(10.))
+            sync(handle)
+        with mock.patch.object(homing_guard.os, "fsync", slow_sync):
+            printer = self.printer()
+            self.addCleanup(go.set)
+            self.assertTrue(first.wait(10.))
+            for _ in range(3):
+                self.home(printer)
+            self.assertEqual(len(synced), 1)
+            go.set()
+            self.written(printer)
+        self.assertNotIn(threading.current_thread(), synced)
+        self.assertEqual(len(synced), 2)
+        lines = self.lines()
+        self.assertEqual(len(lines), 1 + 3 * 5)
+        self.assertEqual([i for i, line in enumerate(lines) if "before homing" in line], [1, 6, 11])
+
+    def test_a_disk_that_never_answers_holds_up_neither_homes_nor_klippers_end(self):
+        go = threading.Event()
+        self.addCleanup(go.set)
+        with mock.patch.object(homing_guard.os, "fsync", lambda handle: go.wait(30.)), \
+                mock.patch.object(homing_guard, "HOMES_LOG_END_WAIT", .05):
+            printer = self.printer()
+            for _ in range(100):
+                self.home(printer)
+            self.assertLessEqual(len(printer.guard.home_shift.log.waiting), homing_guard.HOMES_LOG_WAITING)
+            self.written(printer)
+            go.set()
+            printer.guard.home_shift.log.writer.join(10.)
+
+    def test_a_log_that_cant_be_written_costs_only_its_lines(self):
+        def full(*args, **kwargs):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        faults = {
+            "no logs folder": lambda: mock.patch.object(homing_guard, "HOMES_LOG", "gone/vo_homes.log"),
+            "a folder in its place": lambda: mock.patch.object(homing_guard, "HOMES_LOG", "folder"),
+            "a full disk": lambda: mock.patch.object(homing_guard.os, "fsync", full),
+            "no thread": lambda: mock.patch.object(homing_guard.threading.Thread, "start", side_effect=RuntimeError),
+        }
+        (self.logs / "folder").mkdir()
+        for name, fault in faults.items():
+            with self.subTest(fault=name), self.assertLogs(level="INFO") as klippy_log:
+                with fault():
+                    printer = self.printer()
+                    self.written(printer)
+                    for _ in range(3):
+                        self.home(printer)
+                        self.written(printer)
+                output = "\n".join(klippy_log.output)
+                self.assertEqual(output.count("after the X home"), 3)
+                self.assertEqual(output.count("not written"), 1)
+        # A log that can't be moved aside stops growing.
+        self.path.write_text("older\n" * (homing_guard.HOMES_LOG_BYTES // 6 + 1), encoding="utf-8")
+        size = self.path.stat().st_size
+        with mock.patch.object(homing_guard.os, "replace", full), self.assertLogs(level="WARNING"):
+            self.written(self.printer())
+        self.assertEqual(self.path.stat().st_size, size)
+
+    def test_lines_are_written_again_once_the_disk_has_room(self):
+        (self.logs / "vo_homes.log").mkdir()
+        printer = self.printer()
+        self.written(printer)
+        (self.logs / "vo_homes.log").rmdir()
+        self.home(printer)
+        self.written(printer)
+        self.assertEqual(len(self.lines()), 5)
+
+    def test_a_line_a_power_cut_tore_ends_before_the_next(self):
+        self.path.write_bytes(b"2026-12-28 21:34:07 after the X ho\0\0")
+        self.written(self.printer())
+        lines = self.lines()
+        self.assertEqual(len(lines), 2)
+        self.assertRegex(lines[1], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d Klipper ready ")
+
+    def test_klipper_starts_where_the_motors_cant_be_read(self):
+        with mock.patch.object(Stepper, "get_step_dist", side_effect=AttributeError("no such call")):
+            self.written(self.printer())
+        self.assertIn("step sizes not read", self.lines()[0])
 
 
 class UnhomeTest(unittest.TestCase):

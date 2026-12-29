@@ -409,6 +409,7 @@ It prints the installed Valve Oil version, QIDI's firmware versions for every bo
 
 - **Support bundle:** **Download support bundle**, under **Report a problem** on Valve Oil UI's **Updates** screen, downloads `valve-oil-support-<printer>-<time>.zip`. It holds most of the logs below. See [Reporting a problem](#reporting-a-problem).
 - **`klippy.log`:** in Fluidd, open **Configuration**, switch the file list to **logs**, and download `klippy.log`, or copy `~/printer_data/logs/klippy.log` over SSH. Get it right after the problem, before restarting Klipper again, since each restart starts a new log. If it's too big to attach, zip it.
+- **X/Y homing log:** `~/printer_data/logs/vo_homes.log`, for a print that came out shifted. It says where each X and Y home found the toolhead, back to well before the newest `klippy.log`.
 - **Installer log:** each install, update, and uninstall saves `valve-oil-<run>-<date>.log` in `~/printer_data/logs`. The USB installer also saves it on the drive as `valve-oil-install.log`.
 - **Installer output:** copy everything the installer printed, from the command to the end. For more detail, run it again with `--debug`, for example `~/valve-oil/install.sh --debug`.
 - **Automatic update output:** `journalctl -u vo-auto-update.service --since "2 days ago"`.

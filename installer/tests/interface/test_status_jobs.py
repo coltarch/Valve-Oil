@@ -486,6 +486,9 @@ class Jobs(StatusCase):
         # The boot animation's log says whether it played, and so whether the display left the boot logo (#604).
         (logs / "vo_boot_animation.log").write_text("not played: the touchscreen app runs\n")
         (logs / "crowsnest.log").write_text("camera service\n")
+        # A report of a shifted print needs the homes at its start, which klippy.log's newest part can miss.
+        (logs / "vo_homes.log").write_text("2026-12-29 09:12:41 print resumes after a power loss\n")
+        (logs / "vo_homes.log.1").write_text("2026-12-28 21:34:07 print starts\n")
         # These hold passwords, so they stay out.
         for name in ("notifications.json", "share.json"):
             self.printer.write(f"{PRINTER_DATA}/valve_oil/{name}", '{"password": "secret"}')
@@ -518,7 +521,7 @@ class Jobs(StatusCase):
             "logs/klippy.log.2026-11-15",
             "logs/moonraker.log", "logs/valve-oil-install-20261205-031422.log",
             "logs/valve-oil-uninstall-20261205-031807.log", "logs/valve-oil-usb-handoff.log", "logs/vo_boot_animation.log",
-            "memory-now.txt",
+            "logs/vo_homes.log", "logs/vo_homes.log.1", "memory-now.txt",
             "printer-details.txt", "system.txt", "valve-oil-status.json", "valve-oil/RELEASE_METADATA.yaml",
             "valve-oil/addon-change.log", "valve-oil/clock.json",
             "valve-oil/time-zone.json",
@@ -546,6 +549,8 @@ class Jobs(StatusCase):
         self.assertLessEqual(len(kept), 16 * 1024 * 1024)
         self.assertGreater(len(kept), 16 * 1024 * 1024 - 20)
         self.assertEqual(archive.read("logs/klippy.log.2026-11-15"), b"yesterday\n")
+        self.assertEqual(archive.read("logs/vo_homes.log"), b"2026-12-29 09:12:41 print resumes after a power loss\n")
+        self.assertEqual(archive.read("logs/vo_homes.log.1"), b"2026-12-28 21:34:07 print starts\n")
         self.assertEqual(archive.read("valve-oil/update-now.log"), b"update output\n")
         # The kernel's USB messages only, each with its time in UTC.
         kernel = archive.read("logs/kernel-usb.log").decode().splitlines()
