@@ -1,7 +1,7 @@
 // Pressure advance and max flow measured per filament (Valve Oil's vo_pressure_curve) for Tune → Filament. The loaded
 // slot's filament is the loaded one. VO_PRESSURE_CURVE_CALIBRATE and VO_MAX_FLOW_CALIBRATE run for about 15 seconds and
 // end early by the webhook printer.vo_pressure_curve.stop. The first saves a curve that extruder.pressure_curve then shows
-// in use. VO_MAX_FLOW_LIMIT ENABLE=0 lets the print go over the max flow, VO_PRESSURE_CURVE_REMOVE removes both, and SET_PRESSURE_CURVE ENABLE=0 turns the one in use off until the next choice.
+// in use. VO_MAX_FLOW_LIMIT ENABLE=0 lets the print go over the max flow, VO_PRESSURE_CURVE_REMOVE removes both, VO_PRESSURE_CURVE_EDIT changes either or resets both, and SET_PRESSURE_CURVE ENABLE=0 turns the one in use off until the next choice.
 // Start with `--pressure-curve <state>`: `none` (the default), `saved` (the loaded filament's and another), `limited` (the
 // same with a max flow that holds prints to it, and slows the one that runs for 10 seconds out of 20), `failed`
 // (the last measurement failed), `new` (each print measures the loaded filament as it starts, as with
@@ -69,7 +69,7 @@ export function install(fake) {
   fake.status((status) => {
     status[OBJECT] = compute()
   })
-  fake.commands({ VO_PRESSURE_CURVE_CALIBRATE: "Measure the loaded filament's pressure curve at the waste chute", VO_MAX_FLOW_CALIBRATE: 'Measure the highest flow the loaded filament keeps up, at the waste chute', VO_MAX_FLOW_LIMIT: "Hold this print to the loaded filament's max flow, or don't", VO_PRESSURE_CURVE_REMOVE: "Remove a filament's pressure curve and max flow" })
+  fake.commands({ VO_PRESSURE_CURVE_CALIBRATE: "Measure the loaded filament's pressure curve at the waste chute", VO_MAX_FLOW_CALIBRATE: 'Measure the highest flow the loaded filament keeps up, at the waste chute', VO_MAX_FLOW_LIMIT: "Hold this print to the loaded filament's max flow, or don't", VO_PRESSURE_CURVE_REMOVE: "Remove a filament's pressure curve and max flow", VO_PRESSURE_CURVE_EDIT: "Change a filament's measured pressure curve or max flow" })
   async function measure(kind, filament, temp) {
     const run = (session = { kind, stage: '', progress: 0, steps: [], stopped: false })
     for (const [stage, seconds] of STAGES) {
@@ -98,6 +98,15 @@ export function install(fake) {
     }
     else if (C === 'VO_PRESSURE_CURVE_REMOVE') {
       if (![curves, flows].map((saved) => saved.delete(p.FILAMENT)).some(Boolean)) throw rpcError(`Nothing was measured for ${p.FILAMENT}.`)
+    } else if (C === 'VO_PRESSURE_CURVE_EDIT') {
+      const change = (saved, values) => {
+        const one = saved.get(p.FILAMENT)
+        if (p.RESET === '1' ? !one?.measured : !one || !values) return
+        const { measured, ...rest } = one
+        saved.set(p.FILAMENT, p.RESET === '1' ? { ...rest, ...measured } : { ...rest, ...values, measured: measured ?? Object.fromEntries(Object.keys(values).map((k) => [k, one[k]])) })
+      }
+      change(curves, p.EXTRA && { extra: p.EXTRA.split(',').map(Number) })
+      change(flows, p.MAX_FLOW && { flow: Number(p.MAX_FLOW), least: false })
     } else if (C === 'VO_PRESSURE_CURVE_CALIBRATE' || C === 'VO_MAX_FLOW_CALIBRATE') {
       const kind = C === 'VO_MAX_FLOW_CALIBRATE' ? 'flow' : 'advance'
       const filament = loaded()

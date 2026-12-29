@@ -1,6 +1,6 @@
 // A filament's measured pressure curve: how far Klipper pushes the filament ahead at each flow, beside the straight line
 // that one pressure advance value gives. While it prints, a dot runs along the curve at the flow being printed.
-import { useId, useState } from 'react'
+import { useId, useState, type PointerEvent } from 'react'
 import { AxisText, PlacedTip, useChartPointer } from '../chart'
 import { num } from '../../lib/json'
 import { usePrinting } from '../../state/job'
@@ -8,6 +8,7 @@ import { usePrinter } from '../../state/printer'
 import { t } from '../../i18n'
 import { useWidth } from './common'
 import { axisTicks, curveTop, extraAt, FILAMENT_AREA, lineAt, paAt, type Curve } from './curve-math'
+import { draggedTo, type CurvePoint } from './curve-edit'
 import { useTween } from './phase-anim'
 
 const LEFT = 44
@@ -52,14 +53,26 @@ function NowDot({ x, y }: { x: number; y: number }) {
   )
 }
 
-export function CurveChart({ curve, pa, height = 270 }: { curve: Curve; pa: number | null; height?: number }) {
+/** A curve's points to drag, and what a drag sets one to. */
+type Editing = { points: CurvePoint[]; onDrag: (at: number, text: string) => void }
+
+export function CurveChart({ curve, pa, edited = false, editing, height = 270 }: {
+  curve: Curve
+  pa: number | null
+  /** The operator changed what was measured. */
+  edited?: boolean
+  editing?: Editing
+  height?: number
+}) {
   const [wrap, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  // The point being dragged, and the chart's height in mm, which stays while a point is dragged.
+  const [drag, setDrag] = useState<{ at: number; most: number } | null>(null)
   const id = useId()
-  const [drawn] = useTween(1100, curve.extra.join())
+  const [drawn] = useTween(1100, editing ? null : curve.extra.join())
   const now = useFlowNow()
   const top = curveTop(curve)
-  const most = extraAt(curve, top) * 1.08
+  const most = drag?.most ?? extraAt(curve, top) * (editing ? 1.25 : 1.08)
   const plotW = Math.max(80, width - LEFT - RIGHT)
   const plotH = height - TOP - BOTTOM
   const sx = (flow: number) => LEFT + (flow / top) * plotW
@@ -74,6 +87,26 @@ export function CurveChart({ curve, pa, height = 270 }: { curve: Curve; pa: numb
     const flow = at ? ((at.x - LEFT) / plotW) * top : -1
     setHover(flow >= top * 0.01 && flow <= top * 1.02 ? Math.min(top, flow) : null)
   })
+  const boxOf = (e: PointerEvent<SVGElement>) => (e.currentTarget.ownerSVGElement ?? e.currentTarget).getBoundingClientRect()
+  const dragging = editing && {
+    // Points at low flows are close together, so the nearest one is taken rather than the one on top.
+    onPointerDown: (e: PointerEvent<SVGElement>) => {
+      if (e.button) return
+      const x = e.clientX - boxOf(e).left
+      const near = editing.points.reduce((best, p) => (Math.abs(sx(p.flow) - x) < Math.abs(sx(best.flow) - x) ? p : best))
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setDrag({ at: near.at, most })
+      setHover(near.flow)
+    },
+    onPointerMove: (e: PointerEvent<SVGElement>) => {
+      const point = editing.points.find((p) => p.at === drag?.at)
+      if (!point) return
+      e.stopPropagation()
+      const y = Math.max(TOP, e.clientY - boxOf(e).top)
+      editing.onDrag(point.at, draggedTo(point, most * (1 - (y - TOP) / plotH)))
+    },
+    onLostPointerCapture: () => setDrag(null),
+  }
   return (
     <div className="grid gap-2">
       <div ref={wrap} className="relative min-w-0" style={{ height }}>
@@ -107,7 +140,7 @@ export function CurveChart({ curve, pa, height = 270 }: { curve: Curve; pa: numb
             <path d={line} fill="none" stroke={LINE} strokeWidth={2.5} strokeLinecap="round" clipPath={`url(#${id}m)`} />
             {/* Past the highest flow measured. */}
             <path d={line} fill="none" stroke={LINE} strokeWidth={2} strokeDasharray="2 5" strokeLinecap="round" clipPath={`url(#${id}b)`} />
-            {curve.points.map(([flow, extra], i) => flow <= top && <circle key={i} cx={sx(flow)} cy={sy(extra)} r={4} fill={LINE} stroke="var(--surface)" strokeWidth={2} />)}
+            {curve.points.map(([flow, extra], i) => flow <= top && <circle key={i} cx={sx(flow)} cy={sy(extra)} r={editing ? 3 : 4} fill={editing ? 'var(--ink-3)' : LINE} stroke="var(--surface)" strokeWidth={editing ? 1 : 2} />)}
           </g>
           {hover != null && (
             <g>
@@ -116,6 +149,12 @@ export function CurveChart({ curve, pa, height = 270 }: { curve: Curve; pa: numb
             </g>
           )}
           {now != null && now > 0 && <NowDot x={sx(Math.min(top, now))} y={sy(extraAt(curve, Math.min(top, now)))} />}
+          {editing?.points.map((p) => (
+            <g key={p.at} data-point={p.flow} className="cursor-ns-resize touch-none" {...dragging}>
+              <circle cx={sx(p.flow)} cy={sy(p.extra)} r={18} fill="transparent" />
+              <circle cx={sx(p.flow)} cy={sy(p.extra)} r={drag?.at === p.at ? 9 : 7} fill="var(--surface)" stroke={p.bad ? 'var(--red)' : LINE} strokeWidth={3} />
+            </g>
+          ))}
         </svg>
         {hover != null && (
           <PlacedTip from={sx(hover)} width={width} top={TOP}>
@@ -127,7 +166,7 @@ export function CurveChart({ curve, pa, height = 270 }: { curve: Curve; pa: numb
         )}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
-        <Key dashed={false}>{t('tune.filament.key_curve')}</Key>
+        <Key dashed={false}>{t(edited ? 'tune.filament.key_edited' : 'tune.filament.key_curve')}</Key>
         {single != null && <Key dashed>{t('tune.filament.key_single', { pa: single.toFixed(3) })}</Key>}
         {now != null && <span className="num ml-auto font-semibold text-accent-ink">{t('tune.filament.now', { flow: now.toFixed(1) })}</span>}
       </div>
