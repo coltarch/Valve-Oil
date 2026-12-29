@@ -104,6 +104,18 @@
     "auto_init_detect": "Détection au démarrage",
     "auto_init_detect_help": "À chaque démarrage, la Box lit les informations du filament de chaque emplacement, ce qui prend environ 1 minute."
   },
+  "cutter": {
+    "title": "Coupe-filament",
+    "cuts_one": "{{count}} coupe",
+    "cuts_other": "{{count}} coupes",
+    "replaced": "Lame remplacée {{ago}}",
+    "started": "Comptage commencé {{ago}}",
+    "total": "{{count}} au total",
+    "none": "Aucune coupe comptée pour l’instant",
+    "blade_replaced": "Lame remplacée",
+    "ask": "Avez-vous remplacé la lame du coupe-filament ?",
+    "ask_body": "Les coupes repartent de 0 pour la nouvelle lame. Le total est conservé."
+  },
   "motion": {
     "title": "Mouvements de chargement/déchargement",
     "labels": {
@@ -123,18 +135,20 @@
       "feed_accel": "Accél. d’alimentation",
       "feed_length": "Longueur d’alimentation"
     },
-    "reset_all_confirm": "Remettre tous les réglages de mouvement de la Box et toutes les valeurs par emplacement aux valeurs par défaut ?",
+    "reset_all_confirm": "Remettre tous les réglages de mouvement de la Box et toutes les valeurs par emplacement aux valeurs par défaut ? L’imprimante mesurera à nouveau ses longueurs aux prochains chargements.",
     "reset_field": "Remettre {{name}} à {{value}}",
     "reset_slot": "Réinitialiser l’emplacement",
-    "reset_slot_confirm": "Effacer toutes les valeurs propres à l’emplacement {{slot}} ?",
+    "reset_slot_confirm": "Effacer toutes les valeurs propres à l’emplacement {{slot}} ? L’imprimante mesurera à nouveau ses longueurs aux prochains chargements.",
     "slot_same": "Comme tous les emplacements",
     "saved_invalid": "La valeur enregistrée {{value}} est invalide ; Appliquer l’efface",
     "whole_number": "Nombre entier {{range}}",
     "locked": "Pendant une impression, seuls les réglages d’alimentation de l’impression sont modifiables.",
     "feed_title": "Alimentation pendant l’impression",
     "feed_length_warning": "Laissez Longueur d’alimentation à {{value}}, sauf si vous avez une raison de la changer. Une poussée plus longue peut trop remplir le tampon de la Box et une plus courte peut le laisser vide, et les deux peuvent arrêter une impression.",
-    "global_hint": "Tous les emplacements. Les champs vides prennent la valeur par défaut.",
-    "slot_hint": "Les champs vides suivent le réglage général."
+    "global_hint": "Tous les emplacements. Les champs vides prennent ce que l’imprimante a mesuré, ou sinon la valeur par défaut.",
+    "slot_hint": "Les champs vides suivent le réglage général, ou sinon ce que l’imprimante a mesuré.",
+    "measured": "Mesuré par l’imprimante",
+    "measured_short": "mesuré"
   },
   "tools": {
     "title": "Outils"

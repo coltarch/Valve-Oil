@@ -366,7 +366,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         profile = (installed / "printer_profile.cfg").read_text(encoding="utf-8")
         self.assertIn("variable_cutter_approach_x: 165", profile)
         self.assertIn("variable_cutter_press_x: 180", profile)
-        # No Smart 5 Box load has been traced, so no Box motion default is saved.
+        # The printer measures its own fast push, so none is saved.
         saved_variables = (printer_root / "config/saved_variables.cfg").read_text(encoding="utf-8")
         self.assertNotIn("vo_box_load_fast_length", saved_variables)
         self.assertEqual(
@@ -445,11 +445,9 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         self.assertNotIn("ENFORCE_MODE", homing)
         self.assertNotIn("SET_HOMING_MODE", homing)
         self.assertIn("switch_pin: !THR:PA1", (installed / "printer_profile.cfg").read_text(encoding="utf-8"))
-        # The Plus 5 gets its own Box motion defaults: a fast push long enough to reach the toolhead sensor.
+        # The printer measures its own fast push, so none is saved.
         saved_variables = (printer_root / "config/saved_variables.cfg").read_text(encoding="utf-8")
-        self.assertEqual(
-            klipper_cfg.resolve_unique_option(saved_variables, "Variables", "vo_box_load_fast_length").value, "850"
-        )
+        self.assertNotIn("vo_box_load_fast_length", saved_variables)
         self.assertNotIn("vo_box_load_approach_speed =", saved_variables)
         self.assertEqual(
             hashlib.sha256((paths.managed_klipper_root / "klippy/extras/homing.py").read_bytes()).hexdigest(),
@@ -1176,20 +1174,11 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                     ).value,
                     existing or "1",
                 )
-                for name, value in box_enablement.BOX_MOTION_DEFAULTS.items():
-                    if existing is None:
-                        self.assertEqual(
-                            klipper_cfg.resolve_unique_option(saved_variables, "Variables", name).value,
-                            value,
-                        )
-                    else:
-                        self.assertNotIn(f"{name} =", saved_variables)
                 if prefix == "tltg":
                     self.assertNotIn("vo_keep_loaded_between_prints =", saved_variables)
 
-    def test_install_saves_only_measured_box_motion_defaults_when_no_setting_exists(self):
-        # A fresh Max 4 gets its measured fast push, and every other setting stays at its default, the same on every
-        # printer. One slot's setting saved as None, the default, is a setting too.
+    def test_install_saves_no_box_motion_setting(self):
+        # A fast push saved here would count as the operator's, and the printer's own measurement would never apply.
         for existing in ("", "vo_box_park_length_slot2 = None\n"):
             with self.subTest(existing=existing):
                 printer_root, paths, _ = self._fixture("01.01.06.03")
@@ -1201,8 +1190,35 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
 
                 saved_variables = saved_variables_path.read_text(encoding="utf-8")
                 saved = sorted(re.findall(r"(?m)^(vo_box_\w+) = (.*)$", saved_variables))
-                self.assertEqual(saved, [("vo_box_park_length_slot2", "None")] if existing else [
-                    ("vo_box_load_fast_length", "950")])
+                self.assertEqual(saved, [("vo_box_park_length_slot2", "None")] if existing else [])
+
+    def test_update_unsets_only_the_lengths_an_earlier_release_saved(self):
+        fast, pull = "vo_box_load_fast_length", "vo_box_unload_extruder_length"
+        cases = (
+            (f"{fast} = 950\n", {fast: "None"}),
+            ("tltg_box_load_fast_length = 950\n", {fast: "None"}),
+            (f"{fast} = 940\n", {fast: "940"}),
+            (f"{fast} = 850\n", {fast: "850"}),
+            # An operator's fast push beside the extruder retract the installer saved.
+            (f"{fast} = 1320\n{pull} = 55\n", {fast: "1320", pull: "None"}),
+            (f"{pull} = 50\n", {pull: "None"}),
+            (f"{pull} = 80\n", {pull: "80"}),
+            # Saved since the printer started measuring, so they're the operator's.
+            (f"{fast} = 950\n{pull} = 55\nvo_box_measured = {{'push': {{'slot0': [1001]}}}}\n", {fast: "950", pull: "55"}),
+        )
+        for existing, expected in cases:
+            with self.subTest(existing=existing):
+                printer_root, paths, _ = self._fixture("01.01.06.03")
+                saved_variables_path = printer_root / "config/saved_variables.cfg"
+                saved_variables_path.write_text(
+                    saved_variables_path.read_text(encoding="utf-8") + existing
+                    + "vo_box_load_fast_length_slot1 = 950\nvo_box_park_length = 400\n", encoding="utf-8")
+
+                self._run_install(paths)
+
+                saved = dict(re.findall(r"(?m)^(vo_box_(?:load|park|unload)\w+) = (.*)$",
+                                        saved_variables_path.read_text(encoding="utf-8")))
+                self.assertEqual(saved, {**expected, "vo_box_load_fast_length_slot1": "950", "vo_box_park_length": "400"})
 
     def test_install_carries_the_max4_two_stage_speeds_over_to_the_single_speeds(self):
         cases = (
@@ -1211,17 +1227,17 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
              "vo_box_unload_speed_1 = 60\nvo_box_unload_speed_2 = 95\n",
              {"vo_box_load_fast_speed": "90", "vo_box_unload_speed": "95"}),
             # Pairs still at the values a release saved take the default every printer has, and the extruder pull-back
-            # and approach speed left at earlier defaults move to the current ones.
+            # and approach speed left at earlier defaults are unset and move to the current one.
             ("vo_box_load_fast_speed_1 = 120\nvo_box_load_fast_speed_2 = 100\n"
              "vo_box_unload_speed_1 = 115\nvo_box_unload_speed_2 = 120\n"
              "vo_box_unload_extruder_length = 50\nvo_box_load_approach_speed = 15\n",
-             {"vo_box_unload_extruder_length": "55", "vo_box_load_approach_speed": "25"}),
+             {"vo_box_unload_extruder_length": "None", "vo_box_load_approach_speed": "25"}),
             # As 26.12.23.1 left every Max 4.
             ("vo_box_load_fast_length = 950\nvo_box_load_fast_speed_1 = 85\nvo_box_load_fast_speed_2 = 65\n"
              "vo_box_load_approach_speed = 25\nvo_box_unload_speed_1 = 65\nvo_box_unload_speed_2 = 85\n"
              "vo_box_unload_extruder_length = 55\n",
-             {"vo_box_load_fast_length": "950", "vo_box_load_approach_speed": "25",
-              "vo_box_unload_extruder_length": "55"}),
+             {"vo_box_load_fast_length": "None", "vo_box_load_approach_speed": "25",
+              "vo_box_unload_extruder_length": "None"}),
             # The same values saved for one slot are the operator's.
             ("vo_box_unload_speed_1_slot2 = 65\nvo_box_unload_speed_2_slot2 = 85\n",
              {"vo_box_unload_speed_slot2": "85"}),
@@ -1235,7 +1251,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
             # A stage saved as None used QIDI's value, as the single speed's default does, so it carries nothing.
             ("vo_box_load_fast_speed_1 = None\nvo_box_load_fast_speed_2 = 70\n"
              "vo_box_unload_speed_1 = None\nvo_box_unload_speed_2 = 80\nvo_box_load_fast_length = 950\n",
-             {"vo_box_unload_speed": "80", "vo_box_load_fast_length": "950"}),
+             {"vo_box_unload_speed": "80", "vo_box_load_fast_length": "None"}),
             # A single speed already saved, as after an earlier carry-over, is the operator's.
             ("vo_box_load_fast_speed = 77\nvo_box_load_fast_speed_1 = 90\nvo_box_unload_speed = None\n"
              "vo_box_unload_speed_2 = 95\n",
@@ -1337,16 +1353,16 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
         self.assertFalse(box_enablement.remove_retired_box_motion_settings(paths, reporter=reporter, urlopen=urlopen))
         self.assertIn("vo_box_unload_speed_1 = 60\n", saved_variables_path.read_text(encoding="utf-8"))
 
-    def test_saved_variable_repair_on_unlisted_firmware_leaves_a_q2_box_at_qidis_motion(self):
+    def test_saved_variable_repair_on_unlisted_firmware_unsets_only_that_printers_saved_fast_push(self):
         # The hourly repair also runs after a firmware update to a version this release doesn't list. The Q2, whose
         # package carries a Box line of its own with its own QIDI Box modules, is told by its SOC file name, or without
-        # a readable firmware manifest by the firmware recorded at install; the other printers get the Max 4's values.
+        # a readable firmware manifest by the firmware recorded at install; the other printers count as a Max 4.
         cases = (
-            ('{"SOC": {"file": "QD_Q2_SOC_01.01.04.01_Release_NA", "version": "01.01.04.01"}}', None, None),
-            ('{"SOC": {"file": "QD_PLUS5_SOC_01.01.09.99_Release_NA", "version": "01.01.09.99"}}', None, "950"),
-            ("{not json", None, "950"),
-            ("{not json", "01.01.02.02", "950"),
-            ("{not json", "q2-01.01.03.04", None),
+            ('{"SOC": {"file": "QD_Q2_SOC_01.01.04.01_Release_NA", "version": "01.01.04.01"}}', None, "950"),
+            ('{"SOC": {"file": "QD_PLUS5_SOC_01.01.09.99_Release_NA", "version": "01.01.09.99"}}', None, "None"),
+            ("{not json", None, "None"),
+            ("{not json", "01.01.02.02", "None"),
+            ("{not json", "q2-01.01.03.04", "950"),
         )
         for manifest_text, recorded, fast_length in cases:
             with self.subTest(manifest=manifest_text, recorded=recorded):
@@ -1359,15 +1375,16 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                         backup_label="prior-install", installed_at="2026-11-12T00:00:00Z",
                         managed_tree=ManagedTreeState("config/vo-macros", ()), patch_ledger=()))
 
+                saved_variables_path = printer_root / "config/saved_variables.cfg"
+                saved_variables_path.write_text(saved_variables_path.read_text(encoding="utf-8")
+                                                + "vo_box_load_fast_length = 950\n", encoding="utf-8")
+
                 box_enablement.maybe_repair_saved_variables(
                     paths=paths, reporter=PlainReporter(io.StringIO()), urlopen=self._fixture_urlopen(printer_root))
 
-                saved_variables = (printer_root / "config/saved_variables.cfg").read_text(encoding="utf-8")
-                if fast_length is None:
-                    self.assertNotRegex(saved_variables, r"(?m)^(vo|tltg)_box_\w+ =")
-                else:
-                    self.assertEqual(klipper_cfg.resolve_unique_option(
-                        saved_variables, "Variables", "vo_box_load_fast_length").value, fast_length)
+                self.assertEqual(klipper_cfg.resolve_unique_option(
+                    saved_variables_path.read_text(encoding="utf-8"), "Variables", "vo_box_load_fast_length").value,
+                    fast_length)
 
     def test_noninteractive_box_reconciliation_adds_missing_mappings_without_replacing_existing_ones(self):
         printer_root, paths, _ = self._fixture("01.01.06.03")

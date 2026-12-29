@@ -16,7 +16,7 @@
     "vo_load_alert",
     "vo_finish_light",
     "neopixel RGB",
-    "vo_pressure_curve"
+    "vo_pressure_curve", "vo_cold_cut"
   ],
   "identity": {
     "name": "",
@@ -87,7 +87,7 @@
     },
     "vo_pressure_curve": {
       "supported": true
-    }
+    }, "vo_cold_cut": {"cuts": {"total": 453, "blade": 41, "since": 1788900000, "replaced": 1796329000}}
   },
   "vo_screen": {
     "brightness": 85,

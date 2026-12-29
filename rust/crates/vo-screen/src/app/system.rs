@@ -286,12 +286,13 @@ pub fn warm_views() -> Vec<View> {
 
 /// The status-service request a confirmed question sends, as VO UI sends it: Update now (`state/valve-oil.ts`
 /// `updateNow`), Uninstall (`state/uninstall.ts` `startUninstall`, keeping the OS optimizations unless they're to be
-/// undone), and the USB installer's start.
-pub fn answer(ask: &Ask, undo_os: bool) -> (Call, &'static str, Value) {
+/// undone), and the USB installer's start. None for one that Klipper answers.
+pub fn answer(ask: &Ask, undo_os: bool) -> Option<(Call, &'static str, Value)> {
     match ask {
-        Ask::UpdateNow => (Call::UpdateNow, "update-now", json!({})),
-        Ask::Uninstall => (Call::Uninstall, "uninstall", json!({ "keep_system_optimizations": !undo_os })),
-        Ask::UsbInstall(zip) => (Call::UsbInstall, "usb-install", json!({ "zip": zip })),
+        Ask::UpdateNow => Some((Call::UpdateNow, "update-now", json!({}))),
+        Ask::Uninstall => Some((Call::Uninstall, "uninstall", json!({ "keep_system_optimizations": !undo_os }))),
+        Ask::UsbInstall(zip) => Some((Call::UsbInstall, "usb-install", json!({ "zip": zip }))),
+        Ask::BladeReplaced => None,
     }
 }
 
@@ -1102,6 +1103,7 @@ impl App {
                     self.send(commands::vo_switch("vo_polar_cooler_attached", on));
                 }
             }
+            Act::BladeReplaced => local.ask = Some(Ask::BladeReplaced),
             Act::BoxRunout(mode) => {
                 if self.state.printer.ready() {
                     self.send(commands::box_runout(mode));
@@ -1334,7 +1336,12 @@ impl App {
             Act::Cancel => local.ask = None,
             Act::Confirm => {
                 let Some(ask) = local.ask.take() else { return };
-                let undo = local.undo_os;
+                let Some((call, route, body)) = answer(&ask, local.undo_os) else {
+                    if self.state.printer.ready() {
+                        self.send(commands::blade_replaced());
+                    }
+                    return;
+                };
                 let u = &mut self.state.system.updates;
                 u.error.clear();
                 u.blocked_by.clear();
@@ -1342,6 +1349,7 @@ impl App {
                     Ask::UpdateNow => !u.update_now_disabled(),
                     Ask::Uninstall => !u.uninstall_disabled(),
                     Ask::UsbInstall(_) => !u.usb_disabled(),
+                    Ask::BladeReplaced => true,
                 };
                 if !allowed {
                     return;
@@ -1350,8 +1358,8 @@ impl App {
                     Ask::UpdateNow => u.update_now_pending = true,
                     Ask::Uninstall => u.uninstall_pending = true,
                     Ask::UsbInstall(_) => u.usb_pending = true,
+                    Ask::BladeReplaced => {}
                 }
-                let (call, route, body) = answer(&ask, undo);
                 self.status_call(call, route, Some(body));
             }
         }
@@ -1940,12 +1948,12 @@ mod tests {
 
     #[test]
     fn questions_send_what_vo_ui_sends() {
-        assert_eq!(answer(&Ask::UpdateNow, true), (Call::UpdateNow, "update-now", json!({})));
-        assert_eq!(answer(&Ask::Uninstall, true).2, json!({"keep_system_optimizations": false}));
-        assert_eq!(answer(&Ask::Uninstall, false).2, json!({"keep_system_optimizations": true}));
+        assert_eq!(answer(&Ask::UpdateNow, true), Some((Call::UpdateNow, "update-now", json!({}))));
+        assert_eq!(answer(&Ask::Uninstall, true).unwrap().2, json!({"keep_system_optimizations": false}));
+        assert_eq!(answer(&Ask::Uninstall, false).unwrap().2, json!({"keep_system_optimizations": true}));
         assert_eq!(
             answer(&Ask::UsbInstall("QD_MAX4_ValveOil_26.12.11.1.zip".into()), true),
-            (Call::UsbInstall, "usb-install", json!({"zip": "QD_MAX4_ValveOil_26.12.11.1.zip"}))
+            Some((Call::UsbInstall, "usb-install", json!({"zip": "QD_MAX4_ValveOil_26.12.11.1.zip"})))
         );
     }
 
@@ -2404,6 +2412,24 @@ mod tests {
         app.settings_act(Act::BoxRunout(crate::data::box_model::RunoutMode::Pause));
         app.settings_act(Act::Skew(String::new()));
         assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 10, "nothing while Klipper isn't ready");
+    }
+
+    #[test]
+    fn a_new_blade_is_counted_from_0_once_asked() {
+        let mut app = app("tests/fixtures/settings-printer.json");
+        app.state.printer.klippy = Klippy::Ready;
+        app.settings_act(Act::BladeReplaced);
+        assert_eq!(app.view.settings.ask, Some(Ask::BladeReplaced));
+        app.settings_act(Act::Cancel);
+        assert_eq!((app.view.settings.ask.clone(), asked(&app, |r| matches!(r, Req::Action))), (None, 0));
+        app.settings_act(Act::BladeReplaced);
+        app.settings_act(Act::Confirm);
+        assert_eq!((app.view.settings.ask.clone(), asked(&app, |r| matches!(r, Req::Action))), (None, 1));
+        assert_eq!(commands::blade_replaced(), commands::Call::gcode("VO_BLADE_REPLACED".into()));
+        app.state.printer.klippy = Klippy::Shutdown;
+        app.settings_act(Act::BladeReplaced);
+        app.settings_act(Act::Confirm);
+        assert_eq!(asked(&app, |r| matches!(r, Req::Action)), 1, "nothing while Klipper isn't ready");
     }
 
     #[test]
