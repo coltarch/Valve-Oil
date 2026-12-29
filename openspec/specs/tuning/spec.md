@@ -880,6 +880,25 @@ Valve Oil UI SHALL show what this printer measured of a filament, with Clear, on
 - **WHEN** a print is printing or paused
 - **THEN** neither UI offers Clear
 
+### Requirement: Measured values can be edited
+Valve Oil UI SHALL let an operator change a filament's measured max flow, and its pressure advance at each flow that was measured, by typing a value or dragging the curve's point, wherever it shows what was measured of the filament. The VO screen, which has no filament library to edit in, SHALL show the edited values. Only a curve that pushes the filament further ahead at each higher flow SHALL be saved. What was measured SHALL be kept, and Reset or another measurement SHALL replace the edit.
+
+#### Scenario: Edited during a print
+- **WHEN** the operator saves an edit of the loaded filament while a print is printing or paused
+- **THEN** the print goes on with the new values, unless it uses the print file's or tests them itself
+
+#### Scenario: Max flow that was a lower bound
+- **WHEN** the operator types a max flow where the result was only a lower bound
+- **THEN** prints with that filament are held to it
+
+#### Scenario: Reset
+- **WHEN** the operator resets an edited filament and confirms
+- **THEN** its curve and max flow are what was measured
+
+#### Scenario: The edit can't be saved
+- **WHEN** Klipper is stopped or refuses the values
+- **THEN** nothing is changed, and what the operator entered stays
+
 ### Requirement: Prints use the loaded filament's measured pressure advance
 While a measured filament is loaded, the printer SHALL use its measured pressure advance at every flow and ignore the print file's values. It SHALL change over with the filament, before the print goes on. Both UIs SHALL say whether the measured or the print file's pressure advance is in use. The operator SHALL be able to go back to the print file's until the print is over.
 

@@ -116,6 +116,7 @@ Valve Oil's earlier `TLTG_` command names, and the earlier `OPTIMIZED_` names of
 | [`VO_MAX_FLOW_CALIBRATE TEMP=`](tools.md#max-flow) | Measures the highest flow the hotend keeps up with for the loaded filament at a nozzle temperature. |
 | [`VO_MAX_FLOW_LIMIT ENABLE=`](tools.md#max-flow) | `0` lets the print that runs go over the loaded filament's max flow until it ends, and `1` holds it to the max flow again. |
 | [`VO_PRESSURE_CURVE_REMOVE FILAMENT=`](tools.md#pressure-advance) | Removes what was measured of a filament. |
+| [`VO_PRESSURE_CURVE_EDIT FILAMENT=`](tools.md#edit-what-was-measured) | Changes what the printer measured of a filament. `MAX_FLOW=<mm³/s>` sets its max flow, `EXTRA=<mm>,<mm>,...` the filament pushed ahead at each flow of its curve, and `RESET=1` puts back what was measured. |
 | [`SAVE_CONFIG RESTART=0`](tools.md#saving-without-a-restart) | Saves calibration results to `printer.cfg` without restarting Klipper. |
 | [`RELOAD_GCODE_MACROS`](tools.md#reloading-macros) | Puts macros you edited into use without restarting Klipper. Valve Oil's Klipper only. |
 

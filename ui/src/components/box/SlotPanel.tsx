@@ -218,7 +218,7 @@ export function SlotPanel({ box, slot }: { box: BoxState; slot: QidiBoxSlot }) {
       )}
       {slot.present && !idle && here.of(slot.filamentId) && (
         <div className="mt-2 flex flex-wrap items-center gap-1">
-          <MeasuredChips here={here} filament={slot.filamentId} missing={false} />
+          <MeasuredChips here={here} filament={slot.filamentId} missing={false} edit />
           <ClearMeasured here={here} filament={slot.filamentId} />
         </div>
       )}

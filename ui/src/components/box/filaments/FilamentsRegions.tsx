@@ -218,7 +218,7 @@ function Tags({ row: { f, slots }, here }: { row: LibraryRow; here: MeasuredHere
           {slot}
         </span>
       ))}
-      <MeasuredChips here={here} filament={f.id} missing={slots.length > 0} />
+      <MeasuredChips here={here} filament={f.id} missing={slots.length > 0} edit />
       {f.origin !== 'valve_oil' && <span className="chip">{t(`box.filaments.origin.${f.origin}` as MessageKey)}</span>}
       {f.origin === 'edited' && f.shippedChanged && <span className="chip tone-info">{t('box.filaments.shipped_changed')}</span>}
       {beyondNozzle(f.entry, maxTemp) && (
