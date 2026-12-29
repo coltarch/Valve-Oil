@@ -277,7 +277,8 @@ impl Service {
     }
 
     fn has_release(&self, to: Id, checksum: &str) -> (Has, Option<(File, Sending)>) {
-        let shared = self.shares_with(to, Kind::Downloads);
+        // One that asks shares downloads itself, though this printer may not have heard so yet.
+        let shared = self.sharing_with(Kind::Downloads).contains(&to);
         if !shared || checksum.is_empty() {
             return (Has::None, None);
         }
