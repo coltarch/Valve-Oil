@@ -423,6 +423,8 @@ class TimelapseTests(unittest.TestCase):
     with ffmpeg a script and Klipper's side recorded. It deletes the frames when the next print's file is selected, so
     a queued print has to know when it is done with them."""
 
+    COMPONENT = "moonraker_timelapse.py"
+
     def setUp(self):
         self.told = []
         self.methods = {}
@@ -432,7 +434,7 @@ class TimelapseTests(unittest.TestCase):
         tornado = types.ModuleType("tornado")
         with mock.patch.dict(sys.modules, {"tornado": tornado, "tornado.ioloop": ioloop}):
             spec = importlib.util.spec_from_file_location("timelapse_under_test",
-                                                          FIXTURES_ROOT / "moonraker_timelapse.py")
+                                                          FIXTURES_ROOT / self.COMPONENT)
             self.module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(self.module)
         self.fixes.TIMELAPSE_STEP = .01
@@ -549,6 +551,48 @@ class TimelapseTests(unittest.TestCase):
     def test_another_timelapse_component_is_left_as_it_is(self):
         self.assertFalse(self.fixes.apply_timelapse(types.SimpleNamespace(Timelapse=type("Timelapse", (), {}))))
         self.assertTrue(self.fixes.apply_timelapse(self.module))
+
+
+class HistoryTimelapseTests(TimelapseTests):
+    """The newer component on the Max 4, Plus 5, and Smart 5, which makes the video itself when Moonraker's history says
+    the print ended, and names it after that print."""
+
+    COMPONENT = "moonraker_timelapse_history.py"
+
+    def test_a_print_that_ends_gets_its_video(self):
+        async def at_once(_seconds):
+            pass
+
+        for status in ("completed", "cancelled"):
+            with self.subTest(status=status):
+                self.told.clear()
+                component = self.component("echo made > \"$video\"\n")
+                component.call_newframe = lambda: None
+                component.config.update(enabled=True, autorender=True, saveframes=True)
+                started = []
+
+                class IOLoop:
+                    """Tornado's, which calls the callback as it was given."""
+
+                    @staticmethod
+                    def current():
+                        return IOLoop
+
+                    @staticmethod
+                    def spawn_callback(callback, *args, **kwargs):
+                        started.append(asyncio.ensure_future(callback(*args, **kwargs)))
+
+                async def ended():
+                    await component._on_history_changed(
+                        {"action": "finished", "job": {"filename": "folder/vase.gcode", "status": status}})
+                    return await asyncio.gather(*started)
+
+                with mock.patch.object(self.module, "IOLoop", IOLoop), \
+                        mock.patch.object(self.module, "asyncio", types.SimpleNamespace(sleep=at_once)):
+                    zipped, video = asyncio.run(ended())
+                self.assertEqual((zipped["status"], video["status"]), ("finished", "success"))
+                self.assertEqual(len(list(self.videos.glob("timelapse_vase.gcode_*.mp4"))), 1)
+                self.assertEqual(self.percents(), [0, None])
 
 
 def file_manager_class():
