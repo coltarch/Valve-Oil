@@ -69,7 +69,8 @@ class FindingCase(PeersCase):
         page = one.page()
         self.addCleanup(page.close)
         self.assertEqual(page.json()["state"]["found"], [])
-        one.announce(PLUS5)
+        # It listens for announcements a moment after its page opens, and a printer repeats its own.
+        until(lambda: one.announce(PLUS5) or one.state()["found"], "finding the printer")
         found = page.json()["state"]["found"]
         self.assertEqual(found, [{"id": other.state()["id"], "name": "Plus 5", "model": "plus5", "address": PLUS5,
                                   "version": "26.12.30.1", "offer": True}])
