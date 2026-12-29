@@ -27,6 +27,21 @@ With printers paired, Valve Oil UI has a menu of them, with what each is doing. 
 - It works for the devices that the first printer's Moonraker trusts, which are all those with a private network address unless you changed `trusted_clients` in `moonraker.conf`. The other printers see such a device as the first printer.
 - Another printer's camera comes straight from that printer. Where your browser can reach only the first one, as with Tailscale on one printer or over HTTPS, it comes through the first printer, as still pictures while that one prints.
 
+## See every printer at once
+
+While printers are paired, **Printers** in Valve Oil UI's sidebar has a card for each of them. A card shows the printer's camera and state, and while it prints or is paused, the file, progress, time left, and temperatures. Press a card to open that printer.
+
+The cameras are live and come straight from each printer, so your browser has to reach each one. Where it can't, as with Tailscale on one printer or over HTTPS, the card shows still pictures instead.
+
+### Print statistics
+
+Below the cards are the hours printed, the filament used, and how many prints finished in the last 7, 30, 60, 90, 180, or 365 days, for each printer and for all together. Paired printers always share these.
+
+- The time and filament of finished, cancelled, and failed prints count, from each printer's own history. That includes prints from before you paired the printers. A running print counts once it ends.
+- Weights are approximate.
+- Jobs you delete from a printer's history stop counting after its next print or restart.
+- A printer that's off keeps counting, and one you unpair no longer counts.
+
 ## Choose what to share
 
 The question to pair names what the printers will share. To change that, before or after pairing, use the switches in **Settings → Paired printers** on each printer. Two printers share something only while it's on for both.
@@ -89,7 +104,7 @@ Any device on your network can ask a printer for its name, model, Valve Oil vers
 
 - **Printers on the same network** need nothing, unless the router keeps devices apart. Guest Wi-Fi often does, and so does a setting called client isolation or AP isolation. Put the printers on a network without it.
 - **Printers on two networks or VLANs** need TCP 80 allowed between them, both ways. That's all they need. They won't find each other, because announcements stay within a network, so use **Add by address**.
-- **Your phone or computer** needs only the printer whose address you open, on TCP 80. To see the other printers' cameras live while that one prints, it needs TCP 80 on them too.
+- **Your phone or computer** needs only the printer whose address you open, on TCP 80. To see the other printers' cameras live while that one prints, or on the **Printers** page, it needs TCP 80 on them too.
 - **Give printers fixed addresses** in the router if they are on separate networks. On one network, a paired printer that gets a new address is found again by itself.
 
 ### A printer isn't found or isn't answering

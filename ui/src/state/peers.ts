@@ -270,6 +270,11 @@ export const overviewHref = () => (through ? `${pageOrigin()}/#/printers` : '#/p
 /** Where the web server of a printer in the menu starts, as this page reaches it. */
 export const baseOf = (id: string) => (id === first.store.get().peers?.id ? (through ? pageOrigin() : serviceOrigin()) : `${pageOrigin()}/printer/${encodeURIComponent(id)}`)
 
+/** Changes with the group's print statistics, or null while the first printer hasn't said that it has them. */
+export const useStatsRev = () => useStore(first.store, (s) => s.peers?.stats ?? null)
+/** The group's print statistics as the first printer has them, which print-stats.ts reads. */
+export const readStats = (signal: AbortSignal) => request(through ? pageOrigin() : serviceOrigin(), '/stats', { signal })
+
 /** The current name of a paired printer, for what names one by its ID, such as a spool. */
 export const usePrinterNames = () => {
   const names = useStore(own.store, (s) => Object.fromEntries((s.peers?.printers ?? []).map((p) => [p.id, p.name])))
@@ -320,10 +325,10 @@ export const useSlowStills = () => useStore(first.store, (s) => s.peers?.state !
 
 // ---- going to another printer ----
 
-/** The screen that's open, without the file or macro on it, which another printer may not have. */
+/** The screen that's open, without the file or macro on it, which another printer may not have. The Printers page is of none. */
 export function screenHash(hash: string): string {
   const [route = '', sub] = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
-  return route ? `#/${route}${sub && route !== 'files' ? `/${sub}` : ''}` : ''
+  return route && route !== 'printers' ? `#/${route}${sub && route !== 'files' ? `/${sub}` : ''}` : ''
 }
 
 /** Leaves it to the printer's own page to close its alerts, so an operator who stays here after all keeps them. */

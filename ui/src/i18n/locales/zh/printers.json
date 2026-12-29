@@ -74,5 +74,27 @@
     "name_for": "{{name}} 上那一项的新名称",
     "name_taken": "需要使用其他名称。",
     "join_n": "合并 {{n}} 项"
+  },
+  "overview": {
+    "none": "没有已配对的打印机。",
+    "open": "打开 {{name}}"
+  },
+  "stats": {
+    "title": "打印统计",
+    "period": "时间段",
+    "days": "{{n}} 天",
+    "all": "所有打印机",
+    "time": "打印时长",
+    "finished": "已完成 {{n}} / {{total}}",
+    "since": "自 {{date}} 起",
+    "update": "{{name}} 需要更新才能计入此处。",
+    "empty": "这段时间没有打印。",
+    "longest": "最长的打印",
+    "busiest": "最忙的打印机",
+    "reach": "耗材首尾相连",
+    "reach_eiffel": "埃菲尔铁塔高度的 {{n}} 倍",
+    "reach_bridge": "金门大桥长度的 {{n}} 倍",
+    "reach_everest": "珠穆朗玛峰高度的 {{n}} 倍",
+    "reach_marathon": "马拉松全程的 {{n}} 倍"
   }
 }
