@@ -291,14 +291,19 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
   // target, which the form refuses, one still.
   const frames = useSnapshots(adaptive && live ? url : null, stillEveryMs(cam.target_fps))
 
+  const onError = () => {
+    setFailed(true)
+    from.check()
+  }
+
   const ratio = ASPECT.test(cam.aspect_ratio ?? '') ? cam.aspect_ratio!.replace(':', ' / ') : '16 / 9'
   const style = { transform: camTransform(cam) }
   let body
   if (adaptive ? frames.failed : failed) body = <Unavailable text={t('settings.cameras.no_answer')} />
   else if (adaptive) body = frames.src ? <img src={frames.src} alt="" className="absolute inset-0 h-full w-full object-contain" style={style} /> : null
   else if (['mjpegstreamer', 'uv4l-mjpeg'].includes(cam.service))
-    body = live ? <img ref={stopOnRemove} src={session ? withCacheBust(url, session) : url} alt="" className="absolute inset-0 h-full w-full object-contain" style={style} onError={() => setFailed(true)} /> : null
-  else if (cam.service === 'ipstream') body = <video src={url} autoPlay muted playsInline className="absolute inset-0 h-full w-full object-contain" style={style} onError={() => setFailed(true)} />
+    body = live ? <img ref={stopOnRemove} src={session ? withCacheBust(url, session) : url} alt="" className="absolute inset-0 h-full w-full object-contain" style={style} onError={onError} /> : null
+  else if (cam.service === 'ipstream') body = <video src={url} autoPlay muted playsInline className="absolute inset-0 h-full w-full object-contain" style={style} onError={onError} />
   else if (cam.service === 'iframe') body = <iframe src={url} title={t('settings.cameras.preview_title')} className="absolute inset-0 h-full w-full border-0" style={style} />
   else body = <Unavailable text={t('settings.cameras.cant_preview')} />
   return (
