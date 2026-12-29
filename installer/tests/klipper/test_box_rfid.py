@@ -1829,6 +1829,24 @@ class BoxRfidTests(unittest.TestCase):
                 self.assertEqual(database.find(brand, "PETG-CF", "PETG-CF"), (name, entries[name]["filament_id"]))
         self.assertEqual(database.find("Creality", "Hyper PETG-CF", "PETG-CF")[0], "Creality Hyper PETG-CF")
 
+    def test_a_type_of_a_brand_the_library_lacks_sets_its_generic(self):
+        library = json.loads((Path(__file__).parents[3] / "installer/filaments/library.json").read_text())
+        entries = {f["name"]: f["entry"] for f in library["filaments"]}
+        database = box_rfid.FilamentDatabase(types.SimpleNamespace(
+            lookup_object=lambda name, default=None: Library(entries)), str(self.database), box_rfid.CATALOG)
+        generic = {value["type"] for value in entries.values() if value["filament_vendor"] == "Generic"}
+        by_id = {value["filament_id"]: value for value in entries.values()}
+        self.assertGreater(len(generic), 30)
+        for kind in sorted(generic):
+            with self.subTest(kind):
+                found = by_id[database.find("Fennec", kind, kind)[1]]
+                self.assertEqual((found["filament_vendor"], found["type"]), ("Generic", kind))
+        # Creality's tags for other brands' filament name the type alone.
+        for code, (brand, material, kind) in box_rfid.CATALOG["creality_materials"].items():
+            if brand == "Generic" and kind in generic:
+                with self.subTest(code):
+                    self.assertEqual(by_id[database.find(brand, material, kind)[1]]["type"], kind)
+
     def test_every_snapmaker_type_and_subtype_sets_a_snapmaker_filament(self):
         """A Snapmaker tag names its filament by type and subtype, and a lookup that missed would fall back to
         another brand's, so each pair the protocol defines finds a Snapmaker filament Valve Oil ships: the one of
