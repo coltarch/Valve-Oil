@@ -1,14 +1,12 @@
 // Fluidd's SpoolSelectionDialog: search, sort, and filter the unarchived spools, then make one the active spool. With
 // Valve Oil's Moonraker patch the active spool also becomes the loaded Box slot's spool. Opened for a slot, it gives that
 // slot its spool through vo_spool_library instead, loaded or not. Either way the slot also takes the spool's filament and
-// color when it could be edited now. The spool it opened on has a pencil for the filament left on it, when Spoolman
-// knows its initial weight.
+// color when it could be edited now.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ExternalLink, Pencil, RefreshCw, X } from 'lucide-react'
-import { Dialog, DialogActions, Empty, Toggle, confirm, SearchField } from '../ui'
+import { ExternalLink } from 'lucide-react'
+import { Dialog, Toggle, confirm } from '../ui'
 import { attempt } from '../toast'
 import { useBusy } from '../../lib/browser'
-import { fmtWeight } from '../../lib/format'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
 import { ensureFilamentLists, filamentLists, sharedBox } from '../../state/box'
@@ -16,11 +14,9 @@ import { nozzleLimit } from '../../state/filament-library'
 import { withinNozzle } from '../../state/filament-library-model'
 import { spoolSlotLines } from '../box/filament-choices'
 import { FLUIDD, useDbItem } from '../../state/database'
-import { getSpoolman, retrySpoolman, setActiveSpool, setSlotSpool, setSpoolWeight, useSpoolman, watchCatalog } from './store'
-import { Left } from './Left'
-import { SpoolIcon } from './SpoolIcon'
-import { MaterialChips, NoRows, SpoolRow } from './rows'
-import { CHECK_TEXT, DEFAULT_SORT, SORT_KEYS, fileFilamentTypes, fmtLength, materials, registration, registrationCommand, selectableSpools, slotSpools, spoolChecks, toSpool, wholeGrams, type SortOrder, type Spool } from './spoolman'
+import { getSpoolman, setActiveSpool, setSlotSpool, useSpoolman, watchCatalog } from './store'
+import { SpoolmanList } from './SpoolmanList'
+import { CHECK_TEXT, fileFilamentTypes, registration, registrationCommand, slotSpools, spoolChecks, type Spool } from './spoolman'
 import { t } from '../../i18n'
 import { send } from '../control/common'
 
@@ -94,14 +90,10 @@ function filamentLines(slot: number | null, spool: Spool | null) {
 
 /** Mount it only while it's open, so each opening starts afresh. */
 export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose: () => void; target: string | null; slot?: SlotChoice | null }) {
-  const { spools: raw, activeSpool: active, url, version, catalogReady: ready, connected, failed, error } = useSpoolman((s) => s)
-  const online = usePrinter((s) => s.conn === 'open')
+  const { activeSpool: active, url, version, catalogReady: ready, failed } = useSpoolman((s) => s)
   const slotStatus = usePrinter((s) => s.status.vo_spool_library)
   const perSlot = useMemo(() => slotSpools(slotStatus, 'spoolman'), [slotStatus])
-  const slotOf = useMemo(() => new Map([...(perSlot?.spools ?? [])].map(([slot, id]) => [id, slot])), [perSlot])
   const picker = useRef<(() => void) | null>(null)
-  // Set once this opening has brought the current spool into view.
-  const placed = useRef(false)
   useEffect(() => {
     ensureFilamentLists()
     const stop = watchCatalog()
@@ -111,29 +103,15 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
       stop()
     }
   }, [])
-  const spools = useMemo(() => raw.map(toSpool), [raw])
-  const available = useMemo(() => spools.filter((s) => !s.archived), [spools])
-  const [order, setOrder] = useDbItem<SortOrder>(FLUIDD, 'uiSettings.spoolman.selectionDialogSortOrder', DEFAULT_SORT)
-  const [unit] = useDbItem<'weight' | 'length'>(FLUIDD, 'uiSettings.spoolman.remainingFilamentUnit', 'weight')
   const [warnNotEnough] = useDbItem(FLUIDD, 'uiSettings.spoolman.warnOnNotEnoughFilament', true)
   const [warnMismatch] = useDbItem(FLUIDD, 'uiSettings.spoolman.warnOnFilamentTypeMismatch', true)
-  const [search, setSearch] = useState('')
-  const [material, setMaterial] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<number | null>(null)
 
   // The slot's spool now, or the active spool. A slot chosen without vo_spool_library's status keeps what the card saw.
   const current = slot ? (perSlot ? (perSlot.spools.get(slot.slot) ?? null) : slot.spool) : active
   const loaded = slot ? (perSlot ? perSlot.loadedSlot === slot.slot : slot.loaded) : true
   // The VO screen's no_spool_action: a slot with neither a spool nor a new tag waiting for one has nothing to clear.
   const clearLabel = !ready || failed ? null : current != null ? t('spoolman.select.unassign') : slot && perSlot?.needsSpool.has(slot.slot) ? t('spoolman.select.without_tracking') : null
-  const list = useMemo(() => selectableSpools(spools, search, material, order), [spools, search, material, order])
-  const mats = useMemo(() => materials(spools), [spools])
-  const filtering = search !== '' || material != null
-  const sorting = available.length > 1 || (available.length === 1 && filtering)
-  const editSpool = editing == null ? undefined : spools.find((s) => s.id === editing)
-  const sortKey = order.key ?? DEFAULT_SORT.key!
-  const sortOptions = [...SORT_KEYS.map((k) => ({ key: k.key, label: t(k.msg) })), ...(SORT_KEYS.some((k) => k.key === sortKey) ? [] : [{ key: sortKey, label: sortKey }])]
 
   // One click gives the slot that spool, or none, after Fluidd's questions, as one tap does on the VO screen.
   const choose = async (spool: Spool | null) => {
@@ -157,48 +135,6 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
     setBusy(false)
     if (ok) onClose()
   }
-
-  const bringIntoView = (row: HTMLElement | null) => {
-    if (!row || placed.current) return
-    placed.current = true
-    row.scrollIntoView?.({ block: 'nearest' })
-  }
-
-  const retry = online ? retrySpoolman : null
-  const body = failed ? (
-    <NoRows title={t('spoolman.unavailable')} detail={error} action={retry && { label: t('spoolman.select.try_again'), icon: <RefreshCw size={16} />, run: retry }} />
-  ) : !ready ? (
-    <Empty>{t('common.loading')}</Empty>
-  ) : available.length === 0 ? (
-    <NoRows icon={<SpoolIcon spool={null} size={48} />} title={t('spoolman.select.empty')} action={retry && { label: t('spoolman.select.refresh'), icon: <RefreshCw size={16} />, run: retry }} />
-  ) : list.length === 0 ? (
-    <NoRows
-      title={t('spoolman.select.none')}
-      action={{
-        label: t('spoolman.select.clear_filters'),
-        icon: <X size={16} />,
-        run: () => {
-          setSearch('')
-          setMaterial(null)
-        },
-      }}
-    />
-  ) : (
-    list.map((s) => {
-      const row = <SpoolRow key={s.id} spool={s} amount={<Amount spool={s} unit={unit} />} current={s.id === current} slot={slotOf.get(s.id) ?? null} disabled={busy} onClick={() => void choose(s)} />
-      if (s.id !== current) return row
-      return (
-        <div key={s.id} ref={bringIntoView} className="flex min-w-0 scroll-mt-36 scroll-mb-3 items-center gap-1">
-          {row}
-          {connected && !!s.initial_weight && (
-            <button type="button" className="iconbtn mr-1 flex-none" title={t('spoolman.weight.edit')} aria-label={t('spoolman.weight.edit')} onClick={() => setEditing(s.id)}>
-              <Pencil size={16} />
-            </button>
-          )}
-        </div>
-      )
-    })
-  )
 
   return (
     <Dialog
@@ -225,71 +161,8 @@ export function SpoolSelectionDialog({ onClose, target, slot = null }: { onClose
     >
       <Registration />
       {target && <p className="mt-0 mb-3 text-ink-2">{target}</p>}
-      {/* The search and filters stay above the list as it scrolls, except in a window too short to spare the room. */}
-      <div className="z-1 -mx-5 bg-surface px-5 [@media(height>=36rem)]:sticky [@media(height>=36rem)]:-top-4">
-        {available.length > 0 && !failed && ready && (
-          <div className="flex flex-wrap items-center gap-2 py-1">
-            <SearchField className="min-w-[130px] flex-1" type="search" placeholder={t('common.search')} aria-label={t('spoolman.select.search_label')} spellCheck={false} value={search} onChange={setSearch} onFocus={(e) => e.target.select()} />
-            {sorting && (
-              <div className="flex items-center gap-1">
-                <select className="field w-auto!" aria-label={t('files.browser.sort_by')} value={sortKey} onChange={(e) => attempt(() => setOrder({ key: e.target.value, desc: order.desc ?? false }))}>
-                  {sortOptions.map((o) => (
-                    <option key={o.key} value={o.key}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <button className="iconbtn" title={order.desc ? t('files.browser.descending') : t('files.browser.ascending')} aria-label={order.desc ? t('spoolman.select.sort_ascending') : t('spoolman.select.sort_descending')} onClick={() => attempt(() => setOrder({ key: sortKey, desc: !order.desc }))}>
-                  {order.desc ? <ArrowDownWideNarrow size={17} /> : <ArrowUpNarrowWide size={17} />}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {sorting && mats.length > 1 && !failed && ready && (
-          <MaterialChips materials={mats} value={material} onChange={setMaterial} />
-        )}
-      </div>
-      <div className={`grid grid-cols-1 gap-1 ${available.length > 0 && !failed && ready ? 'mt-2' : ''}`}>{body}</div>
-      {editSpool && <SpoolWeightDialog spool={editSpool} onClose={() => setEditing(null)} />}
+      <SpoolmanList current={current} disabled={busy} onPick={(spool) => void choose(spool)} toolsClassName="-mx-5 px-5 [@media(height>=36rem)]:-top-4" />
     </Dialog>
-  )
-}
-
-/** Sets the filament left on a spool in Spoolman, in whole grams up to its initial weight, as after weighing it. */
-export function SpoolWeightDialog({ spool, onClose }: { spool: Spool; onClose: () => void }) {
-  const max = Math.round(spool.initial_weight ?? 0)
-  const [text, setText] = useState(() => (spool.remaining_weight != null ? String(Math.min(max, Math.max(0, Math.round(spool.remaining_weight)))) : ''))
-  const [busy, whileBusy] = useBusy()
-  const grams = wholeGrams(text, max)
-  const title = t('spoolman.weight.title', { id: spool.id })
-  const save = async () => {
-    if (grams == null || busy) return
-    const ok = await whileBusy(() => attempt(() => setSpoolWeight(spool.id, grams).then(() => true)))
-    if (ok) onClose()
-  }
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={title}
-      footer={<DialogActions onCancel={onClose} onConfirm={save} disabled={grams == null || busy} label={t('spoolman.weight.set')} />}
-    >
-      <div className="grid gap-1.5">
-        <input className="field num" type="number" inputMode="numeric" min={0} max={max} step={1} autoFocus aria-label={title} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
-        <span className={`text-[12px] ${grams == null ? 'text-bad' : 'text-ink-3'}`}>{t('spoolman.weight.range', { min: 0, max })}</span>
-      </div>
-    </Dialog>
-  )
-}
-
-/** What's left on a spool, of what it held. */
-function Amount({ spool, unit }: { spool: Spool; unit: 'weight' | 'length' }) {
-  const [left, total, fmt] = unit === 'length' ? [spool.remaining_length, spool.initial_length, fmtLength] : [spool.remaining_weight, spool.initial_weight, fmtWeight]
-  return (
-    <>
-      <b className="font-semibold text-ink">{unit === 'weight' ? <Left spool={spool}>{fmt(left)}</Left> : fmt(left)}</b> <span className="sm:block">/ {fmt(total)}</span>
-    </>
   )
 }
 

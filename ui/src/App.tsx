@@ -51,7 +51,7 @@ import { UninstallScreen } from './components/updates/Uninstall'
 import { useMedia } from './lib/browser'
 import { useResize } from './lib/resize'
 import { useStore } from './lib/store'
-import { useSpoolsKept } from './components/spoolman/library-store'
+import { useSpoolPlace } from './components/spoolman/library-store'
 import { installStepText, installTitle } from './components/updates/Install'
 import { fluiddUrl } from './lib/links'
 import { useTheme } from './lib/theme'
@@ -120,9 +120,9 @@ export function App() {
   useApplyIdentity()
   const origin = usePrinterOrigin()
   const railRef = useMoreBelow<HTMLElement>()
-  // Library opens on the spools while the printer keeps them, and otherwise has only the filament library.
-  const spoolsKept = useSpoolsKept()
-  const nav = spoolsKept ? NAV.map((n) => (n.route === 'filaments' ? { ...n, path: 'spools' } : n)) : NAV
+  // Library opens on the spools, and has only the filament library while they're kept nowhere.
+  const spoolPlace = useSpoolPlace()
+  const nav = spoolPlace ? NAV.map((n) => (n.route === 'filaments' ? { ...n, path: 'spools' } : n)) : NAV
   const stripsRef = useMoreBelow<HTMLDivElement>()
 
   const Screen = SCREENS[route]

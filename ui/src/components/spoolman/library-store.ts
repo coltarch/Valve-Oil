@@ -7,7 +7,7 @@ import { record } from '../../lib/json'
 import { client, printer, runGcode, usePrinter, type PrinterState } from '../../state/printer'
 import { t } from '../../i18n'
 import { onPageShown } from '../visibility'
-import { isSpool, isSpoolId, slotSpools, spoolChange, toSpool, type Spool } from './spoolman'
+import { isSpool, isSpoolId, slotSpools, spoolChange, toSpool, type Spool, type SpoolPlace } from './spoolman'
 import { libraryProxy } from './proxy'
 
 type LibraryState = {
@@ -17,14 +17,20 @@ type LibraryState = {
   spools: ReadonlyMap<number, Spool | null>
 }
 
-/** Whether this printer keeps its own spools, which the Spools page shows. */
+/** Whether this printer keeps its own spools. */
 export const useSpoolsKept = () => usePrinter(inLibrary)
+
+/** Where the spools the Spools page shows are kept, or null while they're kept nowhere. */
+export const useSpoolPlace = () => usePrinter((s): SpoolPlace | null => (inLibrary(s) ? 'library' : onServer(s) ? 'spoolman' : null))
 
 const store = createStore<LibraryState>({ down: false, spools: new Map() })
 const patch = patcher(store)
 
 /** Klipper's slots hold the library's spools, and Moonraker, once it has said what it runs, runs the library. */
 const inLibrary = (s: PrinterState) => s.status.vo_spool_library?.place === 'library' && (!s.server || s.server.components.includes('vo_spool_library'))
+
+/** Moonraker has its Spoolman component, or until it has said what it runs, Klipper's slots hold a Spoolman server's spools. */
+const onServer = (s: PrinterState) => (s.server ? s.server.components.includes('spoolman') : s.status.vo_spool_library?.place === 'spoolman')
 
 /** A slot's spool in the library: its number, null without one, or undefined while spools aren't kept there. */
 function slotSpoolId(s: PrinterState, slot: number) {

@@ -12,6 +12,7 @@ mod heater;
 mod jog;
 pub mod library;
 pub(super) mod parts;
+mod server_spool;
 mod slots;
 pub mod spool;
 pub mod tag;
@@ -847,9 +848,10 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
         Some("spool") => {
             let mut p = match v["slot"].as_u64() {
                 Some(slot) => spool::SpoolPage::open(s, slot as usize),
-                None => spool::SpoolPage::library(),
+                None => spool::SpoolPage::tab(s),
             };
             p.material = v["material"].as_str().map(String::from);
+            p.opened = v["opened"].as_u64();
             p.search = v["search"].as_str().unwrap_or("").to_string();
             p.list_y = v["list_y"].as_f64().unwrap_or(0.0) as f32;
             p.keys = v["typing"].as_str().map(|t| crate::ui::keyboard::Keys::new(t, 40));
@@ -876,7 +878,6 @@ pub fn view_from_json(v: &Value, s: &State) -> BoxView {
             }
             if let Some(own) = &mut p.own {
                 own.choosing = v["choosing"].as_bool().unwrap_or(false);
-                own.opened = v["opened"].as_u64();
                 own.delete = v["delete"].as_u64();
                 own.clear = v["clear"].as_str().map(String::from);
             }

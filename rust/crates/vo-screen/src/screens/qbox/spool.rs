@@ -6,10 +6,11 @@
 //!
 //! The list is Spoolman's, read when the page opens (`State::spool_list`) and dropped when it's left. For the printer's
 //! own library the page opens on the slot's spool ([`super::library`]), and the list is the library's, a page at a time
-//! (`Library::pages`), searched and filtered by the library. The Spools tab is the same list for no slot, where a tap opens
-//! the spool.
+//! (`Library::pages`), searched and filtered by the library. The Spools tab is either list for no slot, where a tap opens
+//! the spool, a Spoolman server's in [`super::server_spool`].
 
 use super::library::{self, Own};
+use super::server_spool;
 use super::{BoxAction, Effect, Page};
 use crate::data::commands;
 use crate::data::filaments;
@@ -45,6 +46,8 @@ pub struct SpoolPage {
     pub active_only: bool,
     /// The printer's own library keeps the spools.
     pub own: Option<Own>,
+    /// On the Spools tab, the spool opened from the list.
+    pub opened: Option<u64>,
     pub material: Option<String>,
     pub search: String,
     /// The keyboard, while the search is typed.
@@ -165,20 +168,16 @@ fn suggested(s: &State, kind: Weight) -> Option<f64> {
 
 impl SpoolPage {
     pub fn open(s: &State, slot: usize) -> SpoolPage {
-        SpoolPage {
-            slot: Some(slot),
-            active_only: s.slots().is_none(),
-            own: s.own_spools().then(Own::default),
-            ..SpoolPage::library()
-        }
+        SpoolPage { slot: Some(slot), active_only: s.slots().is_none(), ..SpoolPage::tab(s) }
     }
 
-    /// The Spools tab: every spool in the printer's own library.
-    pub fn library() -> SpoolPage {
+    /// The Spools tab: every spool in the printer's own library, or Spoolman's.
+    pub fn tab(s: &State) -> SpoolPage {
         SpoolPage {
             slot: None,
             active_only: false,
-            own: Some(Own::default()),
+            own: s.own_spools().then(Own::default),
+            opened: None,
             material: None,
             search: String::new(),
             keys: None,
@@ -192,16 +191,11 @@ impl SpoolPage {
 
     /// The spool the slot has now, or the active spool without `vo_spool_library`. On the Spools tab, the one opened.
     pub fn current(&self, s: &State) -> Option<u64> {
-        let Some(slot) = self.slot else { return self.opened() };
+        let Some(slot) = self.slot else { return self.opened };
         match s.slots() {
             Some(ss) if !self.active_only => ss.spools.get(&slot).copied(),
             _ => s.spool.as_ref().map(|sp| sp.id),
         }
-    }
-
-    /// The spool opened on the Spools tab.
-    pub fn opened(&self) -> Option<u64> {
-        self.own.as_ref()?.opened
     }
 
     /// Something is open over the list: the keyboard, a picker, a question, or the keypad.
@@ -224,11 +218,10 @@ impl SpoolPage {
 
     /// The page is a list of spools, Spoolman's or the library's.
     pub fn lists(&self) -> bool {
-        let Some(own) = &self.own else { return true };
         if self.slot.is_none() {
-            own.opened.is_none()
+            self.opened.is_none()
         } else {
-            own.choosing
+            self.own.as_ref().is_none_or(|own| own.choosing)
         }
     }
 
@@ -236,9 +229,7 @@ impl SpoolPage {
     pub fn close_opened(&mut self) {
         self.weight = None;
         self.back();
-        if let Some(own) = &mut self.own {
-            own.opened = None;
-        }
+        self.opened = None;
     }
 
     /// Back closes what's open over the list first.
@@ -260,7 +251,7 @@ impl SpoolPage {
 pub fn page_title(p: &SpoolPage, language: Language) -> Option<String> {
     let text = |text| Some(crate::data::i18n::text(language, text).into());
     let Some(slot) = p.slot else {
-        return if p.opened().is_some() { text("Spool") } else { p.keys.as_ref().and_then(|_| text("Spools")) };
+        return if p.opened.is_some() { text("Spool") } else { p.keys.as_ref().and_then(|_| text("Spools")) };
     };
     match &p.own {
         Some(own) if own.choosing => text("Choose a spool"),
@@ -294,7 +285,7 @@ pub fn available(s: &State) -> usize {
 /// The top bar has the list's search.
 pub fn searchable(s: &State, p: &SpoolPage) -> bool {
     if p.own.is_none() {
-        return available(s) > 0;
+        return p.lists() && available(s) > 0;
     }
     p.lists() && s.library.pages.as_ref().is_some_and(|e| e.failed.is_none() && (filtering(p) || !e.is_empty()))
 }
@@ -509,8 +500,8 @@ pub fn act(page: &mut Page, s: &State, a: SpoolAct) -> Vec<Effect> {
             }
         }
         SpoolAct::Open(id) => {
-            if let Some(own) = p.own.as_mut().filter(|_| slot.is_none()) {
-                own.opened = Some(id);
+            if slot.is_none() {
+                p.opened = Some(id);
                 return vec![Effect::SpoolRows];
             }
         }
@@ -750,7 +741,11 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, p: &SpoolPage) {
         return;
     }
     if !p.lists() {
-        return library::draw(ui, s, p);
+        return match (&p.own, p.opened.and_then(|id| known(s, id))) {
+            (Some(_), _) => library::draw(ui, s, p),
+            (None, Some(spool)) => server_spool::draw(ui, s, p, spool),
+            (None, None) => empty(ui, s, p, content()),
+        };
     }
     let v = viewport(s, p);
     let hits = ui.hit_count();
@@ -992,7 +987,8 @@ fn empty(ui: &mut Ui<Action>, s: &State, p: &SpoolPage, v: Rect) {
     let line = lh(21.0);
     let gap = 16.0;
     let above = if inventory { 56.0 + gap } else { 0.0 };
-    let inline_settings = v.bottom() == content().bottom()
+    let inline_settings = p.slot.is_some()
+        && v.bottom() == content().bottom()
         && registration(s).is_some()
         && !matches!(s.spool_list, SpoolList::Closed | SpoolList::Loading);
     let below = if action.is_some() || inline_settings { ACTION_H + gap } else { 0.0 };

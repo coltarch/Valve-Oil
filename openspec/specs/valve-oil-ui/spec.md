@@ -795,8 +795,13 @@ VO UI's Filaments page SHALL group the library's entries by material and SHALL f
 - **WHEN** the page lists a material's entries
 - **THEN** those in a slot come first, then those with a spool, then the rest by brand
 
-#### Scenario: Colors without the printer's spools
-- **WHEN** spools are kept on a Spoolman server or nowhere
+#### Scenario: Colors from a Spoolman server's spools
+- **WHEN** a Spoolman server keeps the spools
+- **THEN** each unarchived spool counts for the entry a slot given that spool would get, and a spool of a material the library lacks for none
+- **AND** the page still lists the entries, with the slots' colors, while Spoolman can't be read
+
+#### Scenario: Colors without spools
+- **WHEN** spools are kept nowhere
 - **THEN** only the slots give the entries colors
 
 ### Requirement: Box slot materials come from the filament library by family
