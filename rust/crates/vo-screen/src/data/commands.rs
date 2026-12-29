@@ -347,6 +347,11 @@ pub fn box_runout(mode: crate::data::box_model::RunoutMode) -> Call {
     vo_choice("vo_box_runout", mode.id())
 }
 
+/// Start counting the cutter's cuts again for a new blade (`components/box/CutterBlade.tsx`).
+pub fn blade_replaced() -> Call {
+    Call::gcode("VO_BLADE_REPLACED".to_string())
+}
+
 /// The load alert's Play (`PrinterSettings.tsx` `Choice`): the tune chosen, once.
 pub fn load_alert_test(tune: &str) -> Call {
     Call::gcode(format!("VO_LOAD_ALERT_TEST TUNE={tune}"))

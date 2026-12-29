@@ -67,6 +67,8 @@ pub enum Ask {
     Uninstall,
     /// Open the USB installer from the drive's package with this name in its QD_Update folder.
     UsbInstall(String),
+    /// Count the filament cutter's cuts from 0 for a new blade.
+    BladeReplaced,
 }
 
 /// About's Time zone page: the region shown, the first place shown, and that row when a drag began.
@@ -227,6 +229,7 @@ impl Local {
             Some("update_now") => Some(Ask::UpdateNow),
             Some("uninstall") => Some(Ask::Uninstall),
             Some("usb_install") => Some(Ask::UsbInstall(String::new())),
+            Some("blade_replaced") => Some(Ask::BladeReplaced),
             _ => None,
         };
         // `time_zone`: `{"region": "America", "top": 20}`.
@@ -333,6 +336,8 @@ pub enum Act {
     MeasureNewFilaments(bool),
     /// Polar cooler attached.
     PolarCoolerAttached(bool),
+    /// Ask whether the cutter's blade was replaced.
+    BladeReplaced,
     /// What a Box slot runout does.
     BoxRunout(crate::data::box_model::RunoutMode),
     /// Turn one of Quiet hours' switches on or off: `vo_quiet_hours`, its lights, or its beeper.
@@ -655,6 +660,13 @@ fn dialog(ui: &mut Ui<Action>, s: &State, local: &Local, ask: &Ask) {
             w = 620.0;
             (ui.tr("Open the USB installer?").into(), body, false, "Open installer", ButtonKind::Primary)
         }
+        Ask::BladeReplaced => (
+            ui.tr("Replaced the cutter's blade?").into(),
+            ui.tr("Cuts are counted from 0 again for the new blade. The total stays.").into(),
+            false,
+            "Blade replaced",
+            ButtonKind::Primary,
+        ),
     };
     let act = Label { text: ui.tr(act_label), ..act };
     widgets::dim(ui, screen);

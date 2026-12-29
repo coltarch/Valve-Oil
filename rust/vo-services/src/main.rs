@@ -19,6 +19,7 @@
 
 mod addons;
 mod chopper_tuning;
+mod deflate;
 mod filaments;
 mod notify;
 mod peers;

@@ -8,6 +8,7 @@
 //!   those the extruder reaches and those saved slots hold ([`library::offered`]).
 //! - `POST /api/save`, `/api/delete`, `/api/reset`, and `/api/report/dismiss` change it ([`library`]).
 //! - `/spools/api/v1/` is the spool library, for Moonraker alone ([`spools`]).
+//! - `GET /api/flows` and below it: what the QIDI Box's flows did ([`flows`]).
 //!
 //! - `/share/v1/filaments/` gives and takes the changes of paired printers, for vo-peers alone ([`crate::share`],
 //!   [`shared`]).
@@ -15,6 +16,7 @@
 //! After every change, and at start, it writes the copy the VO screen reads ([`follow`]). Each request runs on a thread
 //! of its own, and changes are made one at a time.
 
+mod flows;
 mod follow;
 mod library;
 mod shared;
@@ -32,6 +34,7 @@ use vo_common::paths::host;
 use vo_http::{ActionCheck, Reply, Request, Server};
 use vo_moonraker::http::Client;
 
+use flows::Flows;
 use follow::{Follower, Inputs};
 use library::Refusal;
 use spools::Spools;
@@ -42,6 +45,7 @@ use crate::share::{self, Ask, Change, Group, Log, Owner, Table, Verdict};
 const LISTEN: &str = "127.0.0.1:7135";
 const DATABASE: &str = "/home/qidi/printer_data/valve_oil/filaments.db";
 const SPOOLS: &str = "/home/qidi/printer_data/valve_oil/spools.db";
+const FLOWS: &str = "/home/qidi/printer_data/valve_oil/box_flows.db";
 /// The copy the VO screen reads, in the format of QIDI's `filament-0.4.json`.
 const COPY: &str = "/home/qidi/printer_data/valve_oil/qidi-filaments.json";
 /// Every ID any release shipped, from the installed package (`installer/filaments/ids.json`).
@@ -85,6 +89,7 @@ struct Service {
     writing: Mutex<()>,
     follower: Arc<Follower>,
     spools: Spools,
+    flows: Arc<Flows>,
     log: Log,
     /// Whether a change from another printer may still wait to be taken over. True until the first look.
     waiting: AtomicBool,
@@ -105,6 +110,7 @@ pub fn main(args: &[String]) -> u8 {
         writing: Mutex::new(()),
         follower: Arc::new(Follower::new()),
         spools: Spools::new(host(SPOOLS), &address),
+        flows: Arc::new(Flows::new(host(FLOWS))),
         log: Log::default(),
         waiting: AtomicBool::new(true),
         noted: AtomicBool::new(false),
@@ -120,6 +126,11 @@ pub fn main(args: &[String]) -> u8 {
             following.follower.run(&*following, &printer);
         })
         .expect("a thread for the VO screen's copy");
+    let flows = Arc::clone(&service.flows);
+    std::thread::Builder::new()
+        .name("flows".into())
+        .spawn(move || flows.follow(host(vo_moonraker::KLIPPER_SOCKET)))
+        .expect("a thread for the Box's flows");
     let server = match Server::bind(&*address) {
         Ok(server) => server,
         Err(error) => {
@@ -185,6 +196,10 @@ impl Service {
                             Reply::json(status, &body)
                         }
                     };
+                }
+                if let Some(("flows", rest)) = route.split_first().map(|(first, rest)| (first.as_str(), rest)) {
+                    let (status, body) = self.flows.get(rest, &spools::parameters(request.query().unwrap_or("")));
+                    return Reply::json(status, &body).header("Cache-Control", "no-store");
                 }
                 self.get(&route)
             }
@@ -481,6 +496,7 @@ pub(crate) mod tests {
             writing: Mutex::new(()),
             follower: Arc::new(Follower::new()),
             spools: Spools::new(dir.join("spools.db"), LISTEN),
+            flows: Arc::new(Flows::new(dir.join("box_flows.db"))),
             log: Log::default(),
             waiting: AtomicBool::new(true),
             noted: AtomicBool::new(false),

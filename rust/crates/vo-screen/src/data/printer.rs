@@ -143,6 +143,8 @@ const SUBSCRIBE: &[&str] = &[
     super::print_queue::OBJECT,
     // Settings → Printer's skew profiles, which change only when one is saved or chosen and as a print starts and ends.
     super::skew::OBJECT,
+    // Settings → Printer's count of the filament cutter's cuts, which changes with each one.
+    super::control::COLD_CUT,
 ];
 /// Object types subscribed in full: every object whose name starts with one of these.
 const SUBSCRIBE_TYPES: &[&str] = &["heater_generic ", "box_stepper ", "aht20_f "];
