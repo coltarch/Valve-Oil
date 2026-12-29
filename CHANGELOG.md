@@ -56,6 +56,7 @@
 - The VO screen can now move a QIDI Box slot's filament by hand. Select the slot on the Box tab and press **Jog**.
 - Text on the VO screen is now a size or two larger on every printer. On the Q2, the VO screen now fills the whole touchscreen, with no black bars at the sides. See [issue #815](https://github.com/thelegendtubaguy/valve-oil/issues/815).
 - Lines on the VO screen are now as thick where they are steep as where they are flat. The arrow for a clockwise turn on **Bed screws** no longer has a ragged end, and steep parts of charts no longer have gaps.
+- X and Y homes now have a log of their own, `printer_data/logs/vo_homes.log`, which the support bundle includes. It keeps the last few hundred homes, long after `klippy.log` has moved on, so a report of a shifted print still has the homes at its start. A print's first home now also says how far the toolhead was from where the last print left it, unless Klipper restarted in between. See [X/Y homing grinding into the frame](docs/fixes.md#xy-homing-grinding-into-the-frame).
 
 ## 26.12.27.3
 - On a Q2 or Q2C whose `box.cfg` you had edited, such as for the Box fans' temperature, QIDI Box slots load again. Since 26.12.24.1 every load stopped with `its Box isn't on the Valve Oil Box firmware`, whatever firmware the Box had. The message now gives the real reason, with a printer warning that says what to do. See [issue #1000](https://github.com/thelegendtubaguy/valve-oil/issues/1000).
