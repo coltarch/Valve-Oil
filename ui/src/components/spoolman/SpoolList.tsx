@@ -22,7 +22,7 @@ import { giveSpoolCommand, pagesInView, spoolCount, SpoolPages, spoolName } from
 import { changeSlotSpool, useSpoolSlots } from './library-store'
 import { libraryProxy } from './proxy'
 import { MaterialChips, NoRows, SpoolRow } from './rows'
-import { spoolChange, type Spool } from './spoolman'
+import { onlyThere, spoolChange, type Spool } from './spoolman'
 
 const readPage = (query: string) => libraryProxy('GET', '/v1/spool', { query })
 
@@ -51,7 +51,8 @@ export function ChooseSpool({ slot, onGiven, onClose }: { slot: number; onGiven:
 }
 
 /**
- * Every spool in the library, except the one in the slot `without`. The search and filters stay above the list as it
+ * Every spool in the library, except the one in the slot `without`, and without such a slot also what's in paired
+ * printers' slots. The search and filters stay above the list as it
  * scrolls, where `toolsClassName` puts them in what scrolls.
  */
 export function SpoolList({ without, disabled = false, onPick, toolsClassName, none: noneText }: { without?: number; disabled?: boolean; onPick: (spool: Spool) => void; toolsClassName: string; none: string }) {
@@ -61,19 +62,21 @@ export function SpoolList({ without, disabled = false, onPick, toolsClassName, n
   const [material, setMaterial] = useState<string | null>(null)
   const [materials, setMaterials] = useState<string[]>([])
   const settled = useDebounced(search, 300)
-  const [pages, setPages] = useState(() => new SpoolPages(readPage))
+  // Another printer's spool can't be put in a slot here from the list.
+  const there = without == null
+  const [pages, setPages] = useState(() => new SpoolPages(readPage, '', null, there))
   const top = useRef<HTMLDivElement>(null)
   const { pages: held, known, error } = useStore(pages.store, (s) => s)
 
   useEffect(() => {
     // Without them the list has no chips, and search still finds a material.
-    libraryProxy('GET', '/v1/material').then((all) => setMaterials(strings(all)), () => {})
-  }, [])
+    libraryProxy('GET', '/v1/material', there ? { query: 'there=1' } : {}).then((all) => setMaterials(strings(all)), () => {})
+  }, [there])
   // The list stays as it was until the first page of another search is there.
   useEffect(() => {
     if (pages.search === settled.trim() && pages.material === material) return
     let dropped = false
-    const next = new SpoolPages(readPage, settled, material)
+    const next = new SpoolPages(readPage, settled, material, there)
     void next.load(0).then(() => {
       if (dropped) return
       setPages(next)
@@ -82,7 +85,7 @@ export function SpoolList({ without, disabled = false, onPick, toolsClassName, n
     return () => {
       dropped = true
     }
-  }, [pages, settled, material])
+  }, [pages, settled, material, there])
   useEffect(() => {
     const off = client.on('notify_vo_spool_library_changed', ([event]) => {
       const change = spoolChange(event)
@@ -97,7 +100,7 @@ export function SpoolList({ without, disabled = false, onPick, toolsClassName, n
   const rows = (spools: readonly Spool[]) =>
     spools
       .filter((s) => (without == null || slotOf.get(s.id) !== without) && !seen.has(s.id) && seen.add(s.id))
-      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={<b className="font-semibold text-ink"><Left spool={s}>{spoolCount(s)}</Left></b>} badges={<MeasuredChips here={here} filament={s.filament.external_id} missing={slotOf.has(s.id)} />} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
+      .map((s) => <SpoolRow key={s.id} spool={s} name={spoolName(s)} amount={!onlyThere(s) && <b className="font-semibold text-ink"><Left spool={s}>{spoolCount(s)}</Left></b>} badges={<MeasuredChips here={here} filament={s.filament.external_id} missing={slotOf.has(s.id)} />} slot={slotOf.get(s.id) ?? null} disabled={disabled} onClick={() => onPick(s)} />)
   const shown = [...held].sort((a, b) => a[0] - b[0]).map(([page, spools]) => ({ page, rows: rows(spools) }))
   const read = held.size > 0 || known > 1
   const none = read && known === 1 && !shown.some((p) => p.rows.length)

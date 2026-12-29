@@ -146,13 +146,22 @@ pub fn main(args: &[String]) -> u8 {
 impl Service {
     fn serve(&self, mut request: Request, address: &str) {
         if share::is_route(request.path()) {
-            let spools = spools::Sharing {
+            let spools = || spools::Sharing {
                 spools: &self.spools,
                 filaments: || self.library(),
             };
+            let slots = spools::SharingSlots {
+                spools: spools(),
+                slots: || {
+                    let saved = std::fs::read_to_string(&self.paths.saved_variables).ok()?;
+                    spools::slot_spools(&saved)
+                },
+            };
+            let spools = spools();
             return share::serve(request, address, |kind| match kind {
                 shared::KIND => Some(self as &dyn Owner),
                 spools::KIND => Some(&spools),
+                spools::SLOTS_KIND => Some(&slots),
                 _ => None,
             });
         }

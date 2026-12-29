@@ -98,6 +98,21 @@ describe('the list of spools', () => {
     expect([...pages.store.get().pages.values()].flat().map((s) => s.id)).toEqual(order)
   })
 
+  it("keep where a spool is when it changes, and hold what's only in another printer's slot", async () => {
+    const on = { id: 'plus5', name: 'Plus 5', slot: 0 }
+    const queries: string[] = []
+    const pages = new SpoolPages(async (query) => {
+      queries.push(query)
+      return { spools: [{ ...raw(1), loaded_on: on }, { ...raw(1), id: -65, loaded_on: on }, { ...raw(1), id: -66 }], next: null }
+    }, '', null, true)
+    await pages.load(0)
+    expect(queries).toEqual([`limit=${PAGE_SPOOLS}&there=1`])
+    pages.changed(1, raw(1, { used_weight: 99 }))
+    const held = pages.store.get().pages.get(0)!
+    expect(held.map((s) => [s.id, s.loaded_on])).toEqual([[1, on], [-65, on]])
+    expect(held[0].used_weight).toBe(99)
+  })
+
   it('read nothing more after a failure until asked to', async () => {
     let fail = true
     let reads = 0

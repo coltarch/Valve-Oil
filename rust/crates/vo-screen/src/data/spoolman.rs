@@ -48,6 +48,16 @@ pub struct Spool {
     pub archived: bool,
     /// The paired printer it was started on, when that's another one (`Spool::of_library`).
     pub started_on: Option<Box<StartedOn>>,
+    /// The paired printer that has it in a slot, in the library's list.
+    pub loaded_on: Option<Box<LoadedOn>>,
+}
+
+/// The slot of a paired printer a spool is in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadedOn {
+    pub printer: String,
+    pub name: String,
+    pub slot: usize,
 }
 
 /// Where a spool shared by a paired printer was started, and its number there.
@@ -103,7 +113,13 @@ impl Spool {
             last_used: v["last_used"].as_str().and_then(parse_time),
             archived: v["archived"].as_bool().unwrap_or(false),
             started_on: None,
+            loaded_on: None,
         })
+    }
+
+    /// Known only from another printer's slot, so there's nothing to open or change here. It has no number, which is 0.
+    pub fn only_there(&self) -> bool {
+        self.id == 0 && self.loaded_on.is_some()
     }
 
     /// How full the spool is, 0 to 1, when Spoolman knows (VO UI's `progress`).

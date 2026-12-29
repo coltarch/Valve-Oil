@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use vo_common::clock;
 
 use super::carry::{self, Mark, Read};
-use super::gossip::{follows, Gossip, Topic};
+use super::gossip::{follows, Gossip, Topic, FOLLOWED};
 use super::link::{self, Peer, MAX_ALERTS, WAIT, WAIT_SHORT};
 use super::seal::{hex, Id};
 use super::{log, unix_time, Inner, Kind, Service, ALERTS_WAIT, NOTIFY_SERVICE};
@@ -468,7 +468,13 @@ impl Service {
                            "kinds": super::protocols_json(&super::own_kinds()), "addresses": addresses, "list": group.digest(),
                            "release": inner.releases});
         gossip.publish(Topic::About, about, now);
-        gossip.publish(Topic::Logs, named(&inner.heads), now);
+        let mut heads = inner.heads.clone();
+        if group.printers().count() > FOLLOWED {
+            // Every printer hears of news, and in a large group some slot changes at any time. They go round with what is
+            // read once a minute instead, which asks only a few printers.
+            heads.remove(&Kind::Slots);
+        }
+        gossip.publish(Topic::Logs, named(&heads), now);
         let alerts = if group.shares(Kind::Alerts) {
             &inner.alerts[..]
         } else {

@@ -193,11 +193,11 @@ impl Group {
     }
 
     pub fn shares(&self, kind: Kind) -> bool {
-        self.share[kind as usize]
+        self.share[kind.switch() as usize]
     }
 
     pub fn set_share(&mut self, kind: Kind, on: bool) {
-        self.share[kind as usize] = on;
+        self.share[kind.switch() as usize] = on;
     }
 
     /// The models of the group, with this printer's.
@@ -537,11 +537,15 @@ impl Group {
         }
     }
 
+    #[cfg(test)]
+    pub fn read_back(&self) -> Group {
+        Group::parse(&self.json()).unwrap()
+    }
+
     fn json(&self) -> Value {
         let keys = |keys: &[Secret]| -> Vec<String> { keys.iter().map(Secret::text).collect() };
-        let share: Map<String, Value> = Kind::ALL
-            .iter()
-            .map(|kind| (kind.name().to_string(), json!(self.shares(*kind))))
+        let share: Map<String, Value> = Kind::switches()
+            .map(|kind| (kind.name().to_string(), json!(self.shares(kind))))
             .collect();
         let since: Map<String, Value> = self
             .since
@@ -584,9 +588,11 @@ impl Group {
             run: value["run"].as_u64()?,
             ..Group::new()
         };
-        for kind in Kind::ALL {
+        for kind in Kind::switches() {
             // A switch this file doesn't have is one a later release added, which starts on.
             group.set_share(kind, value["share"][kind.name()].as_bool().unwrap_or(true));
+        }
+        for kind in Kind::ALL {
             if let Some(since) = id(&value["since"][kind.name()]) {
                 group.since.insert(kind, since);
             }
@@ -1169,5 +1175,16 @@ pub mod tests {
         b.leave(0);
         assert_eq!(b.keys(a.me).len(), 1);
         assert_eq!(b.public(a.me), Some(a.signer().public()));
+    }
+
+    #[test]
+    fn slots_go_by_the_switch_of_spools_and_have_none_of_their_own() {
+        let mut group = Group::new();
+        assert!(group.shares(Kind::Slots));
+        group.set_share(Kind::Spools, false);
+        let read = group.read_back();
+        assert!(!read.shares(Kind::Slots) && !read.shares(Kind::Spools) && read.shares(Kind::Presets));
+        assert_eq!(group.json()["share"].as_object().unwrap().len(), 7);
+        assert!(!Kind::switches().any(|kind| kind == Kind::Slots));
     }
 }

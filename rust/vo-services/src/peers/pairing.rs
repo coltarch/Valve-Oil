@@ -319,7 +319,7 @@ impl Pairings {
         // The others of its group come without their models, and one of them may be of a model here.
         let queue = models.contains(&them.model) || !now.said.others.is_empty();
         let share = ours.keys().filter(|kind| common(ours, &now.said.share, **kind));
-        let share = share.filter(|kind| **kind != Kind::Queue || queue);
+        let share = share.filter(|kind| kind.switch() == **kind && (**kind != Kind::Queue || queue));
         let share: Vec<&str> = share.map(|kind| kind.name()).collect();
         Some(json!({"side": side, "share": share,
                     "printer": {"id": them.id.to_string(), "name": called(them), "model": them.model,

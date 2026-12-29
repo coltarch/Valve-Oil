@@ -4,7 +4,7 @@
 
 use super::i18n::Language;
 use super::qbox;
-use super::spoolman::{Spool, StartedOn};
+use super::spoolman::{LoadedOn, Spool, StartedOn};
 use super::state::State;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -194,7 +194,9 @@ impl SpoolPages {
     pub fn update(&mut self, spool: &Spool) {
         for row in self.pages.iter_mut().filter_map(|p| p.spools.as_mut()).flatten() {
             if row.id == spool.id {
-                *row = spool.clone();
+                // A change doesn't say where the spool is.
+                let loaded_on = row.loaded_on.take();
+                *row = Spool { loaded_on, ..spool.clone() };
             }
         }
     }
@@ -226,7 +228,22 @@ impl Spool {
                 spool,
             })
         });
-        let mut spool = Spool { filament_id, colors, started_on, ..Spool::parse(v)? };
+        let at = &v["loaded_on"];
+        let loaded_on = at["slot"].as_u64().map(|slot| {
+            Box::new(LoadedOn {
+                printer: at["id"].as_str().unwrap_or("").to_string(),
+                name: at["name"].as_str().unwrap_or("").trim().to_string(),
+                slot: slot as usize,
+            })
+        });
+        let parsed = if loaded_on.is_some() && v["id"].as_i64().is_some_and(|id| id < 0) {
+            let mut there = v.clone();
+            there["id"] = 0.into();
+            Spool::parse(&there)
+        } else {
+            Spool::parse(v)
+        };
+        let mut spool = Spool { filament_id, colors, started_on, loaded_on, ..parsed? };
         // The brand and name as one, unless the name starts with the brand ("QIDI PLA Basic").
         if let (Some(vendor), Some(name)) = (&spool.vendor, &spool.filament) {
             let has = name.to_lowercase().starts_with(&vendor.to_lowercase());
@@ -327,6 +344,26 @@ mod tests {
         list.take(0, page(99), Some("c".into()));
         assert_eq!(list.rows(), 51);
         assert_eq!(list.show(45, 50), vec![(1, Some("c".into()))]);
+    }
+
+    #[test]
+    fn a_spool_in_another_printers_slot_says_where() {
+        let mut v = row(9);
+        v["loaded_on"] = json!({"id": "a", "name": " Plus 5 ", "slot": 16});
+        let shared = Spool::of_library(&v).unwrap();
+        let at = shared.loaded_on.as_deref().unwrap();
+        assert_eq!((at.name.as_str(), at.slot, shared.id), ("Plus 5", 16, 9));
+        assert!(!shared.only_there());
+        v["id"] = (-65).into();
+        assert!(Spool::of_library(&v).unwrap().only_there());
+
+        // A change to it says nothing of the slot, which stays.
+        let mut list = SpoolPages::new("", None, Some(Vec::new()), 1);
+        list.show(0, 0);
+        list.take(0, vec![shared.clone()], None);
+        list.update(&Spool { used_weight: Some(90.0), ..Spool::of_library(&row(9)).unwrap() });
+        let now = list.at(0).unwrap();
+        assert_eq!((now.used_weight, &now.loaded_on), (Some(90.0), &shared.loaded_on));
     }
 
     #[test]
