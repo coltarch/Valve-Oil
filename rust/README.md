@@ -87,7 +87,7 @@ A print changes Moonraker's database about once a second, so each of the service
 
 `vo-services/src/peers/` finds other Valve Oil printers, pairs with them, and carries what they share. `peers/mod.rs` says what a device on the network can and can't do, and which threads run.
 
-- The services that keep the items store them, and decide when to take a change. `peers` reads a kind's changes over the four calls in `peers/owner.rs` and gives them to the same service on the other printer. Temperature presets are kept in Moonraker's database, so `peers/presets.rs` answers for them itself. A new kind goes into `Kind` with an owner.
+- The services that keep the items store them, and decide when to take a change. `peers` reads a kind's changes over the four calls in `peers/owner.rs` and gives them to the same service on the other printer. Temperature presets are kept in Moonraker's database, so `peers/presets.rs` answers for them itself, and `peers/stats.rs` does for print statistics, which it makes from Moonraker's history. A new kind goes into `Kind` with an owner.
 - Who is there and what is new goes round by gossip (`peers/gossip.rs`) with the `foca` crate, which keeps no time and sends nothing itself. The list of paired printers is `peers/group.rs`', and `foca` has no say in it.
 - A printer reads changes from at most three others, so what it asks for in a minute doesn't grow with the group. The tests in `peers/sim.rs` run 16 services in one process on a clock of their own and check that. They print their seed when they fail.
 - Nothing is sealed twice with one key and nonce. Each body has a key of its own (`peers/seal.rs`), so a `printers.json` put back from a backup is safe too.

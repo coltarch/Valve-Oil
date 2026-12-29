@@ -119,4 +119,4 @@ A paired printer SHALL give the others its totals by day when a print has ended,
 
 #### Scenario: No job history
 - **WHEN** a printer's Moonraker keeps no history
-- **THEN** it gives no statistics, and everything else is shared as before
+- **THEN** it counts as having printed nothing, and everything else is shared as before

@@ -106,6 +106,7 @@ pub trait Net: Send + Sync {
     fn seed(&self) -> u64;
     fn post(&self, to: Ipv4Addr, path: &str, body: &[u8]) -> Result<Vec<u8>, Error>;
     fn stream(&self, to: Ipv4Addr, path: &str, body: &[u8]) -> Result<Body, Error>;
+    fn get_local(&self, url: &str) -> Result<Value, Error>;
 }
 
 impl Web {
@@ -193,8 +194,8 @@ impl Web {
     /// GET `url` of one of this printer's own services, with `headers`.
     pub fn get_local(&self, url: &str, headers: &[(&str, &str)], wait: Duration) -> Result<Value, Error> {
         #[cfg(test)]
-        if self.net.is_some() {
-            return Err(Error::Away("nothing else runs in this test".into()));
+        if let Some(net) = &self.net {
+            return net.get_local(url);
         }
         let mut request = self.agent.get(url).config().timeout_global(Some(wait)).build();
         for (name, value) in headers {

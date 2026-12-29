@@ -20,11 +20,14 @@ use super::group::{Book, Entry};
 use super::link;
 use super::owner::Owner;
 use super::seal::{self, hex, Id, Secret, Signer, Use};
+use super::stats::Stats;
 use super::web::{Body, Error, Net, Web};
 use super::{Kind, Service};
 
 #[path = "sim_queue.rs"]
 mod queue;
+#[path = "sim_stats.rs"]
+mod stats;
 use queue::Klipper;
 
 /// The most seconds until all have a change made anywhere, and until all know who is there.
@@ -42,6 +45,8 @@ struct Wires {
     fuse: Mutex<Option<(Ipv4Addr, u32, bool)>>,
     /// The requests each address sent.
     sent: Mutex<BTreeMap<Ipv4Addr, u32>>,
+    /// The history of each printer whose Moonraker answers, the first job first.
+    history: Mutex<BTreeMap<Ipv4Addr, Vec<Value>>>,
 }
 
 struct Plug {
@@ -100,6 +105,17 @@ impl Net for Plug {
             answer.truncate(length);
         }
         Ok(Body(Box::new(std::io::Cursor::new(answer))))
+    }
+
+    fn get_local(&self, url: &str) -> Result<Value, Error> {
+        let history = self.wires.history.lock().unwrap();
+        let jobs = history.get(&self.address);
+        let (Some((_, query)), Some(jobs)) = (url.split_once("/server/history/list?limit=50&start="), jobs) else {
+            return Err(Error::Away("nothing else runs in this test".into()));
+        };
+        let start: usize = query.split('&').next().unwrap().parse().unwrap();
+        let page: Vec<&Value> = jobs.iter().skip(start).take(50).collect();
+        Ok(json!({"result": {"count": page.len(), "jobs": page}}))
     }
 }
 
@@ -180,6 +196,7 @@ impl World {
                 loses: Mutex::new(50),
                 fuse: Mutex::default(),
                 sent: Mutex::default(),
+                history: Mutex::default(),
             }),
             printers,
             next_item: 0,
@@ -220,7 +237,14 @@ impl World {
             wires: Arc::clone(&self.wires),
             address: printer.address,
         }));
-        let owner: Box<dyn Owner> = Box::new(Arc::clone(&printer.owner));
+        let stats = Stats::open(
+            printer.folder.join("print-stats.json"),
+            printer.folder.join("group.json"),
+        );
+        let owners: [(Kind, Box<dyn Owner>); 2] = [
+            (Kind::Filaments, Box::new(Arc::clone(&printer.owner))),
+            (Kind::Stats, Box::new(Arc::clone(&stats))),
+        ];
         let service = Service::build(
             web,
             Book::with(
@@ -228,10 +252,8 @@ impl World {
                 printer.folder.join("group.json"),
                 |path, text, _| std::fs::write(path, text),
             ),
-            Carrier::new(
-                printer.folder.join("read.json"),
-                BTreeMap::from([(Kind::Filaments, owner)]),
-            ),
+            Carrier::new(printer.folder.join("read.json"), BTreeMap::from(owners)),
+            stats,
             Box::new(queue::Plugged {
                 klipper: Arc::clone(&printer.klipper),
                 wires: Arc::clone(&self.wires),
