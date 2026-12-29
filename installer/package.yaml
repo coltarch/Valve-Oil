@@ -311,6 +311,7 @@ install:
       - "print_guard.cfg"
       - "probe_offset_notice.cfg"
       - "box_circulation.cfg"
+      - "fan_frequency.cfg"
       - "box_rfid.cfg"
       - "box_flow_recovery.cfg"
       - "box_watch.cfg"
@@ -439,6 +440,9 @@ install:
     - id: box_circulation
       source: "klipper/extras/box_circulation.py"
       destination: "klippy/extras/vo_box_circulation.py"
+    - id: fan_frequency
+      source: "klipper/extras/fan_frequency.py"
+      destination: "klippy/extras/vo_fan_frequency.py"
     - id: box_rfid
       source: "klipper/extras/box_rfid.py"
       destination: "klippy/extras/vo_box_rfid.py"

@@ -751,6 +751,7 @@ class SourcePatchLifecycleMatrixTests(unittest.TestCase):
                               "box_watch.cfg", "box_filament_guard.cfg", "box_motion.cfg", "box_heater_refresh.cfg",
                               "save_variables_fast.cfg", "box_link_monitor.cfg", "box_mcu_temperature.cfg",
                               "box_circulation.cfg", "box_humidity.cfg", "box_runout_continue.cfg",
+                              "fan_frequency.cfg",
                               "box_heat.cfg", "shaketune.cfg", "resonance_sweep.cfg"}, installed)
         # QIDI's SHAPER_CALIBRATE, at an acceleration per Hz at which the sweeping test, with its 400 mm/s^2 on top,
         # stays within QIDI's max_accel.

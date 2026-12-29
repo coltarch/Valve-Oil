@@ -19,11 +19,15 @@ export type VoSettingContext = {
   meshGrid?: boolean
   /** The toolhead can measure a filament's pressure advance and max flow. */
   measuresFilament?: boolean
+  /** A Box circulation fan is saved below full speed, so it speeds up as the heating plate gets hot. */
+  boxFanSlowed?: boolean
 }
 
 type Base = {
   /** The saved variable. Its title and help are settings.printer.<name> and settings.printer.<name>_sub. */
   name: string
+  /** The settings.printer key and Box number of its title, for a setting each Box has of its own. */
+  boxTitle?: { key: string; n: number }
   group: VoSettingGroup
   /** The docs/ page and heading that explain it. */
   doc: string
@@ -42,7 +46,7 @@ type Base = {
   inUse?: [string, string]
 }
 export type VoSwitch = Base & { kind: 'switch'; default: boolean }
-export type VoNumber = Base & { kind: 'number'; default: number; min: number; max: number; step: number; digits: number; unit: string }
+export type VoNumber = Base & { kind: 'number'; default: number; min: number; max: number; step: number; digits: number; unit: string; /** Shown as a slider. */ slider?: boolean }
 export type VoMeshProfile = Base & { kind: 'mesh'; default: '' }
 /** One of `options`, each titled settings.printer.<name>_<option>. `test` is the command that plays an option.
  * A `numeric` choice's options are numbers, saved unquoted. */
@@ -78,6 +82,16 @@ const quiet =
   (c: VoSettingContext) =>
     c.objects.includes('vo_quiet_hours') && (!objects.length || objects.some((o) => c.objects.includes(o)))
 
+const BOX_FAN = { group: 'box', kind: 'number', slider: true, default: 100, min: 0, max: 100, step: 1, digits: 0, unit: '%', bare: true, doc: 'qidi-box.md#box-fan-speed' } as const
+/** The speed of each circulation fan of each USB Box, as vo_box_circulation reads it: A is over the left two spools. */
+const BOX_FAN_SPEEDS: VoNumber[] = [1, 2, 3, 4].flatMap((n) =>
+  [
+    { ...BOX_FAN, name: 'vo_box1_left_fan_speed', side: 'left', fan: 'a' },
+    { ...BOX_FAN, name: 'vo_box1_right_fan_speed', side: 'right', fan: 'b' },
+  ].map(({ fan, side, ...s }) => ({ ...s, name: s.name.replace('1', String(n)), boxTitle: { key: `vo_box_${side}_fan_speed`, n }, when: (c: VoSettingContext) => c.box && c.objects.includes(`box_heater_fan heater_fan_${fan}_box${n}`) })),
+)
+const boxFanSlowed = (c: VoSettingContext) => usbBox(c) && !!c.boxFanSlowed
+
 export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_start_bed_mesh_profile', group: 'print', kind: 'mesh', default: '', doc: 'print-start.md#reuse-a-saved-bed-mesh' },
   { name: 'vo_staggered_start_heating', group: 'print', kind: 'switch', default: false, doc: 'print-start.md#staggered-heating' },
@@ -101,6 +115,7 @@ export const VO_SETTINGS: VoSetting[] = [
 
   { name: 'vo_hotend_fan_pin', group: 'fans', kind: 'choice', default: 'thr:pa15', options: HOTEND_FAN_PINS, restart: true, bare: true, inUse: ['vo_max4_fans', 'hotend_fan_pin'], when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
   { name: 'vo_board_fan_speed', group: 'fans', kind: 'number', default: 60, min: 60, max: 100, step: 5, digits: 0, unit: '%', bare: true, when: has('vo_max4_fans'), doc: 'tools.md#max-4-fans' },
+  { name: 'vo_exhaust_fan_frequency', group: 'fans', kind: 'number', default: 100, min: 30, max: 1000, step: 10, digits: 0, unit: 'Hz', restart: true, when: has('fan_generic chamber_circulation_fan'), doc: 'tools.md#fan-pwm-frequency' },
 
   { name: 'vo_box_humidity_warning', group: 'box', kind: 'switch', default: true, when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
   { name: 'vo_box_humidity_all_types', group: 'box', kind: 'switch', default: false, bare: true, needs: 'vo_box_humidity_warning', when: (c) => c.box && c.objects.includes('vo_box_humidity'), doc: 'qidi-box.md#box-humidity' },
@@ -108,6 +123,10 @@ export const VO_SETTINGS: VoSetting[] = [
   { name: 'vo_box_runout', group: 'box', kind: 'choice', default: 'pause', options: [...BOX_RUNOUT_MODES], bare: true, inUse: ['vo_box_runout_continue', 'mode'], when: (c) => c.box && c.objects.includes('vo_box_runout_continue'), doc: 'qidi-box.md#when-a-spool-runs-out' },
   { name: 'vo_box_fan_threshold', group: 'box', kind: 'number', default: 35, min: 35, max: 45, step: 1, digits: 0, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
   { name: 'vo_box_fan_hysteresis', group: 'box', kind: 'number', default: 0.5, min: 0, max: 2, step: 0.1, digits: 1, unit: '°C', when: usbBox, doc: 'qidi-box.md#box-fans-on-a-warm-printer' },
+  ...BOX_FAN_SPEEDS,
+  { name: 'vo_box_fan_ramp_start', group: 'box', kind: 'number', default: 80, min: 40, max: 130, step: 5, digits: 0, unit: '°C', when: boxFanSlowed, doc: 'qidi-box.md#box-fan-speed' },
+  { name: 'vo_box_fan_ramp_full', group: 'box', kind: 'number', default: 100, min: 40, max: 130, step: 5, digits: 0, unit: '°C', bare: true, when: boxFanSlowed, doc: 'qidi-box.md#box-fan-speed' },
+  { name: 'vo_box_fan_frequency', group: 'box', kind: 'number', default: 100, min: 30, max: 1000, step: 10, digits: 0, unit: 'Hz', restart: true, when: usbBox, doc: 'tools.md#fan-pwm-frequency' },
   { name: 'vo_box_heater_pwm_cycle_time', group: 'box', kind: 'number', default: 0.1, min: 0.01, max: 0.1, step: 0.01, digits: 2, unit: 's', restart: true, when: usbBox, doc: 'qidi-box.md#box-heater-switching-speed' },
 
   { name: 'vo_load_alert_tune', group: 'alerts', kind: 'choice', default: 'fanfare', options: LOAD_ALERT_TUNES, test: 'VO_LOAD_ALERT_TEST', when: has('vo_load_alert'), doc: 'qidi-box.md#load-alert' },
@@ -147,6 +166,9 @@ function voSettingInUse(setting: VoValueSetting, variables: Record<string, unkno
   const value = read(setting, raw)
   return value === undefined || value === setting.default ? undefined : value
 }
+
+/** Whether a circulation fan of a Box the printer has is saved below full speed. */
+export const boxFansSlowed = (c: VoSettingContext, variables: Record<string, unknown>) => BOX_FAN_SPEEDS.some((s) => s.when?.(c) && Number(voSettingValue(s, variables)) < s.max)
 
 type Status = Record<string, Record<string, unknown> | undefined>
 
