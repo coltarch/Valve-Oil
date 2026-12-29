@@ -79,19 +79,23 @@ fn me(connection: &Connection) -> Result<Option<i64>, Failed> {
         .optional()?)
 }
 
-fn printer(transaction: &Connection, id: &str) -> Result<i64, Error> {
-    let known = transaction
+/// A printer's row, None for one never heard of.
+pub fn printer_row(connection: &Connection, id: &str) -> Result<Option<i64>, Error> {
+    connection
         .prepare_cached("SELECT id FROM printer WHERE uuid = ?1")?
         .query_row([stored(id)], |row| row.get(0))
-        .optional()?;
-    if let Some(row) = known {
+        .optional()
+}
+
+pub fn printer(transaction: &Connection, id: &str) -> Result<i64, Error> {
+    if let Some(row) = printer_row(transaction, id)? {
         return Ok(row);
     }
     transaction.execute("INSERT INTO printer (uuid) VALUES (?1)", [stored(id)])?;
     Ok(transaction.last_insert_rowid())
 }
 
-fn printer_id(connection: &Connection, row: i64) -> Result<String, Error> {
+pub fn printer_id(connection: &Connection, row: i64) -> Result<String, Error> {
     connection
         .prepare_cached("SELECT uuid FROM printer WHERE id = ?1")?
         .query_row([row], |row| id_in(row, 0))
@@ -176,7 +180,7 @@ impl Table for Rows<'_> {
     }
 }
 
-/// Share the spools from now on, as this printer.
+/// Share the spools from now on, as this printer. It's enough once for each group.
 pub fn begin(transaction: &Work, group: &Group) -> Result<(), Failed> {
     let now = printer(transaction, &group.me)?;
     for (id, name) in group.names.iter().filter(|(id, _)| share::uuid_bytes(id).is_some()) {
@@ -636,6 +640,25 @@ pub fn value(connection: &Connection, id: i64, filaments: &dyn Filaments) -> Res
     Ok(value)
 }
 
+/// What the other printers know the spool in a slot as: a UUID of one they have too, else its filament. None when there
+/// is no such spool.
+pub fn known_as(transaction: &Work, id: i64, filaments: &dyn Filaments) -> Result<Option<Value>, Failed> {
+    let id = number_now(transaction, id)?;
+    if !exists(transaction, id)? {
+        return Ok(None);
+    }
+    if ensure(transaction, id)? {
+        let uuid: Option<String> = transaction
+            .prepare_cached("SELECT MIN(uuid) FROM part WHERE spool = ?1")?
+            .query_row([id], |row| id_in(row, 0).map(Some))?;
+        return Ok(uuid.map(|uuid| json!({ "spool": uuid })));
+    }
+    let filament = transaction.query_row("SELECT filament FROM spool WHERE id = ?1", [id], |row| row.get(0))?;
+    Ok(Some(
+        json!({"filament": shared_filament(transaction, filament, filaments)?}),
+    ))
+}
+
 fn shared_filament(connection: &Connection, row: i64, filaments: &dyn Filaments) -> Result<Value, Failed> {
     let (library, elsewhere, texts, colors): (Option<String>, Option<String>, [Option<String>; 3], Vec<u8>) =
         connection
@@ -684,8 +707,18 @@ fn uuid(text: &str) -> Option<String> {
     share::uuid_bytes(text).map(|_| text.to_string())
 }
 
-fn whole(value: &Value) -> Option<i64> {
+pub fn whole(value: &Value) -> Option<i64> {
     value.as_i64().filter(|number| (0..=MAX_NUMBER).contains(number))
+}
+
+/// A filament as [`shared_filament`] gives it, with its ID here. None when it isn't one.
+pub fn filament_of(value: &Value, filaments: &dyn Filaments) -> Option<Filament> {
+    let mut filament = super::filament(value).ok()?;
+    if let Some(id) = value["id"].as_str() {
+        filament.library = filaments.library_id(id);
+        filament.elsewhere = filament.library.is_none().then(|| id.to_string());
+    }
+    Some(filament)
 }
 
 /// None when the change isn't in the shape [`value`] gives it.
@@ -713,15 +746,11 @@ fn read(change: &Change, filaments: &dyn Filaments) -> Option<Incoming> {
         tags.push((tag, whole(turn)?.max(1)));
     }
     let number = |name: &str| value.get(name).map(|value| whole(value).ok_or(())).transpose().ok();
-    let mut filament = if change.deleted {
+    let filament = if change.deleted {
         Filament::default()
     } else {
-        super::filament(&value["filament"]).ok()?
+        filament_of(&value["filament"], filaments)?
     };
-    if let Some(id) = value["filament"]["id"].as_str() {
-        filament.library = filaments.library_id(id);
-        filament.elsewhere = filament.library.is_none().then(|| id.to_string());
-    }
     Some(Incoming {
         parts,
         tags,

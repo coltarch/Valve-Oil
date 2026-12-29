@@ -5,7 +5,7 @@ import { isRecord, records } from '../../lib/json'
 import { createStore } from '../../lib/store'
 import { errorText } from '../../lib/browser'
 import { brandedName } from '../box/filament-choices'
-import { isSpool, toSpool, wholeGrams, type RawSpool, type Spool } from './spoolman'
+import { isListed, toSpool, wholeGrams, type RawSpool, type Spool } from './spoolman'
 
 // ---- a slot's spool ----
 
@@ -69,9 +69,12 @@ export function weightFields(spool: Spool, entry: WeightEntry) {
 
 export const PAGE_SPOOLS = 50
 
-/** The query of the page starting at `before`, an earlier page's `next`. The library searches and sorts. */
-export function pageQuery(search: string, material: string | null, before: string | null) {
-  const parts = { limit: String(PAGE_SPOOLS), before, search, material }
+/**
+ * The query of the page starting at `before`, an earlier page's `next`. The library searches and sorts. `there` asks for
+ * what's in paired printers' slots too, which this printer's own library knows.
+ */
+export function pageQuery(search: string, material: string | null, before: string | null, there = false) {
+  const parts = { limit: String(PAGE_SPOOLS), before, search, material, there: there ? '1' : null }
   return Object.entries(parts).filter(([, value]) => value).map(([name, value]) => `${name}=${encodeURIComponent(value!)}`).join('&')
 }
 
@@ -93,14 +96,16 @@ export class SpoolPages {
   readonly heights: number[] = []
   readonly search: string
   readonly material: string | null
+  private readonly there: boolean
   private starts: (string | null)[] = [null]
   private reading = new Set<number>()
   private readonly read: (query: string) => Promise<unknown>
 
-  constructor(read: (query: string) => Promise<unknown>, search = '', material: string | null = null) {
+  constructor(read: (query: string) => Promise<unknown>, search = '', material: string | null = null, there = false) {
     this.read = read
     this.search = search.trim()
     this.material = material
+    this.there = there
   }
 
   /** Reads the pages in `near` that aren't held, and lets go of those not in `keep`. */
@@ -123,7 +128,7 @@ export class SpoolPages {
     const start = this.starts[page]
     let read: Partial<PagesState> = {}
     try {
-      const answer = await this.read(pageQuery(this.search, this.material, start))
+      const answer = await this.read(pageQuery(this.search, this.material, start, this.there))
       if (!isRecord(answer) || !Array.isArray(answer.spools)) throw new Error(t('spoolman.library.unavailable'))
       // An earlier page can have moved this one meanwhile. It's then read again if it's still in view.
       if (this.starts[page] === start) {
@@ -135,7 +140,7 @@ export class SpoolPages {
           this.starts.splice(page + 1, Infinity, ...(next != null ? [next] : []))
           kept = kept.filter(([p]) => p <= page)
         }
-        read = { pages: new Map(kept).set(page, records(answer.spools).filter(isSpool).map(toSpool)), known: this.starts.length }
+        read = { pages: new Map(kept).set(page, records(answer.spools).filter(isListed).map(toSpool)), known: this.starts.length }
       }
     } catch (e) {
       read = { error: errorText(e) }
@@ -150,7 +155,8 @@ export class SpoolPages {
     const held = [...pages].find(([, spools]) => spools.some((s) => s.id === id))
     if (!held) return
     const [page, spools] = held
-    const next = spool ? spools.map((s) => (s.id === id ? toSpool(spool) : s)) : spools.filter((s) => s.id !== id)
+    // A change doesn't say where the spool is.
+    const next = spool ? spools.map((s) => (s.id === id ? toSpool({ ...spool, loaded_on: s.loaded_on }) : s)) : spools.filter((s) => s.id !== id)
     this.store.set((s) => ({ ...s, pages: new Map(s.pages).set(page, next) }))
   }
 }

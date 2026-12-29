@@ -18,6 +18,7 @@
 - The toolhead board (THR) firmware is now `open-valve-oil.7`, which measuring a filament needs. An update flashes it by itself, with Klipper and the touchscreen stopped for about a minute, so keep the printer powered on. If your THR already had Valve Oil's firmware, your input shaper calibration stays valid.
 - You can now pair the Valve Oil printers on your network and control all of them from the address of any one. Each printer finds the others, and pairing has to be accepted on both. See [Paired printers](docs/paired-printers.md) and [issue #498](https://github.com/thelegendtubaguy/valve-oil/issues/498).
 - Paired printers share your own filaments, spools, temperature presets, and notification services, with a switch for each in **Settings → Paired printers**. Valve Oil UI also tells you when another printer's print finishes, fails, or pauses.
+- The list of spools in Valve Oil UI and on the VO screen also shows what your paired printers have in their slots, with the printer and slot, such as **Max 4 · 1A**. See [The spool library](docs/qidi-box.md#the-spool-library).
 - A tagged spool you move to another paired printer keeps its count, and what each printer uses is taken off on all of them.
 - A new Valve Oil release is downloaded once and copied to your other paired printers, which still check it against GitHub's checksum. Each printer updates only when its own settings say so.
 - A free printer shows what is queued on your paired printers of the same model, in the queue and on Home. **Print here** copies the file over and starts it, and the print leaves the other printer's queue. See [Print it on a free printer](docs/paired-printers.md#print-it-on-a-free-printer).
@@ -63,6 +64,9 @@
 - A print sent under the name of an earlier one, such as the next plate of the same project, now shows its own picture, time left, and filament on the VO screen. Before, the screen kept the earlier file's.
 - **Print all** in OrcaSlicer now prints every plate. The selected one starts, and the others go first in the queue, each with the slots of its own filaments. A file with several plates started from Valve Oil UI or the VO screen does the same, and adding it to the queue adds every plate. Before, only one plate printed. See [Files with several plates](docs/print-start.md#files-with-several-plates).
 - For such a file, Valve Oil UI, its G-code preview, and the VO screen now show the picture, time left, and filament of the plate that prints. Before, they showed the first plate's.
+
+## 26.12.27.4
+- A QIDI Box that came with its board maker's firmware, `KLP_MCU_MKS_V1_1.1.1`, now gets the Valve Oil Box firmware on every printer, and its slots work. Some new Boxes ship with it. Before, Valve Oil left the Box out and asked you to open a support issue. The update flashes the Box by itself, with Klipper and the touchscreen stopped for a few minutes, so keep the printer and every Box powered on. See [QIDI Box firmware](docs/firmware.md#qidi-box-firmware), [issue #1007](https://github.com/thelegendtubaguy/valve-oil/issues/1007), and [issue #1015](https://github.com/thelegendtubaguy/valve-oil/issues/1015).
 
 ## 26.12.27.3
 - On a Q2 or Q2C whose `box.cfg` you had edited, such as for the Box fans' temperature, QIDI Box slots load again. Since 26.12.24.1 every load stopped with `its Box isn't on the Valve Oil Box firmware`, whatever firmware the Box had. The message now gives the real reason, with a printer warning that says what to do. See [issue #1000](https://github.com/thelegendtubaguy/valve-oil/issues/1000).

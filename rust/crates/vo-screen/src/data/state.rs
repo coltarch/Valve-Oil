@@ -168,6 +168,15 @@ impl State {
         shared.unwrap_or_else(|| format!("#{}", spool.id))
     }
 
+    /// The paired printer and slot a spool is in, "Max 4 · 1A".
+    pub fn loaded_on(&self, spool: &Spool) -> Option<String> {
+        let at = spool.loaded_on.as_ref()?;
+        let now = self.peers.as_ref().and_then(|p| p.name_of(&at.printer));
+        let name = now.or(Some(at.name.as_str()).filter(|name| !name.is_empty()));
+        let slot = super::qbox::slot_label(at.slot);
+        Some(name.map_or(slot.to_string(), |name| format!("{name} · {slot}")))
+    }
+
     /// Spools are kept on the printer.
     pub fn own_spools(&self) -> bool {
         self.place == Some(super::spool_library::Place::Printer)
