@@ -424,7 +424,7 @@ Bambu Lab's are listed under QIDI's **Bambu** vendor. Their IDs start with `QFX`
 
 Snapmaker PET and TPE take PETG's and TPU 95A's Box and drying settings, since QIDI's list has no plain PET or TPE.
 
-The library also has **Generic PETG-CF** (`QFH00`), which QIDI's list lacks, for PETG-CF of a brand that isn't listed. It has QIDI PETG-CF's temperatures and drying settings.
+For a brand that isn't listed, pick **Generic**. QIDI's list has it only for ABS, PC, PETG, PLA, and TPU, so the library adds one for every other type, such as **Generic ASA**. Only UltraPA and UltraPA-CF25 have none, since those are QIDI's own products. A Generic takes QIDI's temperatures and drying settings for that type, or typical ones where QIDI doesn't make it, so check the spool's label and edit a copy if yours differ. Their IDs start with `QFH`.
 
 The library also has Polymaker ASA under QIDI's own ID for it, `QFL23`, which QIDI's own list leaves out. Without it, a slot holding it would show as Unknown.
 
