@@ -25,6 +25,12 @@ const NAMED = [
   // Started on a paired Plus 5, which has it as its #17.
   ['QFB12', 'Polymaker', 'Polymaker PETG', 'PETG', ['3AA0FF'], 1000, 220, 8, { id: '22222222-2222-4222-8222-222222222222', name: 'Plus 5', spool: 17 }],
 ]
+// In a paired Plus 5's slots: the spool it started, and two only it knows, which `there=1` asks for.
+const PLUS5 = { id: '22222222-2222-4222-8222-222222222222', name: 'Plus 5' }
+const THERE = [
+  { id: -65, slot: 0, hours: 3, filament: ['QFL20', 'Polymaker', 'Polymaker PLA', 'PLA', '26A69A'] },
+  { id: -81, slot: 16, hours: 60, filament: [null, 'Sunlu', 'Sunlu TPU', 'TPU', 'D81B60'] },
+]
 const SLOTS = { slot0: 1, slot1: 2, slot4: 3, slot5: 4, slot6: 5, slot16: 6 }
 
 export function spoolLibrary(count, changed) {
@@ -53,8 +59,8 @@ export function spoolLibrary(count, changed) {
       ...(s.start != null ? { initial_weight: s.start, remaining_weight: Math.max(0, s.start - s.used) } : {}),
       used_weight: s.used,
       filament: {
-        id: s.id, registered, density: DENSITY[material] ?? 1.24, diameter: 1.75,
-        ...(name ? { name } : {}), ...(material ? { material } : {}), ...(vendor ? { vendor: { id: s.id, registered, name: vendor } } : {}),
+        id: Math.abs(s.id), registered, density: DENSITY[material] ?? 1.24, diameter: 1.75,
+        ...(name ? { name } : {}), ...(material ? { material } : {}), ...(vendor ? { vendor: { id: Math.abs(s.id), registered, name: vendor } } : {}),
         ...(colors.length > 1 ? { multi_color_hexes: colors.join(',') } : colors.length ? { color_hex: colors[0] } : {}),
         ...(library ? { external_id: library } : {}),
       },
@@ -67,15 +73,17 @@ export function spoolLibrary(count, changed) {
     const q = (query.get('search') ?? '').toLowerCase()
     const material = query.get('material')
     const limit = Math.min(200, Number(query.get('limit') ?? 50))
-    const [last, id] = (query.get('before') ?? 'Infinity-Infinity').split('-').map(Number)
-    const rows = [...spools.values()]
+    const [last, id] = (/^(\d+)-(-?\d+)$/.exec(query.get('before') ?? '')?.slice(1) ?? [Infinity, Infinity]).map(Number)
+    const there = query.get('there') === '1' ? THERE.map((t) => { const [library, vendor, name, material, color] = t.filament; return { id: t.id, filament: { library, vendor, name, material, colors: [color] }, start: null, used: 0, first: null, last: now - t.hours * HOUR, at: { ...PLUS5, slot: t.slot } } }) : []
+    const rows = [...spools.values(), ...there]
       .filter((s) => !s.loose && ((s.last ?? 0) < last || ((s.last ?? 0) === last && s.id < id)))
       .filter((s) => !material || s.filament.material === material)
       .filter((s) => !q || [`#${s.id}`, s.from ? `#${s.from.spool}` : null, s.filament.vendor, s.filament.name, s.filament.material].some((v) => v?.toLowerCase().includes(q)))
       .sort((a, b) => (b.last ?? 0) - (a.last ?? 0) || b.id - a.id)
     const shown = rows.slice(0, limit)
     const end = shown.at(-1)
-    return { spools: shown.map(view), next: rows.length > limit ? `${end.last ?? 0}-${end.id}` : null }
+    const at = (s) => s.at ?? (there.length && s.from ? { ...PLUS5, slot: 2 } : null)
+    return { spools: shown.map((s) => ({ ...view(s), id: s.id, ...(s.at ? { last_used: undefined } : {}), ...(at(s) ? { loaded_on: at(s) } : {}) })), next: rows.length > limit ? `${end.last ?? 0}-${end.id}` : null }
   }
 
   return {

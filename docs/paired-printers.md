@@ -34,7 +34,7 @@ The question to pair names what the printers will share. To change that, before 
 | Switch | What is shared |
 |---|---|
 | **Filaments** | The [filaments you added](qidi-box.md#the-filament-library) and your edits of Valve Oil's |
-| **Spools** | Spools with a tag or a weight in the [spool library](qidi-box.md#the-spool-library), and what each printer used from them. It shows only while spools are kept on the printer. |
+| **Spools** | Spools with a tag or a weight in the [spool library](qidi-box.md#the-spool-library), what each printer used from them, and which spool is in which slot. It shows only while spools are kept on the printer. |
 | **Temperature presets** | Each preset, on the printers that have its heaters and fans and can reach its temperatures |
 | **Notification services** | The [services](notifications.md) you set up. Each printer still sends its own messages. |
 | **Alerts** | A note in Valve Oil UI when another printer's print finished, failed, or paused, or its Klipper stopped |

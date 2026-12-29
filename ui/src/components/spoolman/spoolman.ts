@@ -5,7 +5,7 @@
 import type { MessageKey } from '../../i18n'
 import { collator } from '../files/fs'
 import { isRecord, record, strings } from '../../lib/json'
-import { QIDI_BOX_EXTERNAL_SLOT } from '../../qidi/qidi-box'
+import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 
 // ---- Spoolman's API shapes, as Moonraker's proxy passes them through ----
 
@@ -50,6 +50,8 @@ export type RawSpool = {
   archived: boolean
   /** A spool another printer started, with its number there. `id` is this printer's own, which every call takes. */
   started_on?: { id: string; name?: string; spool: number }
+  /** The paired printer that has it in a slot, in the list of all spools. One with an `id` below 0 is known only from there. */
+  loaded_on?: { id: string; name?: string; slot: number }
 }
 
 /** A spool with the values Fluidd derives: its display name, colors, lengths from weights, and how full it is. */
@@ -113,6 +115,14 @@ export function spoolNumber({ id, started_on: from }: Pick<Spool, 'id' | 'starte
   return name ? `${name} #${from.spool}` : `#${id}`
 }
 
+/** The paired printer and slot a spool is in, "Max 4 · 1A", or null when it's in none. */
+export function loadedOn({ loaded_on: at }: Pick<Spool, 'loaded_on'>, nameOf: (printer: string) => string | undefined): string | null {
+  return at ? [nameOf(at.id) ?? at.name, qidiBoxSlotLabel(at.slot)].filter(Boolean).join(' · ') : null
+}
+
+/** Whether a spool is known only from another printer's slot, so there's nothing to open or change here. */
+export const onlyThere = ({ id }: Pick<Spool, 'id'>) => id < 0
+
 /** How much of a spool is left, 0 to 1, or undefined while its starting weight isn't known. */
 export const spoolLeft = (spool: Spool | null | undefined) => (spool?.progress == null ? undefined : Math.min(100, Math.max(0, spool.progress)) / 100)
 
@@ -132,6 +142,9 @@ export function unwrapProxy(value: unknown): unknown {
   if (isRecord(error) && error.status_code === 404) return null
   throw new Error(isRecord(error) && typeof error.message === 'string' ? error.message : String(error))
 }
+
+/** A row of the library's list, which may also be what's only in a paired printer's slot. */
+export const isListed = (value: unknown): value is RawSpool => isSpool(value) || (isRecord(value) && isRecord(value.loaded_on) && typeof value.id === 'number' && value.id < 0 && isSpool({ ...value, id: 1 }))
 
 export function isSpool(value: unknown): value is RawSpool {
   if (!isRecord(value) || !isSpoolId(value.id) || typeof value.archived !== 'boolean') return false
