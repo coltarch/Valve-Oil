@@ -772,7 +772,6 @@ pub fn japanese(source: &str) -> &str {
         "Update failed" => "アップデートに失敗しました",
         "Update now" => "今すぐアップデート",
         "Updates" => "アップデート",
-        "Updating" => "アップデート中",
         "Updating QIDI's update folder" => "QIDI のアップデートフォルダーを更新中",
         "Updating the board firmware" => "ボードのファームウェアをアップデート中",
         "Updating the closed-loop motor drivers" => "クローズドループのモータードライバーをアップデート中",

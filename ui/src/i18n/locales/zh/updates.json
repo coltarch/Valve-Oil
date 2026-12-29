@@ -12,7 +12,6 @@
     "experimental_error": "无法更改实验性更新：{{error}}",
     "installed_build": "已安装版本：{{build}}",
     "available_build": "可用版本：{{build}}",
-    "updating": "正在更新",
     "waiting": "等待安装",
     "up_to_date": "已是最新",
     "release": "Valve Oil 版本",
