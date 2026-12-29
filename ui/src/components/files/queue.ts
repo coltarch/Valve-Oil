@@ -4,6 +4,7 @@ import { matchQidiBoxSlots, qidiBoxFileTools } from '../../qidi/qidi-box'
 import { filamentLists, sharedBox } from '../../state/box'
 import { boxMetadata } from '../../state/file-tools'
 import { fetchMeta, rescanMeta, type FileMeta } from '../../state/files'
+import { metaOfPlates } from '../../state/plates'
 import { queueCommands } from '../../state/print-queue'
 import { sourceSlots, sourcesOk, type PrintSourceContext, type PrintSources } from '../../state/print-sources'
 import { printer } from '../../state/printer'
@@ -60,7 +61,7 @@ async function matchedSlots(filename: string): Promise<PrintSources> {
   if (!boxCount || !boxLeftOn(record(state.status.save_variables?.variables), enabled)) return {}
   let meta = await fetchMeta(filename)
   if (meta && !toolsOf(meta).named) meta = (await rescanOnce(filename)) ?? meta
-  return matchQidiBoxSlots(toolsOf(meta ?? { filename }).tools, slots)
+  return matchQidiBoxSlots(toolsOf(metaOfPlates(meta) ?? { filename }).tools, slots)
 }
 
 /** Adds one copy of each file to the end of the queue, in order. Stops at the first the printer refuses. */

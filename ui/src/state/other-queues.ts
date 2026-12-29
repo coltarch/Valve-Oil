@@ -11,6 +11,7 @@ import type { PrintSources } from './print-sources'
 export type OtherPrint = {
   id: string
   file: string
+  plate?: number | null
   copies: number
   /** What each tool's slot held on its printer. */
   filaments: Record<number, QueuedFilament>
@@ -27,7 +28,7 @@ export function parseOtherQueues(value: unknown): Record<string, OtherPrint[]> {
       records(printer.prints).flatMap((v) => {
         const file = text(v.file)
         if (!text(v.id) || !file) return []
-        return [{ id: text(v.id), file, copies: num(v.copies) ?? 1, filaments: queuedFilaments(v.filaments), meta: { ...record(v.metadata), filename: file }, picture: v.picture === true }]
+        return [{ id: text(v.id), file, plate: num(v.plateindex), copies: num(v.copies) ?? 1, filaments: queuedFilaments(v.filaments), meta: { ...record(v.metadata), filename: file }, picture: v.picture === true }]
       }),
     ]),
   )

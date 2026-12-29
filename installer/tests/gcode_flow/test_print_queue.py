@@ -17,10 +17,7 @@ LOADED = filaments(slot0=(PLA_BASIC, WHITE), slot1=(PLA_BASIC, BLACK), slot2=(PE
                    slot3=(PLA_BASIC, BLACK))
 
 
-class PrintQueueTests(checks.FlowTestCase):
-    """A queued print starts hours after its slots were chosen and with other prints between. Started too early it runs
-    into the last part, and started without a look at the Box it prints in whatever is there now."""
-
+class PrintQueueCase(checks.FlowTestCase):
     def printer(self, printer_id, variables=None, **setup):
         printer = FlowPrinter(printer_id, box=box(**setup), variables=dict(LOADED, **(variables or {})))
         sdcard.point_at(printer)
@@ -54,6 +51,11 @@ class PrintQueueTests(checks.FlowTestCase):
 
     def slots(self, printer):
         return [entry["slots"] for entry in self.queue(printer)["entries"]]
+
+
+class PrintQueueTests(PrintQueueCase):
+    """A queued print starts hours after its slots were chosen and with other prints between. Started too early it runs
+    into the last part, and started without a look at the Box it prints in whatever is there now."""
 
     def test_only_an_answer_starts_the_next_print(self):
         for printer_id in PRINTERS:
@@ -462,7 +464,7 @@ class PrintQueueTests(checks.FlowTestCase):
                 self.timelapse(printer, 40)
                 self.start(printer, id=one)
                 status = self.queue(printer)
-                self.assertEqual((status["saving"], status["waiting"]), (40, {"id": one, "file": "one.gcode"}))
+                self.assertEqual((status["saving"], status["waiting"]), (40, {"id": one, "file": "one.gcode", "plateindex": None}))
                 with self.assertRaisesRegex(Exception, "already waits for the timelapse"):
                     self.start(printer, id=two)
                 self.wait(printer, 50.)

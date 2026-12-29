@@ -6,7 +6,7 @@ use super::commands::Call;
 use super::files::PrintChoice;
 use super::format;
 use super::i18n::Language;
-use super::job::{FileMeta, Job};
+use super::job::{print_key, split_key, FileMeta, Job};
 use super::printer::Printer;
 use super::qbox::{self, slot_label, EXTERNAL_SLOT};
 use super::queue_text;
@@ -79,6 +79,8 @@ pub struct Queued {
     /// [`LAST`] for the last print.
     pub id: String,
     pub file: String,
+    /// The plate it prints, of a file with several.
+    pub plate: Option<u64>,
     pub copies: u32,
     /// The slot each tool would print from now, None for one still to be chosen.
     pub slots: BTreeMap<u32, Option<usize>>,
@@ -109,7 +111,8 @@ impl Away {
     fn parse(v: &Value) -> Option<Away> {
         let text = |key: &str| v[key].as_str().filter(|s| !s.is_empty()).map(String::from);
         let place = v["place"].as_u64().unwrap_or(0) as usize;
-        Some(Away { take: text("take")?, file: text("file")?, name: text("name").unwrap_or_default(), place })
+        let print = print_key(&text("file")?, v["plateindex"].as_u64());
+        Some(Away { take: text("take")?, print, name: text("name").unwrap_or_default(), place })
     }
 }
 
@@ -120,6 +123,7 @@ impl Queued {
         (!id.is_empty() && !file.is_empty()).then(|| Queued {
             id,
             file,
+            plate: v["plateindex"].as_u64(),
             copies: v["copies"].as_u64().unwrap_or(1) as u32,
             slots: by_tool(&v["slots"], |slot| slot.as_u64().map(|n| n as usize)),
             filaments: filaments(&v["filaments"]),
@@ -135,9 +139,38 @@ impl Queued {
         })
     }
 
+    /// Its [`print_key`].
+    pub fn key(&self) -> String {
+        print_key(&self.file, self.plate)
+    }
+
+    /// `printName`: "toy · Plate 2".
+    pub fn name(&self, language: Language) -> String {
+        print_name(&self.key(), language)
+    }
+
     /// Whether it can start from where the queue has it now.
     pub fn can_start(&self) -> bool {
         self.problem.is_none() && self.missing.is_empty()
+    }
+}
+
+/// `plateLabel`: "Plate 2", or "" for a file with one.
+pub fn plate_label(plate: &str, language: Language) -> String {
+    if plate.is_empty() {
+        return String::new();
+    }
+    queue_text::text(language, "plate_number", &[("n", plate)])
+}
+
+/// A print's name with its plate, by its [`print_key`].
+pub fn print_name(key: &str, language: Language) -> String {
+    let (file, plate) = split_key(key);
+    let (name, plate) = (format::display_name(file), plate_label(plate, language));
+    if plate.is_empty() {
+        name
+    } else {
+        format!("{name} · {plate}")
     }
 }
 
@@ -145,7 +178,8 @@ impl Queued {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Away {
     pub take: String,
-    pub file: String,
+    /// Its [`print_key`].
+    pub print: String,
     /// The printer's name.
     pub name: String,
     /// The entry it comes before, 0 first.
@@ -164,7 +198,7 @@ pub struct Queue {
     pub last: Option<Queued>,
     /// How far the timelapse being saved is, in percent.
     pub saving: Option<u32>,
-    /// The file of the confirmed print that waits for the timelapse.
+    /// The [`print_key`] of the confirmed print that waits for the timelapse.
     pub waiting: Option<String>,
     /// Why a print that waited for the timelapse then didn't start.
     pub error: String,
@@ -182,7 +216,9 @@ pub fn queue(p: &Printer) -> Option<Queue> {
         next: status["next"].as_str().map(String::from),
         last: Queued::parse(&status["last"]),
         saving: status["saving"].as_u64().map(|n| n as u32),
-        waiting: status["waiting"]["file"].as_str().map(String::from),
+        waiting: status["waiting"]["file"]
+            .as_str()
+            .map(|file| print_key(file, status["waiting"]["plateindex"].as_u64())),
         error: status["error"].as_str().unwrap_or("").to_string(),
         takes_over: status["takes_over"]
             .as_object()
@@ -237,8 +273,8 @@ pub struct QueueNeeds {
     pub draft: Option<Needs>,
 }
 
-/// `useQueueNeeds`: what each queued print, and the one being set up, is short of. `metas` has the files' metadata by
-/// path.
+/// `useQueueNeeds`: what each queued print, and the one being set up, is short of. `metas` has the metadata by a
+/// print's [`print_key`].
 pub fn queue_needs<'a>(
     s: &'a State,
     queue: &Queue,
@@ -248,8 +284,10 @@ pub fn queue_needs<'a>(
     let mut needs = Vec::new();
     let running = s.printer.job_active();
     if running {
-        let meta = s.printer.text("print_stats", "filename").trim_start_matches('/');
-        needs.push(Need { copies: 1, grams: running_grams(s, s.meta.get(meta).or_else(|| metas(meta))) });
+        let file = s.printer.text("print_stats", "filename").trim_start_matches('/');
+        let meta =
+            s.meta.get(file).or_else(|| metas(file)).map(|m| m.plate(s.printer.text("print_stats", "plateindex")));
+        needs.push(Need { copies: 1, grams: running_grams(s, meta) });
     }
     let mine = draft.map(|d| Need { copies: d.copies, grams: grams_by_slot(d.meta, &sources(d.meta, &d.slots)) });
     let at = draft.map(|d| &d.at);
@@ -263,7 +301,7 @@ pub fn queue_needs<'a>(
     }
     needs.extend(places.iter().map(|place| match place {
         Some(e) => {
-            let meta = metas(&e.file);
+            let meta = metas(&e.key());
             Need { copies: e.copies, grams: grams_by_slot(meta, &sources(meta, &e.slots)) }
         }
         None => mine.clone().unwrap_or_default(),
@@ -375,7 +413,8 @@ pub fn missing_text(s: &State, entry: &Queued, tool: u32, language: Language) ->
 /// "5 prints · 7 h 52 m", with the time where every file says it.
 pub fn totals_text<'a>(queue: &Queue, metas: impl Fn(&str) -> Option<&'a FileMeta>, language: Language) -> String {
     let prints: u64 = queue.entries.iter().map(|e| e.copies as u64).sum();
-    let time: Option<f64> = queue.entries.iter().map(|e| Some(metas(&e.file)?.estimated_time? * e.copies as f64)).sum();
+    let time: Option<f64> =
+        queue.entries.iter().map(|e| Some(metas(&e.key())?.estimated_time? * e.copies as f64)).sum();
     let prints = queue_text::plural(language, "prints", prints, &[]);
     match time {
         Some(time) if time > 0.0 => format!("{prints} · {}", format::duration(time, language)),
@@ -424,8 +463,18 @@ pub(super) fn params(v: Value) -> Map<String, Value> {
     }
 }
 
-pub fn add(file: &str, choices: Choices) -> Call {
-    Call::new(CHANGE, choices.into_params(params(json!({"action": "add", "file": file}))))
+/// Adds every plate of the file, or with `plate` that one alone.
+pub fn add(file: &str, plate: Option<u64>, choices: Choices) -> Call {
+    let mut body = params(json!({"action": "add", "file": file}));
+    if let Some(plate) = plate {
+        body.insert("plateindex".into(), plate.into());
+    }
+    Call::new(CHANGE, choices.into_params(body))
+}
+
+/// The plate is clear: starts one plate of a file alone.
+pub fn start_plate(file: &str, plate: u64, choices: Choices) -> Call {
+    Call::new(START, choices.into_params(params(json!({"file": file, "plateindex": plate}))))
 }
 
 pub fn edit(id: &str, choices: Choices) -> Call {
@@ -478,7 +527,7 @@ mod tests {
             call.params
         };
         assert_eq!(
-            change(add("sub/a.gcode", choices(&[(0, Some(2)), (3, None)]))),
+            change(add("sub/a.gcode", None, choices(&[(0, Some(2)), (3, None)]))),
             json!({"action": "add", "file": "sub/a.gcode", "slots": {"0": 2, "3": null}, "mesh_profile": null, "polar_cooler": null})
         );
         let kept = Choices { mesh: Some(String::new()), polar_cooler: Some(false), ..choices(&[(0, Some(16))]) };

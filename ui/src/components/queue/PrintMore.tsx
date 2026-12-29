@@ -5,9 +5,9 @@ import { CancelButton, Dialog } from '../ui'
 import { attempt } from '../toast'
 import { QueueWarning } from './parts'
 import { useBusy } from '../../lib/browser'
-import { displayName } from '../../lib/format'
 import { useFileMeta } from '../../state/files'
-import { MAX_COPIES, queueCommands, usePrintQueue, type PrintQueue, type QueuedPrint } from '../../state/print-queue'
+import { metaOfPlate } from '../../state/plates'
+import { MAX_COPIES, printName, queueCommands, usePrintQueue, type PrintQueue, type QueuedPrint } from '../../state/print-queue'
 import { shortText, useQueueNeeds, type DraftPrint } from '../../state/print-queue-needs'
 import { useKlippyReady } from '../../state/printer'
 import { t } from '../../i18n'
@@ -35,7 +35,8 @@ function PrintMoreDialog({ queue, print, onClose }: { queue: PrintQueue; print: 
   const [typed, setTyped] = useState('1')
   const n = Number(typed)
   const copies = Number.isInteger(n) && n >= 1 && n <= MAX_COPIES ? n : null
-  const meta = useFileMeta(print.file)
+  const fileMeta = useFileMeta(print.file)
+  const meta = useMemo(() => metaOfPlate(fileMeta, print.plate), [fileMeta, print.plate])
   const { slots } = print
   const draft = useMemo<DraftPrint | null>(() => (copies == null ? null : { meta, slots, copies, at: 'first' }), [meta, slots, copies])
   const needs = useQueueNeeds(queue, draft)
@@ -49,7 +50,7 @@ function PrintMoreDialog({ queue, print, onClose }: { queue: PrintQueue; print: 
     <Dialog
       open
       onClose={onClose}
-      title={t('queue.more.title', { name: displayName(print.file) })}
+      title={t('queue.more.title', { name: printName(print) })}
       footer={
         <>
           <CancelButton onClick={onClose} />

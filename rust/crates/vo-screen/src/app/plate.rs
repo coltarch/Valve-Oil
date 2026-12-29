@@ -7,7 +7,7 @@
 use super::{App, Event, Req};
 use crate::data::commands::Call;
 use crate::data::files::decode_thumb;
-use crate::data::job::Job;
+use crate::data::job::{split_key, Job};
 use crate::data::print_queue::{self, Queue, OBJECT};
 use crate::gfx::image::Image;
 use crate::screens::plate::{self, PlateAct, Sent};
@@ -215,6 +215,7 @@ impl App {
         let queue = print_queue::queue(&self.state.printer).unwrap_or_default();
         let Queue { entries, last, waiting, .. } = queue;
         let mut files: Vec<String> = Vec::new();
+        let waiting = waiting.map(|print| split_key(&print).0.to_string());
         for file in entries.into_iter().chain(last).map(|e| e.file).chain(waiting) {
             if !files.contains(&file) {
                 files.push(file);
@@ -269,7 +270,8 @@ impl App {
             if self.state.queue_pictures.contains_key(key) || self.queue_files.failed.contains(key) {
                 return None;
             }
-            let meta = self.state.meta.get(&key.0)?;
+            let (path, plate) = split_key(&key.0);
+            let meta = self.state.meta.get(path)?.plate(plate);
             let thumb = meta.thumbnail_for(key.1)?;
             Some((key.clone(), root.join(meta.thumbnail_path(thumb))))
         });
@@ -316,7 +318,7 @@ impl App {
         if touched.is_empty() {
             return;
         }
-        let hit = |file: &String| touched.contains(file);
+        let hit = |key: &String| touched.iter().any(|file| file == split_key(key).0);
         self.meta_refused.retain(|file, _| !hit(file));
         self.queue_files.failed.retain(|(file, _)| !hit(file));
         self.queue_files.outdated |= self.queue_files.decoding.as_ref().is_some_and(|(file, _)| hit(file));

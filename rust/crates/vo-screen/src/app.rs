@@ -33,7 +33,7 @@ use crate::data::moonraker::{self, Incoming, Moonraker};
 use crate::data::printer::{self as data_printer, Asleep, Klippy};
 use crate::data::spool_library::Place;
 use crate::data::state::{BoxSent, Spool, SpoolList, State, Thumb};
-use crate::data::thumbs::{self, Decoded};
+use crate::data::thumbs::{self, Decoded, Picture};
 use crate::gfx::geom::Rect;
 use crate::panel::fb::Framebuffer;
 use crate::panel::touch::{self, Gesture, Gestures, Touch};
@@ -79,7 +79,7 @@ const META_RETRY: Duration = Duration::from_secs(60);
 pub enum Event {
     Moonraker(Incoming),
     Touch(Touch, Instant),
-    Thumb(String, Option<Decoded>),
+    Thumb(String, Picture, Option<Decoded>),
     /// The filament library's copy and its modified time: None when it couldn't be read or isn't JSON.
     FilamentDb(crate::data::filaments::LibraryRead, Option<std::time::SystemTime>),
     /// A line from the control file (`VO_SCREEN_CONTROL`), for measuring: `tap X Y`, or `standby`.
@@ -301,8 +301,13 @@ pub struct App {
     pictures_for: Option<Vec<String>>,
     /// A touch came in this pass of the loop, so its frame comes before other work.
     touched: bool,
-    /// The file Klipper's job names, to notice when it changes.
+    /// The file Klipper's job names, and its plate, to notice when they change.
     job_file: String,
+    job_plate: String,
+    /// The job's file changed since its metadata was read.
+    job_stale: bool,
+    /// The picture each of [`State::thumbs`] shows or is being decoded from.
+    pictures: HashMap<String, Picture>,
     /// The Box slot whose feed was stopped at the last status, so a toast says it once.
     feed_stopped: Option<usize>,
     /// Files whose metadata Moonraker refused, and when: asked again after [`META_RETRY`], or sooner when Moonraker
@@ -390,6 +395,9 @@ impl App {
             pictures_for: None,
             touched: false,
             job_file: String::new(),
+            job_plate: String::new(),
+            job_stale: false,
+            pictures: HashMap::new(),
             feed_stopped: None,
             meta_refused: HashMap::new(),
             started,
@@ -769,10 +777,18 @@ impl App {
                     self.tap = tap.map(|tap| probe::Tap { handled: Some(Instant::now()), ..tap });
                 }
             }
-            Event::Thumb(name, decoded) => {
-                self.loading.remove(&format!("thumb:{name}"));
-                if let Some(d) = decoded {
-                    self.state.thumbs.insert(name, Thumb::from(d));
+            Event::Thumb(name, picture, decoded) => {
+                // Unless another version of the file, or another plate, was asked for meanwhile.
+                if self.pictures.get(&name) == Some(&picture) {
+                    match decoded {
+                        Some(d) => {
+                            self.state.thumbs.insert(name, Thumb::from(d));
+                        }
+                        None => {
+                            self.pictures.remove(&name);
+                            self.state.thumbs.remove(&name);
+                        }
+                    }
                     self.keep_job_files();
                     self.dirty = true;
                 }
@@ -1014,7 +1030,10 @@ impl App {
             }
             Action::PrintAgain(name) => {
                 self.leave_print_pages();
-                self.open_setup(&name, Tab::Home);
+                // Only the plate that printed, of a file with several.
+                let last = crate::data::print_queue::queue(&self.state.printer).and_then(|q| q.last);
+                let plate = last.filter(|last| last.file == name).and_then(|last| last.plate);
+                self.open_setup(&name, plate, Tab::Home);
             }
             Action::Files(a) => self.files_act(a),
             Action::Tune => self.open_tune(),
@@ -1333,6 +1352,8 @@ impl App {
                 self.files_reset();
                 self.lights_disconnected();
                 self.queue_unwatched();
+                // Files may change before it is back.
+                self.job_files_stale(|_| true);
                 self.spools_lost();
                 self.dry_lost();
                 self.dirty = true;
@@ -1564,11 +1585,8 @@ impl App {
             Req::Meta(name) => {
                 self.loading.remove(&format!("meta:{name}"));
                 self.meta_refused.remove(&name);
-                let meta = FileMeta::parse(&name, &v);
-                if self.is_job_file(&name) {
-                    self.load_thumbnail(&name, &meta);
-                }
-                self.state.meta.insert(name, meta);
+                self.state.meta.insert(name.clone(), FileMeta::parse(&name, &v));
+                self.load_thumbnail(&name);
                 self.keep_job_files();
                 self.queue_fetch();
             }
@@ -1587,16 +1605,8 @@ impl App {
                         self.roots.insert(name.to_string(), paths::host(path));
                     }
                 }
-                if let Some(job) = self.state.last_job.clone() {
-                    self.load_thumbnail(&job.filename, &job.meta);
-                }
-                let current: Vec<(String, FileMeta)> =
-                    self.state.meta.iter().map(|(k, m)| (k.clone(), m.clone())).collect();
-                for (name, meta) in current {
-                    if self.is_job_file(&name) {
-                        self.load_thumbnail(&name, &meta);
-                    }
-                }
+                self.load_thumbnail(&self.job_file.clone());
+                self.load_last_thumbnail();
                 self.queue_fetch();
             }
             Req::SpoolId => match v["spool_id"].as_u64() {
@@ -1722,9 +1732,7 @@ impl App {
         self.state.last_job = job;
         self.power_loss_check();
         self.keep_job_files();
-        if let Some(job) = self.state.last_job.clone() {
-            self.load_thumbnail(&job.filename, &job.meta);
-        }
+        self.load_last_thumbnail();
         self.dirty = true;
     }
 
@@ -1951,6 +1959,7 @@ impl App {
                 if image {
                     self.saver_image_look();
                 }
+                self.job_file_changed(params);
                 self.queue_file_changed(params);
                 self.history_files_changed(params);
                 self.files_changed(params)
@@ -2019,24 +2028,53 @@ impl App {
         if name != self.job_file {
             self.view.print.recovery = Default::default();
             self.job_file = name.to_string();
+            self.job_stale = false;
             self.meta_refused.clear();
             self.keep_job_files();
             // A queued print's metadata was read before it started, and its picture wasn't.
-            if let Some(meta) = self.state.meta.get(&self.job_file).cloned() {
-                self.load_thumbnail(&self.job_file.clone(), &meta);
-            }
+            self.load_thumbnail(&self.job_file.clone());
+        }
+        let plate = self.state.printer.text("print_stats", "plateindex");
+        if plate != self.job_plate {
+            self.job_plate = plate.to_string();
+            self.load_thumbnail(&self.job_file.clone());
         }
         self.view.print.recovery.reported(&self.state.printer);
         let name = &self.job_file;
         if name.is_empty()
-            || self.state.meta.contains_key(name)
+            || (self.state.meta.contains_key(name) && !self.job_stale)
             || self.meta_refused.get(name).is_some_and(|at| now.duration_since(*at) < META_RETRY)
             || !self.loading.insert(format!("meta:{name}"))
         {
             return;
         }
         let name = name.clone();
+        self.job_stale = false;
         self.request("server.files.metadata", json!({ "filename": name }), Req::Meta(name));
+    }
+
+    /// Moonraker says a file or a folder changed.
+    fn job_file_changed(&mut self, params: &Value) {
+        for key in ["item", "source_item"] {
+            let item = &params[0][key];
+            let Some(path) = item["path"].as_str().filter(|_| item["root"].as_str() == Some("gcodes")) else {
+                continue;
+            };
+            let inside = format!("{path}/");
+            self.job_files_stale(|file| path.is_empty() || file == path || file.starts_with(&inside));
+        }
+    }
+
+    /// A file sent again under the same name has other metadata and another picture. The job's file is read again at
+    /// the next status, showing what was read until then. The last print's goes, as history has what it printed, and a
+    /// queued one the queue reads again.
+    fn job_files_stale(&mut self, hit: impl Fn(&str) -> bool) {
+        if !self.job_file.is_empty() && hit(&self.job_file) {
+            self.job_stale = true;
+        }
+        let mut meta = std::mem::take(&mut self.state.meta);
+        meta.retain(|name, _| *name == self.job_file || self.queue_has(name) || !hit(name));
+        self.state.meta = meta;
     }
 
     /// Whether the file is the job's or the last print's, the two Home and the print's screens show.
@@ -2051,30 +2089,49 @@ impl App {
         let mut thumbs = std::mem::take(&mut self.state.thumbs);
         thumbs.retain(|name, _| self.is_job_file(name));
         self.state.thumbs = thumbs;
+        let mut pictures = std::mem::take(&mut self.pictures);
+        pictures.retain(|name, _| self.is_job_file(name));
+        self.pictures = pictures;
         let mut meta = std::mem::take(&mut self.state.meta);
         meta.retain(|name, _| self.is_job_file(name) || self.queue_has(name));
         self.state.meta = meta;
     }
 
-    fn load_thumbnail(&mut self, name: &str, meta: &FileMeta) {
-        if self.state.thumbs.contains_key(name) {
-            return;
-        }
+    /// Decodes the picture of the job's file or the last print's, unless it's the one there or on its way.
+    fn load_thumbnail(&mut self, name: &str) {
+        let last = self.state.last_job.as_ref().filter(|job| job.filename == name);
+        let job = name == self.state.printer.text("print_stats", "filename");
+        // History doesn't say which plate the last print was of, and the queue does.
+        let printed = crate::data::print_queue::queue(&self.state.printer).and_then(|q| q.last);
+        let plate = printed.filter(|last| last.file == name).and_then(|last| last.plate);
+        let plate = plate.map(|plate| plate.to_string()).unwrap_or_default();
+        let meta = if job { self.state.job_meta() } else { self.state.meta.get(name).map(|meta| meta.plate(&plate)) };
+        let meta = meta.or(last.map(|job| job.meta.plate(&plate)));
+        let Some(meta) = meta.filter(|_| job || last.is_some()) else { return };
         let (Some(root), Some(thumb)) = (self.roots.get("gcodes"), meta.thumbnail_for(thumbs::SIZE as u32)) else {
             return;
         };
-        if !self.loading.insert(format!("thumb:{name}")) {
+        let picture = Picture { path: root.join(meta.thumbnail_path(thumb)), modified: meta.modified };
+        if self.pictures.get(name) == Some(&picture) {
             return;
         }
-        let path = root.join(meta.thumbnail_path(thumb));
-        let (tx, name) = (self.tx.clone(), name.to_string());
+        self.pictures.insert(name.to_string(), picture.clone());
+        let (tx, name, file) = (self.tx.clone(), name.to_string(), root.join(name));
         std::thread::Builder::new()
             .name("thumbnail".into())
             .stack_size(256 * 1024)
             .spawn(move || {
-                let _ = tx.send(Event::Thumb(name, thumbs::decode_file(&path)));
+                thumbs::wait_written(&file, &picture.path);
+                let decoded = thumbs::decode_file(&picture.path);
+                let _ = tx.send(Event::Thumb(name, picture, decoded));
             })
             .ok();
+    }
+
+    fn load_last_thumbnail(&mut self) {
+        if let Some(name) = self.state.last_job.as_ref().map(|job| job.filename.clone()) {
+            self.load_thumbnail(&name);
+        }
     }
 
     /// The filament library's copy, which a slot's filament page offers. Read after every Klipper start, as Klipper
@@ -2151,14 +2208,93 @@ mod tests {
         for i in 0..20 {
             let name = format!("part{i}.gcode");
             app.notify("notify_status_update", json!([{"print_stats": {"filename": name}}]));
-            app.handle(Event::Thumb(name.clone(), Some(thumb())));
             app.reply(Req::Meta(name.clone()), json!({"estimated_time": 60}));
+            let picture = Picture { path: name.clone().into(), modified: None };
+            app.pictures.insert(name.clone(), picture.clone());
+            app.handle(Event::Thumb(name, picture, Some(thumb())));
         }
         let mut kept: Vec<&String> = app.state.thumbs.keys().chain(app.state.meta.keys()).collect();
         kept.sort();
         kept.dedup();
         assert_eq!(kept.len(), 2, "{kept:?}");
         assert!(kept.contains(&&"part19.gcode".to_string()) && kept.contains(&&last));
+    }
+
+    /// What Moonraker has of a 3MF with these plates: (index, estimate).
+    fn plates(modified: f64, plates: &[(u64, u64)]) -> Value {
+        let mut meta = json!({"modified": modified, "estimated_time": plates[0].1, "thumbnails": [
+            {"width": 512, "height": 512, "relative_path": format!(".thumbs/toy.gcode/plate_{}.png", plates[0].0)}]});
+        if plates.len() > 1 {
+            meta["vo_plates"] =
+                plates.iter().map(|(index, time)| json!({"index": index, "estimated_time": time})).collect();
+        }
+        meta
+    }
+
+    fn meta_answered(app: &mut App, meta: Value) {
+        let id = *app.pending.iter().find(|(_, r)| matches!(r, Req::Meta(_))).expect("metadata asked").0;
+        app.moonraker(Incoming::Reply { id, result: Ok(meta) });
+    }
+
+    fn picture(app: &App) -> &str {
+        app.pictures["toy.gcode.3mf"].path.file_name().unwrap().to_str().unwrap()
+    }
+
+    #[test]
+    fn a_file_sent_again_under_the_same_name_shows_its_own_estimate_and_picture() {
+        let mut app = app();
+        app.roots.insert("gcodes".into(), "/nonexistent".into());
+        let status =
+            |state: &str| json!([{"print_stats": {"filename": "toy.gcode.3mf", "plateindex": "1", "state": state}}]);
+        app.notify("notify_status_update", status("printing"));
+        meta_answered(&mut app, plates(1.0, &[(1, 22680)]));
+        assert_eq!((picture(&app), app.state.job_meta().unwrap().estimated_time), ("plate_1.png", Some(22680.0)));
+        let first = app.pictures["toy.gcode.3mf"].clone();
+        app.handle(Event::Thumb("toy.gcode.3mf".into(), first.clone(), Some(thumb())));
+
+        // Another plate of the project, sent under the project's name.
+        let update = json!([{"print_stats": {"filename": "toy.gcode.3mf", "plateindex": "2", "state": "printing"}}]);
+        app.notify("notify_status_update", update.clone());
+        assert_eq!(metadata_asked(&app), 0);
+        let change = json!([{"action": "create_file", "item": {"root": "gcodes", "path": "toy.gcode.3mf"}}]);
+        app.notify("notify_filelist_changed", change.clone());
+        app.notify("notify_status_update", update.clone());
+        app.notify("notify_status_update", update.clone());
+        assert_eq!(metadata_asked(&app), 1, "asked once");
+        meta_answered(&mut app, plates(2.0, &[(2, 14040)]));
+        assert_eq!((picture(&app), app.state.job_meta().unwrap().estimated_time), ("plate_2.png", Some(14040.0)));
+
+        // A picture decoded for the file replaced comes too late, and one that can't be read leaves none.
+        app.state.thumbs.clear();
+        app.handle(Event::Thumb("toy.gcode.3mf".into(), first, Some(thumb())));
+        assert!(app.state.thumbs.is_empty());
+        let second = app.pictures["toy.gcode.3mf"].clone();
+        app.handle(Event::Thumb("toy.gcode.3mf".into(), second, Some(thumb())));
+        assert!(app.state.thumbs.contains_key("toy.gcode.3mf"));
+
+        // The same plate, sliced again.
+        app.notify("notify_filelist_changed", change);
+        app.notify("notify_status_update", update.clone());
+        meta_answered(&mut app, plates(3.0, &[(2, 9000)]));
+        assert_eq!(app.pictures["toy.gcode.3mf"].modified, Some(3.0));
+
+        // Changes can be missed while Moonraker is away.
+        app.moonraker(Incoming::Disconnected);
+        app.moonraker(Incoming::Connected);
+        app.notify("notify_status_update", update);
+        assert_eq!(metadata_asked(&app), 1);
+    }
+
+    #[test]
+    fn a_file_with_several_plates_shows_the_one_printing() {
+        let mut app = app();
+        app.roots.insert("gcodes".into(), "/nonexistent".into());
+        let status = |plate: &str| json!([{"print_stats": {"filename": "toy.gcode.3mf", "plateindex": plate, "state": "printing"}}]);
+        app.notify("notify_status_update", status("2"));
+        meta_answered(&mut app, plates(1.0, &[(1, 22680), (2, 14040)]));
+        assert_eq!((picture(&app), app.state.job_meta().unwrap().estimated_time), ("plate_2.png", Some(14040.0)));
+        app.notify("notify_status_update", status("1"));
+        assert_eq!((picture(&app), app.state.job_meta().unwrap().estimated_time), ("plate_1.png", Some(22680.0)));
     }
 
     #[test]

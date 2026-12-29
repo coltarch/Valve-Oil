@@ -8,11 +8,14 @@ import { QIDI_BOX_EXTERNAL_SLOT, qidiBoxSlotLabel } from '../../qidi/qidi-box'
 import { useBox } from '../../state/box'
 import { thumbnailUrl, type FileMeta } from '../../state/files'
 import type { PairedPrinter } from '../../state/peers-model'
-import { filamentName, type QueuedPrint } from '../../state/print-queue'
+import { filamentName, plateLabel, type QueuedPrint } from '../../state/print-queue'
 import { fmtDuration, fmtWeight } from '../../lib/format'
 import { t } from '../../i18n'
 
 export const Copies = ({ n }: { n: number }) => (n > 1 ? <span className="num ml-1.5 flex-none text-ink-3">×{n}</span> : null)
+
+/** The plate of a file with several, beside its name, where a long name can't push it out. */
+export const PlateOf = ({ n }: { n: number | null | undefined }) => (n != null ? <span className="ml-1.5 flex-none text-ink-3">{plateLabel(n)}</span> : null)
 
 /** "4 h 46 m · 122 g", as far as the file says. */
 export const timeAndGrams = (meta: FileMeta | null | undefined) => [

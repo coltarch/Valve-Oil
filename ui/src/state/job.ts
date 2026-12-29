@@ -48,6 +48,8 @@ export function useJob() {
     return {
       state: (ps.state ?? 'standby') as JobState,
       filename: text(ps.filename),
+      /** The plate printed of a `.3mf`, for metaOfPlate. */
+      plate: text(ps.plateindex),
       printDuration: num(ps.print_duration) ?? 0,
       totalDuration: num(ps.total_duration) ?? 0,
       filamentUsed: num(ps.filament_used) ?? 0,
