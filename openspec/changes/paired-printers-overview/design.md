@@ -47,7 +47,7 @@ Passing the streams on was the alternative, and it fails twice. A browser holds 
 
 A production page otherwise talks only to the address that served it, so that a link can't send passwords, uploads, or commands elsewhere. A picture sends none of them. The address comes from the first printer's list and never from the page's link, and a printer counts as there only while it answers with its key.
 
-The browser may not reach that address, as over Tailscale on one printer, or refuse it, as from an HTTPS page. When a stream shows no picture within 5 seconds, or at once on HTTPS, the card shows stills through the first printer, and tries the stream again when the page is opened anew. Those stills take turns at one a second in all while the first printer prints or is paused, and otherwise come every second for each.
+The browser may not reach that address, as over Tailscale on one printer, or refuse it, as from an HTTPS page. `useCameraSource`, which another printer's own page uses too, finds that out within 5 seconds and shows stills through the first printer. On a page with many cameras these stay stills also while the first printer is free, since streams would use up the browser's connections to it.
 
 A stream runs only while its card is on screen in a shown tab, by the code that does this for Home's camera. The connection is closed as the card leaves.
 
@@ -55,7 +55,7 @@ A stream runs only while its card is on screen in a shown tab, by the code that 
 
 Each printer has one item of a new carried kind, `stats`, under its own ID:
 
-`{"since": <day of its first job>, "days": [[day, seconds, mm, mg, finished, other, longest], ...]}`
+`{"since": <day of its first job>, "days": [[day, seconds, mm, mg, finished, other, longest], ...]}`, with days counted from 1970
 
 Days without a print are left out, and so are those over 365 days ago. A full year is about 12 KB. Whole days are enough for every period, and a page that adds them up needs nothing from the printers when another period is picked. Totals for each period would be smaller, but they would change every night with no print.
 

@@ -61,6 +61,8 @@ export type Peers = Doing & {
   questions: Partial<Record<QuestionKind, number>>
   notShared: { kind: string; name: string; reason: string }[]
   take: Take | null
+  /** Changes with the print statistics of the group, or null for a release without them and the Printers page. */
+  stats: string | null
 }
 
 const MODELS: Record<string, string> = { max4: 'Max 4', plus5: 'Plus 5', smart5: 'Smart 5', q2: 'Q2', q2c: 'Q2C' }
@@ -122,6 +124,7 @@ export function parsePeers(value: unknown): Peers | null {
     questions: Object.fromEntries(QUESTION_KINDS.flatMap((kind) => ((num(questions[kind]) ?? 0) > 0 ? [[kind, questions[kind]]] : []))),
     notShared: each(value.not_shared, (v) => ({ kind: text(v.kind), name: text(v.name), reason: text(v.reason) })),
     take: parseTake(value.take),
+    stats: optionalText(value.stats) ?? null,
   }
 }
 
