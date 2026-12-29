@@ -28,6 +28,8 @@ Automatic updates and **Update now** don't install anything while Klipper isn't 
 - `/home/qidi/vo-klipper exists and isn't Valve Oil's Klipper. Move it away first.`: move that folder somewhere else, then run the installer again.
 - `QIDI's klipper.service isn't the unit Valve Oil's Klipper launcher was made for.`: [report it](#reporting-a-problem) with the [printer details](#printer-details).
 
+**`This printer runs an old QIDI firmware that keeps its files in /home/mks`** on a Q2 or Q2C. The printer is on QIDI firmware 1.1.1 or older, where only the `mks` login may work. Update it to `01.01.03.04` with QIDI's update first, in the order [QIDI's guide](https://wiki.qidi3d.com/en/Q2/firmware-update) gives, since skipping a version can damage a board. Then log in as `qidi` and install Valve Oil again.
+
 **`sudo authentication through the mks account failed.`** on the Q2: the installer asked for the password of QIDI's `mks` account, through which it reaches root there, and the one entered was wrong. Run it again and enter the `mks` password. See [The `qidi` password](install.md#the-qidi-password).
 
 **`The printer has <N> MB of memory free, and an install needs 120 MB.`** or **`The printer ran out of memory, so the update stopped before it finished.`** Restart the printer, then run the installer or **Update now** again. The installer counts available memory and half the free swap, and doesn't start below 120 MB. When memory is short, it first stops the [OctoEverywhere or Obico add-on](addons.md#updating) until it's done. If the message comes back right after a restart, stop programs you installed yourself alongside Klipper, such as OctoApp, and try again. See [The printer running low on memory](#the-printer-running-low-on-memory).
@@ -42,7 +44,7 @@ Automatic updates and **Update now** don't install anything while Klipper isn't 
 
 ## The USB installer
 
-**The Valve Oil package isn't listed under Firmware → Offline Update in QIDI's app.** The drive must be formatted FAT32, with the `QD_Update` folder at its top level as the zip has it. Each printer lists only its own package, named `QD_MAX4_…` on the Max 4, `QD_PLUS5_…` on the Plus 5, `S5_…` on the Smart 5, and `QD_Q2_…` on the Q2.
+**The Valve Oil package isn't listed under Firmware → Offline Update in QIDI's app.** The drive must be formatted FAT32, with the `QD_Update` folder at its top level as the zip has it. Each printer lists only its own package, named `QD_MAX4_…` on the Max 4, `QD_PLUS5_…` on the Plus 5, `S5_…` on the Smart 5, and `QD_Q2_…` on the Q2. A Q2 on QIDI firmware 1.1.1 or older lists no Valve Oil package. [Update QIDI's firmware](https://wiki.qidi3d.com/en/Q2/firmware-update) first.
 
 **QIDI's app came back after the package installed, and Valve Oil's installer never appeared.** The installer can take several minutes to appear while the touchscreen app restarts and Klipper gets ready. If it never does, the drive has a log of why in `valve-oil/logs`, and the printer has one in `~/printer_data/logs`.
 
