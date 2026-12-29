@@ -7,6 +7,7 @@ import io
 import json
 import secrets
 import stat
+import threading
 import time
 import uuid
 import zipfile
@@ -515,6 +516,38 @@ class ReleaseCase(PeersCase):
     def get(self, printer: PeerPrinter) -> tuple[int, dict, bytes]:
         headers = {"Host": f"127.0.0.1:{printer.ports[7140]}", "Connection": "close"}
         return printer.request("GET", f"/release/{self.checksum}", headers=headers, raw=True)
+
+    def hold_messages(self, sender: PeerPrinter | None = None) -> threading.Event:
+        """Hold what the printers, or `sender` alone, say to each other until the event is set. Releases still pass."""
+        go_on = threading.Event()
+        self.addCleanup(go_on.set)
+        its = sender and uuid.UUID(sender.state()["id"]).bytes
+
+        def held(path: str, body: bytes) -> bytes:
+            if path == "message" and its in (None, body[1:17]):
+                go_on.wait()
+            return body
+
+        self.network.change_request = held
+        return go_on
+
+    def test_copied_from_a_printer_whose_address_isnt_checked_yet(self) -> None:
+        one, other = self.two()
+        go_on = self.hold_messages(other)
+        self.pair(one, other)
+        self.keep(one)
+        self.assertIsNone(other.state()["printers"][0]["address"])
+        go_on.set()
+        self.assertEqual(self.get(other)[0], 200)
+
+    def test_copied_from_a_printer_that_restarted_and_heard_nothing_yet(self) -> None:
+        one, other = self.two()
+        self.pair(one, other)
+        self.keep(one)
+        self.assertEqual(self.get(other)[0], 200)
+        self.hold_messages()
+        one.restart()
+        self.assertEqual(self.get(other)[0], 200)
 
     def test_copied_from_the_printer_that_has_it(self) -> None:
         one, other = self.two()
