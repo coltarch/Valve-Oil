@@ -1064,6 +1064,9 @@ class KinematicStepper:
     def get_mcu_position(self, cmd_pos=None):
         return round(self.position / self.step_dist)
 
+    def mcu_to_commanded_position(self, mcu_pos):
+        return self.get_commanded_position() + (mcu_pos - self.get_mcu_position()) * self.step_dist
+
     def calc_position_from_coord(self, coord):
         return self.coord(coord)
 

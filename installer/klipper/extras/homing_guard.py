@@ -101,6 +101,12 @@ DETECTOR_TIMEOUT = 0.6
 # How long to wait for one 0xF2 reply.
 READ_TIMEOUT = 0.6
 ARM_ATTEMPTS = 2
+# How far, in mm, Klipper's position may have moved against the step counts
+# since an axis was homed and still be that home's after the motors were off.
+# Each probe touch moves it by up to half a microstep.
+FRAME_SLACK = .1
+# How many reads a motor's microstep counter gets to give the same twice.
+COUNTER_READS = 3
 
 
 def _is_true(value):
@@ -659,19 +665,31 @@ class HomeShift:
     motors moving while homing turns them off, and from home-to-home
     scatter. Nothing moves and nothing waits.
 
+    Both also log each X/Y motor's step count and where Klipper commands it
+    to be at that standstill, with its microstep counter where a TMC2240
+    drives it (Plus 5 and Q2). The counter is the angle of the motor's field,
+    which with the other two tells a later home's position from this one's
+    within an electrical cycle, across a power loss too. A motor that drops
+    back a whole cycle shows in none of them until the next home of an axis.
+
     Only an axis whose position came from a home is compared. AXES are the
     axes about to be homed: until their report, a home that fails part way
     leaves them at a made-up position Klipper still calls homed. MADE_UP
     are axes the home sets to a made-up position whether or not it homes
     them, as the Max 4's `_VO_PREP_XY_HOME` sets both X and Y to 150, so
     after an X-only home there Y isn't compared at the next home. An axis
-    whose motors were turned off since its home isn't compared either."""
+    whose motors were turned off since its home, as after every print, is
+    compared while Klipper's position is still that home's, and the line says
+    so, since the toolhead could have been moved by hand."""
 
     def __init__(self, printer):
         self.printer = printer
         # Axes whose position came from a home since the last mark.
         self.homed = set()
-        # (axes compared, X/Y position, X/Y from step counts) at the mark.
+        # Each homed axis's position less its step counts', at its home.
+        self.frames = {}
+        # (axes compared, those of them whose motors were off, X/Y position,
+        # X/Y from step counts) at the mark.
         self.mark = None
         gcode = printer.lookup_object("gcode")
         gcode.register_command(
@@ -693,6 +711,38 @@ class HomeShift:
             for stepper in kin.get_steppers()})
         return toolhead, toolhead.get_position()[:2], steps[:2]
 
+    def _counter(self, name):
+        """A TMC2240's microstep counter, None on another driver."""
+        tmc = self.printer.lookup_object("tmc2240 " + name, None)
+        if tmc is None:
+            return None
+        last = None
+        for _ in range(COUNTER_READS):
+            counter = tmc.fields.get_field(
+                "mscnt", tmc.mcu_tmc.get_register("MSCNT"))
+            if counter == last:
+                return counter
+            last = counter
+        raise ValueError("%s's microstep counter kept changing" % (name,))
+
+    def _log_motors(self, when, kin):
+        """Logs both motors, with the toolhead standing still."""
+        try:
+            motors = []
+            for stepper in kin.get_steppers():
+                name = stepper.get_name()
+                if name not in ("stepper_x", "stepper_y"):
+                    continue
+                counter = self._counter(name)
+                steps = stepper.get_mcu_position()
+                motors.append("%s %sstep %d, commanded %.4f mm" % (
+                    name, "" if counter is None else "counter %d, " % counter,
+                    steps, stepper.mcu_to_commanded_position(steps)))
+            logging.info("vo_homing_guard: %s: %s", when, "; ".join(motors))
+        except Exception as e:
+            # Homing goes on without the line.
+            logging.info("vo_homing_guard: %s: motors not read (%s)", when, e)
+
     def _axes(self, gcmd, name, default):
         axes = set(gcmd.get(name, default).lower())
         if not axes <= set(STEPPERS):
@@ -708,34 +758,50 @@ class HomeShift:
             toolhead, position, steps = self._positions()
             status = toolhead.get_status(
                 self.printer.get_reactor().monotonic())
-            homed &= set(status.get("homed_axes", ""))
-            self.mark = (homed & homing, position, steps)
+            homed &= homing
+            off = homed - set(status.get("homed_axes", ""))
+            homed -= {axis for axis in off
+                      if abs(self._frame(axis, position, steps)
+                             - self.frames[axis]) > FRAME_SLACK}
+            self.mark = (homed, off, position, steps)
+            self._log_motors("before homing", toolhead.get_kinematics())
         except Exception:
             logging.exception("vo_homing_guard: home shift mark failed")
+
+    @staticmethod
+    def _frame(axis, position, steps):
+        index = STEPPERS.index(axis)
+        return position[index] - steps[index]
 
     def cmd_REPORT(self, gcmd):
         axis = gcmd.get("AXIS", "").lower()
         if axis not in STEPPERS:
             raise gcmd.error("AXIS must be X or Y")
         self.homed.add(axis)
-        if self.mark is None:
-            return
-        homed, marked, marked_steps = self.mark
-        if axis not in homed:
-            logging.info("vo_homing_guard: %s home, no earlier %s home to"
-                         " compare with", axis.upper(), axis.upper())
-            return
         try:
-            _, position, steps = self._positions()
+            toolhead, position, steps = self._positions()
+            self.frames[axis] = self._frame(axis, position, steps)
         except Exception:
+            self.homed.discard(axis)
             logging.exception("vo_homing_guard: home shift report failed")
             return
-        index = STEPPERS.index(axis)
-        found = position[index] - (steps[index] - marked_steps[index])
-        logging.info("vo_homing_guard: %s home found the toolhead at"
-                     " %s=%.3f where Klipper had %s=%.3f, %+.3f mm off",
-                     axis.upper(), axis.upper(), found, axis.upper(),
-                     marked[index], found - marked[index])
+        if self.mark is None:
+            return
+        homed, off, marked, marked_steps = self.mark
+        if axis in homed:
+            index = STEPPERS.index(axis)
+            found = position[index] - (steps[index] - marked_steps[index])
+            logging.info("vo_homing_guard: %s home found the toolhead at"
+                         " %s=%.3f where Klipper had %s=%.3f, %+.3f mm off%s",
+                         axis.upper(), axis.upper(), found, axis.upper(),
+                         marked[index], found - marked[index],
+                         ", with the motors off in between" if axis in off
+                         else "")
+        else:
+            logging.info("vo_homing_guard: %s home, no earlier %s home to"
+                         " compare with", axis.upper(), axis.upper())
+        self._log_motors("after the %s home" % (axis.upper(),),
+                         toolhead.get_kinematics())
 
 
 class HomedAxes:

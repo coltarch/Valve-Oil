@@ -136,7 +136,7 @@ The homing guard, on by default on the Max 4:
 
 To turn the guard off, run `SAVE_VARIABLE VARIABLE=vo_homing_guard VALUE=0`. When reporting a homing problem, include the `vo_homing_guard:` lines from `klippy.log`.
 
-After each X or Y home, on every supported printer, `klippy.log` says how far the toolhead was from where Klipper had it, such as `Y home found the toolhead at Y=402.610 where Klipper had Y=403.000, -0.390 mm off`. A large difference points at a slip or skipped steps since the last home.
+After each X or Y home, on every supported printer, `klippy.log` says how far the toolhead was from where Klipper had it, such as `Y home found the toolhead at Y=402.610 where Klipper had Y=403.000, -0.390 mm off`. A large difference points at a slip or skipped steps since the last home. When the motors were off since then, as after a print, the line says so, since the toolhead could have been moved by hand.
 
 ## Unknown Box filaments shutting Klipper down
 

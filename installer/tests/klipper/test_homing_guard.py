@@ -908,6 +908,27 @@ class ShiftStepper:
     def get_mcu_position(self):
         return self.steps
 
+    def mcu_to_commanded_position(self, steps):
+        a, b = self.toolhead.position[:2]
+        return a + b if self.name == "stepper_x" else a - b
+
+
+class ShiftDriver:
+    """A TMC2240 whose microstep counter follows its motor's steps, 8 a microstep."""
+
+    def __init__(self, stepper):
+        self.stepper = stepper
+        self.reads = 0
+        self.unreadable = self.unsettled = False
+        self.fields = types.SimpleNamespace(get_field=lambda name, value: value)
+        self.mcu_tmc = types.SimpleNamespace(get_register=self._register)
+
+    def _register(self, name):
+        self.reads += 1
+        if self.unreadable:
+            raise CommandError("Unable to read register MSCNT")
+        return (4 + 8 * self.stepper.steps + (self.reads if self.unsettled else 0)) % 1024
+
 
 class ShiftKinematics:
     """CoreXY, as Klipper's corexy.py: A = X + Y, B = X - Y."""
@@ -932,6 +953,8 @@ class ShiftKinematics:
 class ShiftToolhead:
     def __init__(self, kinematics):
         self.kinematics = kinematics
+        for stepper in kinematics.steppers:
+            stepper.toolhead = self
         self.position = [0., 0., 0., 0.]
         self.homed_axes = ""
         self.flushes = 0
@@ -1054,12 +1077,62 @@ class HomeShiftTest(unittest.TestCase):
         with self.assertRaises(CommandError):
             self.mark("XZ")
 
-    def test_axis_whose_motors_were_turned_off_is_not_compared(self):
-        self.home("YX", found=(135., 403.))
+    def test_the_next_prints_home_says_how_far_off_the_last_one_ended(self):
+        """A print's end turns the motors off, so the next print's home was compared with nothing, and a print that
+        ended a cycle off where Klipper had it left no line. On a Plus 5 whose resumed print came out shifted, that
+        took working back from step counts: the toolhead parked at X77 stood at X76.1."""
+        self.home("YX", found=(135., 403.), made_up="")
+        # The print's moves end at the park, and a motor that slipped on the way leaves the steps as they are.
+        self.kin.drive(77. - 368., 338. - 373.)
         self.toolhead.homed_axes = ""
-        lines = self.home("YX", found=(135., 403.))
-        self.assertIn("no earlier Y home", lines["Y"])
+        lines = self.home("YX", found=(76.12, 338.), start=(77., 338.), made_up="")
+        self.assertIn("X home found the toolhead at X=76.120 where Klipper had X=77.000, -0.880 mm off, with the motors"
+                      " off in between", lines["X"])
+        self.assertIn("+0.000 mm off, with the motors off in between", lines["Y"])
+
+    def test_a_position_set_with_the_motors_off_is_not_compared(self):
+        """A move without homing makes a position up, which says nothing about where the last print left it."""
+        self.home("YX", found=(135., 403.), made_up="")
+        self.toolhead.homed_axes = ""
+        lines = self.home("YX", found=(135., 403.), start=(150., 403.), made_up="")
         self.assertIn("no earlier X home", lines["X"])
+
+    def drivers(self):
+        drivers = [ShiftDriver(stepper) for stepper in self.kin.steppers[:2]]
+        for driver in drivers:
+            self.printer.objects["tmc2240 " + driver.stepper.name] = driver
+        return drivers
+
+    def test_each_home_logs_both_motors_at_one_standstill(self):
+        """The counter, the steps, and where Klipper commands the motor together place one home against another across a
+        power loss. The home's own motor alone doesn't, since the other moves too."""
+        drivers = self.drivers()
+        self.toolhead.position[:2] = (135., 403.)
+        with self.assertLogs(level="INFO") as logs:
+            self.mark(made_up="")
+        self.assertIn("before homing: stepper_x counter 4, step 0, commanded 538.0000 mm; stepper_y counter 4, step 0,"
+                      " commanded -268.0000 mm", "\n".join(logs.output))
+        self.kin.drive(0., -30.)
+        self.toolhead.position[1] = 373.
+        self.assertIn("after the Y home: stepper_x counter 580, step -3000, commanded 508.0000 mm; stepper_y counter"
+                      " 452, step 3000, commanded -238.0000 mm", self.report("Y"))
+        # Two reads each at the mark and at the report, and none otherwise.
+        self.assertEqual([driver.reads for driver in drivers], [4, 4])
+
+    def test_motors_without_a_counter_log_their_steps(self):
+        line = self.home("YX", found=(135., 403.))["X"]
+        self.assertRegex(line, r"after the X home: stepper_x step -?\d+, commanded .* stepper_y step -?\d+, commanded ")
+        self.assertNotIn("counter", line)
+
+    def test_a_driver_that_cant_be_read_doesnt_fail_a_home(self):
+        for fault in ("unreadable", "unsettled"):
+            with self.subTest(fault=fault):
+                self.setUp()
+                self.home("YX", found=(135., 403.), made_up="")
+                setattr(self.drivers()[1], fault, True)
+                lines = self.home("YX", found=(135.78, 403.), made_up="")
+                self.assertIn("+0.780 mm off", lines["X"])
+                self.assertIn("after the X home: motors not read", lines["X"])
 
     def test_report_without_a_mark_logs_nothing(self):
         handler = self.commands["_VO_HOME_SHIFT_REPORT"]
