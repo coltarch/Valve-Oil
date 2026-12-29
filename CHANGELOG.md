@@ -57,6 +57,7 @@
 - Text on the VO screen is now a size or two larger on every printer. On the Q2, the VO screen now fills the whole touchscreen, with no black bars at the sides. See [issue #815](https://github.com/thelegendtubaguy/valve-oil/issues/815).
 - Lines on the VO screen are now as thick where they are steep as where they are flat. The arrow for a clockwise turn on **Bed screws** no longer has a ragged end, and steep parts of charts no longer have gaps.
 - X and Y homes now have a log of their own, `printer_data/logs/vo_homes.log`, which the support bundle includes. It keeps the last few hundred homes, long after `klippy.log` has moved on, so a report of a shifted print still has the homes at its start. A print's first home now also says how far the toolhead was from where the last print left it, unless Klipper restarted in between. See [X/Y homing grinding into the frame](docs/fixes.md#xy-homing-grinding-into-the-frame).
+- On a Q2 whose QIDI firmware is 1.1.1 or older, the installer now says to update QIDI's firmware first, and to which version. Before, it stopped with `Could not find the user that owns /home/qidi/printer_data.`
 - A running update now shows in one place on Valve Oil UI's **Updates** screen, at the top, instead of three. Until it ends, the screen leaves out what's waiting and the buttons that can't be used, and no warning asks you to install the update that's already installing. The VO screen's **Updates** page leaves out the same buttons.
 
 ## 26.12.27.3

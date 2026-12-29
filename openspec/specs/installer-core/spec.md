@@ -563,6 +563,11 @@ The installer SHALL admit QIDI Q2 firmware `01.01.03.04` under firmware key `q2-
 - **THEN** nothing is installed and QIDI's firmware isn't updated
 - **AND** the installer says the Q2 runs `01.01.03.02`, that the release supports `01.01.03.04` on it, and to update the printer to `01.01.03.04` with QIDI's update on its touchscreen first, then install Valve Oil again
 
+#### Scenario: Q2 firmware from before QIDI moved its files to /home/qidi is refused
+- **WHEN** an install over SSH, with `sudo` or without, runs on a printer that has `/home/mks/printer_data` and no `/home/qidi/printer_data`, as a Q2 on firmware `1.1.1` or older does
+- **THEN** nothing is installed
+- **AND** the installer says the QIDI firmware is too old, names the firmware to update a Q2 or Q2C to first, and links QIDI's guide for the order to update in
+
 #### Scenario: Q2 stock macro names the other printers' library provides
 - **WHEN** the common macros, the project's Q2 slicer packs, or QIDI's Q2 macros call a stock macro name that the Q2's stock configuration does not define
 - **THEN** the Q2 macro folder's compatibility file defines it, so no call reaches a name nothing defines
