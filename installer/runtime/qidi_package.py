@@ -154,8 +154,8 @@ def check_free_space(paths, target, *, disk_usage=shutil.disk_usage, unpacked: b
 # reads again. The system journal beyond JOURNAL_KEEP, apt's download cache, the archive the touchscreen's online update
 # leaves in ~/download, and rotated logs in printer_data/logs (klippy.log.2026-11-10, vo_box_link.log.1) older than
 # ROTATED_LOG_DAYS, so the logs a support issue asks for stay. The rotated X/Y homing log stays however old it is, as it
-# is at most about 0.5 MB and holds the homes of prints from weeks before (vo_homing_guard's HomeLog). Prints, timelapses, and QIDI's update folder, whose THR
-# image the board firmware reads, are left alone.
+# is at most about 0.5 MB and holds the homes of prints from weeks before (vo_homing_guard's HomeLog). Prints,
+# timelapses, and QIDI's update folder, whose THR image the board firmware reads, are left alone.
 JOURNAL_KEEP = "50M"
 ONLINE_UPDATE_ARCHIVE = "download/online_update.zip"
 ROTATED_LOG_DAYS = 2
