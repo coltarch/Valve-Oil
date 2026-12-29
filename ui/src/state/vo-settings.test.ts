@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type VoHourWindow, type VoSettingContext, type VoValueSetting } from './vo-settings'
+import { HOTEND_FAN_PINS, LOAD_ALERT_TUNES, VO_SETTINGS, meshGridCommand, meshGridRange, meshGridStatus, meshGridValues, voSettingCommand, voSettingSave, voSettingValue, voWindowCommand, voWindowValid, voWindowValue, type MeshGridStatus, type VoHourWindow, type VoNumber, type VoSettingContext, type VoValueSetting } from './vo-settings'
 
 const setting = (name: string) => {
   const s = VO_SETTINGS.find((x) => x.name === name)
@@ -182,6 +182,20 @@ describe('Valve Oil settings', () => {
     const fans = (c: VoSettingContext) => shown(c).filter((name) => name === 'vo_hotend_fan_pin' || name === 'vo_board_fan_speed')
     expect(fans({ closedLoop: true, box: false, objects: [] })).toEqual([])
     expect(fans({ closedLoop: false, box: false, objects: ['vo_max4_fans'] })).toEqual(['vo_hotend_fan_pin', 'vo_board_fan_speed'])
+  })
+
+  it("takes vo_fan_frequency's variable names and range, each only with the fans it sets", async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('../../../installer/klipper/extras/fan_frequency.py', import.meta.url), 'utf8')
+    const names = [...source.matchAll(/^ {4}"(vo_[a-z_]+)":$/gm)].map((m) => m[1])
+    const range = source.match(/^FREQUENCY_RANGE = \((.*)\)$/m)?.[1].split(',').map(Number)
+    const settings = VO_SETTINGS.filter((s): s is VoNumber => s.kind === 'number' && s.unit === 'Hz')
+    expect(settings.map((s) => s.name)).toEqual(names)
+    for (const s of settings) expect([[s.min, s.max], s.default, s.restart]).toEqual([range, 100, true])
+    const shown = (box: boolean, ...objects: string[]) => settings.filter((s) => s.when?.({ closedLoop: false, box, objects })).map((s) => s.name)
+    expect(shown(true)).toEqual([])
+    expect(shown(false, 'fan_generic chamber_circulation_fan')).toEqual(['vo_exhaust_fan_frequency'])
+    expect(shown(true, 'box_heater_fan heater_fan_a_box1')).toEqual(['vo_box_fan_frequency'])
   })
 
   it('reads quiet hours as vo_quiet_hours does', () => {
