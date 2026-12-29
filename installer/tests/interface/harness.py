@@ -358,7 +358,11 @@ class WebSocketClient:
         return first & 0x0F, self._read(length)
 
     def json(self, timeout: float = 10.0) -> dict:
+        """The next message with text. A ping before it is answered, as a browser does by itself."""
         opcode, payload = self.message(timeout)
+        while opcode == 0x9:
+            self.send(0xA, payload)
+            opcode, payload = self.message(timeout)
         assert opcode == 0x1, (opcode, payload[:40])
         return json.loads(payload)
 
