@@ -107,6 +107,16 @@ it('goes through the printer in between once the other address is lost, and back
   expect(images()).toEqual(['http://192.168.1.51/webcam/?action=stream'])
 })
 
+it('is live again by itself once the other address is back, also while the printer in between prints', async () => {
+  there = false
+  const { images } = await shown(5000)
+  expect(images()).toEqual([])
+  there = true
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(images()).toEqual(['http://192.168.1.51/webcam/?action=stream'])
+})
+
 it("takes an adaptive camera's stills from its own printer at the camera's rate", async () => {
   const { images } = await shown(100, { ...cam, service: 'mjpegstreamer-adaptive', target_fps_idle: 15 })
   await act(() => vi.advanceTimersByTimeAsync(2000))

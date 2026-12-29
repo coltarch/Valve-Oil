@@ -24,6 +24,8 @@ const SLOW_STILL_MS = 1000
 /** What every printer serves, to see whether the browser reaches one at its own address, and how long that may take. */
 const MARK = '/valve-oil/favicon.svg'
 const REACH_MS = 5000
+/** How long after an address that couldn't be reached it's tried again. */
+const AGAIN_MS = 30_000
 
 /** Whether the browser reaches the printer at `origin`. An image is the one thing a page may load from there unasked. */
 function reaches(origin: string, done: (there: boolean) => void): () => void {
@@ -44,9 +46,6 @@ function reaches(origin: string, done: (there: boolean) => void): () => void {
   return stop
 }
 
-/** The printers' own addresses this page reached, so its next camera streams at once. */
-const reached = new Set<string>()
-
 /**
  * Where a camera comes from, whose stream is at `streamUrl`, while it is `live`. One of another printer comes from that
  * printer's own address. Where the browser can't reach it, as over a VPN on the first printer alone or from an HTTPS
@@ -60,16 +59,20 @@ export function useCameraSource(streamUrl: string, live: boolean, many = false):
   const slow = useSlowStills()
   const [found, setFound] = useState<{ own: string; there: boolean } | null>(null)
   const [checks, setChecks] = useState(0)
-  const there = own != null && (found?.own === own ? found.there : reached.has(own) || null)
-  useEffect(() => {
-    if (own == null || !live || (reached.has(own) && !checks)) return
-    return reaches(own, (there) => {
-      if (there) reached.add(own)
-      else reached.delete(own)
-      setFound({ own, there })
-    })
-  }, [own, live, checks])
+  const there = own != null && (found?.own === own ? found.there : null)
   const check = useCallback(() => setChecks((n) => n + 1), [])
+  useEffect(() => {
+    if (own == null || !live) return
+    let again: ReturnType<typeof setTimeout>
+    const stop = reaches(own, (there) => {
+      setFound({ own, there })
+      if (!there) again = setTimeout(check, AGAIN_MS)
+    })
+    return () => {
+      stop()
+      clearTimeout(again)
+    }
+  }, [own, live, checks, check])
   const at = (url: string) => (through && there ? url.replace(through[0], own) : url)
   return { at, stills: through != null && !there && (there == null || slow || many), check }
 }
