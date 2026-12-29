@@ -126,18 +126,19 @@ class HomingTests(checks.FlowTestCase):
                     printer.command("M84")
                     printer.command(command)
                     checks.assert_no_errors(self, printer)
-                    # Klipper's end waits for the log's last lines.
-                    printer.send_event("klippy:disconnect")
-                    log = (printer.root / "logs/vo_homes.log").read_text(encoding="utf-8").splitlines()
-                    second = log[[i for i, line in enumerate(log) if " before homing: " in line][-1]:]
+                    log = checks.homes_log(printer)
+                    second = log[[i for i, line in enumerate(log) if line.startswith("before homing: ")][-1]:]
                     motors = [line for line in second if "stepper_x " in line and "stepper_y " in line]
-                    self.assertEqual([line[20:].split(":")[0] for line in motors],
+                    self.assertEqual([line.split(":")[0] for line in motors],
                                      ["before homing"] + ["after the %s home" % axis for axis in XY_TOUCHES[printer_id]])
                     for line in motors:
                         self.assertEqual("stepper_x counter 100, " in line and "stepper_y counter 900, " in line,
                                          printer_id in ("plus5", "q2"))
-                    self.assertEqual(len([line for line in second if "with the motors off in between" in line]),
-                                     len(XY_TOUCHES[printer_id]))
+                    # Within the motors' whole steps.
+                    offsets = [line for line in second if " home found " in line]
+                    self.assertEqual(len(offsets), len(XY_TOUCHES[printer_id]))
+                    for line in offsets:
+                        self.assertRegex(line, r"[+-]0\.00\d mm off, with the motors off in between$")
 
     def test_motors_off_clears_qidis_homed_flag_and_says_nothing(self):
         """QIDI's M84 on the Plus 5 and Smart 5 printed "执行 M84：正在重置归零状态标志位..." at every motors-off,

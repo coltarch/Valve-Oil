@@ -1161,10 +1161,11 @@ class FirmwareUpdateTests(unittest.TestCase):
         printer = Printer()
         printer.free, printer.reclaimable = 2 ** 20, {"journalctl": 64 * 2 ** 30}
         # Each file: whether it is a week old, and whether the update removes it. The operator's prints and
-        # timelapses, and logs from the last two days, stay.
+        # timelapses, logs from the last two days, and the weeks of homes in vo_homes.log.1 stay.
         files = {"printer_data/logs/klippy.log": (True, False), "printer_data/logs/klippy.log.2026-11-14": (False, False),
                  "printer_data/logs/klippy.log.2026-11-08": (True, True),
-                 "printer_data/logs/vo_box_link.log.1": (True, True), "printer_data/gcodes/part.gcode": (True, False),
+                 "printer_data/logs/vo_box_link.log.1": (True, True), "printer_data/logs/vo_homes.log.1": (True, False),
+                 "printer_data/gcodes/part.gcode": (True, False),
                  "printer_data/timelapse/part.mp4": (True, False), "download/online_update.zip": (True, True)}
         week_ago = time.time() - 7 * 24 * 3600
         for name, (old, _) in files.items():

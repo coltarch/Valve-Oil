@@ -487,7 +487,7 @@ class Jobs(StatusCase):
         (logs / "vo_boot_animation.log").write_text("not played: the touchscreen app runs\n")
         (logs / "crowsnest.log").write_text("camera service\n")
         # A report of a shifted print needs the homes at its start, which klippy.log's newest part can miss.
-        (logs / "vo_homes.log").write_text("2026-12-29 09:12:41 print resumes after a power loss\n")
+        (logs / "vo_homes.log").write_text("2026-12-29 09:12:41 print resumes from its saved state\n")
         (logs / "vo_homes.log.1").write_text("2026-12-28 21:34:07 print starts\n")
         # These hold passwords, so they stay out.
         for name in ("notifications.json", "share.json"):
@@ -549,7 +549,7 @@ class Jobs(StatusCase):
         self.assertLessEqual(len(kept), 16 * 1024 * 1024)
         self.assertGreater(len(kept), 16 * 1024 * 1024 - 20)
         self.assertEqual(archive.read("logs/klippy.log.2026-11-15"), b"yesterday\n")
-        self.assertEqual(archive.read("logs/vo_homes.log"), b"2026-12-29 09:12:41 print resumes after a power loss\n")
+        self.assertEqual(archive.read("logs/vo_homes.log"), b"2026-12-29 09:12:41 print resumes from its saved state\n")
         self.assertEqual(archive.read("logs/vo_homes.log.1"), b"2026-12-28 21:34:07 print starts\n")
         self.assertEqual(archive.read("valve-oil/update-now.log"), b"update output\n")
         # The kernel's USB messages only, each with its time in UTC.
