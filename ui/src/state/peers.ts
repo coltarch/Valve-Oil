@@ -252,15 +252,15 @@ export type MenuPrinter = Omit<PairedPrinter, 'updateNeeded' | 'queue'>
 export const checkPeers = () => own.check()
 export const usePeersAway = () => useStore(own.store, (s) => s.away)
 
-/** The printers to pick from, the first one included, or none without a paired printer. */
-function menuPrinters(peers: Peers | null): MenuPrinter[] {
+/** The printers to pick from, the first one included, or none without a paired printer. Without the first, none can be reached. */
+function menuPrinters({ peers, away }: Link): MenuPrinter[] {
   if (!peers?.printers.length) return []
   const { id, name, model, state, progress, color } = peers
-  return [{ id, name, model, address: '', state, progress, color, online: true }, ...peers.printers]
+  return [{ id, name, model, address: '', state, progress, color, online: true }, ...peers.printers].map((p) => (away ? { ...p, online: false } : p))
 }
 export const useMenu = () => {
-  const peers = useStore(first.store, (s) => s.peers)
-  return { printers: menuPrinters(peers), shown: through ?? peers?.id ?? null }
+  const link = useStore(first.store, (s) => s)
+  return { printers: menuPrinters(link), shown: through ?? link.peers?.id ?? null }
 }
 
 /** Whether the first printer has the Printers page: it is paired, and its release knows the page. */
@@ -268,7 +268,7 @@ export const useHasOverview = () => useStore(first.store, (s) => !!s.peers?.prin
 /** The Printers page, which is always the first printer's. */
 export const overviewHref = () => (through ? `${pageOrigin()}/#/printers` : '#/printers')
 /** Where the web server of a printer in the menu starts, as this page reaches it. */
-export const baseOf = (id: string) => (id === first.store.get().peers?.id ? (through ? pageOrigin() : serviceOrigin()) : `${pageOrigin()}/printer/${encodeURIComponent(id)}`)
+export const baseOf = (id: string) => (id === first.store.get().peers?.id ? (through ? pageOrigin() : client.httpBase) : `${pageOrigin()}/printer/${encodeURIComponent(id)}`)
 
 /** Changes with the group's print statistics, or null while the first printer hasn't said that it has them. */
 export const useStatsRev = () => useStore(first.store, (s) => s.peers?.stats ?? null)

@@ -26,18 +26,19 @@ const QUERY = `/printer/objects/query?${['print_stats', 'virtual_sdcard', 'displ
 
 type Reading = { status: Status; cam: Webcam | undefined; meta: FileMeta | null }
 
-/** What the printer itself says while `seen`, or null while it's away or stopped, or doesn't let this page in. */
+/** What the printer itself says while `seen`, or null while it's away. While Klipper is stopped, or the printer doesn't let this page in, there's nothing in it but for the camera. */
 function useReading({ id, online, state }: MenuPrinter, seen: boolean): Reading | null {
-  const there = online && state !== 'klipper'
-  const on = there && seen
+  const on = online && seen
   const base = baseOf(id)
   const [reading, setReading] = useState<Reading | null>(null)
   // The cameras are read once, and the metadata once for each file.
   const kept = useRef<{ cams?: Webcam[]; file?: string; meta?: FileMeta | null }>({})
-  if (!there && reading) setReading(null)
+  if (!online && reading) setReading(null)
   useEffect(() => {
     if (!on) return
     let stopped = false
+    // Another file can have its name since it was last seen.
+    kept.current.file = undefined
     // One lost answer doesn't take the camera away, but for the first, as what's shown then can be from long ago.
     let missed = true
     let timer: ReturnType<typeof setTimeout>
@@ -46,19 +47,18 @@ function useReading({ id, online, state }: MenuPrinter, seen: boolean): Reading 
       const response = await fetch(`${base}${path}`, { cache: 'no-store', credentials: 'same-origin', signal })
       return response.ok ? record(record(await response.json()).result) : null
     }
-    const read = async (signal: AbortSignal): Promise<Reading | null> => {
-      const answer = await ask(QUERY, signal)
-      if (!answer) return null
-      const status = record(answer.status) as Status
+    const read = async (signal: AbortSignal): Promise<Reading> => {
+      const status = record((await ask(QUERY, signal))?.status) as Status
       const k = kept.current
-      k.cams ??= streams(records((await ask('/server/webcams/list', signal))?.webcams) as Webcam[])
+      const list = k.cams ? null : await ask('/server/webcams/list', signal)
+      if (list) k.cams = streams(records(list.webcams) as Webcam[])
       const job = jobOf(status)
       const file = isActive(job.state) ? gcodesCandidates(job.filename, [])[0].path : ''
       if (file !== k.file) {
         k.meta = file ? ((await ask(`/server/files/metadata?filename=${encodeURIComponent(file)}`, signal)) as FileMeta | null) : null
         k.file = file
       }
-      return { status, cam: k.cams[0], meta: k.meta ?? null }
+      return { status, cam: k.cams?.[0], meta: k.meta ?? null }
     }
     const next = async () => {
       const asking = (round = new AbortController())
@@ -81,7 +81,7 @@ function useReading({ id, online, state }: MenuPrinter, seen: boolean): Reading 
       round?.abort()
     }
   }, [on, base])
-  return there ? reading : null
+  return online && reading && state === 'klipper' ? { ...reading, status: {} } : online ? reading : null
 }
 
 export function PrinterCard({ printer }: { printer: MenuPrinter }) {

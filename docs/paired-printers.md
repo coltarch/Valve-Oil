@@ -39,6 +39,7 @@ Below the cards are the hours printed, the filament used, and how many prints fi
 
 - The time and filament of finished, cancelled, and failed prints count, from each printer's own history. That includes prints from before you paired the printers. A running print counts once it ends.
 - Weights are approximate.
+- A print cut off by a power loss counts as not finished, without its time and filament, since the printer has no record of them.
 - Jobs you delete from a printer's history stop counting after its next print or restart.
 - A printer that's off keeps counting, and one you unpair no longer counts.
 

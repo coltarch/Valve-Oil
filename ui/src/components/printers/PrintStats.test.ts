@@ -38,7 +38,7 @@ it('adds up each printer and all of them for the period picked, and keeps the ch
   expect(rows()).toEqual([
     'Max 42 h 00 m≈ 900 g · 300 m2 of 3 finished',
     'Plus 5Since Dec 9, 20265 h 00 m≈ 2.1 kg · 700 m1 of 1 finished',
-    'Shed needs an update to count here.',
+    "Shed counts here once it's up to date and isn't printing.",
     'All printers7 h 00 m≈ 3 kg · 1 km3 of 4 finished',
   ])
   expect(text()).toContain('Longest print5 h 00 m · Plus 5')

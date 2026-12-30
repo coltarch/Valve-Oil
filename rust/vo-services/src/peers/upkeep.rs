@@ -559,49 +559,43 @@ impl Service {
         self.push();
     }
 
-    /// Make this printer's statistics anew. A print comes first, so one that starts meanwhile puts it off.
+    /// Make this printer's statistics anew, or again at a later look when that fails or a print comes first.
     fn read_history(&self) {
-        let now = unix_time() as i64;
+        match self.count_history() {
+            Some(true) => self.changed(),
+            Some(false) => {}
+            None => self.lock().work.history = History::Due,
+        }
+    }
+
+    /// Whether the statistics are new. None when they couldn't be made.
+    fn count_history(&self) -> Option<bool> {
         let mut zone = tz::Local::new();
         let mut offset = |time: i64| zone.offset(time);
+        let today = stats::day(unix_time() as f64, &mut offset);
         let mut printed = Printed::default();
-        let mut start = 0;
-        loop {
+        for start in (0..).step_by(JOBS) {
             if !self.shares(Kind::Stats) {
-                return;
+                return Some(false);
             }
             if self.own.read().prints() {
-                self.lock().work.history = History::Due;
-                return;
+                return None;
             }
-            let since = now - stats::REACH;
-            let path = format!("/server/history/list?limit={JOBS}&start={start}&since={since}&order=asc");
-            let answer = match self.own.get(&path) {
-                Ok(answer) => answer,
-                Err(Error::Away(_)) => {
-                    self.lock().work.history = History::Due;
-                    return;
-                }
+            let answer = match self
+                .own
+                .get(&format!("/server/history/list?limit={JOBS}&start={start}&order=desc"))
+            {
                 // Moonraker keeps no history.
                 Err(Error::Status(404, _)) => break,
-                Err(Error::Status(..)) => return,
+                answer => answer.ok()?,
             };
-            let none = Vec::new();
-            let jobs = answer["result"]["jobs"].as_array().unwrap_or(&none);
-            for job in jobs {
-                printed.add(job, &mut offset);
-            }
-            if jobs.len() < JOBS {
+            let jobs = answer["result"]["jobs"].as_array()?;
+            let latest = jobs.iter().filter_map(|job| printed.add(job, &mut offset)).max();
+            if jobs.len() < JOBS || latest.is_none_or(|latest| latest <= today - stats::DAYS) {
                 break;
             }
-            start += JOBS;
         }
-        let today = stats::day(now as f64, &mut offset);
-        match self.stats.keep(printed.value(today)) {
-            Ok(true) => self.changed(),
-            Ok(false) => {}
-            Err(why) => log(&why.message),
-        }
+        self.stats.keep(printed.value(today)).ok()
     }
 
     /// Ask this printer's own services what is new.

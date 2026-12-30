@@ -24,6 +24,7 @@ While printers are paired, Valve Oil UI SHALL have a Printers page with each pri
 #### Scenario: A printer is off or stopped
 - **WHEN** a printer can't be reached, or its Klipper has stopped
 - **THEN** the overview says so in its place, keeps no old temperatures or picture as if they were current, and shows the others
+- **AND** a printer whose Klipper has stopped still has its live camera
 
 #### Scenario: A printer that wants a login
 - **WHEN** a printer's Moonraker doesn't let the first printer's address in
@@ -75,9 +76,9 @@ The Printers page SHALL show the hours printed, the filament used, and the print
 - **WHEN** no printer printed in the period
 - **THEN** the page says so in place of the chart and the totals for fun
 
-#### Scenario: A printer on an earlier release
-- **WHEN** a paired printer's release gives no statistics
-- **THEN** the page says that this printer needs an update for them, and the totals leave it out
+#### Scenario: A printer without statistics yet
+- **WHEN** a paired printer's release gives none, or it has printed since before it was paired
+- **THEN** the page says that it counts once it is up to date and isn't printing, and the totals leave it out
 
 ### Requirement: What print statistics count
 Print statistics SHALL come from the printer's own job history, prints from before pairing included. The time SHALL be that spent printing, and the filament what was used, whether the print finished or not. A running print SHALL count once it ends. Weights SHALL be marked as approximate.

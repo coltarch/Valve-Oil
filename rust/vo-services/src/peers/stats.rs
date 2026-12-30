@@ -21,9 +21,7 @@ use crate::share::{self, Arrival, Change, Item, Log, Table};
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 const DAY: i64 = 24 * 3600;
 /// The days given, today included.
-const DAYS: i64 = 365;
-/// How far back the history is read for them, in seconds.
-pub const REACH: i64 = (DAYS + 1) * DAY;
+pub const DAYS: i64 = 365;
 /// Every time zone's midnight is on a quarter of an hour, also on the days its clock changes.
 const QUARTER: f64 = 900.0;
 /// PLA's weight, in mg for each mm.
@@ -44,16 +42,19 @@ pub struct Printed {
 }
 
 impl Printed {
-    /// Add a job as Moonraker has it. `offset` is the time zone's at a time, in seconds.
-    pub fn add(&mut self, job: &Value, offset: &mut dyn FnMut(i64) -> i64) {
-        let Some(start) = job["start_time"].as_f64() else {
-            return;
-        };
-        self.since.get_or_insert(day(start, offset));
+    /// Add a job as Moonraker has it, and return its day. `offset` is the time zone's at a time, in seconds.
+    pub fn add(&mut self, job: &Value, offset: &mut dyn FnMut(i64) -> i64) -> Option<i64> {
+        let began = job["start_time"].as_f64()?;
+        let first = day(began, offset);
+        self.since = Some(self.since.map_or(first, |since| since.min(first)));
         if job["status"] == "in_progress" {
-            return;
+            return Some(first);
         }
-        let end = job["end_time"].as_f64().map_or(start, |end| end.max(start));
+        // The clock can be set during a print, so it began as long before its end as it took.
+        let took = |end: f64| job["total_duration"].as_f64().unwrap_or(end - began).max(0.0);
+        let (start, end) = job["end_time"]
+            .as_f64()
+            .map_or((began, began), |end| (end - took(end), end));
         let used = |name: &str| job[name].as_f64().unwrap_or(0.0).max(0.0);
         let (seconds, mm) = (used("print_duration"), used("filament_used"));
         let whole = |name: &str| job["metadata"][name].as_f64().filter(|whole| *whole > 0.0);
@@ -74,14 +75,19 @@ impl Printed {
             }
             from = to;
         }
-        let [.., finished, other, longest] = self.days.entry(day(end, offset)).or_default();
+        let last = day(end, offset);
+        let [.., finished, other, longest] = self.days.entry(last).or_default();
         *(if job["status"] == "completed" { finished } else { other }) += 1.0;
         *longest = longest.max(seconds);
+        Some(last)
     }
 
     /// `{"since", "days": [[day, seconds, mm, mg, finished, other, longest], ...]}`, all whole numbers.
     pub fn value(self, today: i64) -> Value {
-        let days = self.days.into_iter().filter(|(day, _)| *day > today - DAYS);
+        let days = self
+            .days
+            .into_iter()
+            .filter(|(day, _)| (today - DAYS + 1..=today).contains(day));
         let days = days.map(|(day, sums)| {
             let [seconds, mm, mg, finished, other, longest] = sums.map(|sum| sum.round() as i64);
             json!([day, seconds, mm, mg, finished, other, longest])
@@ -97,7 +103,7 @@ fn is_readable(value: &Value) -> bool {
             .is_some_and(|day| day.len() == 7 && day.iter().all(Value::is_i64))
     };
     let days = value["days"].as_array();
-    value["since"].is_i64() && days.is_some_and(|days| days.len() <= 2 * DAYS as usize && days.iter().all(whole))
+    value["since"].is_i64() && days.is_some_and(|days| days.len() <= DAYS as usize && days.iter().all(whole))
 }
 
 fn value_of<'a>(rows: &'a Rows, id: &str) -> Option<&'a Value> {
@@ -270,6 +276,22 @@ mod tests {
         let value = printed(&[job], offset);
         let days = &value["days"];
         assert_eq!((&days[0][1], &days[1][1]), (&json!(25 * HOUR), &json!(5 * HOUR)));
+    }
+
+    #[test]
+    fn a_clock_that_is_set_during_a_print_moves_no_hours() {
+        let job = |start: i64, end: i64| {
+            json!({"start_time": start, "end_time": end, "total_duration": 5 * HOUR, "print_duration": 5 * HOUR,
+                   "status": "completed"})
+        };
+        // Ten days behind at the start, then ahead of its end, and an end that hasn't come yet.
+        let jobs = [
+            job(at(TODAY - 10, 1), at(TODAY, 9)),
+            job(at(TODAY, 20), at(TODAY, 12)),
+            job(at(TODAY, 1), at(TODAY + 4000, 1)),
+        ];
+        let days = json!([[TODAY, 10 * HOUR, 0, 0, 2, 0, 5 * HOUR]]);
+        assert_eq!(printed(&jobs, |_| 0)["days"], days);
     }
 
     #[test]

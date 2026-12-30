@@ -87,7 +87,7 @@
     "time": "Time printing",
     "finished": "{{n}} of {{total}} finished",
     "since": "Since {{date}}",
-    "update": "{{name}} needs an update to count here.",
+    "update": "{{name}} counts here once it's up to date and isn't printing.",
     "empty": "Nothing was printed in this time.",
     "longest": "Longest print",
     "busiest": "Busiest printer",

@@ -61,7 +61,8 @@ export function printStats(histories: Histories, ids: string[], period: Period, 
     const history = histories.get(id)
     if (!history) return []
     const { since } = history
-    const days = history.days.filter((d) => d.day >= first && d.day <= today)
+    // A printer whose calendar is ahead of this browser's can be a day further.
+    const days = history.days.filter((d) => d.day >= first && d.day <= today + 1).map((d) => ({ ...d, day: Math.min(d.day, today) }))
     printers[id] = { ...sum(days), since: since != null && since > first && since <= today ? since : null }
     return days
   })

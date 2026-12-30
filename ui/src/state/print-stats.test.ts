@@ -25,11 +25,15 @@ describe('parsePrintStats', () => {
 describe('printStats', () => {
   it.each(PERIODS)('counts the last %i days, today included, in the totals and the bars', (period) => {
     const first = TODAY - period + 1
-    const { all, bars } = stats([first - 1, first, TODAY, TODAY + 1], period)
+    const { all, bars } = stats([first - 1, first, TODAY, TODAY + 2], period)
     expect(all).toEqual({ seconds: 7200, mm: 20_000, mg: 60_000, finished: 2, prints: 2, longest: 3600 })
     expect([bars[0].from, bars[0].seconds, bars.at(-1)?.to, bars.at(-1)?.seconds]).toEqual([first, 3600, TODAY, 3600])
     // No day is left out between two bars, and none is in both.
     bars.slice(1).forEach((bar, i) => expect(bar.from).toBe(bars[i].to + 1))
+  })
+
+  it("counts a day that has begun on the printer and not here as today", () => {
+    expect(stats([TODAY + 1], 7).bars.at(-1)).toEqual({ from: TODAY, to: TODAY, seconds: 3600 })
   })
 
   it('has a bar for each day, each week ending today, or each month', () => {
