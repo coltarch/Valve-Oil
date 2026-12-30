@@ -13,6 +13,7 @@ import { t } from '../i18n'
 import { client, serviceOrigin } from './printer'
 import { parseOtherQueues, type OtherPrint, type OtherQueue } from './other-queues'
 import type { PrintSources } from './print-sources'
+import { parsePrintStats } from './print-stats'
 import { parseAlert, parsePeers, parseQuestions, type Answer, type Named, type PairedPrinter, type Peers, type PrinterAlert, type QuestionKind, type ShareKind } from './peers-model'
 
 const API = '/vo-peers/api/v1'
@@ -270,11 +271,6 @@ export const overviewHref = () => (through ? `${pageOrigin()}/#/printers` : '#/p
 /** Where the web server of a printer in the menu starts, as this page reaches it. */
 export const baseOf = (id: string) => (id === first.store.get().peers?.id ? (through ? pageOrigin() : client.httpBase) : `${pageOrigin()}/printer/${encodeURIComponent(id)}`)
 
-/** Changes with the group's print statistics, or null while the first printer hasn't said that it has them. */
-export const useStatsRev = () => useStore(first.store, (s) => s.peers?.stats ?? null)
-/** The group's print statistics as the first printer has them, which print-stats.ts reads. */
-export const readStats = (signal: AbortSignal) => request(through ? pageOrigin() : serviceOrigin(), '/stats', { signal })
-
 /** The current name of a paired printer, for what names one by its ID, such as a spool. */
 export const usePrinterNames = () => {
   const names = useStore(own.store, (s) => Object.fromEntries((s.peers?.printers ?? []).map((p) => [p.id, p.name])))
@@ -284,18 +280,15 @@ export const usePrinterNames = () => {
 /** What the first printer knows of the shown one, when that is another. */
 const shownPeer = (s: Link) => s.peers?.printers.find((p) => p.id === through)
 
-/** The shown printer's own address, for what a browser opens there directly, or null while it isn't known. */
-function originOf(s: Link): string | null {
-  if (!through) return client.httpBase
-  const address = shownPeer(s)?.address
+function addressOf(s: Link, id: string | undefined): string | null {
+  const address = s.peers?.printers.find((p) => p.id === id)?.address
   return address ? `http://${address}` : null
 }
+/** The shown printer's own address, for what a browser opens there directly, or null while it isn't known. */
+const originOf = (s: Link) => (through ? addressOf(s, through) : client.httpBase)
 export const usePrinterOrigin = () => useStore(first.store, originOf)
 /** A paired printer's own address for what a page loads from it, or null while it isn't known, or on an HTTPS page, whose browser refuses it. */
-export const usePrinterAddress = (id: string | undefined) => useStore(first.store, (s) => {
-  const address = id && !pageOrigin().startsWith('https:') && s.peers?.printers.find((p) => p.id === id)?.address
-  return address ? `http://${address}` : null
-})
+export const usePrinterAddress = (id: string | undefined) => useStore(first.store, (s) => (pageOrigin().startsWith('https:') ? null : addressOf(s, id)))
 export const printerOrigin = () => originOf(first.store.get())
 /** Its host alone, for a file's name. */
 export const printerHost = () => {
@@ -379,23 +372,17 @@ export const answerQuestions = (kind: QuestionKind, answers: Answer[]) => change
 const NO_PRINTERS: PairedPrinter[] = []
 const READ_AGAIN_MS = 5000
 
-/**
- * The other printers' queued prints, while `free` says that a print could start here. They are read when a page shows
- * them and again when one of the queues changes.
- */
-export function useOtherQueues(free: boolean): OtherQueue[] {
-  const all = useStore(own.store, (s) => s.peers?.printers ?? NO_PRINTERS)
-  const printers = useMemo(() => (free ? all.filter((p) => p.online && p.queue && p.queue.count > 0) : NO_PRINTERS), [free, all])
-  const revs = printers.map((p) => `${p.id} ${p.queue?.rev}`).join()
-  const [prints, setPrints] = useState<Record<string, OtherPrint[]>>({})
+/** What a printer's vo-peers has at `path`, read again when `rev` changes and until it answers. Null until the first answer, and then always the last one. */
+function useAnswer<T>(base: () => string, path: string, rev: string | null | undefined, parse: (answer: unknown) => T): T | null {
+  const [value, setValue] = useState<T | null>(null)
   useEffect(() => {
-    if (!revs) return
+    if (!rev) return
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = async () => {
       try {
-        const next = parseOtherQueues(await request(ownBase(), '/queue', { signal: stop.signal }))
-        if (!stop.signal.aborted) setPrints(next)
+        const next = parse(await request(base(), path, { signal: stop.signal }))
+        if (!stop.signal.aborted) setValue(next)
       } catch {
         if (!stop.signal.aborted) timer = setTimeout(read, READ_AGAIN_MS)
       }
@@ -405,8 +392,23 @@ export function useOtherQueues(free: boolean): OtherQueue[] {
       stop.abort()
       clearTimeout(timer)
     }
-  }, [revs])
-  return useMemo(() => printers.flatMap((printer) => (prints[printer.id]?.length ? [{ printer, prints: prints[printer.id] }] : [])), [printers, prints])
+  }, [base, path, rev, parse])
+  return value
+}
+
+/** Every printer's print statistics, as the first printer has them. */
+export const usePrintStats = () => useAnswer(through ? pageOrigin : ownBase, '/stats', useStore(first.store, (s) => s.peers?.stats), parsePrintStats)
+
+/**
+ * The other printers' queued prints, while `free` says that a print could start here. They are read when a page shows
+ * them and again when one of the queues changes.
+ */
+export function useOtherQueues(free: boolean): OtherQueue[] {
+  const all = useStore(own.store, (s) => s.peers?.printers ?? NO_PRINTERS)
+  const printers = useMemo(() => (free ? all.filter((p) => p.online && p.queue && p.queue.count > 0) : NO_PRINTERS), [free, all])
+  const revs = printers.map((p) => `${p.id} ${p.queue?.rev}`).join()
+  const prints = useAnswer(ownBase, '/queue', revs, parseOtherQueues)
+  return useMemo(() => printers.flatMap((printer) => (prints?.[printer.id]?.length ? [{ printer, prints: prints[printer.id] }] : [])), [printers, prints])
 }
 
 export const otherPicture = (printer: string, print: OtherPrint) => (print.picture ? `${ownBase()}${API}/queue/${encodeURIComponent(printer)}/${encodeURIComponent(print.id)}/picture` : null)

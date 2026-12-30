@@ -15,7 +15,7 @@ export function PrintersScreen() {
     regions: {
       cards: () => (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] items-start gap-3.5">
-          {printers.map((p) => <PrinterCard key={p.id} printer={p} />)}
+          {printers.map((p) => <PrinterCard key={p.id} printer={p} printers={printers} />)}
         </div>
       ),
       stats: () => <PrintStats />,
