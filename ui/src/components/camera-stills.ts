@@ -13,12 +13,6 @@ const ONE_STILL_MS = 86_400_000
 /** How often stills are asked for at an FPS target, at most 30 a second. Without a target, one still. */
 export const stillEveryMs = (fps: number | undefined) => (fps != null && fps > 0 ? Math.max(1000 / Math.min(fps, 30), 33) : ONE_STILL_MS)
 
-/** The start of an address that comes through the first printer, up to the other printer's own path, and that printer's ID. */
-const passing = (url: string) => {
-  const start = /^[^?]*?\/printer\/([0-9a-f-]{36})(?=\/)/.exec(url)
-  return start && url.startsWith(`${pageOrigin()}/printer/`) ? start : null
-}
-
 /** What every printer serves, to see whether the browser reaches one at its own address, and how long that may take. */
 const MARK = '/valve-oil/favicon.svg'
 const REACH_MS = 3000
@@ -26,23 +20,17 @@ const REACH_MS = 3000
 const AGAIN_MS = 30_000
 
 /** Whether the browser reaches the printer at `origin`. An image is the one thing a page may load from there unasked. */
-function reaches(origin: string, done: (there: boolean) => void): () => void {
-  const img = new Image()
-  const end = (there: boolean) => {
-    stop()
-    done(there)
-  }
-  const timer = setTimeout(() => end(false), REACH_MS)
-  const stop = () => {
-    clearTimeout(timer)
-    img.onload = img.onerror = null
-    img.src = ''
-  }
-  img.onload = () => end(true)
-  img.onerror = () => end(false)
-  img.src = withCacheBust(`${origin}${MARK}`, Date.now())
-  return stop
-}
+const reaches = (origin: string) =>
+  new Promise<boolean>((done) => {
+    const img = new Image()
+    img.onload = () => done(true)
+    img.onerror = () => done(false)
+    setTimeout(() => {
+      done(false)
+      img.src = ''
+    }, REACH_MS)
+    img.src = withCacheBust(`${origin}${MARK}`, Date.now())
+  })
 
 /**
  * Where a camera comes from, whose stream is at `streamUrl`, while it is `seen`. One of another printer comes from that
@@ -52,8 +40,9 @@ function reaches(origin: string, done: (there: boolean) => void): () => void {
  * stream that failed.
  */
 export function useCameraSource(streamUrl: string, seen: boolean) {
-  const through = passing(streamUrl)
-  const own = usePrinterAddress(through?.[1])
+  const printers = `${pageOrigin()}/printer/`
+  const id = streamUrl.startsWith(printers) ? streamUrl.slice(printers.length).split('/')[0] : undefined
+  const own = usePrinterAddress(id)
   const slow = useSlowStills()
   const [found, setFound] = useState<{ own: string; there: boolean } | null>(null)
   const [checks, setChecks] = useState(0)
@@ -61,18 +50,20 @@ export function useCameraSource(streamUrl: string, seen: boolean) {
   const check = useCallback(() => setChecks((n) => n + 1), [])
   useEffect(() => {
     if (own == null || !seen) return
+    let stopped = false
     let again: ReturnType<typeof setTimeout>
-    const stop = reaches(own, (there) => {
+    void reaches(own).then((there) => {
+      if (stopped) return
       setFound({ own, there })
       if (!there) again = setTimeout(check, AGAIN_MS)
     })
     return () => {
-      stop()
+      stopped = true
       clearTimeout(again)
     }
   }, [own, seen, checks, check])
-  const at = (url: string) => (through && there ? url.replace(through[0], own) : url)
-  return { at, known: there != null, stills: through != null && !there && slow, check }
+  const at = (url: string) => (there ? url.replace(`${printers}${id}`, own) : url)
+  return { at, known: there != null, stills: id != null && !there && slow, check }
 }
 
 /** Stills from a snapshot address (startSnapshots), none while the tab is hidden. A still that doesn't load says so
