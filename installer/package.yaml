@@ -485,6 +485,9 @@ install:
     - id: closed_loop_watch
       source: "klipper/extras/closed_loop_watch.py"
       destination: "klippy/extras/vo_closed_loop_watch.py"
+    - id: toolhead_supply
+      source: "klipper/extras/toolhead_supply.py"
+      destination: "klippy/extras/vo_toolhead_supply.py"
     - id: homing_guard
       source: "klipper/extras/homing_guard.py"
       destination: "klippy/extras/vo_homing_guard.py"

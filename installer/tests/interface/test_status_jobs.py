@@ -465,6 +465,21 @@ class Jobs(StatusCase):
                                  installed_release="26.11.11.3", pending=())
         self.assertEqual(faults(), [])
 
+    def test_the_support_bundle_has_the_toolhead_boards_supply(self) -> None:
+        def supply() -> list[str]:
+            status, _headers, data = self.call("GET", "/api/support-bundle")
+            self.assertEqual(status, 200)
+            details = zipfile.ZipFile(io.BytesIO(data)).read("printer-details.txt").decode()
+            return [line for line in details.splitlines() if "supply" in line]
+
+        self.installed()
+        self.start()
+        self.assertEqual(supply(), [])
+        self.moonraker.objects["vo_toolhead_supply"] = {"volts": None}
+        self.assertEqual(supply(), ["Toolhead board's 3.3 V supply: not measured since Klipper started"])
+        self.moonraker.objects["vo_toolhead_supply"] = {"volts": 4.09}
+        self.assertEqual(supply(), ["Toolhead board's 3.3 V supply: 4.09 V"])
+
     def test_the_support_bundle_holds_the_newest_part_of_each_log(self) -> None:
         self.installed()
         self.write_json(MANIFEST, {"SOC": {"version": "01.01.06.02"}})
