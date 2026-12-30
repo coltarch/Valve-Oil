@@ -12481,7 +12481,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
-serde_json 1.0.154 (MIT OR Apache-2.0): LICENSE-APACHE
+serde_json 1.0.157 (MIT OR Apache-2.0): LICENSE-APACHE
 ====================================================================================================
 
                               Apache License
@@ -12662,7 +12662,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ====================================================================================================
-serde_json 1.0.154 (MIT OR Apache-2.0): LICENSE-MIT
+serde_json 1.0.157 (MIT OR Apache-2.0): LICENSE-MIT
 ====================================================================================================
 
 Permission is hereby granted, free of charge, to any
@@ -14704,7 +14704,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
-tiny_http 0.12.0 (MIT OR Apache-2.0): LICENSE-APACHE
+tiny_http 0.12.2 (MIT OR Apache-2.0): LICENSE-APACHE
 ====================================================================================================
 
                               Apache License
@@ -14910,7 +14910,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ====================================================================================================
-tiny_http 0.12.0 (MIT OR Apache-2.0): LICENSE-MIT
+tiny_http 0.12.2 (MIT OR Apache-2.0): LICENSE-MIT
 ====================================================================================================
 
 Copyright (c) 2014-2019 The tiny-http contributors
