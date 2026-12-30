@@ -10,7 +10,7 @@
 
 ## 2. The Printers page
 
-- [x] 2.1 Give the fake Moonraker's paired printers cameras that stream at an address of their own, prints, and statistics, with one off, one on an earlier release, one that wants a login, and a state with 16 printers. `ui/README.md` lists the new options.
+- [x] 2.1 Give the fake Moonraker's paired printers cameras that stream at an address of their own, prints, and statistics, with one off, one on an earlier release, and a state with 16 printers. `ui/README.md` lists the new options.
 - [x] 2.2 Add the route and its navigation entry, which leads to the first printer's page and is there only while printers are paired. Tests cover the entry on both printers' pages, an earlier release, and unpairing with the page open.
 - [x] 2.3 Add the cards, with the time left, plate, and camera code shared with Home. Cameras stream from their own printer's address, with stills through the first one where that can't be reached. Tests show that only cards on screen in a shown tab stream and ask, that no stream passes through the first printer, that a stream without a picture and an HTTPS page fall back to stills, that those keep to one a second while the first printer prints, and what a card shows for a printer that is off, stopped, without a camera, or wants a login.
 - [x] 2.4 Add the statistics with the period, chart, table, and totals for fun. Tests cover each period's days, a shorter history, a printer that is off or needs an update, and a period without prints.
