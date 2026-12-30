@@ -20,6 +20,8 @@ export type QueueNeeds = {
   entries: Record<string, NeedResult>
   /** For the draft given, else null. */
   draft: NeedResult | null
+  /** For the running print. Null when several slots feed it, as how much of each is still to come isn't known. */
+  running: NeedResult | null
 }
 
 const NOTHING: PrintQueue['entries'] = []
@@ -60,8 +62,9 @@ export function useQueueNeeds(queue: PrintQueue | null, draft?: DraftPrint | nul
       const e = id == null ? null : byId.get(id)!
       needs.push(e ? { copies: e.copies, grams: gramsBySlot(metaOfPlate(metas[e.file], e.plate), sourcesOf(metaOfPlate(metas[e.file], e.plate), e.slots)) } : mine!)
     }
-    const results = spoolNeeds({ left, takesOver: queue?.takesOver ?? {} }, needs).slice(running ? 1 : 0)
-    const out: QueueNeeds = { entries: {}, draft: null }
+    const results = spoolNeeds({ left, takesOver: queue?.takesOver ?? {} }, needs)
+    const now = running ? results.shift()! : null
+    const out: QueueNeeds = { entries: {}, draft: null, running: now && Object.keys(needs[0].grams).length === 1 ? now : null }
     places.forEach((id, i) => (id == null ? (out.draft = results[i]) : (out.entries[id] = results[i])))
     return out
   }, [left, metas, running, job.plate, enabled, boxCount, toolMap, progress, entries, draft, queue?.takesOver])

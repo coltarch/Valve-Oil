@@ -8,9 +8,10 @@ LayerDeck and 3D-PrintDash show such a page, but both need a computer or a serve
 
 ## What Changes
 
-- **A Printers page in Valve Oil UI,** there only while printers are paired. Each printer has a card with its live camera, state, file, progress, time left, and temperatures. Pressing a card opens that printer.
+- **A Printers page in Valve Oil UI,** there only while printers are paired. Each printer has a card with its live camera, state, file, progress, time left, and temperatures, the print start's stage while one runs, and the last print between prints. Pressing a card opens that printer.
 - **Print statistics below the cards** for the last 7, 30, 60, 90, 180, or 365 days, with the hours printed, the filament used, and how many prints finished. They are given for each printer and for all together, with a chart over the period.
 - **A few totals for fun,** which are the longest print, the busiest printer, and how far the filament would reach.
+- **A warning during a print that its spool may not last,** on Home in Valve Oil UI and on the VO screen. The printer already works this out for the prints in the queue.
 - **Printers that are off still count.** Each printer gives the others its totals by day after a print ends, so the page asks no printer for them.
 
 Left out:
@@ -32,6 +33,7 @@ None.
 ### Modified Capabilities
 
 - `paired-printers`: new requirements for the Printers page, what it asks of the printers, and the shared print statistics.
+- `print-start`: a new requirement for the warning about the running print's spool.
 
 ## Impact
 

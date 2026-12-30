@@ -84,6 +84,45 @@ it("shows a print with its plate's time left, and reads its cameras and file onc
   expect(page.went).toEqual([`${THROUGH_P5}/valve-oil/#/`])
 })
 
+it("shows the print start's stage in place of the progress", async () => {
+  const query = answers['/printer/objects/query'] as { status: Record<string, unknown> }
+  query.status.vo_start_stages = { stages: ['homing', 'heat_bed', 'mesh'], current: 1, details: { heat_bed: '60' } }
+  const { container, text } = await show()
+  await wait(1000)
+  expect(text()).toContain('Plus 5Printing')
+  expect(text()).not.toContain('%')
+  expect(text()).not.toContain('left')
+  expect(container.querySelector('.bar')).toBeNull()
+  expect([...container.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Heating the bedTo 60°'])
+  query.status.vo_start_stages = { stages: [], current: -1, details: {} }
+  await wait(5000)
+  expect(text()).toContain('Printing · 42%')
+  expect(container.querySelector('li')).toBeNull()
+})
+
+it('shows how the last print ended between prints, read once after each', async () => {
+  const query = answers['/printer/objects/query'] as { status: Record<string, unknown> }
+  query.status.print_stats = { state: 'complete', filename: 'parts/bracket.gcode' }
+  const job = { filename: 'parts/bracket.gcode', status: 'in_progress', end_time: null as number | null }
+  answers['/server/history/list'] = { jobs: [job] }
+  const { text, become } = await show({ ...P5, state: 'idle', progress: null })
+  await wait(1000)
+  expect(text()).not.toContain('Last print')
+  Object.assign(job, { status: 'completed', end_time: Date.now() / 1000 - 7200 })
+  await wait(11_000)
+  expect(text()).toContain('bracketLast print, finished 2')
+  expect(asked.filter((a) => a.startsWith('/server/history/list'))).toEqual(Array(2).fill('/server/history/list?limit=1&order=desc'))
+  query.status.print_stats = { state: 'printing', filename: 'parts/both_plates.3mf' }
+  become({ state: 'printing', progress: 0 })
+  expect(text()).not.toContain('Last print')
+  await wait(5000)
+  query.status.print_stats = { state: 'cancelled', filename: 'parts/both_plates.3mf' }
+  Object.assign(job, { filename: 'parts/both_plates.3mf', status: 'cancelled' })
+  become({ state: 'idle', progress: null })
+  await wait(5000)
+  expect(text()).toContain('both_plates.3mfLast print, cancelled')
+})
+
 it('asks nothing while it is off screen or the tab is hidden', async () => {
   await show()
   see(false)

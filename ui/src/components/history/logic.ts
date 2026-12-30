@@ -4,7 +4,7 @@
 import type { FileMeta, HistoryJob } from '../../state/files'
 import { metaOfPlate } from '../../state/plates'
 import type { QueuedPrint } from '../../state/print-queue'
-import { fmtDateTime, fmtDuration, fmtLength, fmtSize, fmtWeight } from '../../lib/format'
+import { fmtAgo, fmtDateTime, fmtDuration, fmtLength, fmtSize, fmtWeight } from '../../lib/format'
 import { inEnglish, locale, t, type MessageKey } from '../../i18n'
 
 export type AuxData = { provider: string; name: string; value: unknown; description: string; units: string | null }
@@ -51,6 +51,12 @@ export function statusLabel(status: string): string {
   if (status === 'in_progress' || status === 'printing') return t('history.status.in_progress')
   if (KNOWN_STATUSES.has(status)) return t(`history.status.${status}` as MessageKey)
   return pretty(status)
+}
+
+/** "Last print, finished 2 h ago", for a print that has ended. */
+export function lastPrintText({ status, end_time }: HistoryJob, autoCancelled: boolean): string {
+  const how = status === 'completed' ? 'finished' : autoCancelled ? 'auto_cancelled' : status === 'cancelled' ? 'cancelled' : 'failed'
+  return t(`home.ready.last_${how}`, { ago: end_time ? fmtAgo(end_time) : '' })
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -131,6 +131,11 @@ function BackupButton({ slot, change, onClick }: { slot: number; change: boolean
   )
 }
 
+/** Says when the running print's spool may not last. */
+export function RunningSpool({ queue }: { queue: PrintQueue | null }) {
+  return useQueueNeeds(queue).running?.short.map((need) => <QueueWarning key={need.slot}>{shortText(need, 1)}</QueueWarning>)
+}
+
 /** What the next print's spools may be short of, and the slots that take over from them. */
 function Spools({ queue, entry, running }: { queue: PrintQueue; entry: QueuedPrint; running?: boolean }) {
   const needs = useQueueNeeds(queue).entries[entry.id]
