@@ -3,8 +3,9 @@ hand, and the resume after it, on every printer and from both slicer packs."""
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
-from installer.tests.gcode_flow import checks, slicer
+from installer.tests.gcode_flow import checks, hardware, slicer
 from installer.tests.gcode_flow.printer import FIRMWARE, FlowPrinter
 from installer.tests.gcode_flow.qidi import BoxSetup
 
@@ -105,6 +106,45 @@ class SlicerPauseTests(checks.FlowTestCase):
                             checks.assert_rear_moves_around_the_chute(self, printer)
                             self.assertEqual(printer.toolhead.moves[resumed_at - 1].end[:3], (*job.resume_xy, 2.))
                             self.assertEqual(printer.status("extruder")["target"], PRINT_TEMPERATURE)
+
+
+class ZDriverModeTests(checks.FlowTestCase):
+    def z_driver_commands(self, value):
+        """The Z drivers' SET_TMC_FIELD VELOCITY= values through a Max 4 print that pauses and resumes."""
+        sent = []
+
+        class Driver(hardware.StepperDriver):
+            def __init__(self, config):
+                super().__init__(config)
+                stepper = config.get_name().split()[-1]
+                handlers = config.get_printer().lookup_object("gcode").mux_commands["SET_TMC_FIELD"][1]
+                handlers[stepper] = lambda gcmd: sent.append((stepper, gcmd.get_float("VELOCITY")))
+
+        variables = {} if value is None else {"vo_quiet_z_motors": value}
+        with mock.patch.object(hardware, "StepperDriver", Driver):
+            printer = FlowPrinter("max4", box=CASES["Box on"], variables=variables)
+            job = slicer.print_with_pause("orca", "max4")
+            printer.run("SET_PRINT_MAIN_STATUS MAIN_STATUS=printing")
+            printer.start_print(job.text, nozzle=PRINT_TEMPERATURE)
+            self.assertEqual(printer.status("print_stats_manager")["main_status"], "pausing")
+            printer.run("RESUME")
+            printer.reactor.advance(printer.reactor.monotonic())
+        checks.assert_no_errors(self, printer)
+        self.assertEqual(printer.status("print_stats")["state"], "complete")
+        self.assertEqual(printer.status("print_stats_manager")["main_status"], "printing")
+        return [velocity for stepper, velocity in sent if stepper == "stepper_z"], \
+            [velocity for stepper, velocity in sent if stepper == "stepper_z1"]
+
+    def test_quiet_z_motors_keeps_stealthchop_through_a_print_and_its_resume(self):
+        """QIDI's Max 4 status module switches both Z drivers to the louder SpreadCycle (VELOCITY=0) for `printing`,
+        a resume included. vo_quiet_z_motors = 1 must keep them out of it, or a resumed print turns loud again, and
+        both motors must always be in the same mode, since they carry one bed."""
+        stealthchop, spreadcycle = 9999999999., 0.
+        for value, expected in ((None, [spreadcycle, stealthchop, spreadcycle]),
+                                (0, [spreadcycle, stealthchop, spreadcycle]),
+                                (1, [stealthchop])):
+            with self.subTest(vo_quiet_z_motors=value):
+                self.assertEqual(self.z_driver_commands(value), (expected, expected))
 
 
 class StepLossMonitor:
