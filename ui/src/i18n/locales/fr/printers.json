@@ -76,8 +76,7 @@
     "join_n": "Fusionner ({{n}})"
   },
   "overview": {
-    "none": "Aucune imprimante associée.",
-    "open": "Ouvrir {{name}}"
+    "none": "Aucune imprimante associée."
   },
   "stats": {
     "title": "Statistiques d’impression",

@@ -39,8 +39,6 @@ const MANY = Array.from({ length: 14 }, (_, i) => {
   const { model, name, color } = Object.values(PRINTERS)[i % 5]
   return { id: `66666666-6666-4666-8666-6666666666${i + 10}`, name: `${name} no. ${i + 2}`, model, address: `192.168.1.${i + 60}`, version: '26.12.27.1', color }
 })
-// How many days back a printer's prints go. The others have a few weeks.
-const HISTORY = { [ID.max4]: 365, [ID.plus5]: 43, [ID.smart5]: 113 }
 const KINDS = ['filaments', 'spools', 'presets', 'notifications', 'alerts', 'downloads', 'queue']
 const TAKES = ['ok', 'taken', 'taken_back', 'away', 'changed', 'full', 'busy', 'stopped', 'refused']
 const COPY_STEPS = 20
@@ -59,17 +57,14 @@ const preset = (name, nozzle, bed, gcode) => ({ name, values: { extruder: { valu
 function printStats(id) {
   const now = new Date()
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000
-  const back = HISTORY[id] ?? 10 + Number(id.slice(-2))
+  const back = id === ID.max4 ? 365 : 2 * Number(id.slice(-2))
   const days = []
   for (let ago = back; ago >= 0; ago--) {
     const n = (ago * 62 + back) % 97
     if (ago < back && n % 5 < 2) continue
     const seconds = 2400 + n * 560
     const mm = Math.round(seconds * 2.4)
-    // On a day without either, a print went on past midnight.
-    const [finished, other] = [n % 4, n % 7 ? 0 : 1]
-    const ended = finished + other
-    days.push([today - ago, seconds, mm, Math.round(mm * 2.98), finished, other, ended > 1 ? Math.round(seconds * 0.6) : ended * seconds].join())
+    days.push([today - ago, seconds, mm, Math.round(mm * 2.98), 1 + (n % 3), n % 7 ? 0 : 1, Math.round(seconds * 0.6)].join())
   }
   return { id, since: today - back, days: days.join(';') }
 }

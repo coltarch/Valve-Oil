@@ -63,8 +63,8 @@ async function show(printer = P5) {
     disconnect() {}
   })
   const { PrinterCard } = await import('./PrinterCard')
-  const { container, rerender } = render(createElement(PrinterCard, { printer }))
-  return { page, container, text: () => container.textContent ?? '', camera: () => container.querySelector('[data-camera]')?.getAttribute('data-camera'), become: (more: Partial<MenuPrinter>) => rerender(createElement(PrinterCard, { printer: { ...printer, ...more } })) }
+  const { container, rerender } = render(createElement(PrinterCard, { printer, printers: [] }))
+  return { page, container, text: () => container.textContent ?? '', camera: () => container.querySelector('[data-camera]')?.getAttribute('data-camera'), become: (more: Partial<MenuPrinter>) => rerender(createElement(PrinterCard, { printer: { ...printer, ...more }, printers: [] })) }
 }
 const times = (path: string) => asked.filter((a) => a.startsWith(path)).length
 

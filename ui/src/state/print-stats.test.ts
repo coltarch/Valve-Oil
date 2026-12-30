@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('./peers', () => ({ readStats: vi.fn(), useStatsRev: () => null }))
-const { filamentReach, localDay, parsePrintStats, PERIODS, printStats } = await import('./print-stats')
+import { describe, expect, it } from 'vitest'
+import { filamentReach, localDay, parsePrintStats, PERIODS, printStats } from './print-stats'
 
 const day = (date: string) => Date.parse(date) / 86_400_000
 const TODAY = day('2026-12-29')
@@ -58,12 +56,6 @@ describe('printStats', () => {
     expect(stats([], 30, since).printers.a.since).toBeNull()
     expect(stats([], 7, TODAY - 6).printers.a.since).toBeNull()
     expect(stats([], 7, TODAY + 1).printers.a.since).toBeNull()
-  })
-
-  it('leaves out a printer without statistics and one that is no longer paired', () => {
-    const { printers, all } = printStats(parsePrintStats(answer({ a: [TODAY], b: [TODAY], gone: [TODAY] })), ['a', 'b', 'old'], 7, TODAY)
-    expect(Object.keys(printers)).toEqual(['a', 'b'])
-    expect(all.prints).toBe(2)
   })
 })
 

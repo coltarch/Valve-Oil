@@ -76,8 +76,7 @@
     "join_n": "Összevonás ({{n}})"
   },
   "overview": {
-    "none": "Nincs párosított nyomtató.",
-    "open": "{{name}} megnyitása"
+    "none": "Nincs párosított nyomtató."
   },
   "stats": {
     "title": "Nyomtatási statisztika",

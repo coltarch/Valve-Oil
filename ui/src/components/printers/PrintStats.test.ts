@@ -3,27 +3,27 @@ import { createElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, button, click, render } from '../../test/dom'
 
-const peers = vi.hoisted(() => ({ rev: 'a' as string | null, read: async (): Promise<unknown> => null }))
+const peers = vi.hoisted(() => ({ answer: null as unknown }))
 vi.mock('../../state/peers', () => ({
   useMenu: () => ({ printers: ['Max 4', 'Plus 5', 'Shed'].map((name) => ({ id: name, name })), shown: 'Max 4' }),
-  useStatsRev: () => peers.rev,
-  readStats: () => peers.read(),
+  usePrintStats: () => parsePrintStats(peers.answer),
 }))
-const { PrintStats } = await import('./PrintStats')
+import { parsePrintStats } from '../../state/print-stats'
+import { PrintStats } from './PrintStats'
 
 const TODAY = Date.UTC(2026, 11, 29) / 86_400_000
 const ANSWER = {
   printers: [
     { id: 'Max 4', since: TODAY - 400, days: `${TODAY - 40},90000,900000,2700000,1,0,90000;${TODAY - 1},7200,300000,900000,2,1,3600` },
     { id: 'Plus 5', since: TODAY - 20, days: `${TODAY},18000,700000,2100000,1,0,18000` },
+    { id: 'Unpaired', since: TODAY, days: `${TODAY},9,9,9,9,9,9` },
   ],
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 29, 12) })
   localStorage.clear()
-  peers.rev = 'a'
-  peers.read = async () => ANSWER
+  peers.answer = ANSWER
 })
 afterEach(() => void vi.useRealTimers())
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -50,24 +50,9 @@ it('adds up each printer and all of them for the period picked, and keeps the ch
 })
 
 it('says that nothing was printed in place of the chart and the totals for fun', async () => {
-  peers.read = async () => ({ printers: [{ id: 'Max 4', since: TODAY - 400, days: '' }] })
+  peers.answer = { printers: [{ id: 'Max 4', since: TODAY - 400, days: '' }] }
   const { text, container } = await show()
   expect(text()).toContain('Nothing was printed in this time.')
   expect(container.querySelector('svg[role="img"]')).toBeNull()
   expect(text()).not.toContain('Longest print')
-})
-
-it('draws nothing until the first answer, and keeps the last good one', async () => {
-  const fail = async () => Promise.reject(new Error('away'))
-  peers.read = fail
-  const { rows, rerender, container } = await show()
-  expect(container.innerHTML).toBe('')
-  peers.read = async () => ANSWER
-  await settle(5000)
-  expect(rows()).toHaveLength(4)
-  peers.read = fail
-  peers.rev = 'b'
-  rerender(createElement(PrintStats))
-  await settle()
-  expect(rows()).toHaveLength(4)
 })

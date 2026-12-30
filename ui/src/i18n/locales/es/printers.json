@@ -76,8 +76,7 @@
     "join_n": "Unir {{n}}"
   },
   "overview": {
-    "none": "No hay impresoras emparejadas.",
-    "open": "Abrir {{name}}"
+    "none": "No hay impresoras emparejadas."
   },
   "stats": {
     "title": "Estadísticas de impresión",

@@ -1,13 +1,11 @@
 // The print statistics of the paired printers. Each printer gives its own totals by day, and the first one has them
 // all (GET /vo-peers/api/v1/stats). What a period shows is added up here, so picking another one asks nothing.
-import { useEffect, useState } from 'react'
 import { num, optionalText, record, records, text } from '../lib/json'
-import { readStats, useStatsRev } from './peers'
 
 /** Days are counted from 1970-01-01, in the calendar of the printer that gave them. */
 export const DAY_MS = 86_400_000
 export const PERIODS = [7, 30, 60, 90, 180, 365] as const
-export type Period = (typeof PERIODS)[number]
+type Period = (typeof PERIODS)[number]
 
 type Sums = {
   seconds: number
@@ -20,7 +18,7 @@ type Sums = {
   longest: number
 }
 type History = { since: number | null; days: (Sums & { day: number })[] }
-export type Histories = Map<string, History>
+type Histories = Map<string, History>
 /** `to` is the bar's last day. */
 export type Bar = { from: number; to: number; seconds: number }
 
@@ -85,31 +83,4 @@ const REACHES = [
 export function filamentReach(mm: number) {
   const reach = REACHES.find((r) => mm >= r.metres * 1000)
   return reach ? { key: reach.key, times: mm / 1000 / reach.metres } : null
-}
-
-const READ_AGAIN_MS = 5000
-
-/** Every printer's statistics, read again when they change. Null until the first answer, and then always the last one. */
-export function usePrintStats(): Histories | null {
-  const rev = useStatsRev()
-  const [histories, setHistories] = useState<Histories | null>(null)
-  useEffect(() => {
-    if (rev == null) return
-    const stop = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const read = async () => {
-      try {
-        const next = parsePrintStats(await readStats(stop.signal))
-        if (!stop.signal.aborted) setHistories(next)
-      } catch {
-        if (!stop.signal.aborted) timer = setTimeout(read, READ_AGAIN_MS)
-      }
-    }
-    void read()
-    return () => {
-      stop.abort()
-      clearTimeout(timer)
-    }
-  }, [rev])
-  return histories
 }
