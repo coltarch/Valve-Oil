@@ -1,6 +1,6 @@
 """vo-services, the native program Valve Oil's background services run from, one subcommand each.
 
-The package carries the build of rust/ in installer/system/vo_services/ (scripts/build_vo_services.py makes it). The
+The bundle carries the build of rust/ in installer/system/vo_services/ (scripts/build_vo_services.py makes it). The
 installer puts it at PROGRAM_FILE as a guarded host patch, owned by root and writable only by root, in a root-owned
 directory, so a service running as qidi can't replace what a root service runs. A new build is written beside it and
 renamed into place, so a running service keeps the old file until it restarts. The installer recognizes a package
