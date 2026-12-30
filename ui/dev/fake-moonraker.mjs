@@ -1465,6 +1465,13 @@ const server = createServer(async (req, res) => {
       return res.end(await readFile(file))
     }
     if (path.startsWith('/vo-status/')) return await statusApi(req, res, path)
+    // What a page reads of a paired printer over HTTP, answered by the same calls as the websocket's.
+    if (['/printer/objects/query', '/server/webcams/list', '/server/files/metadata', '/server/history/list'].includes(path)) {
+      const query = Object.fromEntries(url.searchParams)
+      const params = path === '/printer/objects/query' ? { objects: Object.fromEntries(Object.keys(query).map((name) => [name, null])) } : query
+      const result = await handlers[path.slice(1).replaceAll('/', '.')](params)
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ result }))
+    }
     if (path.startsWith('/webcam/') || path.startsWith('/webcam2/')) {
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' })
       return res.end(camSvg())

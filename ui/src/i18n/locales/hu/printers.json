@@ -74,5 +74,26 @@
     "name_for": "Új név a másiknak ({{name}})",
     "name_taken": "Másik név kell.",
     "join_n": "Összevonás ({{n}})"
+  },
+  "overview": {
+    "none": "Nincs párosított nyomtató."
+  },
+  "stats": {
+    "title": "Nyomtatási statisztika",
+    "period": "Időszak",
+    "days": "{{n}} nap",
+    "all": "Összes nyomtató",
+    "time": "Nyomtatási idő",
+    "finished": "{{n}} / {{total}} kész",
+    "since": "{{date}} óta",
+    "update": "{{name}} akkor számít ide, ha friss a kiadása, és épp nem nyomtat.",
+    "empty": "Ebben az időszakban nem volt nyomtatás.",
+    "longest": "Leghosszabb nyomtatás",
+    "busiest": "Legaktívabb nyomtató",
+    "reach": "Szál egy vonalban",
+    "reach_eiffel": "{{n}}× az Eiffel-torony magassága",
+    "reach_bridge": "{{n}}× a Golden Gate híd hossza",
+    "reach_everest": "{{n}}× a Mount Everest magassága",
+    "reach_marathon": "{{n}}× a maratoni táv"
   }
 }

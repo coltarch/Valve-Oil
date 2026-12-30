@@ -64,6 +64,7 @@ mod release;
 mod seal;
 #[cfg(test)]
 mod sim;
+mod stats;
 mod upkeep;
 mod web;
 
@@ -88,6 +89,7 @@ use meet::Meetings;
 use owner::{Loopback, Owner, Refused};
 use pairing::Pairings;
 use seal::{Head, Id, HEAD};
+use stats::Stats;
 use upkeep::Work;
 use web::Web;
 
@@ -107,6 +109,8 @@ const GROUP: &str = "/home/qidi/printer_data/valve_oil/group.json";
 const READ: &str = "/home/qidi/.cache/valve-oil/peers/read.json";
 /// The queued print of another printer on its way here, and what the others still have to hear ([`queue`]).
 const TAKES: &str = "/home/qidi/printer_data/valve_oil/takes.json";
+/// What the printers of the group printed by day ([`stats`]).
+const STATS: &str = "/home/qidi/printer_data/valve_oil/print-stats.json";
 /// There while this printer asks another to pair, with that one's name, so it can say why nothing came of it when it
 /// restarts first.
 const ASKING: &str = "/home/qidi/.cache/valve-oil/peers/asking.json";
@@ -140,7 +144,8 @@ fn unix_time() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// What printers share, each with a switch but the slots, which go with the spools.
+/// What printers share, each with a switch but the slots, which go with the spools, and the statistics. Whoever can
+/// open one paired printer can read the history of the others anyway.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Filaments,
@@ -152,10 +157,12 @@ pub enum Kind {
     Queue,
     /// Which spool is in which slot.
     Slots,
+    /// What was printed by day.
+    Stats,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Filaments,
         Kind::Spools,
         Kind::Presets,
@@ -164,22 +171,28 @@ impl Kind {
         Kind::Downloads,
         Kind::Queue,
         Kind::Slots,
+        Kind::Stats,
     ];
     /// Those whose changes are carried ([`carry`]).
-    pub const CARRIED: [Kind; 5] = [
+    pub const CARRIED: [Kind; 6] = [
         Kind::Filaments,
         Kind::Spools,
         Kind::Presets,
         Kind::Notifications,
         Kind::Slots,
+        Kind::Stats,
     ];
 
     /// Those with a switch of their own.
     pub fn switches() -> impl Iterator<Item = Kind> {
-        Kind::ALL.into_iter().filter(|kind| kind.switch() == *kind)
+        Kind::ALL.into_iter().filter(|kind| kind.has_switch())
     }
 
-    /// The kind whose switch this one goes by.
+    fn has_switch(self) -> bool {
+        !matches!(self, Kind::Slots | Kind::Stats)
+    }
+
+    /// The kind whose switch this one goes by. One without any is always on.
     fn switch(self) -> Kind {
         match self {
             Kind::Slots => Kind::Spools,
@@ -197,6 +210,7 @@ impl Kind {
             Kind::Downloads => "downloads",
             Kind::Queue => "queue",
             Kind::Slots => "slots",
+            Kind::Stats => "stats",
         }
     }
 
@@ -304,6 +318,7 @@ pub struct Service {
     web: Web,
     own: own::Printer,
     carrier: Carrier,
+    stats: Arc<Stats>,
     hub: Hub,
     finder: Finder,
     trust: access::Trust,
@@ -366,28 +381,38 @@ impl Service {
         let loopback = |kind: Kind, address: &str| -> (Kind, Box<dyn Owner>) {
             (kind, Box::new(Loopback::new(web.clone(), kind, address)))
         };
+        let stats = Stats::open(host(STATS), host(GROUP));
         let owners: BTreeMap<Kind, Box<dyn Owner>> = BTreeMap::from([
             loopback(Kind::Filaments, FILAMENTS_SERVICE),
             loopback(Kind::Spools, FILAMENTS_SERVICE),
             loopback(Kind::Slots, FILAMENTS_SERVICE),
             loopback(Kind::Notifications, NOTIFY_SERVICE),
             (Kind::Presets, Box::new(presets::Presets::new())),
+            (Kind::Stats, Box::new(Arc::clone(&stats))),
         ]);
         let book = Book::open(host(PRINTERS), host(GROUP));
         let desk = Box::new(queue::Moonraker::new(web.clone()));
         let takes = queue::Takes::open(host(TAKES));
-        let service = Service::build(web, book, Carrier::new(host(READ), owners), desk, takes);
+        let service = Service::build(web, book, Carrier::new(host(READ), owners), stats, desk, takes);
         if let Some(asking) = jobs::read_json(&host(ASKING), 4096) {
             service.lock().pairings.ended = Some(("restarted", group::text(&asking["printer"])));
         }
         service
     }
 
-    fn build(web: Web, book: Book, carrier: Carrier, desk: Box<dyn queue::Desk>, takes: queue::Takes) -> Arc<Service> {
+    fn build(
+        web: Web,
+        book: Book,
+        carrier: Carrier,
+        stats: Arc<Stats>,
+        desk: Box<dyn queue::Desk>,
+        takes: queue::Takes,
+    ) -> Arc<Service> {
         Arc::new_cyclic(|this| Service {
             this: this.clone(),
             own: own::Printer::new(web.clone()),
             carrier,
+            stats,
             hub: Hub::default(),
             finder: Finder::default(),
             trust: access::Trust::new(web.clone()),
@@ -685,6 +710,7 @@ impl Service {
             }
             ("GET", ["route", id]) => return self.route(request, id),
             ("GET", ["questions", kind]) => self.questions(kind),
+            ("GET", ["stats"]) => Ok(self.stats.json()),
             ("GET", ["queue"]) => Ok(self.queues()),
             ("GET", ["queue", printer, id, "picture"]) => {
                 return self.queue_picture(printer, id).unwrap_or_else(not_found);
@@ -751,7 +777,8 @@ impl Service {
             }
             ("DELETE", ["printers", id]) => self.unpair(Id::parse(id).ok_or_else(gone)?),
             ("PATCH", ["share"]) => {
-                let switch = |(name, on): (&String, &Value)| Some((Kind::from_name(name)?, on.as_bool()?));
+                let kind = |name: &str| Kind::from_name(name).filter(|kind| kind.has_switch());
+                let switch = |(name, on): (&String, &Value)| Some((kind(name)?, on.as_bool()?));
                 let switches: Option<Vec<(Kind, bool)>> = body.iter().map(switch).collect();
                 let switches = switches.ok_or_else(|| Refusal::new(400, "Unknown switch."))?;
                 let kept = self.lock().book.change(|group| {
@@ -840,7 +867,7 @@ impl Service {
             return json!({"id": null, "name": own.name, "model": own.model, "state": own.state,
                           "progress": own.progress, "color": own.color, "share": {}, "printers": [], "found": [],
                           "pairing": null, "ended": null, "questions": {}, "not_shared": [], "take": null,
-                          "message": message});
+                          "stats": "", "message": message});
         };
         // A queue is only for printers of the same model, so without one it has no switch.
         let alike = |model: &str| !own.model.is_empty() && model == own.model;
@@ -882,7 +909,8 @@ impl Service {
                "progress": own.progress, "color": own.color, "share": share, "printers": printers, "found": found,
                "pairing": inner.pairings.shown(&shared_kinds(group, &own), &group.models(&own.model)),
                "ended": ended.map(|(reason, printer)| json!({"reason": reason, "printer": printer})),
-               "questions": questions, "not_shared": not_shared, "take": inner.takes.shown()})
+               "questions": questions, "not_shared": not_shared, "take": inner.takes.shown(),
+               "stats": json!(inner.heads.get(&Kind::Stats).map(Mark::json)).to_string()})
     }
 
     fn shown(&self, me: Id, id: Id, member: &group::Member, peer: Option<&Peer>, queue: bool) -> Value {

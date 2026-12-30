@@ -424,14 +424,6 @@ pub mod tests {
             }
             Ok(json!({"taken": taken, "waiting": 0}))
         }
-
-        fn questions(&self) -> Answer {
-            Ok(json!({"questions": []}))
-        }
-
-        fn answer(&self, _body: &Value) -> Answer {
-            Ok(json!({}))
-        }
     }
 
     struct Side {

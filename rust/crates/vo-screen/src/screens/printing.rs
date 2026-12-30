@@ -12,8 +12,10 @@ use crate::data::box_model;
 use crate::data::format;
 use crate::data::job::{FileMeta, Job, JobState};
 use crate::data::measured;
+use crate::data::print_queue;
 use crate::data::printer::{trend, Heater, Trend};
 use crate::data::qbox::{self, EXTERNAL_SLOT};
+use crate::data::queue_text;
 use crate::data::state::State;
 use crate::data::thumbs;
 use crate::gfx::color::Color;
@@ -55,7 +57,23 @@ pub fn draw(ui: &mut Ui<Action>, s: &State, job: &Job, view: &PrintView) {
     heater_column(ui, column, s);
 }
 
-/// The mockups' `PrintTitle` at the top of `inner`, [`TITLE_H`] tall: the file, what it prints with, and the feeding spool
+/// That the running print's spool may not last, in VO UI's words, and in fewer for where those don't fit.
+fn short_spool(s: &State) -> Option<[String; 2]> {
+    let queue = print_queue::queue(&s.printer).unwrap_or_default();
+    let needs = print_queue::queue_needs(s, &queue, |file| s.queue_meta(file), None).running?;
+    let short = needs.short.first()?;
+    let slot = qbox::slot_label(short.slot);
+    let brief = queue_text::text(s.language(), "short.row", &[("slot", &slot)]);
+    Some([print_queue::short_text(short, 1, s.language()), brief])
+}
+
+/// Whether the line under the title fits `width` at the size [`widgets::text_fit`] goes down to.
+fn sub_fits(ui: &Ui<Action>, text: &str, width: f32) -> bool {
+    ui.measure(text, &TextStyle::new(widgets::vo_ui_size(SUB), SEMIBOLD)) <= width
+}
+
+/// The mockups' `PrintTitle` at the top of `inner`, [`TITLE_H`] tall: the file, what it prints with, or that its spool may
+/// not last, and the feeding spool
 /// (`right` keeps that much room at the right for something else instead of the spool).
 pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>) {
     title_beside(ui, inner, s, job, right, 0.0);
@@ -64,7 +82,7 @@ pub fn title(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Opti
 /// [`title`], keeping `beside` wide left of the spool for something else. Gives where that ends on the right.
 fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: Option<f32>, beside: f32) -> f32 {
     let t = ui.theme;
-    let (ink, ink_2) = (t.ink, t.ink_2);
+    let (ink, ink_2, warn) = (t.ink, t.ink_2, t.warn);
     let meta = s.job_meta();
     let b = qbox::derive(&s.printer);
     let slot = b.loaded.and_then(|i| b.slot(i));
@@ -108,7 +126,11 @@ fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: O
         },
         (None, None) => String::new(),
     };
-    widgets::text_fit(ui, inner.x, inner.y + lh(TITLE), lh(SUB), &sub, TextStyle::new(SUB, 400), ink_2, text_w);
+    let (sub, weight, color) = match short_spool(s) {
+        Some([full, brief]) => (if sub_fits(ui, &full, text_w) { full } else { brief }, SEMIBOLD, warn),
+        None => (sub, 400, ink_2),
+    };
+    widgets::text_fit(ui, inner.x, inner.y + lh(TITLE), lh(SUB), &sub, TextStyle::new(SUB, weight), color, text_w);
     match slot.filter(|_| right.is_none()) {
         Some(sl) => {
             let left = s.loaded_spool(sl.index).and_then(|sp| sp.left()).map(|left| left as f32);
@@ -120,8 +142,9 @@ fn title_beside(ui: &mut Ui<Action>, inner: Rect, s: &State, job: &Job, right: O
 }
 
 /// Objects by the title (mockup `print-objects` B, VO UI's Objects chip on its print card), when the file defines
-/// objects: how many, or how many are left of them once some are left out. Gives its width, for [`title_beside`].
-fn objects_width(ui: &Ui<Action>, s: &State) -> Option<(f32, String)> {
+/// objects: how many, or how many are left of them once some are left out. Gives its label, empty where the short
+/// spool's warning needs the room in `inner`, and its width, for [`title_beside`].
+fn objects_width(ui: &Ui<Action>, s: &State, inner: Rect) -> Option<(f32, &'static str, String)> {
     let (count, left_out) = objects::count(&s.printer);
     if count == 0 {
         return None;
@@ -135,24 +158,27 @@ fn objects_width(ui: &Ui<Action>, s: &State) -> Option<(f32, String)> {
         (crate::data::i18n::Language::Chinese, n) => format!("{} / {count}", count - n),
         (crate::data::i18n::Language::Japanese, n) => format!("{} / {count}", count - n),
     };
-    let runs = objects_runs(ui, &n);
-    Some((12.0 + 18.0 + 8.0 + widgets::runs_width(ui, &runs) + 12.0, n))
+    let width = |label| 12.0 + 18.0 + 8.0 + widgets::runs_width(ui, &objects_runs(ui, label, &n)) + 12.0;
+    let label = ui.tr("Objects");
+    let room = inner.w - 12.0 - 46.0 - 12.0 - width(label);
+    let label = if short_spool(s).is_some_and(|[_, brief]| !sub_fits(ui, &brief, room)) { "" } else { label };
+    Some((width(label), label, n))
 }
 
-/// "Objects" and the count after it, as [`objects_button`] sets them.
-fn objects_runs<'a>(ui: &Ui<Action>, n: &'a str) -> [(&'a str, TextStyle, Color, f32); 2] {
+/// `label` and the count after it, as [`objects_button`] sets them.
+fn objects_runs<'a>(ui: &Ui<Action>, label: &'a str, n: &'a str) -> [(&'a str, TextStyle, Color, f32); 2] {
     let style = TextStyle::new(16.0, CONTROL);
-    [(ui.tr("Objects"), style, ui.theme.ink, 0.0), (n, style, ui.theme.ink_3, 6.0)]
+    [(label, style, ui.theme.ink, 0.0), (n, style, ui.theme.ink_3, if label.is_empty() { 0.0 } else { 6.0 })]
 }
 
 /// The Objects button, `w` wide and ending at `right`, level with the spool.
-fn objects_button(ui: &mut Ui<Action>, inner: Rect, right: f32, w: f32, n: &str) {
+fn objects_button(ui: &mut Ui<Action>, inner: Rect, right: f32, w: f32, label: &str, n: &str) {
     let r = Rect::new(right - w, inner.y + 1.0, w, 44.0);
     let action = Action::Print(PrintAction::Objects);
     widgets::button(ui, r, ButtonKind::Plain, Label::new("", 16.0), action, true);
     let ink = ui.theme.ink;
     ui.push(Step::Icon { icon: Icon::Shapes, x: r.x + 12.0, y: r.center_y() - 9.0, size: 18.0, color: ink });
-    let runs = objects_runs(ui, n);
+    let runs = objects_runs(ui, label, n);
     widgets::text_runs(ui, r.x + 12.0 + 18.0 + 8.0, baseline(r.y, r.h, 16.0), &runs);
 }
 
@@ -163,10 +189,10 @@ fn print_card(ui: &mut Ui<Action>, r: Rect, s: &State, job: &Job, view: &PrintVi
     widgets::card(ui, r);
     let inner = r.inset(16.0);
     let meta = s.job_meta();
-    match objects_width(ui, s) {
-        Some((w, n)) => {
+    match objects_width(ui, s, inner) {
+        Some((w, label, n)) => {
             let right = title_beside(ui, inner, s, job, None, w);
-            objects_button(ui, inner, right, w, &n);
+            objects_button(ui, inner, right, w, label, &n);
         }
         None => title(ui, inner, s, job, None),
     }
@@ -699,6 +725,24 @@ fn spark_row(ui: &mut Ui<Action>, r: Rect, s: &State, h: &Heater) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_spool_that_may_not_last_is_said_unless_several_slots_feed_the_print() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/printing-short-spool.json");
+        let (mut s, _) = crate::fixture::load(&path).unwrap();
+        let [full, brief] = short_spool(&s).unwrap();
+        assert_eq!(full, "1B may run out. 41 g left, needs 65 g.");
+        assert_eq!(brief, "1B may run out");
+        s.printer.merge(&json!({"display_status": {"progress": 0.8}, "virtual_sdcard": {"progress": 0.8}}));
+        assert_eq!(short_spool(&s), None, "the rest of the print needs 24 g");
+        s.printer.merge(&json!({"display_status": {"progress": 0.1}, "virtual_sdcard": {"progress": 0.1},
+            "save_variables": {"variables": {"box_count": 1, "enable_box": 1, "value_t0": "slot1", "value_t1": "slot2"}}}));
+        assert!(short_spool(&s).is_some());
+        let file = "headphone_stand.gcode";
+        let two = json!({"used_extruders": [0, 1], "filament_type": "PLA;PLA", "filament_weights": [100, 22]});
+        s.meta.insert(file.into(), FileMeta::parse(file, &two));
+        assert_eq!(short_spool(&s), None);
+    }
 
     #[test]
     fn pause_reasons_read_as_vo_ui_says_them() {

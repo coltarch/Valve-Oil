@@ -271,6 +271,8 @@ pub struct QueueNeeds {
     /// By entry ID.
     pub entries: BTreeMap<String, Needs>,
     pub draft: Option<Needs>,
+    /// The running print's. None when several slots feed it, as how much of each is still to come isn't known.
+    pub running: Option<Needs>,
 }
 
 /// `useQueueNeeds`: what each queued print, and the one being set up, is short of. `metas` has the metadata by a
@@ -308,7 +310,11 @@ pub fn queue_needs<'a>(
     }));
     let spools = Spools { left: slot_grams(s), takes_over: queue.takes_over.clone() };
     let mut out = QueueNeeds::default();
-    for (place, result) in places.iter().zip(spool_needs(&spools, &needs).into_iter().skip(running as usize)) {
+    let mut results = spool_needs(&spools, &needs).into_iter();
+    if running {
+        out.running = results.next().filter(|_| needs[0].grams.len() == 1);
+    }
+    for (place, result) in places.iter().zip(results) {
         match place {
             Some(e) => {
                 out.entries.insert(e.id.clone(), result);
