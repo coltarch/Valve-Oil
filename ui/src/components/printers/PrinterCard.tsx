@@ -107,6 +107,8 @@ export function PrinterCard({ printer }: { printer: MenuPrinter }) {
           <span className="min-w-0 flex-1 truncate">{printer.name}</span>
           {state && <span className="num flex-none text-[12.5px] font-medium text-ink-3">{state}</span>}
         </div>
+        {/* The camera's place, so that opening the page asks only as many printers as fit with theirs. */}
+        {printer.online && !reading && <div className="aspect-video" />}
         {reading?.cam && (
           <div className="flex justify-center">
             <CameraView cam={reading.cam} fit base={baseOf(printer.id)} />

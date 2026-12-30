@@ -49,16 +49,17 @@ async function shown(ms: number, camera = cam, base?: string) {
   const { CameraView } = await import('./camera/CameraView')
   const { container } = render(createElement(CameraView, { cam: camera, base }))
   await act(() => vi.advanceTimersByTimeAsync(ms))
-  return { container, images: () => [...container.querySelectorAll('img')].map((el) => el.src) }
+  return { container, images: () => [...container.querySelectorAll('img')].map((el) => el.src.replace(/&vo_retry=\d+$/, '')) }
 }
 const THROUGH = /^http:\/\/max4\.test\/printer\/22222222-2222-4222-8222-222222222222\/webcam\/\?action=/
 
 it("streams another printer's camera from that printer, also while the one in between prints", async () => {
-  const { images } = await shown(100)
+  const opened = vi.spyOn(HTMLImageElement.prototype, 'src', 'set')
+  const { images } = await shown(5000)
   expect(images()).toEqual(['http://192.168.1.51/webcam/?action=stream'])
-  const before = asked.length
-  await act(() => vi.advanceTimersByTimeAsync(5000))
-  expect(asked.length).toBe(before)
+  expect(asked).toEqual([])
+  expect(opened).toHaveBeenCalledTimes(1)
+  opened.mockRestore()
 })
 
 it('streams it through the printer in between where the browser reaches only that one', async () => {
@@ -68,13 +69,12 @@ it('streams it through the printer in between where the browser reaches only tha
   expect(images()).toEqual(['http://max4.test/printer/22222222-2222-4222-8222-222222222222/webcam/?action=stream'])
 })
 
-it('shows stills until an address that never answers is given up', async () => {
+it('asks for nothing until it knows, and gives up an address that never answers', async () => {
   first.slow = false
   there = null
-  const { images } = await shown(4000)
-  expect(images()).toEqual([])
-  expect(asked.length).toBeGreaterThan(15)
-  await act(() => vi.advanceTimersByTimeAsync(1500))
+  const { images } = await shown(2900)
+  expect([images(), asked]).toEqual([[], []])
+  await act(() => vi.advanceTimersByTimeAsync(200))
   expect(images()).toEqual(['http://max4.test/printer/22222222-2222-4222-8222-222222222222/webcam/?action=stream'])
 })
 
@@ -85,7 +85,8 @@ it.each([
   there = false
   if (protocol === 'https:') first.origin = null
   vi.stubGlobal('location', new URL(`${protocol}//max4.test/printer/22222222-2222-4222-8222-222222222222/valve-oil/`))
-  const { images } = await shown(5000)
+  const { images } = await shown(100)
+  await act(() => vi.advanceTimersByTimeAsync(5000))
   expect(images()).toEqual([])
   expect(asked.length).toBeGreaterThanOrEqual(4)
   expect(asked.length).toBeLessThanOrEqual(6)
@@ -113,9 +114,11 @@ it("streams a card's camera from its own printer, and never through the first on
   const { images } = await shown(100, cam, 'http://max4.test/printer/22222222-2222-4222-8222-222222222222')
   expect(images()).toEqual(['http://192.168.1.51/webcam/?action=stream'])
   there = false
-  const other = await shown(2000, cam, 'http://max4.test/printer/22222222-2222-4222-8222-222222222222')
+  const other = await shown(100, cam, 'http://max4.test/printer/22222222-2222-4222-8222-222222222222')
+  await act(() => vi.advanceTimersByTimeAsync(5000))
   expect(other.images()).toEqual([])
-  expect(asked.length).toBeGreaterThan(5)
+  expect(asked.length).toBeGreaterThanOrEqual(4)
+  expect(asked.length).toBeLessThanOrEqual(6)
   for (const url of asked) expect(url).toMatch(THROUGH)
 })
 
