@@ -10,7 +10,7 @@ here too.
 ## Build and check
 
 It builds and checks with the rest of `rust/` (`rust/README.md`). In `rust/`, `cargo test -p vo-screen` runs its
-tests, and `python3 scripts/build_vo_services.py --install` rebuilds the printers' program, which is committed. The
+tests, and `python3 scripts/build_vo_services.py` builds the printers' program. The
 crate keeps its own `rustfmt.toml`. It talks to Moonraker through `vo_moonraker` (`src/data/moonraker.rs` adapts it to
 the app's events) and names printer paths and devices through `vo_common`, so the interface tests can stand files in
 for the framebuffer, touchscreen, and backlight.
@@ -108,7 +108,7 @@ them, with only the pictures on the screen.
 Home with a print's status stream (`bench/print_relay.py`, which passes Moonraker through and replaces Klipper's
 status with a print's once a second, as Klipper sends it, so nothing moves or heats), Files, Box, Settings, and
 standby. It stops the touchscreen app that runs, the installed VO screen or QIDI's, while it runs and starts it after.
-Copy `installer/system/vo_services/vo-services` and both files to a folder in `/tmp` on the printer (not `/dev/shm`,
+Copy `vo-services` from the folder `python3 scripts/build_vo_services.py` prints and both files to a folder in `/tmp` on the printer (not `/dev/shm`,
 which can't run programs) and run `sh measure.sh <folder> [seconds] [screens]`. `TAPS` sets how many times it taps
 each way (10) and `GAP` the seconds between taps (1.5). `SAVER` runs it with that screensaver in place of the saved
 one, through the relay with Klipper's own status, so standby can be measured with each. With `VO_SCREEN_LOG` set, as the bench sets it, each tap's frame
