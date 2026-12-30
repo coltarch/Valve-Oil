@@ -207,7 +207,7 @@ Vendored dependency versions and artifact hashes are recorded in `installer/runt
 
 ## Rust crates in vo-services
 
-`installer/system/vo_services/vo-services`, the program Valve Oil's services run from, is built from [`rust/`](rust/) by [`scripts/build_vo_services.py`](scripts/build_vo_services.py), with the crates below linked into it unmodified. Their license texts, as each crate ships them, are in [`LICENSES/vo-services-crates.txt`](LICENSES/vo-services-crates.txt). `libsqlite3-sys` includes SQLite, which is in the public domain. `turbojpeg-sys` includes libjpeg-turbo, built from its source and linked in, under the IJG License and the Modified (3-clause) BSD License, whose texts are in the same file. This software is based in part on the work of the Independent JPEG Group.
+`installer/system/vo_services/vo-services` in the release bundle, the program Valve Oil's services run from, is built from [`rust/`](rust/) by [`scripts/build_vo_services.py`](scripts/build_vo_services.py), with the crates below linked into it unmodified. Their license texts, as each crate ships them, are in [`LICENSES/vo-services-crates.txt`](LICENSES/vo-services-crates.txt). `libsqlite3-sys` includes SQLite, which is in the public domain. `turbojpeg-sys` includes libjpeg-turbo, built from its source and linked in, under the IJG License and the Modified (3-clause) BSD License, whose texts are in the same file. This software is based in part on the work of the Independent JPEG Group.
 
 <!-- rust-crates:begin (scripts/rust_licenses.py writes this section) -->
 | Crate | Version | License | Source |
@@ -278,7 +278,7 @@ Vendored dependency versions and artifact hashes are recorded in `installer/runt
 | rustybuzz | 0.20.1 | MIT | <https://github.com/harfbuzz/rustybuzz> |
 | serde | 1.0.229 | MIT OR Apache-2.0 | <https://github.com/serde-rs/serde> |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | <https://github.com/serde-rs/serde> |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 | <https://github.com/serde-rs/json> |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | <https://github.com/serde-rs/json> |
 | sha1_smol | 1.0.1 | BSD-3-Clause | <https://github.com/mitsuhiko/sha1-smol> |
 | simd-adler32 | 0.3.10 | MIT | <https://github.com/mcountryman/simd-adler32> |
 | simplecss | 0.2.2 | Apache-2.0 OR MIT | <https://github.com/linebender/simplecss> |
@@ -293,7 +293,7 @@ Vendored dependency versions and artifact hashes are recorded in `installer/runt
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 | <https://github.com/dtolnay/thiserror> |
 | tiny-skia | 0.11.4 | BSD-3-Clause | <https://github.com/RazrFalcon/tiny-skia> |
 | tiny-skia-path | 0.11.4 | BSD-3-Clause | <https://github.com/RazrFalcon/tiny-skia/tree/master/path> |
-| tiny_http | 0.12.0 | MIT OR Apache-2.0 | <https://github.com/tiny-http/tiny-http> |
+| tiny_http | 0.12.2 | MIT OR Apache-2.0 | <https://github.com/tiny-http/tiny-http> |
 | transpose | 0.2.3 | MIT OR Apache-2.0 | <https://github.com/ejmahler/transpose> |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | <https://github.com/harfbuzz/ttf-parser> |
 | turbojpeg | 1.5.1 | Unlicense OR MIT | <https://github.com/honzasp/rust-turbojpeg> |
