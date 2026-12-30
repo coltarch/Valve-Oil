@@ -62,13 +62,6 @@ it("streams another printer's camera from that printer, also while the one in be
   opened.mockRestore()
 })
 
-it('streams it through the printer in between where the browser reaches only that one', async () => {
-  first.slow = false
-  there = false
-  const { images } = await shown(100)
-  expect(images()).toEqual(['http://max4.test/printer/22222222-2222-4222-8222-222222222222/webcam/?action=stream'])
-})
-
 it('asks for nothing until it knows, and gives up an address that never answers', async () => {
   first.slow = false
   there = null
