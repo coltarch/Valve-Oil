@@ -49,7 +49,8 @@ export function cameraRatio(cam: Webcam, measured?: number | null) {
 
 /**
  * One camera's stream with its name and Full screen. `fit` gives it the camera's own shape, and in a row of cameras a
- * share of the width in proportion to that shape, so cameras side by side are the same height. `name` replaces the
+ * share of the width in proportion to that shape, so cameras side by side are the same height. Without it the camera is
+ * shown whole in a 16:9 frame. `name` replaces the
  * name tag, for a camera picker. `base` is the web server of a camera that isn't the shown printer's, on a page with
  * many of them.
  */
@@ -154,8 +155,8 @@ export function CameraView({ cam, toggle, fit, name, base }: { cam: Webcam; togg
     // readShape is made anew each render, and what it reads changes only with the still, which is listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, fit, shapeRead])
-  const transform = [cam.flip_horizontal ? 'scaleX(-1)' : '', cam.flip_vertical ? 'scaleY(-1)' : '', cam.rotation ? `rotate(${cam.rotation}deg)` : ''].join(' ')
-  const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 flex-(--cam-flex) rounded-[10px] @max-[480px]:w-full @max-[480px]:flex-none' : 'relative aspect-video rounded-[10px] wide:aspect-auto wide:min-h-0 wide:flex-1'
+  const transform = [cam.flip_horizontal ? 'scaleX(-1)' : '', cam.flip_vertical ? 'scaleY(-1)' : '', cam.rotation ? `rotate(${cam.rotation}deg)` : '', !fit && !fs.full && cam.rotation % 180 ? 'scale(0.5625)' : ''].join(' ')
+  const size = fs.page ? 'fixed inset-0 z-80' : fs.full ? 'relative' : fit ? 'relative min-w-0 flex-(--cam-flex) rounded-[10px] @max-[480px]:w-full @max-[480px]:flex-none' : 'relative aspect-video w-full rounded-[10px]'
   const ratio = cameraRatio(cam, measured)
   return (
     <div ref={fs.box} className={`overflow-hidden bg-[#14161b] ${size}`} style={fit && !fs.full ? { aspectRatio: ratio, '--cam-flex': `${ratio} 1 0`, maxWidth: camMaxWidth(ratio) } as CSSProperties : undefined} onDoubleClick={fs.toggle}>

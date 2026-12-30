@@ -14,7 +14,7 @@ export function PrintersScreen() {
     route: 'printers', title: t('app.nav.printers'),
     regions: {
       cards: () => (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] items-start gap-3.5">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3.5 sm:auto-rows-fr">
           {printers.map((p) => <PrinterCard key={p.id} printer={p} printers={printers} />)}
         </div>
       ),

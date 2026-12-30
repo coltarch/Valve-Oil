@@ -113,9 +113,8 @@ export function PrinterCard({ printer, printers }: { printer: MenuPrinter; print
         {/* The camera's place, so that opening the page asks only as many printers as fit with theirs. */}
         {printer.online && !reading && <div className="aspect-video" />}
         {reading?.cam && (
-          <div className="flex justify-center">
-            <CameraView cam={reading.cam} fit base={baseOf(printer.id)} />
-          </div>
+          // The same frame for every camera, so that the cards are the same size.
+          <CameraView cam={reading.cam} base={baseOf(printer.id)} />
         )}
         {job && isActive(job.state) && <div className="line-clamp-2 font-semibold wrap-anywhere">{displayName(job.filename)}</div>}
         {stage && <StartStages stages={[stage]} />}
