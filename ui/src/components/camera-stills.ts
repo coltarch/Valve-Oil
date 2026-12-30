@@ -18,12 +18,10 @@ const passing = (url: string) => {
   const start = /^[^?]*?\/printer\/([0-9a-f-]{36})(?=\/)/.exec(url)
   return start && url.startsWith(`${pageOrigin()}/printer/`) ? start : null
 }
-/** Between stills that come through a printer that prints. */
-const SLOW_STILL_MS = 1000
 
 /** What every printer serves, to see whether the browser reaches one at its own address, and how long that may take. */
 const MARK = '/valve-oil/favicon.svg'
-const REACH_MS = 5000
+const REACH_MS = 3000
 /** How long after an address that couldn't be reached it's tried again. */
 const AGAIN_MS = 30_000
 
@@ -47,13 +45,14 @@ function reaches(origin: string, done: (there: boolean) => void): () => void {
 }
 
 /**
- * Where a camera comes from, whose stream is at `streamUrl`, while it is `live`. One of another printer comes from that
+ * Where a camera comes from, whose stream is at `streamUrl`, while it is `seen`. One of another printer comes from that
  * printer's own address. Where the browser can't reach it, as over a VPN on the first printer alone or from an HTTPS
- * page, it comes through the first printer, whose nginx then carries the stream, so it's shown as `stills` while that
- * printer prints, and also on a page of `many`, as a browser holds only six connections to one address. So it is for the
- * moment until the browser knows. `check` looks again, after a stream that failed.
+ * page, it comes through the first printer, whose nginx then carries the stream, so it's shown as `stills`, one a second,
+ * while that printer prints, and always on a page of `many`, as a browser holds only six connections to one address. It
+ * isn't `known` for the moment until the browser has tried. `check` looks again, after a
+ * stream that failed.
  */
-export function useCameraSource(streamUrl: string, live: boolean, many = false): { at: (url: string) => string; stills: boolean; check: () => void } {
+export function useCameraSource(streamUrl: string, seen: boolean, many = false) {
   const through = passing(streamUrl)
   const own = usePrinterAddress(through?.[1])
   const slow = useSlowStills()
@@ -62,7 +61,7 @@ export function useCameraSource(streamUrl: string, live: boolean, many = false):
   const there = own != null && (found?.own === own ? found.there : null)
   const check = useCallback(() => setChecks((n) => n + 1), [])
   useEffect(() => {
-    if (own == null || !live) return
+    if (own == null || !seen) return
     let again: ReturnType<typeof setTimeout>
     const stop = reaches(own, (there) => {
       setFound({ own, there })
@@ -72,26 +71,24 @@ export function useCameraSource(streamUrl: string, live: boolean, many = false):
       stop()
       clearTimeout(again)
     }
-  }, [own, live, checks, check])
+  }, [own, seen, checks, check])
   const at = (url: string) => (through && there ? url.replace(through[0], own) : url)
-  return { at, stills: through != null && !there && (there == null || slow || many), check }
+  return { at, known: there != null, stills: through != null && !there && (slow || many), check }
 }
 
 /** Stills from a snapshot address (startSnapshots), none while the tab is hidden. A still that doesn't load says so
  * until one does. */
 export function useSnapshots(url: string | null, everyMs: number): { src: string | null; image: HTMLImageElement | null; failed: boolean } {
   const shown = usePageVisible()
-  const slow = useSlowStills()
-  const ms = slow && url && passing(url) ? Math.max(everyMs, SLOW_STILL_MS) : everyMs
   const [frame, setFrame] = useState<{ url: string | null; src: string | null; image: HTMLImageElement | null; failed: boolean }>({ url, src: null, image: null, failed: false })
   useEffect(() => {
     if (!url || !shown) return
     return startSnapshots(
       url,
-      ms,
+      everyMs,
       (src, image) => setFrame({ url, src, image, failed: false }),
       () => setFrame((f) => ({ url, src: f.url === url ? f.src : null, image: f.url === url ? f.image : null, failed: true })),
     )
-  }, [url, ms, shown])
+  }, [url, everyMs, shown])
   return frame.url === url ? { src: frame.src, image: frame.image, failed: frame.failed } : { src: null, image: null, failed: false }
 }
