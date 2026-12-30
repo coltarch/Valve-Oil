@@ -269,6 +269,12 @@ Klipper had to send a board, usually the toolhead board (THR), its commands agai
 
 Turn the printer off and reseat the board's cable at both ends. Where screws hold a plug, loosen them, push the plug fully in, and tighten them again. Check the cable for damage where it bends. If it keeps happening, replace the cable or contact QIDI support.
 
+### The toolhead board's 3.3 V supply reads high
+
+The toolhead board's 3.3 V supply reads over 3.6 V. The board may be faulty and cause incorrect temperature readings. **Toolhead MCU** then shows more than the board's real temperature, about 60 °C more on [one Q2](https://github.com/thelegendtubaguy/valve-oil/issues/1023). If you ask QIDI for a replacement, mention that your toolhead MCU is reading hotter than it actually is.
+
+Valve Oil measures the supply once each time Klipper starts, while nothing prints and every heater is off, and writes it to `klippy.log`. The support bundle has it too.
+
 ### A closed-loop motor driver isn't answering
 
 On the Max 4, the X or Y closed-loop motor driver went more than 30 seconds without answering Klipper as ready. The console and the printer warnings say which, for example `The Y closed-loop motor driver has been silent or not ready for over 30 seconds`, and the warning stays until the driver answers. A driver that stops answering during a print doesn't stop the print, so check the part for a layer shift. X and Y [don't home](#x-or-y-wont-home-because-of-a-motor-driver) while a driver isn't answering.
