@@ -240,6 +240,17 @@ fn driver_fault_lines(status: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The toolhead board's supply as Klipper measured it since it started (installer/klipper/extras/toolhead_supply.py);
+/// none when Klipper doesn't answer or doesn't measure it.
+fn toolhead_supply_line() -> Option<String> {
+    let read = live::objects(&["vo_toolhead_supply=volts"]).ok()?;
+    let volts = read.get("vo_toolhead_supply")?.get("volts")?;
+    Some(match volts.as_f64() {
+        Some(volts) => format!("Toolhead board's 3.3 V supply: {volts:.2} V"),
+        None => "Toolhead board's 3.3 V supply: not measured since Klipper started".to_string(),
+    })
+}
+
 fn fault_name(fault: &str) -> String {
     match DRIVER_FAULTS.iter().find(|(id, _)| *id == fault) {
         Some((_, name)) => name.to_string(),
@@ -408,6 +419,7 @@ pub fn bundle(status: &Value, browser: &Browser) -> io::Result<File> {
     let mut archive = ZipWriter::new(file);
     let mut details = vec![printer_details(status, firmware_manifest().as_ref())];
     details.extend(driver_fault_lines(status));
+    details.extend(toolhead_supply_line());
     archive.add_bytes("printer-details.txt", (details.join("\n") + "\n").as_bytes())?;
     archive.add_bytes(
         "valve-oil-status.json",
