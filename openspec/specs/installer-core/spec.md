@@ -628,6 +628,7 @@ Valve Oil's configuration SHALL preserve firmware-scoped peripheral ownership, s
 - **THEN** Moonraker and Fluidd receive temperature sensors named `AP_Board_SOC`, `Toolhead_MCU`, and `Mainboard_MCU`
 - **AND** the AP-board sensor reads the Linux SoC thermal zone
 - **AND** the toolhead sensor reads the THR MCU internal sensor
+- **AND** no toolhead reading that sensor gives stops Klipper or a print
 - **AND** the confirmed GD32F425 mainboard uses the datasheet's uncalibrated typical conversion instead of Klipper's incompatible STM32F407 calibration path
 - **AND** the approximate mainboard sensor is observational and uses broad bounds so normal readings do not trigger a machine shutdown
 
