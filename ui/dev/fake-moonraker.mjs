@@ -1466,7 +1466,7 @@ const server = createServer(async (req, res) => {
     }
     if (path.startsWith('/vo-status/')) return await statusApi(req, res, path)
     // What a page reads of a paired printer over HTTP, answered by the same calls as the websocket's.
-    if (['/printer/objects/query', '/server/webcams/list', '/server/files/metadata'].includes(path)) {
+    if (['/printer/objects/query', '/server/webcams/list', '/server/files/metadata', '/server/history/list'].includes(path)) {
       const query = Object.fromEntries(url.searchParams)
       const params = path === '/printer/objects/query' ? { objects: Object.fromEntries(Object.keys(query).map((name) => [name, null])) } : query
       const result = await handlers[path.slice(1).replaceAll('/', '.')](params)
