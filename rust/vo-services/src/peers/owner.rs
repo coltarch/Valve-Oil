@@ -46,10 +46,14 @@ pub trait Owner: Send + Sync {
     fn take(&self, from: &str, changes: Value) -> Answer;
 
     /// `{"questions": [...]}`: the items that look the same as another printer's.
-    fn questions(&self) -> Answer;
+    fn questions(&self) -> Answer {
+        Ok(json!({"questions": []}))
+    }
 
     /// Take the operator's answers, `{"answers": [...]}`.
-    fn answer(&self, body: &Value) -> Answer;
+    fn answer(&self, _body: &Value) -> Answer {
+        Err(Refused::new(404, "Nothing is asked about these."))
+    }
 }
 
 /// An owner in another service, asked over loopback under `/share/v1/<kind>/`.

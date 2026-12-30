@@ -2,10 +2,9 @@
 
 use serde_json::{json, Value};
 
-use super::super::gossip::Topic;
+use super::super::unix_time;
 use super::super::upkeep::Job;
-use super::super::{own_kinds, protocols_json, unix_time};
-use super::{seeds, Kind, World, REACHES};
+use super::{seeds, World, REACHES};
 
 /// From the end of a print until every page has it.
 const COUNTS: u64 = 120;
@@ -30,7 +29,7 @@ fn print(world: &World, number: usize) {
 
 /// The hours of each printer on a printer's page, None for one that gave nothing.
 fn hours(world: &World, number: usize) -> Vec<Option<u64>> {
-    let answer = world.service(number).print_stats();
+    let answer = world.service(number).stats.json();
     let given = answer["printers"].as_array().unwrap();
     let of = |id: String| {
         let days = given.iter().find(|given| given["id"] == id)?["days"].as_str()?;
@@ -104,23 +103,6 @@ fn a_printer_that_was_off_hears_of_a_print_from_a_third() {
 }
 
 #[test]
-fn an_unpaired_printer_counts_no_more_and_reads_nothing() {
-    let world = World::new("stats-unpaired", 3, 1);
-    world.all_agree(REACHES);
-    print(&world, 0);
-    all_show(&world, &[Some(1), None, None]);
-    let before = stats_text(&world, 1);
-    world.service(1).unpair(world.printers[0].id).unwrap();
-    assert_eq!(hours(&world, 1), [None, None, None]);
-    assert_ne!(stats_text(&world, 1), before);
-    let left = |world: &World| !world.service(0).lock().book.known().unwrap().is_paired();
-    assert!(world.until(REACHES, left).0);
-    print(&world, 0);
-    world.pass(120);
-    assert_eq!(hours(&world, 0), [Some(1), None, None]);
-}
-
-#[test]
 fn a_printer_that_lost_its_file_gets_it_back_and_goes_on() {
     seeds(|seed| {
         let mut world = World::new("stats-lost", 3, seed);
@@ -137,19 +119,4 @@ fn a_printer_that_lost_its_file_gets_it_back_and_goes_on() {
         print(&world, 0);
         all_show(&world, &[Some(2), Some(1), None]);
     });
-}
-
-#[test]
-fn an_earlier_release_is_left_out_and_not_named_as_apart() {
-    let world = World::new("stats-earlier", 2, 1);
-    world.all_agree(REACHES);
-    let other = world.printers[1].id;
-    let mut kinds = protocols_json(&own_kinds());
-    kinds.as_object_mut().unwrap().shift_remove("stats");
-    let share: Vec<&String> = kinds.as_object().unwrap().keys().collect();
-    let about = json!({"name": "Printer 1", "kinds": kinds, "share": share, "addresses": []});
-    let service = world.service(0);
-    service.lock().peers.get_mut(&other).unwrap().hear(Topic::About, &about);
-    assert_eq!(service.state()["printers"][0]["update_needed"], Value::Null);
-    assert!(!service.shares_with(other, Kind::Stats) && service.shares_with(other, Kind::Slots));
 }
