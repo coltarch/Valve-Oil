@@ -272,13 +272,15 @@ export const usePrinterNames = () => {
 /** What the first printer knows of the shown one, when that is another. */
 const shownPeer = (s: Link) => s.peers?.printers.find((p) => p.id === through)
 
-/** The shown printer's own address, for what a browser opens there directly, or null while it isn't known. */
-function originOf(s: Link): string | null {
-  if (!through) return client.httpBase
-  const address = shownPeer(s)?.address
+function addressOf(s: Link, id: string | undefined): string | null {
+  const address = s.peers?.printers.find((p) => p.id === id)?.address
   return address ? `http://${address}` : null
 }
+/** The shown printer's own address, for what a browser opens there directly, or null while it isn't known. */
+const originOf = (s: Link) => (through ? addressOf(s, through) : client.httpBase)
 export const usePrinterOrigin = () => useStore(first.store, originOf)
+/** A paired printer's own address for what a page loads from it, or null while it isn't known, or on an HTTPS page, whose browser refuses it. */
+export const usePrinterAddress = (id: string | undefined) => useStore(first.store, (s) => (pageOrigin().startsWith('https:') ? null : addressOf(s, id)))
 export const printerOrigin = () => originOf(first.store.get())
 /** Its host alone, for a file's name. */
 export const printerHost = () => {
@@ -301,9 +303,10 @@ export const useMissingName = () => useStore(first.store, (s) => (s.away ? s.pee
 export const useAwayPrinter = () => useStore(first.store, awayPrinter)
 
 /**
- * Whether cameras are held to one still a second: they come through a printer that prints, or whose state isn't known.
+ * Whether cameras that come through the first printer are held to one still a second, as it prints or its state isn't
+ * known.
  */
-export const useSlowStills = () => useStore(first.store, (s) => through != null && s.peers?.state !== 'idle' && s.peers?.state !== 'klipper')
+export const useSlowStills = () => useStore(first.store, (s) => s.peers?.state !== 'idle' && s.peers?.state !== 'klipper')
 
 // ---- going to another printer ----
 
