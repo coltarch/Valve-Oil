@@ -8,11 +8,11 @@ import {
   Grid3x3,
   History,
   House,
-  LayoutDashboard,
   LoaderCircle,
   MonitorSmartphone,
   Moon,
   Move,
+  Printer3d,
   RefreshCw,
   SlidersHorizontal,
   SquareTerminal,
@@ -86,7 +86,7 @@ type NavItem = { route: Route; path?: string; labelKey: MessageKey; icon: ReactN
 const I = 22
 const NAV: NavItem[] = [
   { route: 'home', labelKey: 'app.nav.home', icon: <House size={I} />, mobile: true },
-  { route: 'printers', labelKey: 'app.nav.printers', icon: <LayoutDashboard size={I} /> },
+  { route: 'printers', labelKey: 'app.nav.printers', icon: <Printer3d size={I} /> },
   { route: 'files', labelKey: 'app.nav.files', icon: <Folder size={I} />, mobile: true },
   { route: 'filaments', labelKey: 'app.nav.library', icon: <Disc3 size={I} /> },
   { route: 'control', labelKey: 'app.nav.control', icon: <Move size={I} />, mobile: true },
