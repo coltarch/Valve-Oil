@@ -102,15 +102,20 @@ it('asks nothing while it is off screen or the tab is hidden', async () => {
   expect(times('/printer/objects/query')).toBe(2)
 })
 
-it.each([
-  ['offline', { online: false }, 'Not answering'],
-  ['stopped', { state: 'klipper', progress: null }, 'Klipper stopped'],
-] as const)('keeps no temperatures, camera, or file of a printer that is %s', async (_, more, state) => {
+it('keeps only the camera of a printer whose Klipper has stopped', async () => {
+  const { text, camera, become } = await show()
+  await wait(1000)
+  become({ state: 'klipper', progress: null })
+  expect(text()).toBe('Plus 5Klipper stopped')
+  expect(camera()).toBeTruthy()
+})
+
+it('keeps no temperatures, camera, or file of a printer that is offline', async () => {
   const { text, camera, become } = await show()
   await wait(1000)
   expect(camera()).toBeTruthy()
-  become(more)
-  expect(text()).toBe(`Plus 5${state}`)
+  become({ online: false })
+  expect(text()).toBe('Plus 5Not answering')
   expect(camera()).toBeUndefined()
   const before = asked.length
   await wait(20_000)
@@ -127,7 +132,7 @@ it('shows the name, state, and progress of a printer that wants a login', async 
   expect(text()).toBe('Plus 5Printing · 42%')
   expect(camera()).toBeUndefined()
   expect(container.querySelector<HTMLElement>('.bar i')!.style.width).toBe('42%')
-  expect(asked.length).toBe(times('/printer/objects/query'))
+  expect(asked.length).toBe(times('/printer/objects/query') + times('/server/webcams/list'))
 })
 
 it('keeps what it shows through one lost answer, and not through two', async () => {

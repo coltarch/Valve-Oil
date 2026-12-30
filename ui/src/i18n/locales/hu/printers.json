@@ -87,7 +87,7 @@
     "time": "Nyomtatási idő",
     "finished": "{{n}} / {{total}} kész",
     "since": "{{date}} óta",
-    "update": "Frissítés kell, hogy itt is számítson: {{name}}.",
+    "update": "{{name}} akkor számít ide, ha friss a kiadása, és épp nem nyomtat.",
     "empty": "Ebben az időszakban nem volt nyomtatás.",
     "longest": "Leghosszabb nyomtatás",
     "busiest": "Legaktívabb nyomtató",

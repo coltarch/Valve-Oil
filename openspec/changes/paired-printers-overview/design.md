@@ -59,13 +59,13 @@ Each printer has one item of a new carried kind, `stats`, under its own ID:
 
 Days without a print are left out, and so are those over 365 days ago. A full year is about 12 KB. Whole days are enough for every period, and a page that adds them up needs nothing from the printers when another period is picked. Totals for each period would be smaller, but they would change every night with no print.
 
-The days are the printer's own calendar days. A job's print time and filament are spread over the days from its start to its end, in proportion. Otherwise a print of 33 hours would show as a day with 33 hours.
+The days are the printer's own calendar days. A job's print time and filament are spread over the days from its start to its end, in proportion. Otherwise a print of 33 hours would show as a day with 33 hours. The start is worked out from the end and the time taken, since a printer without internet can have its clock set during a print.
 
 A job's weight is its filament used times its file's weight per length. That ratio holds for a print that stopped early and for any plate of a file, although the metadata is one plate's. A job without it counts at PLA's 2.98 g/m.
 
 ### Made again from the history, not added to
 
-`vo-peers` looks every 10 seconds at what its printer does. When a print has ended there, and as the service starts or the printer is paired, it reads the last 365 days of the history, 50 jobs at a time, and works the days out anew. The log changes only when the result does. Adding each job as it ends would need its own record of what was counted, would miss jobs that ended while the service was down, and would keep deleted ones.
+`vo-peers` looks every 10 seconds at what its printer does. When a print has ended there, and as the service starts or the printer is paired, it reads the history back to 365 days ago, 50 jobs at a time, and works the days out anew. The log changes only when the result does. Adding each job as it ends would need its own record of what was counted, would miss jobs that ended while the service was down, and would keep deleted ones.
 
 A print that starts meanwhile stops the reading, and it is done after that print. The statistics are the least important thing the printer does.
 
@@ -83,9 +83,9 @@ How far the filament would reach is one sentence. It compares the length with th
 
 ## Risks / Trade-offs
 
-- [A printer with another time zone or a wrong clock has other days] → Its days are taken as it gives them, and those after the page's today are left out.
+- [A printer with another time zone or a wrong clock has other days] → Its days are taken as it gives them. One a day ahead counts as today, and later ones are left out.
 - [Reading a long history keeps Moonraker busy] → It is read in small pages, only after a print, and not while one runs.
-- [An earlier release doesn't know the kind] → It is left out for that printer as for any kind it lacks, and the page says that it needs an update.
+- [An earlier release doesn't know the kind] → It is left out for that printer as for any kind it lacks, and the page says that it counts once it is up to date.
 - [A printer that prints sends its video over its own Wi-Fi] → That is the same as with its Home open, and only while its card is on screen.
 - [Many live cameras fill a Wi-Fi network] → Only the cards on screen stream. The three cameras above take about 6 MB/s together.
 - [Resetting the totals on History doesn't change these] → They are made from the jobs. Deleting jobs does change them.

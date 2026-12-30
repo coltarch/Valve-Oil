@@ -39,9 +39,9 @@ export const camMaxWidth = (ratio: number) => `calc(var(--cam-max-h, 100000px) *
 /** How often a camera without an FPS target is asked for stills in place of its stream. */
 const STREAM_STILLS_FPS = 5
 
-const shapeKey = (cam: Webcam) => `vo-camera-shape:${cam.stream_url}`
+const shapeKey = (cam: Webcam, base = '') => `vo-camera-shape:${base}${cam.stream_url}`
 /** The width over height this browser last measured in the camera's stream. */
-export const savedShape = (cam: Webcam) => Number(readLocal(shapeKey(cam))) || null
+export const savedShape = (cam: Webcam, base?: string) => Number(readLocal(shapeKey(cam, base))) || null
 
 /** The camera's width over height: Moonraker's aspect_ratio ("4:3"), turned for a 90° or 270° rotation. */
 export function cameraRatio(cam: Webcam, measured?: number | null) {
@@ -64,7 +64,7 @@ export function CameraView({ cam, toggle, fit, name, base }: { cam: Webcam; togg
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The stream's own size, once its first frame arrives, so the card takes the camera's shape without letterboxing.
   // The shape last measured in this browser comes first, so a reload doesn't change the card's height.
-  const [measured, setMeasured] = useState<number | null>(() => savedShape(cam))
+  const [measured, setMeasured] = useState<number | null>(() => savedShape(cam, base))
   const [shapeRead, setShapeRead] = useState(false)
   const img = useRef<HTMLImageElement | null>(null)
   const canvas = useRef<HTMLCanvasElement | null>(null)
@@ -121,7 +121,7 @@ export function CameraView({ cam, toggle, fit, name, base }: { cam: Webcam; togg
   const readShape = (el: HTMLImageElement | null) => {
     if (!el?.naturalWidth || !el.naturalHeight) return false
     const shape = el.naturalWidth / el.naturalHeight
-    saveLocal(shapeKey(cam), String(shape))
+    saveLocal(shapeKey(cam, base), String(shape))
     setMeasured(shape)
     setShapeRead(true)
     return true

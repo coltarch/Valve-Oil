@@ -87,7 +87,7 @@
     "time": "Durée d’impression",
     "finished": "Terminées : {{n}} sur {{total}}",
     "since": "Depuis le {{date}}",
-    "update": "Mise à jour nécessaire pour que {{name}} compte ici.",
+    "update": "{{name}} comptera ici une fois à jour et sans impression en cours.",
     "empty": "Aucune impression sur cette période.",
     "longest": "Impression la plus longue",
     "busiest": "Imprimante la plus active",

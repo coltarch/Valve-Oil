@@ -87,7 +87,7 @@
     "time": "打印时长",
     "finished": "已完成 {{n}} / {{total}}",
     "since": "自 {{date}} 起",
-    "update": "{{name}} 需要更新才能计入此处。",
+    "update": "{{name}} 更新到最新版本且未在打印时，才会计入这里。",
     "empty": "这段时间没有打印。",
     "longest": "最长的打印",
     "busiest": "最忙的打印机",
