@@ -2,6 +2,7 @@
 // settings follow Fluidd (src/components/widgets/history/JobHistory.vue, src/store/config/getters.ts), so both UIs
 // share `uiSettings.tableHeaders.*` in the `fluidd` database namespace.
 import type { FileMeta, HistoryJob } from '../../state/files'
+import { metaOfPlate } from '../../state/plates'
 import type { QueuedPrint } from '../../state/print-queue'
 import { fmtDateTime, fmtDuration, fmtLength, fmtSize, fmtWeight } from '../../lib/format'
 import { inEnglish, locale, t, type MessageKey } from '../../i18n'
@@ -357,7 +358,7 @@ export function statusBreakdown(jobs: Job[]): { group: StatusGroup; label: strin
 export function queueTotals(entries: readonly QueuedPrint[], metas: Record<string, FileMeta | null | undefined>) {
   return {
     prints: entries.reduce((sum, e) => sum + e.copies, 0),
-    seconds: entries.reduce((sum, e) => sum + e.copies * (metas[e.file]?.estimated_time ?? 0), 0),
+    seconds: entries.reduce((sum, e) => sum + e.copies * (metaOfPlate(metas[e.file], e.plate)?.estimated_time ?? 0), 0),
   }
 }
 

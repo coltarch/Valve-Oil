@@ -24,7 +24,7 @@ impl App {
                 let last = print_queue::queue(&self.state.printer).and_then(|q| q.last);
                 if let Some(last) = last {
                     self.leave_print_pages();
-                    self.open_setup(&last.file, from);
+                    self.open_setup(&last.file, last.plate, from);
                 }
             }
             QueueAct::Choose(id) => {
@@ -100,7 +100,7 @@ impl App {
     /// in the print options, but what is chosen stays when it's touched again.
     fn queued_source(&mut self, slot: Option<(u32, usize)>, now: Instant) {
         let Some(shown) = queue::shown(&self.state, &self.view) else { return };
-        let Some((tools, named)) = self.state.queue_meta(&shown.entry.file).map(file_tools) else { return };
+        let Some((tools, named)) = self.state.queue_meta(&shown.entry.key()).map(file_tools) else { return };
         let slots = qbox::derive(&self.state.printer).slots;
         let mut setup = Setup { mapping: queue::chosen(&shown.entry), ..Setup::default() };
         match slot {

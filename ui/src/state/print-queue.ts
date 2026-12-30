@@ -4,6 +4,8 @@
 import { useMemo } from 'react'
 import { isRecord, num, optionalText, record, records, text } from '../lib/json'
 import { UNTIL_DONE_MS } from '../moonraker/client'
+import { displayName } from '../lib/format'
+import { t } from '../i18n'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import type { PrintChoice } from './print-choice'
 import { client, usePrinter } from './printer'
@@ -20,6 +22,8 @@ export type QueuedPrint = {
   /** 'last' for the last print. */
   id: string
   file: string
+  /** The plate it prints, of a file with several. */
+  plate?: number | null
   copies: number
   /** The slot each tool would print from now, null for one still to be chosen. */
   slots: Record<number, number | null>
@@ -32,7 +36,7 @@ export type QueuedPrint = {
 }
 
 /** A copy that a paired printer is taking. It doesn't start here, and its place is the entry it comes before. */
-export type AwayPrint = { take: string; file: string; name: string; place: number }
+export type AwayPrint = { take: string; file: string; plate?: number | null; name: string; place: number }
 
 export type PrintQueue = {
   entries: QueuedPrint[]
@@ -44,7 +48,7 @@ export type PrintQueue = {
   /** How far the timelapse being saved is, in percent, or null. */
   saving: number | null
   /** The confirmed print that waits for the timelapse. */
-  waiting: { id: string | null; file: string } | null
+  waiting: { id: string | null; file: string; plate?: number | null } | null
   /** Why a print that waited for the timelapse then didn't start. */
   error: string
   /** The slots a print goes on to by itself when a slot runs out. */
@@ -65,6 +69,7 @@ function queuedPrint(value: unknown): QueuedPrint | null {
   return {
     id: text(value.id),
     file: text(value.file),
+    plate: num(value.plateindex),
     copies: num(value.copies) ?? 1,
     slots: byTool(value.slots, num),
     filaments: queuedFilaments(value.filaments),
@@ -81,11 +86,11 @@ export function printQueue(status: unknown): PrintQueue | null {
   const waiting = status.waiting
   return {
     entries: records(status.entries).map(queuedPrint).filter((e) => e != null),
-    away: records(status.away).flatMap((v) => (text(v.take) && text(v.file) ? [{ take: text(v.take), file: text(v.file), name: text(v.name), place: num(v.place) ?? 0 }] : [])),
+    away: records(status.away).flatMap((v) => (text(v.take) && text(v.file) ? [{ take: text(v.take), file: text(v.file), plate: num(v.plateindex), name: text(v.name), place: num(v.place) ?? 0 }] : [])),
     next: optionalText(status.next),
     last: queuedPrint(status.last),
     saving: num(status.saving),
-    waiting: isRecord(waiting) && text(waiting.file) ? { id: optionalText(waiting.id), file: text(waiting.file) } : null,
+    waiting: isRecord(waiting) && text(waiting.file) ? { id: optionalText(waiting.id), file: text(waiting.file), plate: num(waiting.plateindex) } : null,
     error: text(status.error),
     takesOver: byTool(status.takes_over, (list) => (Array.isArray(list) ? list.filter((n): n is number => Number.isInteger(n)) : [])),
     plate: text(status.plate),
@@ -107,13 +112,19 @@ export function nextPrints(queue: PrintQueue): { first: QueuedPrint | null; inst
   return { first, instead: queue.entries.find((e) => e.id === queue.next && canStart(e)) ?? null }
 }
 
+/** "Plate 2", for a print of one plate of a file with several. */
+export const plateLabel = (plate: number | null | undefined) => (plate == null ? '' : t('queue.plate_number', { n: plate }))
+
+/** A print's name, with its plate: "toy · Plate 2". */
+export const printName = ({ file, plate }: { file: string; plate?: number | null }) => [displayName(file), plateLabel(plate)].filter(Boolean).join(' · ')
+
 /** The name of a queued filament, as "Polymaker PETG", or its type. */
 export const filamentName = (f: QueuedFilament | undefined) => [f?.vendor, f?.name].filter(Boolean).join(' ') || f?.type || ''
 
 // ---- changes ----
 
 /** What the print dialog chose: each tool's slot, null for one still to be chosen, and the choices that differ. */
-export type QueueChoices = { slots: Record<number, number | null>; copies?: number; mesh?: string | null; polarCooler?: boolean | null }
+export type QueueChoices = { slots: Record<number, number | null>; copies?: number; mesh?: string | null; polarCooler?: boolean | null; plate?: number | null }
 
 /** The dialog's mesh and polar cooler as the queue takes them, only where they differ from the printer's. */
 export const queueChoice = (chosen: PrintChoice, defaults: PrintChoice) => ({
@@ -121,8 +132,9 @@ export const queueChoice = (chosen: PrintChoice, defaults: PrintChoice) => ({
   polarCooler: chosen.polarCooler != null && chosen.polarCooler !== defaults.polarCooler ? chosen.polarCooler : null,
 })
 
-const params = ({ slots, copies, mesh, polarCooler }: QueueChoices) => ({
+const params = ({ slots, copies, mesh, polarCooler, plate }: QueueChoices) => ({
   slots,
+  ...(plate == null ? {} : { plateindex: plate }),
   ...(copies == null ? {} : { copies }),
   mesh_profile: mesh ?? null,
   polar_cooler: polarCooler == null ? null : polarCooler ? 1 : 0,
@@ -144,7 +156,7 @@ export const queueCommands = {
   more: (copies: number) => change({ action: 'more', copies }),
   /** The plate is clear: starts a queued print, or 'last' again. Resolves with whether it waits for the timelapse. */
   start: (id: string) => start({ id }),
-  /** The plate is clear: starts a file now, and queues the other copies first. */
+  /** The plate is clear: starts a file now, and queues its other plates and copies first. With `plate`, only that plate. */
   startFile: (file: string, choices: QueueChoices) => start({ file, ...params(choices) }),
   /** While a confirmed print waits for the timelapse. */
   startWithoutVideo: () => client.call('printer.vo_print_queue.wait', { action: 'skip' }),

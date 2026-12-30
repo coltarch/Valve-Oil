@@ -9,6 +9,7 @@ import { attempt } from '../toast'
 import { useBusy } from '../../lib/browser'
 import { printer, runGcode, usePrinter } from '../../state/printer'
 import { fetchMeta } from '../../state/files'
+import { metaOfPlate } from '../../state/plates'
 import { ensureFilamentLists, filamentLists, sharedBox } from '../../state/box'
 import { nozzleLimit } from '../../state/filament-library'
 import { withinNozzle } from '../../state/filament-library-model'
@@ -171,7 +172,7 @@ async function checksPass(spool: Spool, warn: { mismatch: boolean; notEnough: bo
   const ps = printer.get().status.print_stats ?? {}
   const filename = typeof ps.filename === 'string' ? ps.filename : ''
   if (!filename || (!warn.mismatch && !warn.notEnough)) return true
-  const meta = await fetchMeta(filename)
+  const meta = metaOfPlate(await fetchMeta(filename), ps.plateindex)
   if (!meta) return true
   const checks = spoolChecks(
     spool,
