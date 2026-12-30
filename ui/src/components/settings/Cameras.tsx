@@ -273,8 +273,9 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
   const box = useRef<HTMLDivElement>(null)
   const pageVisible = usePageVisible()
   const onScreen = useOnScreen(box)
-  const live = pageVisible && onScreen
-  const from = useCameraSource(camUrl(cam.stream_url), live)
+  const seen = pageVisible && onScreen
+  const from = useCameraSource(camUrl(cam.stream_url), seen)
+  const live = seen && from.known
   const adaptive = cam.service === 'mjpegstreamer-adaptive' || (['mjpegstreamer', 'uv4l-mjpeg', 'ipstream'].includes(cam.service) && from.stills)
   const address = camUrl(adaptive ? cam.snapshot_url : cam.stream_url)
   // A camera's own page keeps the address in the browser.
@@ -289,7 +290,7 @@ export function CameraPreview({ cam }: { cam: Webcam }) {
   const session = useReconnectKey(live)
   // Snapshots at the FPS target, each asked for once the last has arrived (as Fluidd's adaptive stream does). Without a
   // target, which the form refuses, one still.
-  const frames = useSnapshots(adaptive && live ? url : null, stillEveryMs(cam.target_fps))
+  const frames = useSnapshots(adaptive && live ? url : null, stillEveryMs(from.stills ? 1 : cam.target_fps))
 
   const onError = () => {
     setFailed(true)
