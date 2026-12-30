@@ -14,8 +14,8 @@ const { PrintStats } = await import('./PrintStats')
 const TODAY = Date.UTC(2026, 11, 29) / 86_400_000
 const ANSWER = {
   printers: [
-    { id: 'Max 4', since: TODAY - 400, days: [[TODAY - 40, 90_000, 900_000, 2_700_000, 1, 0, 90_000], [TODAY - 1, 7200, 300_000, 900_000, 2, 1, 3600]] },
-    { id: 'Plus 5', since: TODAY - 20, days: [[TODAY, 18_000, 700_000, 2_100_000, 1, 0, 18_000]] },
+    { id: 'Max 4', since: TODAY - 400, days: `${TODAY - 40},90000,900000,2700000,1,0,90000;${TODAY - 1},7200,300000,900000,2,1,3600` },
+    { id: 'Plus 5', since: TODAY - 20, days: `${TODAY},18000,700000,2100000,1,0,18000` },
   ],
 }
 
@@ -50,7 +50,7 @@ it('adds up each printer and all of them for the period picked, and keeps the ch
 })
 
 it('says that nothing was printed in place of the chart and the totals for fun', async () => {
-  peers.read = async () => ({ printers: [{ id: 'Max 4', since: TODAY - 400, days: [] }] })
+  peers.read = async () => ({ printers: [{ id: 'Max 4', since: TODAY - 400, days: '' }] })
   const { text, container } = await show()
   expect(text()).toContain('Nothing was printed in this time.')
   expect(container.querySelector('svg[role="img"]')).toBeNull()

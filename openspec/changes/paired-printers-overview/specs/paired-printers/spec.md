@@ -51,7 +51,7 @@ The overview SHALL ask a printer for its camera, temperatures, and file only whi
 
 #### Scenario: Only the first printer can be reached
 - **WHEN** the browser can't reach another printer's own address, or the page is open over HTTPS
-- **THEN** that printer's camera shows as stills through the first one, at most one a second for each camera while the first one prints or is paused
+- **THEN** that printer's camera shows as stills through the first one, at most one a second
 
 #### Scenario: A camera set to stills
 - **WHEN** an operator set a printer's camera to be shown as stills at an FPS target
@@ -108,7 +108,7 @@ A paired printer SHALL give the others its totals by day when a print has ended,
 
 #### Scenario: A print ends
 - **WHEN** a print ends on the Plus 5
-- **THEN** the Max 4's page counts it within two minutes, without a reload
+- **THEN** the Max 4's page counts it within two minutes, or within a few in a group of more than four, without a reload
 
 #### Scenario: A printer was off
 - **WHEN** a print ended on the Plus 5 while the Max 4 was off

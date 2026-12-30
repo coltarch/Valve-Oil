@@ -69,9 +69,9 @@ function printStats(id) {
     // On a day without either, a print went on past midnight.
     const [finished, other] = [n % 4, n % 7 ? 0 : 1]
     const ended = finished + other
-    days.push([today - ago, seconds, mm, Math.round(mm * 2.98), finished, other, ended > 1 ? Math.round(seconds * 0.6) : ended * seconds])
+    days.push([today - ago, seconds, mm, Math.round(mm * 2.98), finished, other, ended > 1 ? Math.round(seconds * 0.6) : ended * seconds].join())
   }
-  return { id, since: today - back, days }
+  return { id, since: today - back, days: days.join(';') }
 }
 
 function questions() {

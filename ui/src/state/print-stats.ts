@@ -1,7 +1,7 @@
 // The print statistics of the paired printers. Each printer gives its own totals by day, and the first one has them
 // all (GET /vo-peers/api/v1/stats). What a period shows is added up here, so picking another one asks nothing.
 import { useEffect, useState } from 'react'
-import { num, nums, optionalText, record, records, text } from '../lib/json'
+import { num, optionalText, record, records, text } from '../lib/json'
 import { readStats, useStatsRev } from './peers'
 
 /** Days are counted from 1970-01-01, in the calendar of the printer that gave them. */
@@ -29,10 +29,9 @@ export const parsePrintStats = (value: unknown): Histories =>
     records(record(value).printers)
       .filter((p) => optionalText(p.id))
       .map((p) => {
-        const days = (Array.isArray(p.days) ? p.days : []).flatMap((row) => {
-          const [day, ...rest] = nums(row)
-          const [seconds, mm, mg, finished, other, longest] = Array.from({ length: 6 }, (_, i) => rest[i] || 0)
-          return Number.isInteger(day) ? [{ day, seconds, mm, mg, finished, prints: finished + other, longest }] : []
+        const days = text(p.days).split(';').flatMap((row) => {
+          const [day, seconds, mm, mg, finished, other, longest] = row.split(',').map(Number)
+          return Number.isFinite(longest) ? [{ day, seconds, mm, mg, finished, prints: finished + other, longest }] : []
         })
         return [text(p.id), { since: num(p.since), days }]
       }),
