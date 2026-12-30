@@ -222,7 +222,7 @@ Normal install and update SHALL install the package's Klipper tree (`klipper/`, 
 - **WHEN** `scripts/build_klipper_chelper.py` builds `klipper/klippy/chelper` with the printers' toolchain
 - **THEN** the library and the digest of its sources match the package's pinned build
 - **AND** the tree's prepared C declarations are the ones cffi makes from the declarations in `klippy/chelper/__init__.py`
-- **AND** `scripts/build_vo_services.py` builds the tree's `vo_klippy.so` to the package's pinned build, linked against no shared library, and the tree's prepared C declarations include its functions
+- **AND** `scripts/build_vo_services.py` builds the tree's `vo_klippy.so`, linked against no shared library, and the tree's prepared C declarations include its functions
 
 #### Scenario: Klipper starts without parsing its C declarations
 - **WHEN** Valve Oil's Klipper opens its C helper library
