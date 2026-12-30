@@ -33,8 +33,11 @@ fn hours(world: &World, number: usize) -> Vec<Option<u64>> {
     let answer = world.service(number).print_stats();
     let given = answer["printers"].as_array().unwrap();
     let of = |id: String| {
-        let days = given.iter().find(|given| given["id"] == id)?["days"].as_array()?;
-        let seconds: u64 = days.iter().filter_map(|day| day[1].as_u64()).sum();
+        let days = given.iter().find(|given| given["id"] == id)?["days"].as_str()?;
+        let seconds: u64 = days
+            .split(';')
+            .filter_map(|day| day.split(',').nth(1)?.parse::<u64>().ok())
+            .sum();
         Some((seconds as f64 / 3600.0).round() as u64)
     };
     world

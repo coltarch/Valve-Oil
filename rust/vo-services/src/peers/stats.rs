@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Value};
@@ -82,28 +83,27 @@ impl Printed {
         Some(last)
     }
 
-    /// `{"since", "days": [[day, seconds, mm, mg, finished, other, longest], ...]}`, all whole numbers.
+    /// `{"since", "days": "day,seconds,mm,mg,finished,other,longest;..."}`, all whole numbers. As text a year takes 14 KB
+    /// in memory, and as JSON numbers it took 200.
     pub fn value(self, today: i64) -> Value {
-        let days = self
-            .days
-            .into_iter()
-            .filter(|(day, _)| (today - DAYS + 1..=today).contains(day));
+        let days = self.days.into_iter();
+        let days = days.filter(|(day, _)| (today - DAYS + 1..=today).contains(day));
         let days = days.map(|(day, sums)| {
-            let [seconds, mm, mg, finished, other, longest] = sums.map(|sum| sum.round() as i64);
-            json!([day, seconds, mm, mg, finished, other, longest])
+            let sums = sums.map(|sum| (sum.round() as i64).to_string());
+            format!("{day},{}", sums.join(","))
         });
-        json!({"since": self.since.unwrap_or(today), "days": days.collect::<Vec<_>>()})
+        json!({"since": self.since.unwrap_or(today), "days": days.collect::<Vec<_>>().join(";")})
     }
 }
 
 /// Whether the page can read a printer's item.
 fn is_readable(value: &Value) -> bool {
-    let whole = |day: &Value| {
-        day.as_array()
-            .is_some_and(|day| day.len() == 7 && day.iter().all(Value::is_i64))
-    };
-    let days = value["days"].as_array();
-    value["since"].is_i64() && days.is_some_and(|days| days.len() <= DAYS as usize && days.iter().all(whole))
+    let whole = |day: &str| day.split(',').filter(|number| number.parse::<i64>().is_ok()).count() == 7;
+    let days = value["days"].as_str();
+    value["since"].is_i64()
+        && days.is_some_and(|days| {
+            days.is_empty() || days.split(';').count() <= DAYS as usize && days.split(';').all(whole)
+        })
 }
 
 fn value_of<'a>(rows: &'a Rows, id: &str) -> Option<&'a Value> {
@@ -116,6 +116,7 @@ pub struct Stats {
     group: PathBuf,
     log: Log,
     rows: Mutex<Rows>,
+    unsaved: AtomicBool,
 }
 
 impl Stats {
@@ -126,6 +127,7 @@ impl Stats {
             group,
             log: Log::default(),
             rows: Mutex::new(Rows::parse(&saved)),
+            unsaved: AtomicBool::new(false),
         })
     }
 
@@ -141,31 +143,27 @@ impl Stats {
         }
     }
 
-    /// Change the log and save it, or leave it as it was.
-    fn change<T>(&self, change: impl FnOnce(&mut Rows) -> T) -> Result<T, Refused> {
-        let mut kept = self.rows();
-        let mut rows = kept.clone();
-        let made = change(&mut rows);
-        if rows != *kept {
-            let folder = self.path.parent().map_or(Ok(()), std::fs::create_dir_all);
-            folder
-                .and_then(|()| files::replace(&self.path, rows.saved().to_string().as_bytes(), 0o600))
-                .map_err(|error| Refused::new(500, format!("The print statistics couldn't be saved: {error}")))?;
-            *kept = rows;
-        }
-        Ok(made)
-    }
-
     /// Keep what this printer printed. Returns whether it's new.
     pub fn keep(&self, value: Value) -> Result<bool, Refused> {
         let me = self.me()?;
-        self.change(|rows| {
-            let new = value_of(rows, &me) != Some(&value);
-            if new {
-                let Ok(()) = self.log.change(rows, Item::new(&me, Some(value)));
-            }
-            new
-        })
+        let mut rows = self.rows();
+        let new = value_of(&rows, &me) != Some(&value);
+        if new {
+            let Ok(()) = self.log.change(&mut *rows, Item::new(&me, Some(value)));
+        }
+        self.unsaved.fetch_or(new, Ordering::Relaxed);
+        Ok(new)
+    }
+
+    /// Save what is new. That waits for the end of a print here, as the group's prints end at any time. What a power cut
+    /// loses comes from the others again.
+    pub fn save(&self) {
+        if self.unsaved.swap(false, Ordering::Relaxed) {
+            let saved = self.rows().saved().to_string();
+            let folder = self.path.parent().map_or(Ok(()), std::fs::create_dir_all);
+            let done = folder.and_then(|()| files::replace(&self.path, saved.as_bytes(), 0o600));
+            self.unsaved.fetch_or(done.is_err(), Ordering::Relaxed);
+        }
     }
 
     /// Where the log is, which is another place after each change.
@@ -203,20 +201,19 @@ impl Owner for Arc<Stats> {
         let me = self.me()?;
         let changes = changes.as_array().into_iter().flatten().filter_map(Change::parse);
         let changes = changes.filter(|change| change.by == change.id && !change.deleted && is_readable(&change.value));
-        let taken = self.change(|rows| {
-            let owner = &mut |_: &mut Item, _: &Arrival| Ok(false);
-            let mut taken = 0;
-            for change in changes {
-                let mine = value_of(rows, &me).filter(|_| change.id == me).cloned();
-                let Ok(new) = self.log.take(rows, &me, &change, owner);
-                taken += u64::from(new);
-                // This printer's own from before its file was lost. What was made since goes after it.
-                if let Some(mine) = mine.filter(|mine| new && *mine != change.value) {
-                    let Ok(()) = self.log.change(rows, Item::new(&me, Some(mine)));
-                }
+        let mut rows = self.rows();
+        let owner = &mut |_: &mut Item, _: &Arrival| Ok(false);
+        let mut taken = 0;
+        for change in changes {
+            let mine = value_of(&rows, &me).filter(|_| change.id == me).cloned();
+            let Ok(new) = self.log.take(&mut *rows, &me, &change, owner);
+            taken += u64::from(new);
+            // This printer's own from before its file was lost. What was made since goes after it.
+            if let Some(mine) = mine.filter(|mine| new && *mine != change.value) {
+                let Ok(()) = self.log.change(&mut *rows, Item::new(&me, Some(mine)));
             }
-            taken
-        })?;
+        }
+        self.unsaved.fetch_or(taken > 0, Ordering::Relaxed);
         Ok(json!({"taken": taken, "waiting": 0}))
     }
 
@@ -256,11 +253,9 @@ mod tests {
         let job = json!({"start_time": at(TODAY, 0) as f64, "end_time": at(TODAY, 12) as f64, "status": "completed",
                          "print_duration": 11 * HOUR, "filament_used": 20_000.5,
                          "metadata": {"filament_total": 10_000.0, "filament_weight_total": 25.0}});
-        let half = 11 * HOUR / 2;
         assert_eq!(
             printed(&[job], |_| -6 * HOUR),
-            json!({"since": TODAY - 1, "days": [[TODAY - 1, half, 10_000, 25_001, 0, 0, 0],
-                                                [TODAY, half, 10_000, 25_001, 1, 0, 11 * HOUR]]})
+            json!({"since": TODAY - 1, "days": "19999,19800,10000,25001,0,0,0;20000,19800,10000,25001,1,0,39600"})
         );
     }
 
@@ -273,9 +268,10 @@ mod tests {
         };
         let job = json!({"start_time": at(TODAY - 1, 5), "end_time": at(TODAY - 1, 35), "status": "completed",
                          "print_duration": 30 * HOUR});
-        let value = printed(&[job], offset);
-        let days = &value["days"];
-        assert_eq!((&days[0][1], &days[1][1]), (&json!(25 * HOUR), &json!(5 * HOUR)));
+        assert_eq!(
+            printed(&[job], offset)["days"],
+            "19999,90000,0,0,0,0,0;20000,18000,0,0,1,0,108000"
+        );
     }
 
     #[test]
@@ -290,8 +286,7 @@ mod tests {
             job(at(TODAY, 20), at(TODAY, 12)),
             job(at(TODAY, 1), at(TODAY + 4000, 1)),
         ];
-        let days = json!([[TODAY, 10 * HOUR, 0, 0, 2, 0, 5 * HOUR]]);
-        assert_eq!(printed(&jobs, |_| 0)["days"], days);
+        assert_eq!(printed(&jobs, |_| 0)["days"], "20000,36000,0,0,2,0,18000");
     }
 
     #[test]
@@ -356,10 +351,9 @@ mod tests {
         ];
         assert_eq!(
             printed(&jobs, |_| 0),
-            json!({"since": TODAY - 365, "days": [[TODAY - 364, HOUR, 1000, 2980, 1, 0, HOUR],
-                                                  [TODAY, 4 * HOUR, 1000, 2980, 0, 3, 3 * HOUR]]})
+            json!({"since": TODAY - 365, "days": "19636,3600,1000,2980,1,0,3600;20000,14400,1000,2980,0,3,10800"})
         );
-        assert_eq!(printed(&[], |_| 0), json!({"since": TODAY, "days": []}));
+        assert_eq!(printed(&[], |_| 0), json!({"since": TODAY, "days": ""}));
     }
 
     #[test]
@@ -368,13 +362,13 @@ mod tests {
         let (me, other) = (share::uuid(), share::uuid());
         std::fs::write(dir.join("group.json"), json!({"id": me}).to_string()).unwrap();
         let stats = Stats::open(dir.join("print-stats.json"), dir.join("group.json"));
-        let value = |hours: i64| json!({"since": 9, "days": [[9, hours * HOUR, 0, 0, 1, 0, hours * HOUR]]});
+        let value = |hours: i64| json!({"since": 9, "days": format!("9,{0},0,0,1,0,{0}", hours * HOUR)});
         let change = |id: &str, by: &str, value: Value| json!({"id": id, "order": 1_i64 << 40, "by": by, "deleted": false, "value": value});
         assert!(stats.keep(value(5)).unwrap() && !stats.keep(value(5)).unwrap());
         let sent = json!([
             change(&other, &me, value(1)),
             change(&me, &other, value(1)),
-            change(&other, &other, json!({"days": [[1, 2]]}))
+            change(&other, &other, json!({"since": 1, "days": "1,2"}))
         ]);
         assert_eq!(stats.take("", sent).unwrap()["taken"], 0);
         assert_eq!(
@@ -387,7 +381,7 @@ mod tests {
         let own = &page["changes"][1];
         assert_eq!((&own["id"], &own["value"]), (&json!(me), &value(5)));
         assert!(own["order"].as_i64().unwrap() > 1 << 40);
-        // The file has all of it.
+        stats.save();
         let again = Stats::open(dir.join("print-stats.json"), dir.join("group.json"));
         assert_eq!(*again.rows(), *stats.rows());
     }

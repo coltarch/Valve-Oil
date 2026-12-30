@@ -272,7 +272,7 @@ class SharedCase(PeersCase):
         def counts(prints: int) -> bool:
             status, answer = one.ui("GET", "stats")
             self.assertEqual(status, 200, answer)
-            days = [[day, 3600 * prints, 1000 * prints, 3000 * prints, prints, 0, 3600]]
+            days = f"{day},{3600 * prints},{1000 * prints},{3000 * prints},{prints},0,3600"
             return {"id": other.service_id, "since": day, "days": days} in answer["printers"]
 
         until(lambda: counts(1), "the print from before pairing")

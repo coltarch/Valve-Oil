@@ -47,7 +47,7 @@ Passing the streams on was the alternative, and it fails twice. A browser holds 
 
 A production page otherwise talks only to the address that served it, so that a link can't send passwords, uploads, or commands elsewhere. A picture sends none of them. The address comes from the first printer's list and never from the page's link, and a printer counts as there only while it answers with its key.
 
-The browser may not reach that address, as over Tailscale on one printer, or refuse it, as from an HTTPS page. `useCameraSource`, which another printer's own page uses too, finds that out within 5 seconds and shows stills through the first printer. On a page with many cameras these stay stills also while the first printer is free, since streams would use up the browser's connections to it.
+The browser may not reach that address, as over Tailscale on one printer, or refuse it, as from an HTTPS page. `useCameraSource`, which another printer's own page uses too, finds that out within 3 seconds and shows a still a second through the first printer. On a page with many cameras these stay stills also while the first printer is free, since streams would use up the browser's connections to it.
 
 A stream runs only while its card is on screen in a shown tab, by the code that does this for Home's camera. The connection is closed as the card leaves.
 
@@ -55,9 +55,9 @@ A stream runs only while its card is on screen in a shown tab, by the code that 
 
 Each printer has one item of a new carried kind, `stats`, under its own ID:
 
-`{"since": <day of its first job>, "days": [[day, seconds, mm, mg, finished, other, longest], ...]}`, with days counted from 1970
+`{"since": <day of its first job>, "days": "day,seconds,mm,mg,finished,other,longest;..."}`, with days counted from 1970
 
-Days without a print are left out, and so are those over 365 days ago. A full year is about 12 KB. Whole days are enough for every period, and a page that adds them up needs nothing from the printers when another period is picked. Totals for each period would be smaller, but they would change every night with no print.
+Days without a print are left out, and so are those over 365 days ago. A full year is about 14 KB, also in memory, where the same as JSON numbers takes over 200. Whole days are enough for every period, and a page that adds them up needs nothing from the printers when another period is picked. Totals for each period would be smaller, but they would change every night with no print.
 
 The days are the printer's own calendar days. A job's print time and filament are spread over the days from its start to its end, in proportion. Otherwise a print of 33 hours would show as a day with 33 hours. The start is worked out from the end and the time taken, since a printer without internet can have its clock set during a print.
 
@@ -71,7 +71,7 @@ A print that starts meanwhile stops the reading, and it is done after that print
 
 ### The owner is in vo-peers
 
-`peers/stats.rs` implements `Owner` beside `peers/presets.rs`, with the log of `share/memory.rs` in `printer_data/valve_oil/print-stats.json`. The file is written only when a print ended somewhere in the group. It can be lost without harm, since each printer makes its own item again and the others still have theirs.
+`peers/stats.rs` implements `Owner` beside `peers/presets.rs`, with the log of `share/memory.rs` in `printer_data/valve_oil/print-stats.json`. The file is written only after a print ended somewhere in the group, and never while this printer prints. It can be lost without harm, since each printer makes its own item again and the others still have theirs.
 
 `GET /vo-peers/api/v1/stats` gives the items of the printers in the group. The state's WebSocket tells the page when to read it again.
 

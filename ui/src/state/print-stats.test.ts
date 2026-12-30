@@ -7,15 +7,15 @@ const day = (date: string) => Date.parse(date) / 86_400_000
 const TODAY = day('2026-12-29')
 /** Statistics as vo-peers gives them, with an hour, 10 m, 30 g, and one finished print on each of the days. */
 const answer = (printers: Record<string, number[]>, since = day('2024-01-01')) => ({
-  printers: Object.entries(printers).map(([id, days]) => ({ id, since, days: days.map((d) => [d, 3600, 10_000, 30_000, 1, 0, 3600]) })),
+  printers: Object.entries(printers).map(([id, days]) => ({ id, since, days: days.map((d) => `${d},3600,10000,30000,1,0,3600`).join(';') })),
 })
 const stats = (days: number[], period: (typeof PERIODS)[number], since?: number) => printStats(parsePrintStats(answer({ a: days }, since)), ['a'], period, TODAY)
 
 describe('parsePrintStats', () => {
   it('reads what is missing or wrong as absent', () => {
-    const read = parsePrintStats({ printers: [{ id: 'a', since: 'x', days: [[5, 60, null, 'x', 1, 2], ['x', 60], 7, null] }, { id: 'b' }, { days: [] }, null] })
+    const read = parsePrintStats({ printers: [{ id: 'a', since: 'x', days: '5,60,10,20,1,2,60;6,60;;x' }, { id: 'b' }, { days: '' }, null] })
     expect([...read]).toEqual([
-      ['a', { since: null, days: [{ day: 5, seconds: 60, mm: 0, mg: 0, finished: 1, prints: 3, longest: 0 }] }],
+      ['a', { since: null, days: [{ day: 5, seconds: 60, mm: 10, mg: 20, finished: 1, prints: 3, longest: 60 }] }],
       ['b', { since: null, days: [] }],
     ])
     expect(parsePrintStats('no').size).toBe(0)

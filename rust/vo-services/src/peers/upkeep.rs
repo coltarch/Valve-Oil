@@ -504,9 +504,9 @@ impl Service {
         gossip.publish(Topic::About, about, now);
         let mut heads = inner.heads.clone();
         if group.printers().count() > FOLLOWED {
-            // Every printer hears of news, and in a large group some slot changes at any time. They go round with what is
-            // read once a minute instead, which asks only a few printers.
-            heads.remove(&Kind::Slots);
+            // Every printer hears of news, and in a large group some slot changes or print ends at any time. They go round
+            // with what is read once a minute instead, which asks only a few printers.
+            heads.retain(|kind, _| !matches!(kind, Kind::Slots | Kind::Stats));
         }
         gossip.publish(Topic::Logs, named(&heads), now);
         let alerts = if group.shares(Kind::Alerts) {
@@ -630,6 +630,9 @@ impl Service {
         self.wake();
         self.ask_questions();
         self.carrier.save_later();
+        if !own.prints() {
+            self.stats.save();
+        }
         self.push();
     }
 
