@@ -73,7 +73,7 @@ A print that starts meanwhile stops the reading, and it is done after that print
 
 `peers/stats.rs` implements `Owner` beside `peers/presets.rs`, with the log of `share/memory.rs` in `printer_data/valve_oil/print-stats.json`. The file is written only after a print ended somewhere in the group, and never while this printer prints. It can be lost without harm, since each printer makes its own item again and the others still have theirs.
 
-`GET /vo-peers/api/v1/stats` gives the items of the printers in the group. The state's WebSocket tells the page when to read it again.
+`GET /vo-peers/api/v1/stats` gives the items, and the page leaves out those of printers that aren't in the group. The state's WebSocket tells the page when to read it again.
 
 ### How the numbers are drawn
 

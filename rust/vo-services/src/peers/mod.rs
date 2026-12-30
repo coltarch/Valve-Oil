@@ -185,15 +185,18 @@ impl Kind {
 
     /// Those with a switch of their own.
     pub fn switches() -> impl Iterator<Item = Kind> {
-        Kind::ALL.into_iter().filter(|kind| kind.switch() == Some(*kind))
+        Kind::ALL.into_iter().filter(|kind| kind.has_switch())
     }
 
-    /// The kind whose switch this one goes by, None for one that is always shared.
-    fn switch(self) -> Option<Kind> {
+    fn has_switch(self) -> bool {
+        !matches!(self, Kind::Slots | Kind::Stats)
+    }
+
+    /// The kind whose switch this one goes by. One without any is always on.
+    fn switch(self) -> Kind {
         match self {
-            Kind::Slots => Some(Kind::Spools),
-            Kind::Stats => None,
-            kind => Some(kind),
+            Kind::Slots => Kind::Spools,
+            kind => kind,
         }
     }
 
@@ -246,7 +249,7 @@ fn own_kinds() -> Protocols {
 /// The kinds this printer shares now. Spools that are kept elsewhere have no switch.
 fn shared_kinds(group: &group::Group, own: &own::Own) -> Protocols {
     let mut kinds = own_kinds();
-    kinds.retain(|kind, _| group.shares(*kind) && (kind.switch() != Some(Kind::Spools) || own.spools));
+    kinds.retain(|kind, _| group.shares(*kind) && (kind.switch() != Kind::Spools || own.spools));
     kinds
 }
 
@@ -571,7 +574,7 @@ impl Service {
 
     /// Whether this printer shares `kind` with anyone.
     fn shares(&self, kind: Kind) -> bool {
-        let here = kind.switch() != Some(Kind::Spools) || self.own.last().spools;
+        let here = kind.switch() != Kind::Spools || self.own.last().spools;
         let inner = self.lock();
         let group = inner.book.known();
         here && group.is_some_and(|group| group.is_paired() && group.shares(kind))
@@ -707,7 +710,7 @@ impl Service {
             }
             ("GET", ["route", id]) => return self.route(request, id),
             ("GET", ["questions", kind]) => self.questions(kind),
-            ("GET", ["stats"]) => Ok(self.print_stats()),
+            ("GET", ["stats"]) => Ok(self.stats.json()),
             ("GET", ["queue"]) => Ok(self.queues()),
             ("GET", ["queue", printer, id, "picture"]) => {
                 return self.queue_picture(printer, id).unwrap_or_else(not_found);
@@ -774,7 +777,7 @@ impl Service {
             }
             ("DELETE", ["printers", id]) => self.unpair(Id::parse(id).ok_or_else(gone)?),
             ("PATCH", ["share"]) => {
-                let kind = |name: &str| Kind::from_name(name).filter(|kind| kind.switch().is_some());
+                let kind = |name: &str| Kind::from_name(name).filter(|kind| kind.has_switch());
                 let switch = |(name, on): (&String, &Value)| Some((kind(name)?, on.as_bool()?));
                 let switches: Option<Vec<(Kind, bool)>> = body.iter().map(switch).collect();
                 let switches = switches.ok_or_else(|| Refusal::new(400, "Unknown switch."))?;
@@ -836,18 +839,6 @@ impl Service {
         }
     }
 
-    /// What `GET stats` answers: what this printer and the paired ones printed by day.
-    fn print_stats(&self) -> Value {
-        let printers: Vec<Id> = {
-            let inner = self.lock();
-            let group = inner.book.known().into_iter();
-            group
-                .flat_map(|group| group.printers().map(|(id, _)| id).chain([group.me]))
-                .collect()
-        };
-        json!({"printers": self.stats.of(&printers)})
-    }
-
     // ---- The state ----
 
     /// The alerts that hold on the other printers.
@@ -870,7 +861,6 @@ impl Service {
     fn state(&self) -> Value {
         let own = self.own.last();
         let found = self.finder.found();
-        let stats = self.stats.place();
         let mut inner = self.lock();
         let message = inner.book.group().err();
         let Some(group) = inner.book.known() else {
@@ -920,7 +910,7 @@ impl Service {
                "pairing": inner.pairings.shown(&shared_kinds(group, &own), &group.models(&own.model)),
                "ended": ended.map(|(reason, printer)| json!({"reason": reason, "printer": printer})),
                "questions": questions, "not_shared": not_shared, "take": inner.takes.shown(),
-               "stats": format!("{stats} {}", group.digest())})
+               "stats": json!(inner.heads.get(&Kind::Stats).map(Mark::json)).to_string()})
     }
 
     fn shown(&self, me: Id, id: Id, member: &group::Member, peer: Option<&Peer>, queue: bool) -> Value {

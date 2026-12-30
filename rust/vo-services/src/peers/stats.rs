@@ -3,8 +3,8 @@
 //!
 //! Each printer has one item, under its own ID, and no other changes it. It is made again from the whole history after
 //! a print ([`Service::read_history`](super::Service::read_history)), so a lost or damaged file is started anew without
-//! harm. A printer that left the group keeps its item in the log, as the others may not have heard yet, and it isn't
-//! given to the page.
+//! harm. A printer that left the group keeps its item in the log, as the others may not have heard yet, and the page
+//! leaves it out.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -14,16 +14,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde_json::{json, Value};
 use vo_common::{files, jobs};
 
-use super::owner::{Answer, Owner, Refused};
-use super::seal::Id;
+use super::owner::{Answer, Owner};
 use crate::share::memory::Rows;
-use crate::share::{self, Arrival, Change, Item, Log, Table};
+use crate::share::{self, Change, Item, Log};
 
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 const DAY: i64 = 24 * 3600;
 /// The days given, today included.
 pub const DAYS: i64 = 365;
-/// Every time zone's midnight is on a quarter of an hour, also on the days its clock changes.
 const QUARTER: f64 = 900.0;
 /// PLA's weight, in mg for each mm.
 const PLA: f64 = 2.98;
@@ -63,18 +61,14 @@ impl Printed {
             (Some(g), Some(mm)) => 1000.0 * g / mm,
             _ => PLA,
         };
-        let mut from = start;
-        loop {
-            let to = ((from / QUARTER).floor() * QUARTER + QUARTER).min(end);
-            let share = if end > start { (to - from) / (end - start) } else { 1.0 };
-            let sums = self.days.entry(day(from, offset)).or_default();
+        // In parts of a quarter of an hour at most, each on the day of its middle.
+        let parts = ((end - start) / QUARTER).ceil().max(1.0);
+        for part in 0..parts as i64 {
+            let middle = start + (part as f64 + 0.5) * (end - start) / parts;
+            let sums = self.days.entry(day(middle, offset)).or_default();
             for (sum, all) in sums.iter_mut().zip([seconds, mm, mm * weight]) {
-                *sum += all * share;
+                *sum += all / parts;
             }
-            if to >= end {
-                break;
-            }
-            from = to;
         }
         let last = day(end, offset);
         let [.., finished, other, longest] = self.days.entry(last).or_default();
@@ -94,16 +88,6 @@ impl Printed {
         });
         json!({"since": self.since.unwrap_or(today), "days": days.collect::<Vec<_>>().join(";")})
     }
-}
-
-/// Whether the page can read a printer's item.
-fn is_readable(value: &Value) -> bool {
-    let whole = |day: &str| day.split(',').filter(|number| number.parse::<i64>().is_ok()).count() == 7;
-    let days = value["days"].as_str();
-    value["since"].is_i64()
-        && days.is_some_and(|days| {
-            days.is_empty() || days.split(';').count() <= DAYS as usize && days.split(';').all(whole)
-        })
 }
 
 fn value_of<'a>(rows: &'a Rows, id: &str) -> Option<&'a Value> {
@@ -135,24 +119,20 @@ impl Stats {
         self.rows.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn me(&self) -> Result<String, Refused> {
-        let me = share::Group::read(&self.group).me;
-        match me.is_empty() {
-            true => Err(Refused::new(503, "This printer isn't paired.")),
-            false => Ok(me),
-        }
+    fn me(&self) -> String {
+        share::Group::read(&self.group).me
     }
 
     /// Keep what this printer printed. Returns whether it's new.
-    pub fn keep(&self, value: Value) -> Result<bool, Refused> {
-        let me = self.me()?;
+    pub fn keep(&self, value: Value) -> bool {
+        let me = self.me();
         let mut rows = self.rows();
         let new = value_of(&rows, &me) != Some(&value);
         if new {
             let Ok(()) = self.log.change(&mut *rows, Item::new(&me, Some(value)));
         }
         self.unsaved.fetch_or(new, Ordering::Relaxed);
-        Ok(new)
+        new
     }
 
     /// Save what is new. That waits for the end of a print here, as the group's prints end at any time. What a power cut
@@ -160,69 +140,49 @@ impl Stats {
     pub fn save(&self) {
         if self.unsaved.swap(false, Ordering::Relaxed) {
             let saved = self.rows().saved().to_string();
-            let folder = self.path.parent().map_or(Ok(()), std::fs::create_dir_all);
-            let done = folder.and_then(|()| files::replace(&self.path, saved.as_bytes(), 0o600));
+            let done = files::replace(&self.path, saved.as_bytes(), 0o600);
             self.unsaved.fetch_or(done.is_err(), Ordering::Relaxed);
         }
     }
 
-    /// Where the log is, which is another place after each change.
-    pub fn place(&self) -> String {
-        let Ok(state) = self.rows().state();
-        format!("{} {}", state.log, state.last)
-    }
-
-    /// What those of `printers` printed that gave it.
-    pub fn of(&self, printers: &[Id]) -> Vec<Value> {
+    /// What `GET stats` answers. The page leaves out a printer that isn't in the group any more.
+    pub fn json(&self) -> Value {
         let rows = self.rows();
-        let shown = |id: &Id| {
-            let id = id.to_string();
-            let value = value_of(&rows, &id)?;
-            Some(json!({"id": id, "since": value["since"], "days": value["days"]}))
-        };
-        printers.iter().filter_map(shown).collect()
+        let printers = rows.items.iter().filter_map(|item| {
+            let value = item.value.as_ref()?;
+            Some(json!({"id": item.id, "since": value["since"], "days": value["days"]}))
+        });
+        json!({"printers": printers.collect::<Vec<_>>()})
     }
 }
 
 impl Owner for Arc<Stats> {
     fn changes(&self, log: Option<&str>, after: u64, limit: usize) -> Answer {
-        let me = self.me()?;
         let ask = share::Ask {
             log: log.unwrap_or("").to_string(),
             after: i64::try_from(after).unwrap_or(i64::MAX),
             limit: Some(limit),
         };
         let value = &mut |item: &Item| Ok(item.value.clone().unwrap_or_default());
-        let Ok(page) = self.log.page(&*self.rows(), &me, &ask, value);
+        let Ok(page) = self.log.page(&*self.rows(), &self.me(), &ask, value);
         Ok(page)
     }
 
     fn take(&self, _from: &str, changes: Value) -> Answer {
-        let me = self.me()?;
-        let changes = changes.as_array().into_iter().flatten().filter_map(Change::parse);
-        let changes = changes.filter(|change| change.by == change.id && !change.deleted && is_readable(&change.value));
+        let me = self.me();
         let mut rows = self.rows();
-        let owner = &mut |_: &mut Item, _: &Arrival| Ok(false);
+        let mine = value_of(&rows, &me).cloned();
         let mut taken = 0;
-        for change in changes {
-            let mine = value_of(&rows, &me).filter(|_| change.id == me).cloned();
-            let Ok(new) = self.log.take(&mut *rows, &me, &change, owner);
+        for change in changes.as_array().into_iter().flatten().filter_map(Change::parse) {
+            let Ok(new) = self.log.take(&mut *rows, &me, &change, &mut |_, _| Ok(false));
             taken += u64::from(new);
-            // This printer's own from before its file was lost. What was made since goes after it.
-            if let Some(mine) = mine.filter(|mine| new && *mine != change.value) {
-                let Ok(()) = self.log.change(&mut *rows, Item::new(&me, Some(mine)));
-            }
+        }
+        // This printer's own from before its file was lost. What was made since goes after it.
+        if let Some(mine) = mine.filter(|mine| value_of(&rows, &me) != Some(mine)) {
+            let Ok(()) = self.log.change(&mut *rows, Item::new(&me, Some(mine)));
         }
         self.unsaved.fetch_or(taken > 0, Ordering::Relaxed);
         Ok(json!({"taken": taken, "waiting": 0}))
-    }
-
-    fn questions(&self) -> Answer {
-        Ok(json!({"questions": []}))
-    }
-
-    fn answer(&self, _body: &Value) -> Answer {
-        Err(Refused::new(404, "Nothing is asked about these."))
     }
 }
 
@@ -357,30 +317,19 @@ mod tests {
     }
 
     #[test]
-    fn only_the_printer_itself_changes_its_item() {
+    fn what_was_made_since_the_file_was_lost_goes_after_what_the_others_have() {
         let dir = folder("stats");
-        let (me, other) = (share::uuid(), share::uuid());
+        let me = share::uuid();
         std::fs::write(dir.join("group.json"), json!({"id": me}).to_string()).unwrap();
         let stats = Stats::open(dir.join("print-stats.json"), dir.join("group.json"));
         let value = |hours: i64| json!({"since": 9, "days": format!("9,{0},0,0,1,0,{0}", hours * HOUR)});
-        let change = |id: &str, by: &str, value: Value| json!({"id": id, "order": 1_i64 << 40, "by": by, "deleted": false, "value": value});
-        assert!(stats.keep(value(5)).unwrap() && !stats.keep(value(5)).unwrap());
-        let sent = json!([
-            change(&other, &me, value(1)),
-            change(&me, &other, value(1)),
-            change(&other, &other, json!({"since": 1, "days": "1,2"}))
-        ]);
-        assert_eq!(stats.take("", sent).unwrap()["taken"], 0);
-        assert_eq!(
-            stats.take("", json!([change(&other, &other, value(2))])).unwrap()["taken"],
-            1
-        );
-        // Another printer still has what this one gave before it lost its file.
-        assert_eq!(stats.take("", json!([change(&me, &me, value(4))])).unwrap()["taken"], 1);
+        assert!(stats.keep(value(5)) && !stats.keep(value(5)));
+        let before = json!([{"id": me, "order": 1_i64 << 40, "by": me, "deleted": false, "value": value(4)}]);
+        assert_eq!(stats.take("", before).unwrap()["taken"], 1);
         let page = stats.changes(None, 0, 10).unwrap();
-        let own = &page["changes"][1];
-        assert_eq!((&own["id"], &own["value"]), (&json!(me), &value(5)));
-        assert!(own["order"].as_i64().unwrap() > 1 << 40);
+        assert_eq!(page["changes"][0]["value"], value(5));
+        assert!(page["changes"][0]["order"].as_i64().unwrap() > 1 << 40);
+        // The file has all of it.
         stats.save();
         let again = Stats::open(dir.join("print-stats.json"), dir.join("group.json"));
         assert_eq!(*again.rows(), *stats.rows());

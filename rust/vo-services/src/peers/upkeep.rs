@@ -77,16 +77,6 @@ impl Job {
     }
 }
 
-/// Whether this printer's history has prints that its statistics may lack.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum History {
-    #[default]
-    Read,
-    Due,
-    /// A print runs or is paused, or did when this printer last looked.
-    Printing,
-}
-
 /// What waits to be done.
 #[derive(Default)]
 pub struct Work {
@@ -101,7 +91,8 @@ pub struct Work {
     /// When the services were last asked and the logs last read.
     looked: Option<Instant>,
     was_read: Option<Instant>,
-    history: History,
+    /// When this printer's history may be read, if it has prints that the statistics lack.
+    history: Option<Instant>,
 }
 
 /// Bring `due` forward to now, or to `gap` seconds after `last`.
@@ -129,21 +120,6 @@ impl Work {
     /// See what this printer is doing at once.
     pub fn doing_soon(&mut self, now: Instant) {
         self.doing = self.doing.map(|due| due.min(now));
-    }
-
-    /// Read the history if that is due and nothing prints. Moonraker has a print's end there a moment after Klipper
-    /// says so, which is why it's read at the look after that.
-    fn saw(&mut self, own: &Own) {
-        self.history = match self.history {
-            // It prints, or Moonraker doesn't answer.
-            known if own.prints() || own.state.is_none() => known,
-            History::Printing => History::Due,
-            History::Due => {
-                self.add(Job::History);
-                History::Read
-            }
-            History::Read => History::Read,
-        };
     }
 
     /// Nothing is due any more. What was asked for by an operator is still done.
@@ -349,7 +325,11 @@ impl Service {
             Job::Words => self.say_words(),
             Job::Show => self.push(),
             Job::Doing => self.see_doing(),
-            Job::History => self.read_history(),
+            Job::History => {
+                if self.read_history().is_none() {
+                    self.lock().work.history = Some(self.now());
+                }
+            }
             Job::Look => self.look(),
             Job::Read { all } => self.read_logs(*all),
             Job::List(id) => self.compare_lists(*id),
@@ -521,7 +501,10 @@ impl Service {
     /// Tell the others what this printer is doing. A step of its progress alone waits a while.
     fn tell_doing(inner: &mut Inner, own: &Own, now: Instant) {
         if own.prints() {
-            inner.work.history = History::Printing;
+            // Moonraker has a print's end a moment after Klipper says so, so not at the next look.
+            inner.work.history = Some(now + clock::seconds(1.5 * DOING));
+        } else if own.state.is_some() && inner.work.history.take_if(|due| *due <= now).is_some() {
+            inner.work.add(Job::History);
         }
         let me = inner.book.known().map(|group| group.me);
         let (Some(gossip), Some(me)) = (&mut inner.gossip, me) else {
@@ -549,7 +532,6 @@ impl Service {
         {
             let mut inner = self.lock();
             Self::tell_doing(&mut inner, &own, now);
-            inner.work.saw(&own);
             inner.seek(now);
             if inner.takes.has_words() {
                 inner.work.add(Job::Words);
@@ -559,25 +541,13 @@ impl Service {
         self.push();
     }
 
-    /// Make this printer's statistics anew, or again at a later look when that fails or a print comes first.
-    fn read_history(&self) {
-        match self.count_history() {
-            Some(true) => self.changed(),
-            Some(false) => {}
-            None => self.lock().work.history = History::Due,
-        }
-    }
-
-    /// Whether the statistics are new. None when they couldn't be made.
-    fn count_history(&self) -> Option<bool> {
+    /// Make this printer's statistics anew. None when that fails or a print comes first, for a later look.
+    fn read_history(&self) -> Option<()> {
         let mut zone = tz::Local::new();
         let mut offset = |time: i64| zone.offset(time);
         let today = stats::day(unix_time() as f64, &mut offset);
         let mut printed = Printed::default();
         for start in (0..).step_by(JOBS) {
-            if !self.shares(Kind::Stats) {
-                return Some(false);
-            }
             if self.own.read().prints() {
                 return None;
             }
@@ -595,7 +565,10 @@ impl Service {
                 break;
             }
         }
-        self.stats.keep(printed.value(today)).ok()
+        if self.stats.keep(printed.value(today)) {
+            self.changed();
+        }
+        Some(())
     }
 
     /// Ask this printer's own services what is new.
@@ -667,7 +640,7 @@ impl Service {
                         log(&why);
                     }
                     inner.gossip = Some(Gossip::new(me, run, self.seed(), now));
-                    inner.work.history = History::Due;
+                    inner.work.history = Some(now);
                 }
                 if let Some(gossip) = &mut inner.gossip {
                     gossip.set_members(ids.clone(), now);
