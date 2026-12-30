@@ -23,4 +23,4 @@
 ## 3. Docs and checks
 
 - [x] 3.1 Describe the page and what its statistics count in `docs/paired-printers.md`, and add the changelog line. `scripts/check_docs.py` passes.
-- [ ] 3.2 Run `python3 scripts/check_changed.py` with everything passing.
+- [x] 3.2 Run `python3 scripts/check_changed.py` with everything passing.
