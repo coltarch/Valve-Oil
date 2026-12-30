@@ -369,6 +369,19 @@ Each tool run SHALL save one result per measured axis or test in `config/vo_shak
 - **WHEN** the recommended shaper's frequency is the highest the search tried
 - **THEN** the result warns that the resonance may be higher, and the search covered the whole tested range, above 150 Hz if tested
 
+#### Scenario: Resonance past the end of the test
+- **WHEN** an input shaper test ends before its strongest resonance has fallen again
+- **THEN** the result warns that the resonance may be higher, and reads no damping ratio from it
+
+#### Scenario: A few readings lost
+- **WHEN** a recording lost at most 5% of the accelerometer's readings, with no more than 0.2 seconds lost in a row
+- **THEN** the lost readings are filled in, and the result says how many there were
+
+#### Scenario: Unreliable recording
+- **WHEN** a recording lost more than that, or the accelerometer stopped measuring partway
+- **THEN** the result warns that it isn't reliable, and an input shaper result recommends no shaper
+- **AND** a vibrations profile leaves out only the speeds it happened at, and names them
+
 #### Scenario: Axes map can't decide
 - **WHEN** two measured directions match the same chip axis, or every move looks like noise
 - **THEN** the result says it can't determine the map, or that no motion was seen, and suggests no `axes_map`

@@ -72,7 +72,7 @@ Valve Oil wrote its MPC from Kalico's control law and calibration steps, startin
 
 ### Shake&Tune
 
-- Source: <https://github.com/Frix-x/klippain-shaketune> (main `354ee4b`, with fixes from open pull requests and forks)
+- Source: <https://github.com/Frix-x/klippain-shaketune> (main `354ee4b`, with fixes from open pull requests, forks, and v7.1.0)
 - License: GPL-3.0
 - Paths:
   - `installer/klipper/extras/shaketune.py`
@@ -116,7 +116,7 @@ Its license file names no copyright holder. The project is Anton Vinogradov's. V
   - `rust/vo-services/src/shaketune/`
   - `scripts/shaketune_reference.py`
 
-WobbleScope is a port of Shake&Tune by Morton Jonuschat (mjonuschat). Its repository carries no copyright line of its own, and its `LICENSE` and `Cargo.toml` give GPL-3.0-or-later. Valve Oil ported its corrections to Shake&Tune's analysis into the Rust analysis and the reference script on 2026-12-08, as `rust/vo-services/src/shaketune/README.md` lists. Each module's header names the WobbleScope files it ports from.
+WobbleScope is a port of Shake&Tune by Morton Jonuschat (mjonuschat). Its repository carries no copyright line of its own, and its `LICENSE` and `Cargo.toml` give GPL-3.0-or-later. Valve Oil ported its corrections to Shake&Tune's analysis into the Rust analysis and the reference script on 2026-12-08, as `rust/vo-services/src/shaketune/README.md` lists, and one from v0.6.0 on 2026-12-30. Each module's header names the WobbleScope files it ports from.
 
 ### Valve Tag
 
