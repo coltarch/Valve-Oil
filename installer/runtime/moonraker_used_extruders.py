@@ -59,7 +59,7 @@ GCODE_PATCHED = GCODE_EARLIER + (
     '        grams = regex_find_floats(r"(%F)", line or "")',
     "        return grams if any(grams) else None",
 )
-SLICE_INFO_PATCHED = SLICE_INFO_EARLIER + (
+SLICE_INFO_WEIGHTS = SLICE_INFO_EARLIER + (
     "                    # vo: and their grams, by tool, 0 for the tools it doesn't use",
     "                    grams = {",
     '                        int(filament.get("id")) - 1: filament.get("used_g") or ""',
@@ -71,6 +71,46 @@ SLICE_INFO_PATCHED = SLICE_INFO_EARLIER + (
     "                        if any(weights):",
     "                            metadata['filament_weights'] = weights",
 )
+# A slicer that sends every plate in one 3MF names the plate to print, which needn't be the first, the one the file's
+# metadata describes. vo_plates has what differs for each plate, for the job's estimate, filament, and picture.
+SLICE_INFO_PATCHED = (
+    '                    plate_num = len(xml_root.findall("plate"))',
+    "                    # vo: each plate's own filaments; plate_N.json can hold another plate's",
+    "                    vo_plates = []",
+    '                    for item in xml_root.findall("plate"):',
+    '                        said = {entry.get("key"): entry.get("value") for entry in item.findall("metadata")}',
+    '                        filaments = item.findall("filament")',
+    "                        # The grams of each, by tool, 0 for the tools it doesn't use",
+    "                        grams = {",
+    '                            int(filament.get("id")) - 1: filament.get("used_g") or ""',
+    "                            for filament in filaments",
+    '                            if re.fullmatch(r"[1-9][0-9]?", filament.get("id") or "")',
+    "                        }",
+    "                        weights = []",
+    '                        if all(re.fullmatch(r"[0-9]*\\.?[0-9]+", used) for used in grams.values()):',
+    "                            weights = [float(grams.get(tool, 0)) for tool in range(max(grams, default=-1) + 1)]",
+    "",
+    "                        def number(text):",
+    '                            return float(text) if re.fullmatch(r"[0-9]*\\.?[0-9]+", text or "") else None',
+    "",
+    '                        index = said.get("index") or ""',
+    "                        vo_plates.append({",
+    '                            "index": int(index) if re.fullmatch(r"[1-9][0-9]{0,3}", index) else len(vo_plates) + 1,',
+    '                            "estimated_time": number(said.get("prediction")),',
+    '                            "filament_total": sum(number(f.get("used_m")) or 0 for f in filaments) * 1000,',
+    '                            "filament_weight_total": number(said.get("weight")),',
+    '                            "used_extruders": sorted({',
+    '                                int(f.get("id")) - 1 for f in filaments',
+    '                                if (f.get("id") or "").isdigit() and int(f.get("id")) > 0',
+    "                            }),",
+    '                            "filament_weights": weights if any(weights) else None,',
+    "                        })",
+    "                    metadata['used_extruders'] = vo_plates[0]['used_extruders']",
+    "                    if vo_plates[0]['filament_weights']:",
+    "                        metadata['filament_weights'] = vo_plates[0]['filament_weights']",
+    "                    if len(vo_plates) > 1:",
+    "                        metadata['vo_plates'] = vo_plates",
+)
 FIELDS_STOCK = (
     "    'used_extruders']",
 )
@@ -81,6 +121,8 @@ FIELDS_PATCHED = (
 STOCK = (GCODE_STOCK, SLICE_INFO_STOCK, PLATE_JSON_STOCK, FIELDS_STOCK)
 # As releases before the print queue left the file.
 EARLIER = (GCODE_EARLIER, SLICE_INFO_EARLIER, PLATE_JSON_PATCHED, FIELDS_STOCK)
+# As the print queue first wrote it, with the first plate's numbers only.
+WEIGHTS = (GCODE_PATCHED, SLICE_INFO_WEIGHTS, PLATE_JSON_PATCHED, FIELDS_PATCHED)
 PATCHED = (GCODE_PATCHED, SLICE_INFO_PATCHED, PLATE_JSON_PATCHED, FIELDS_PATCHED)
 # The 3MF blocks are shaped by the plate-selection patch, which runs first.
 PLATE_SELECTION_MARKER = "def _3mf_selected_plate_index(xml_data: str) -> int:"
@@ -99,9 +141,9 @@ def patch_used_extruders(text: str) -> str:
     if "def parse_used_extruders(self)" in text and PLATE_SELECTION_MARKER in text:
         if holds(PATCHED):
             return text
-        for blocks in (EARLIER, STOCK):
-            # This patch's blocks begin with the earlier ones, so an edited copy of it holds those too.
-            if "filament_weights" not in text and holds(blocks):
+        for blocks, later in ((WEIGHTS, "vo_plates"), (EARLIER, "filament_weights"), (STOCK, "filament_weights")):
+            # A later patch's blocks begin with the earlier ones, so an edited copy of it holds those too.
+            if later not in text and holds(blocks):
                 result = text
                 for before, after in zip(blocks, PATCHED):
                     result = result.replace(newline.join(before) + newline, newline.join(after) + newline, 1)

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Spline, X } from 'lucide-react'
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
@@ -20,6 +20,7 @@ import { client, useKlippyReady, usePrinter } from '../state/printer'
 import { betweenPrints, isActive, jobProgress, remainingSeconds, useAutoCancelled, useBedDry, useBedDryHome, useJob, usePauseReason, usePrintSchedule, useResuming, useRunout, useScheduleNotice, useStartSpoolChoice, useStartStages } from '../state/job'
 import { PRINT_SCHEDULE_CANCEL, PRINT_SCHEDULE_DISMISS, type PrintSchedule, type ScheduleNotice } from '../state/print-schedule'
 import { printedFileGone, thumbnailUrl, useFileMeta, useGcodesFile, useHistory, type HistoryJob } from '../state/files'
+import { metaOfPlate } from '../state/plates'
 import type { OtherQueue } from '../state/other-queues'
 import { useOtherQueues, useTake } from '../state/peers'
 import { usePrintQueue, type PrintQueue } from '../state/print-queue'
@@ -84,7 +85,7 @@ export function PrintCard({ jobs, offer }: { jobs: HistoryJob[] | null; offer: P
   const asked = queue && !drying && offer === null && betweenPrints(state) && (showJob || jobs != null) ? queue : null
   const others = useOtherQueues(!!asked && !asked.entries.length)
   const take = useTake()
-  if (asked?.waiting) return <VideoWait queue={asked} file={asked.waiting.file} />
+  if (asked?.waiting) return <VideoWait queue={asked} file={asked.waiting.file} plate={asked.waiting.plate} />
   if (take && take.stage !== 'failed' && betweenPrints(state)) return <TakeProgress />
   if (asked?.entries.length && !notNow)
     return (
@@ -130,7 +131,8 @@ export function JobCard({ queue = null, others = NO_QUEUES }: { queue?: PrintQue
   const job = useJob()
   // The file in the gcodes root, also for a print QIDI's power-loss resume restarted from its copy outside it.
   const file = useGcodesFile(job.filename)
-  const meta = useFileMeta(file)
+  const fileMeta = useFileMeta(file)
+  const meta = useMemo(() => metaOfPlate(fileMeta, job.plate), [fileMeta, job.plate])
   const [tune, setTune] = useState(false)
   // From the click until Klipper reports the RESUME, so the button doesn't wait on the next status.
   const [resumeSent, setResumeSent] = useState(false)
@@ -511,13 +513,15 @@ function ReprintButton({ filename, started, small }: { filename: string; started
   const meta = useFileMeta(file)
   const { printStart } = useBedDryHome()
   const ready = useKlippyReady()
+  // Only the plate that printed, of a file with several.
+  const last = usePrintQueue()?.last
   if (!file || printedFileGone(meta, started) || !printStart) return null
   return (
     <>
       <button className={`btn ${small ? 'btn-sm' : 'btn-primary'}`} disabled={!ready} onClick={() => setOpen(true)}>
         <RotateCcw size={small ? 13 : 14} /> {t('home.job.print_again')}
       </button>
-      {open && <PrintDialog filename={file} onClose={() => setOpen(false)} />}
+      {open && <PrintDialog filename={file} plate={last?.file === file ? last.plate : null} onClose={() => setOpen(false)} />}
     </>
   )
 }

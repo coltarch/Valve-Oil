@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 use vo_common::paths::host;
-use vo_common::{clock, files, jobs, net};
+use vo_common::{clock, files, jobs, net, plates};
 use vo_http::Reply;
 
 use crate::status::live::quote;
@@ -171,7 +171,13 @@ pub fn brief(status: &Value) -> Value {
     let offered = offered(status);
     let mut seen = ring::digest::Context::new(&ring::digest::SHA256);
     for entry in &offered {
-        let parts = json!([entry["id"], entry["file"], entry["copies"], entry["filaments"]]);
+        let parts = json!([
+            entry["id"],
+            entry["file"],
+            entry["copies"],
+            entry["filaments"],
+            entry["plateindex"]
+        ]);
         seen.update(parts.to_string().as_bytes());
     }
     json!({"count": offered.len(), "rev": hex(&seen.finish().as_ref()[..8])})
@@ -532,7 +538,7 @@ impl Service {
         self.wake();
         match answer {
             Ok(answer) => json!({"ok": answer["ok"], "reason": answer["reason"], "file": answer["file"],
-                                 "size": answer["size"]}),
+                                 "size": answer["size"], "plateindex": answer["plateindex"]}),
             Err(error) => {
                 log(&format!("Klipper's queue didn't answer: {error:?}"));
                 json!({"ok": null})
@@ -544,15 +550,25 @@ impl Service {
         let status = self.desk.status().unwrap_or_default();
         let shown = |entry: &&Value| {
             let file = entry["file"].as_str().unwrap_or("");
-            let mut metadata = self.desk.metadata(file);
+            let mut metadata = self.metadata_here(entry);
             let picture = thumbnail(&metadata).is_some();
             if let Some(metadata) = metadata.as_object_mut() {
                 metadata.remove("thumbnails");
+                metadata.remove("vo_plates");
             }
             json!({"id": entry["id"], "file": file, "copies": entry["copies"], "filaments": entry["filaments"],
-                   "metadata": metadata, "picture": picture})
+                   "plateindex": entry["plateindex"], "metadata": metadata, "picture": picture})
         };
         offered(&status).iter().map(shown).collect()
+    }
+
+    /// The metadata of a queued print's file, or of its plate in one with several.
+    fn metadata_here(&self, entry: &Value) -> Value {
+        let file = self.desk.metadata(entry["file"].as_str().unwrap_or(""));
+        let plate = entry["plateindex"].as_u64();
+        plate
+            .and_then(|plate| plates::metadata_of(&file, plate))
+            .unwrap_or(file)
     }
 
     /// The slicer's picture of a queued print.
@@ -562,7 +578,10 @@ impl Service {
         let file = entry["file"].as_str()?;
         let gcodes = self.desk.gcodes().canonicalize().ok()?;
         let folder = gcodes.join(file).parent()?.to_path_buf();
-        let path = folder.join(thumbnail(&self.desk.metadata(file))?).canonicalize().ok()?;
+        let path = folder
+            .join(thumbnail(&self.metadata_here(entry))?)
+            .canonicalize()
+            .ok()?;
         let mut bytes = Vec::new();
         let open = File::open(&path).ok().filter(|_| path.starts_with(&gcodes))?;
         open.take(MAX_PICTURE + 1).read_to_end(&mut bytes).ok()?;
@@ -830,7 +849,7 @@ impl Service {
         self.copy(take, part)?;
         let gcodes = self.desk.gcodes();
         let (name, new) = put(part, &gcodes, &name).map_err(not_saved)?;
-        let started = self.commit(take, &name);
+        let started = self.commit(take, &name, &aside["plateindex"]);
         if started.is_err() && new {
             let _ = files::remove(&gcodes.join(&name));
         }
@@ -883,7 +902,7 @@ impl Service {
     }
 
     /// Ask whether the copy is still this printer's, and start it.
-    fn commit(&self, take: &Take, name: &str) -> Result<(), Failed> {
+    fn commit(&self, take: &Take, name: &str, plate: &Value) -> Result<(), Failed> {
         self.desk.scan(name);
         self.change_take(|take| {
             take.stage = Stage::Starting;
@@ -899,6 +918,10 @@ impl Service {
         }
         let mut start = take.choices.clone();
         start["file"] = json!(name);
+        // Its plate alone, of a file with several.
+        if plate.is_u64() {
+            start["plateindex"] = plate.clone();
+        }
         start["take"] = json!(take.id.to_string());
         match self.desk.ask("start", &start, START_WAIT) {
             Ok(_) => self.settled(take, false, Failed::new("stopped")),

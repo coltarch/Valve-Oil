@@ -89,11 +89,11 @@ const onClose = vi.fn()
 let shown: (() => void) | null = null
 /** Shows the dialog again, for a change of what the printer reports. */
 let again: () => void = () => {}
-async function dialog({ filename = 'cube.gcode', edit = false, other }: { filename?: string; edit?: boolean; other?: Parameters<typeof PrintDialog>[0]['other'] } = {}) {
+async function dialog({ filename = 'cube.gcode', plate, edit = false, other }: { filename?: string; plate?: number; edit?: boolean; other?: Parameters<typeof PrintDialog>[0]['other'] } = {}) {
   // One dialog at a time, as the page shows it.
   shown?.()
   const entry = edit ? printQueue(data.printer.status.vo_print_queue)!.entries[0] : undefined
-  const node = () => createElement(PrintDialog, { filename, entry, other, onClose })
+  const node = () => createElement(PrintDialog, { filename, plate, entry, other, onClose })
   const { container, rerender, unmount } = render(node())
   shown = unmount
   again = () => rerender(node())
@@ -144,6 +144,41 @@ describe('print dialog slots', () => {
     expect(drawn(await dialog())).toBe('path')
     left.value = undefined
     expect(drawn(await dialog())).toBe('circle')
+  })
+})
+
+describe('a file with several plates', () => {
+  const TOY = {
+    ...CUBE, filename: 'toy.gcode.3mf', estimated_time: 3600, filament_type: 'PLA;PLA', filament_colors: ['#000000', '#ffffff'], used_extruders: [0], filament_weights: [10],
+    vo_plates: [{ index: 1, estimated_time: 3600, used_extruders: [0], filament_weights: [10] }, { index: 2, estimated_time: 7200, used_extruders: [1], filament_weights: [0, 20] }],
+  }
+  beforeEach(() => {
+    files.metas = { 'toy.gcode.3mf': TOY }
+    box.slots = [BLACK, WHITE]
+    withQueue()
+  })
+
+  it("asks for every plate's filaments, and says that the other plates go in the queue", async () => {
+    const el = await dialog({ filename: 'toy.gcode.3mf' })
+    expect(el.textContent).toContain('toy · 2 plates')
+    expect(el.textContent).toContain('3 h')
+    expect(el.textContent).toContain('T0 · PLA')
+    expect(el.textContent).toContain('T1 · PLA')
+    expect(el.textContent).toContain('The other one goes in the queue.')
+    await click(button(el, 'Start print')!)
+    // Klipper queues the others as the print starts.
+    expect(sent.at(-1)).toBe('start')
+  })
+
+  it('prints one plate alone when the last one is printed again', async () => {
+    queued.answer = { waiting: false }
+    const el = await dialog({ filename: 'toy.gcode.3mf', plate: 2 })
+    expect(el.textContent).toContain('toy · Plate 2')
+    expect(el.textContent).not.toContain('T0')
+    expect(button(el, 'Later')).toBeUndefined()
+    await click(button(el, 'Start print')!)
+    expect(sent).toEqual([])
+    expect(queued.calls).toEqual([['printer.vo_print_queue.start', { file: 'toy.gcode.3mf', plateindex: 2, slots: { 1: 3 }, copies: 1, ...NO_CHOICE }]])
   })
 })
 

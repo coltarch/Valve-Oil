@@ -170,6 +170,8 @@ A print that started on a tool with no slot on the connected USB Boxes, such as 
 
 A 3MF file started without a plate number, for example from Fluidd, its job queue, or a reprint, prints the plate it was sliced on instead of plate 1. Before, files exported from a plate other than plate 1 failed with `3MF processing error: [Errno 2] No such file or directory`.
 
+When the slicer sends every plate in one file and prints one of them, Valve Oil UI and the VO screen show the picture, the time left, and the filament of the plate that prints. Before, they showed the first plate's. The other plates go in the queue. See [Files with several plates](print-start.md#files-with-several-plates).
+
 ## Filaments a file uses
 
 Fluidd's Box print dialog now lists the filaments the file actually uses, for OrcaSlicer G-code files and for each plate of a multi-plate 3MF. Before, OrcaSlicer G-code files named none, and multi-plate 3MF files named every plate's filaments or none.

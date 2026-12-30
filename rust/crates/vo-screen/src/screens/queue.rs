@@ -11,6 +11,7 @@
 use super::files::{corner_cut, LIST_THUMB};
 use super::frame::{content, RAIL};
 use super::home::ScheduleAct;
+use super::plate;
 use super::print_flow::SHOW_SENT;
 use super::print_setup::{self, SourceCard, Tone};
 use super::{scroll, Action, Tab, View};
@@ -310,14 +311,14 @@ fn visible<'a, 'b>(sections: &'b [Section<'a>], scroll: f32) -> Vec<(Rect, &'b E
     out
 }
 
-/// The files here whose rows are on the screen, for their pictures.
+/// The prints here whose rows are on the screen, each by its `print_key`, for their pictures.
 pub fn visible_files(s: &State, view: &QueueView) -> Vec<String> {
     let queue = print_queue::queue(&s.printer).unwrap_or_default();
     let scheduled = schedule::scheduled(&s.printer);
     let sections = sections(s, &queue, scheduled.as_ref());
     let file = |row: &Entry| match row {
-        Entry::Print(e, _) => Some(e.file.clone()),
-        Entry::Away(away) => Some(away.file.clone()),
+        Entry::Print(e, _) => Some(e.key()),
+        Entry::Away(away) => Some(away.print.clone()),
         Entry::Scheduled(scheduled) => Some(scheduled.file.clone()),
         Entry::Other(..) => None,
     };
@@ -457,12 +458,12 @@ fn row_button(ui: &mut Ui<Action>, row: &Row, icon: Icon, text: &str, action: Ac
 /// A copy on its way to a paired printer, and Take back.
 fn away_row(ui: &mut Ui<Action>, s: &State, view: &QueueView, away: &Away, row: &Row) {
     let (ink, accent) = (ui.theme.ink, ui.theme.accent_ink);
-    let (cy, tx) = row.start(ui, s.files.thumb(&away.file, LIST_THUMB));
+    let (cy, tx) = row.start(ui, s.files.thumb(&away.print, LIST_THUMB));
     let back = queue_text::text(s.language(), "other.take_back", &[]);
     let enabled = s.printer.ready() && view.returning.as_ref() != Some(&away.take);
     let right = row_button(ui, row, Icon::Undo2, &back, act(QueueAct::TakeBack(away.take.clone())), enabled);
     let (top, room) = (text_top(cy), right - 12.0 - tx);
-    let name = format::display_name(&away.file);
+    let name = print_queue::print_name(&away.print, s.language());
     widgets::text_fit(ui, tx, top, lh(17.0), &name, TextStyle::new(17.0, BOLD), ink, room);
     let going = queue_text::text(s.language(), "other.going", &[("name", &away.name)]);
     widgets::text_fit(ui, tx, top + lh(17.0), lh(14.0), &going, TextStyle::new(14.0, 400), accent, room);
@@ -500,20 +501,19 @@ fn other_row(ui: &mut Ui<Action>, s: &State, printer: &Paired, print: &OtherPrin
     }
     let right = x - 2.0;
     let top = text_top(cy);
-    copies_name(ui, (tx, top), &print.file, print.copies, right - tx);
+    copies_name(ui, (tx, top), &print.file, &plate::beside(s, print.plate, print.copies), right - tx);
     let facts = facts(Some(&print.meta), s.language());
     widgets::text_fit(ui, tx, top + lh(17.0), lh(14.0), &facts, TextStyle::new(14.0, 400), ink_2, right - tx);
 }
 
-/// A print's name with its copies, "cable_clip ×3".
-fn copies_name(ui: &mut Ui<Action>, at: (f32, f32), file: &str, copies: u32, room: f32) {
+/// A print's name with its plate and copies, "cable_clip Plate 2 ×3".
+fn copies_name(ui: &mut Ui<Action>, at: (f32, f32), file: &str, copies: &str, room: f32) {
     let (ink, ink_3) = (ui.theme.ink, ui.theme.ink_3);
     let style = TextStyle::new(17.0, BOLD);
-    let copies = if copies > 1 { format!("×{copies}") } else { String::new() };
     let copies_style = TextStyle::new(16.0, BOLD);
-    let copies_w = if copies.is_empty() { 0.0 } else { 8.0 + ui.measure(&copies, &copies_style) };
+    let copies_w = if copies.is_empty() { 0.0 } else { 8.0 + ui.measure(copies, &copies_style) };
     let name = ui.fit(&format::display_name(file), &style, (room - copies_w).max(0.0));
-    let runs = [(name.as_str(), style, ink, 0.0), (copies.as_str(), copies_style, ink_3, 8.0)];
+    let runs = [(name.as_str(), style, ink, 0.0), (copies, copies_style, ink_3, 8.0)];
     widgets::text_runs(ui, at.0, baseline(at.1, lh(17.0), 17.0), &runs);
 }
 
@@ -529,7 +529,7 @@ fn print_row(ui: &mut Ui<Action>, s: &State, e: &Queued, n: usize, needs: &Queue
     if ui.is_pressed(&action) {
         ui.push(Step::Box { r: row.r.inset_xy(3.0, 3.0), radius: 10.0, fill: hover, ring: None });
     }
-    let (cy, tx) = row.start(ui, s.files.thumb(&e.file, LIST_THUMB));
+    let (cy, tx) = row.start(ui, s.files.thumb(&e.key(), LIST_THUMB));
     let style = TextStyle::new(17.0, BOLD);
     let number = n.to_string();
     let w = ui.measure(&number, &style);
@@ -539,9 +539,9 @@ fn print_row(ui: &mut Ui<Action>, s: &State, e: &Queued, n: usize, needs: &Queue
     let right = slots(ui, s, e, held, chevron - 12.0, cy) - 12.0;
 
     let top = text_top(cy);
-    copies_name(ui, (tx, top), &e.file, e.copies, right - tx);
+    copies_name(ui, (tx, top), &e.file, &plate::beside(s, e.plate, e.copies), right - tx);
 
-    let facts = facts(s.queue_meta(&e.file), s.language());
+    let facts = facts(s.queue_meta(&e.key()), s.language());
     let warning = warning(s, e, needs);
     let small = TextStyle::new(14.0, 400);
     let room = (right - tx).max(0.0);
@@ -666,8 +666,8 @@ fn item_card(ui: &mut Ui<Action>, s: &State, e: &Queued, enabled: bool, r: Rect)
     widgets::card(ui, r);
     let inner = r.inset(12.0);
     let pic = Rect::new(inner.x, inner.y, inner.w, 150.0);
-    print_setup::picture(ui, s, &e.file, pic);
-    let meta = s.queue_meta(&e.file);
+    print_setup::picture(ui, s, &e.key(), pic);
+    let meta = s.queue_meta(&e.key());
     let dash = || "—".to_string();
     let time = meta.and_then(|m| m.estimated_time).map(|t| format::duration(t, s.language())).unwrap_or_else(dash);
     let grams =
@@ -694,7 +694,7 @@ fn item_column(ui: &mut Ui<Action>, s: &State, shown: &Shown, enabled: bool, r: 
         y += print_setup::note(ui, r.x, y, r.w, &text, Tone::Warn, true) + GAP;
     }
     let held = qbox::derive(&s.printer);
-    let meta = s.queue_meta(&e.file).filter(|_| e.problem != Some(Problem::FileMissing));
+    let meta = s.queue_meta(&e.key()).filter(|_| e.problem != Some(Problem::FileMissing));
     if let Some(meta) = meta.filter(|_| held.box_count > 0) {
         let (tools, _) = file_tools(meta);
         let card = SourceCard {
@@ -722,7 +722,7 @@ fn item_column(ui: &mut Ui<Action>, s: &State, shown: &Shown, enabled: bool, r: 
 fn short_texts(s: &State, e: &Queued) -> Vec<String> {
     let queue: Queue = print_queue::queue(&s.printer).unwrap_or_default();
     let at = Place::Of(e.id.clone());
-    let draft = Draft { meta: s.queue_meta(&e.file), slots: e.slots.clone(), copies: e.copies, at };
+    let draft = Draft { meta: s.queue_meta(&e.key()), slots: e.slots.clone(), copies: e.copies, at };
     let needs = print_queue::queue_needs(s, &queue, |file| s.queue_meta(file), Some(&draft)).draft.unwrap_or_default();
     needs.short.iter().map(|short| print_queue::short_text(short, e.copies, s.language())).collect()
 }

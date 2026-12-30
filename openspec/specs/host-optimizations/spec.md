@@ -118,6 +118,11 @@ Normal install and update SHALL apply recognized Moonraker metadata optimization
 - **THEN** G-code, metadata, and thumbnail selection use its valid selected plate index
 - **AND** missing or invalid plate metadata falls back to plate 1
 
+#### Scenario: Metadata of a file with several plates has each plate's numbers
+- **WHEN** the extractor reads a `.gcode.3mf` archive whose slice information lists more than one plate
+- **THEN** `vo_plates` holds each plate's index, estimated time, filament length and weight, used filaments, and grams of each filament, and the rest of the metadata stays the selected plate's
+- **AND** a value the slice information doesn't give for a plate is null there
+
 #### Scenario: File metadata names the filaments a print uses
 - **WHEN** Valve Oil's metadata extractor reads a `.gcode.3mf` archive whose selected plate lists its filaments in the slice information
 - **THEN** `used_extruders` holds those filaments as zero-based tools, whatever the plate's `plate_N.json` lists

@@ -327,7 +327,7 @@ pub fn status_line(s: &State) -> String {
 /// "Printing · 47% · done at 17:03".
 fn printing_line(s: &State, job: &Job, pct: f64) -> String {
     match job.state {
-        JobState::Printing => match job.remaining(s.meta.get(&job.filename)) {
+        JobState::Printing => match job.remaining(s.job_meta()) {
             Some(left) => match s.language() {
                 crate::data::i18n::Language::Hungarian => {
                     format!("Nyomtatás · {pct}% · vége {}", format::clock(s.now + left, s.twelve_hour, s.language()))
@@ -389,8 +389,8 @@ pub fn build_in(mut ui: Ui<Action>, s: &State, look: &Look, view: &View) -> Fram
     let queued = queue::shown(s, view).filter(|_| setup.is_none());
     let back = match view.tab {
         Tab::Files => match (setup, &queued) {
-            (Some(p), _) => Some((format::display_name(&p.filename), Action::Files(files::FilesAction::Back))),
-            (None, Some(q)) => Some((format::display_name(&q.entry.file), Action::Queue(queue::QueueAct::Back))),
+            (Some(p), _) => Some((print_setup::title(s, p), Action::Files(files::FilesAction::Back))),
+            (None, Some(q)) => Some((q.entry.name(s.language()), Action::Queue(queue::QueueAct::Back))),
             (None, None) => history::shown(view)
                 .map(|item| (format::display_name(&item.job.filename), Action::History(history::HistoryAct::Back))),
         },

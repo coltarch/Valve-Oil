@@ -6,7 +6,7 @@ import { ChevronRight, Play, X } from 'lucide-react'
 import { Notice, Spinner } from '../ui'
 import { attempt } from '../toast'
 import { PrintDialog } from '../PrintDialog'
-import { Copies, Picture, PrinterSwatch, timeAndGrams } from './parts'
+import { Copies, Picture, PlateOf, PrinterSwatch, timeAndGrams } from './parts'
 import { useBusy } from '../../lib/browser'
 import { displayName } from '../../lib/format'
 import { href } from '../../lib/router'
@@ -57,6 +57,7 @@ export function OtherPrints({ queues }: { queues: OtherQueue[] }) {
           <div className="min-w-0 flex-1">
             <div className="flex font-semibold" title={print.file}>
               <span className="truncate">{displayName(print.file)}</span>
+              <PlateOf n={print.plate} />
               <Copies n={print.copies} />
             </div>
             <div className="num truncate text-[12.5px] text-ink-3">{[...timeAndGrams(print.meta).slice(0, 1), ...otherTypes(print)].join(' · ')}</div>

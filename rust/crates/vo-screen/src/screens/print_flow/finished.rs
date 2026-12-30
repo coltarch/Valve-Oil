@@ -33,7 +33,7 @@ pub fn ending(state: JobState) -> (&'static str, Tone) {
 
 /// The two stats: (label, value, line under it).
 pub fn stats(s: &State, job: &Job) -> [(String, String, String); 2] {
-    let meta = s.meta.get(&job.filename);
+    let meta = s.job_meta();
     let slicer =
         meta.and_then(|m| m.estimated_time).filter(|e| *e > 0.0).map_or(String::new(), |e| match s.language() {
             crate::data::i18n::Language::Hungarian => {
