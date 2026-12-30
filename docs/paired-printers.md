@@ -29,7 +29,7 @@ With printers paired, Valve Oil UI has a menu of them, with what each is doing. 
 
 ## See every printer at once
 
-While printers are paired, **Printers** in Valve Oil UI's sidebar has a card for each of them. A card shows the printer's camera and state, and while it prints or is paused, the file, progress, time left, and temperatures. Press a card to open that printer.
+While printers are paired, **Printers** in Valve Oil UI's sidebar has a card for each of them. A card shows the printer's camera, state, and temperatures. While it prints or is paused, it also shows the file, progress, and time left, or what the print start is doing. Between prints it shows the last print and how it ended. Press a card to open that printer.
 
 The cameras are live and come straight from each printer, so your browser has to reach each one. Where it can't, as with Tailscale on one printer or over HTTPS, the card shows still pictures instead.
 

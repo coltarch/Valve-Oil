@@ -3,8 +3,9 @@ import { Layers, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Spline, X }
 import { HoldButton, Notice, confirm } from '../components/ui'
 import { DropZone } from '../components/Upload'
 import { PrintDialog } from '../components/PrintDialog'
+import { lastPrintText } from '../components/history/logic'
 import { TuneDialog } from '../components/printing/TunePanel'
-import { NextPrint, NextRow, PlateQuestion, QueueError, VideoWait, usePlateNotNow } from '../components/queue/NextPrint'
+import { NextPrint, NextRow, PlateQuestion, QueueError, RunningSpool, VideoWait, usePlateNotNow } from '../components/queue/NextPrint'
 import { OtherPrints, TakeFailed, TakeProgress } from '../components/queue/OtherPrints'
 import { PrintMoreButton } from '../components/queue/PrintMore'
 import { ExcludeObjectsButton } from '../components/printing/ExcludeObjects'
@@ -26,7 +27,7 @@ import { useOtherQueues, useTake } from '../state/peers'
 import { usePrintQueue, type PrintQueue } from '../state/print-queue'
 import { discardPowerLoss, resumeAllowedNow, resumePowerLoss, useNeedsFilament, usePowerLossOffer, type PowerLossOffer } from '../state/power-loss'
 import { useBusy } from '../lib/browser'
-import { displayName, fmtAgo, fmtDayTime, fmtDuration, fmtEta, fmtLength } from '../lib/format'
+import { displayName, fmtDayTime, fmtDuration, fmtEta, fmtLength } from '../lib/format'
 import { normalizeQidiColor } from '../qidi/qidi-box'
 import { HomeLayout, hasSpoolman } from '../dashboard/home/layout'
 import { HomeSession, homeSize } from '../dashboard/home/model'
@@ -222,6 +223,7 @@ export function JobCard({ queue = null, others = NO_QUEUES }: { queue?: PrintQue
       {!finished ? (
         <>
           <MeasuringFilament />
+          {!runout && <RunningSpool queue={queue} />}
           {stages ? (
             <StartStages stages={stages} />
           ) : (
@@ -365,16 +367,7 @@ export function ReadyCard({ jobs, offer, queue = null, others = NO_QUEUES }: { j
                 {displayName(last.filename)}
               </div>
               <div className="text-[12.5px] text-ink-3">
-                {t(
-                  last.status === 'completed'
-                    ? 'home.ready.last_finished'
-                    : autoCancelled
-                      ? 'home.ready.last_auto_cancelled'
-                      : last.status === 'cancelled'
-                        ? 'home.ready.last_cancelled'
-                        : 'home.ready.last_failed',
-                  { ago: last.end_time ? fmtAgo(last.end_time) : '' },
-                )}
+                {lastPrintText(last, autoCancelled)}
               </div>
             </div>
             <ReprintButton filename={last.filename} started={last.start_time} small />

@@ -122,6 +122,8 @@ A queued print is marked as soon as its filament is gone, even while another pri
 
 Where the printer knows [how much is left on a spool](qidi-box.md#the-spool-library), it warns you when a queued print may need more. It counts the running print, the prints ahead in the queue, every copy, and the slots that would take over at a runout. It's only a warning, and you can still queue and start the print.
 
+Home in Valve Oil UI and the VO screen also warn you during a print when its spool may not have enough left for the rest of it. They say nothing about a print that uses several slots, since the printer doesn't know how much of each filament is still to come.
+
 When the build plate question shows the warning, **Choose backup** picks the slot to continue from. It's saved as that slot's [backup](qidi-box.md#choosing-backups), so later prints use it too.
 
 ## Polar cooler

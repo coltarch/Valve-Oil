@@ -5,14 +5,18 @@ import { usePageVisible, useOnScreen } from '../visibility'
 import { CameraView } from '../camera/CameraView'
 import { streams, type Webcam } from '../camera/webcams'
 import { heaterLabel } from '../control/heaters'
+import { lastPrintText } from '../history/logic'
+import { StartStages } from '../printing/StartStages'
 import { PrinterLine } from './PrinterMenu'
 import { displayName, fmtDuration, fmtEta } from '../../lib/format'
 import { num, record, records } from '../../lib/json'
-import { gcodesCandidates, type FileMeta } from '../../state/files'
+import { gcodesCandidates, type FileMeta, type HistoryJob } from '../../state/files'
 import { isActive, jobOf, remainingSeconds } from '../../state/job'
 import { baseOf, openPrinter, type MenuPrinter } from '../../state/peers'
 import { metaOfPlate } from '../../state/plates'
 import type { Status } from '../../state/printer'
+import { startStages } from '../../state/start-stages'
+import { autoCancelled } from '../../state/step-loss'
 import { t } from '../../i18n'
 
 const EVERY_MS = 5000
@@ -22,9 +26,9 @@ const SETTLE_MS = 100
 
 // A printer without a chamber heater leaves that one empty.
 const HEATERS = ['extruder', 'heater_bed', 'heater_generic chamber']
-const QUERY = `/printer/objects/query?${['print_stats', 'virtual_sdcard', 'display_status', ...HEATERS].map(encodeURIComponent).join('&')}`
+const QUERY = `/printer/objects/query?${['print_stats', 'virtual_sdcard', 'display_status', 'vo_start_stages', 'vo_step_loss_monitor', ...HEATERS].map(encodeURIComponent).join('&')}`
 
-type Reading = { status: Status; cam: Webcam | undefined; meta: FileMeta | null }
+type Reading = { status: Status; cam: Webcam | undefined; meta: FileMeta | null; last: HistoryJob | null | undefined }
 
 /** What the printer itself says while `seen`, or null while it's away. While Klipper is stopped, or the printer doesn't let this page in, there's nothing in it but for the camera. */
 function useReading({ id, online, state }: MenuPrinter, seen: boolean): Reading | null {
@@ -37,10 +41,12 @@ function useReading({ id, online, state }: MenuPrinter, seen: boolean): Reading 
     let timer: ReturnType<typeof setTimeout>
     // One lost answer doesn't take the camera away, but for the first, as what's shown then can be from long ago.
     let missed = true
-    // The cameras are read once each time the card is seen, and the metadata once for each file.
+    // The cameras are read once each time the card is seen, the metadata once for each file, and the last print once
+    // after each.
     let cams: Webcam[] | undefined
     let file = ''
     let meta: FileMeta | null = null
+    let last: HistoryJob | null | undefined
     const ask = async (path: string) => {
       if (stopped) return null
       const response = await fetch(`${base}${path}`, { cache: 'no-store', signal: AbortSignal.timeout(ASK_MS) })
@@ -57,8 +63,14 @@ function useReading({ id, online, state }: MenuPrinter, seen: boolean): Reading 
           meta = now ? ((await ask(`/server/files/metadata?filename=${encodeURIComponent(now)}`)) as FileMeta | null) : null
           file = now
         }
+        if (isActive(job.state)) last = undefined
+        else if (last === undefined && status.print_stats) {
+          const newest = records((await ask('/server/history/list?limit=1&order=desc'))?.jobs)[0] as HistoryJob | undefined
+          // Moonraker may not have ended it yet.
+          if (newest?.status !== 'in_progress') last = newest ?? null
+        }
         missed = false
-        if (!stopped) setReading({ status, cam: cams?.[0], meta })
+        if (!stopped) setReading({ status, cam: cams?.[0], meta, last })
       } catch {
         if (!stopped && missed) setReading(null)
         missed = true
@@ -80,7 +92,11 @@ export function PrinterCard({ printer, printers }: { printer: MenuPrinter; print
   const onScreen = useOnScreen(card)
   const reading = useReading(printer, pageVisible && onScreen)
   const job = reading && jobOf(reading.status)
-  const left = job && isActive(job.state) ? remainingSeconds(job, metaOfPlate(reading.meta, job.plate)) : null
+  // While the print start runs, its stage stands in for the progress, which hasn't begun.
+  const stages = reading && startStages(reading.status.vo_start_stages, job?.state)
+  const stage = stages?.find((s) => s.state === 'now') ?? stages?.[0]
+  const last = printer.online && !isActive(printer.state) && printer.state !== 'klipper' ? reading?.last : undefined
+  const left = !stage && job && isActive(job.state) ? remainingSeconds(job, metaOfPlate(reading.meta, job.plate)) : null
   const temps = HEATERS.flatMap((obj) => {
     const temp = num(reading?.status[obj]?.temperature)
     return temp == null ? [] : [{ obj, temp, target: num(reading?.status[obj]?.target) ?? 0 }]
@@ -92,7 +108,7 @@ export function PrinterCard({ printer, printers }: { printer: MenuPrinter; print
       <button type="button" className="absolute inset-0 cursor-pointer rounded-[14px] border-0 bg-transparent hover:shadow-[0_0_0_1px_var(--line-strong)]" aria-label={t('tune.phase.open_named', { name: printer.name })} onClick={() => openPrinter(printer.id, '#/')} />
       <div className="pointer-events-none relative grid grid-cols-1 gap-2.5 [&_.fixed]:pointer-events-auto [&_:fullscreen]:pointer-events-auto [&_button]:pointer-events-auto">
         <div className="flex items-center gap-2 font-semibold">
-          <PrinterLine printer={printer} printers={printers} />
+          <PrinterLine printer={stage ? { ...printer, progress: null } : printer} printers={printers} />
         </div>
         {/* The camera's place, so that opening the page asks only as many printers as fit with theirs. */}
         {printer.online && !reading && <div className="aspect-video" />}
@@ -102,9 +118,16 @@ export function PrinterCard({ printer, printers }: { printer: MenuPrinter; print
           </div>
         )}
         {job && isActive(job.state) && <div className="line-clamp-2 font-semibold wrap-anywhere">{displayName(job.filename)}</div>}
-        {printer.online && isActive(printer.state) && (
+        {stage && <StartStages stages={[stage]} />}
+        {!stage && printer.online && isActive(printer.state) && (
           <div className={`bar ${printer.state === 'printing' ? 'live' : ''}`}>
             <i style={{ width: `${Math.floor((printer.progress ?? 0) * 1000) / 10}%` }} />
+          </div>
+        )}
+        {last && (
+          <div>
+            <div className="truncate font-semibold">{displayName(last.filename)}</div>
+            <div className="text-[12.5px] text-ink-3">{lastPrintText(last, autoCancelled(reading!.status, last))}</div>
           </div>
         )}
         {left != null && (

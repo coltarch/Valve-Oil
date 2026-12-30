@@ -66,7 +66,7 @@ export const FilamentSpool = ({ color, name }: { color: string | null; name: str
   </span>
 )
 
-/** A warning about a queued print, with what the operator can do about it. */
+/** A warning about a print's filament, with what the operator can do about it. */
 export function QueueWarning({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex items-center gap-2.5 rounded-xl bg-warn-tint px-3 py-2 text-[13px]">
