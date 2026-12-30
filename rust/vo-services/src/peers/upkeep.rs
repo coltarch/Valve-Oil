@@ -13,12 +13,15 @@ use std::net::Ipv4Addr;
 use std::time::Instant;
 
 use serde_json::{json, Map, Value};
-use vo_common::clock;
+use vo_common::{clock, tz};
 
 use super::carry::{self, Mark, Read};
 use super::gossip::{follows, Gossip, Topic, FOLLOWED};
 use super::link::{self, Peer, MAX_ALERTS, WAIT, WAIT_SHORT};
+use super::own::Own;
 use super::seal::{hex, Id};
+use super::stats::{self, Printed};
+use super::web::Error;
 use super::{log, unix_time, Inner, Kind, Service, ALERTS_WAIT, NOTIFY_SERVICE};
 
 /// How often the followed printers' logs are read whatever was heard, in seconds, and the least time between two reads.
@@ -32,6 +35,8 @@ const DOING: f64 = 10.0;
 const PROGRESS: f64 = 30.0;
 /// The pages read before another printer's turn, so a long first sharing holds up nothing else.
 const PAGES: usize = 20;
+/// The jobs of its history this printer's Moonraker is asked for at once.
+const JOBS: usize = 50;
 /// The most packets waiting to be sent. Past it the oldest are dropped, which the gossip makes up for.
 const MAX_PACKETS: usize = 64;
 /// The time between two times the last contact is saved, in seconds.
@@ -47,6 +52,8 @@ pub enum Job {
     Show,
     /// See what this printer is doing, and try those again that didn't answer.
     Doing,
+    /// Make this printer's statistics from its history ([`super::stats`]).
+    History,
     /// Ask this printer's services what is new, and tell the others.
     Look,
     /// Read the followed printers' logs: all of them asked first, or those that said they grew.
@@ -84,6 +91,8 @@ pub struct Work {
     /// When the services were last asked and the logs last read.
     looked: Option<Instant>,
     was_read: Option<Instant>,
+    /// When this printer's history may be read, if it has prints that the statistics lack.
+    history: Option<Instant>,
 }
 
 /// Bring `due` forward to now, or to `gap` seconds after `last`.
@@ -316,6 +325,11 @@ impl Service {
             Job::Words => self.say_words(),
             Job::Show => self.push(),
             Job::Doing => self.see_doing(),
+            Job::History => {
+                if self.read_history().is_none() {
+                    self.lock().work.history = Some(self.now());
+                }
+            }
             Job::Look => self.look(),
             Job::Read { all } => self.read_logs(*all),
             Job::List(id) => self.compare_lists(*id),
@@ -470,9 +484,9 @@ impl Service {
         gossip.publish(Topic::About, about, now);
         let mut heads = inner.heads.clone();
         if group.printers().count() > FOLLOWED {
-            // Every printer hears of news, and in a large group some slot changes at any time. They go round with what is
-            // read once a minute instead, which asks only a few printers.
-            heads.remove(&Kind::Slots);
+            // Every printer hears of news, and in a large group some slot changes or print ends at any time. They go round
+            // with what is read once a minute instead, which asks only a few printers.
+            heads.retain(|kind, _| !matches!(kind, Kind::Slots | Kind::Stats));
         }
         gossip.publish(Topic::Logs, named(&heads), now);
         let alerts = if group.shares(Kind::Alerts) {
@@ -485,8 +499,13 @@ impl Service {
     }
 
     /// Tell the others what this printer is doing. A step of its progress alone waits a while.
-    fn tell_doing(&self, inner: &mut Inner, now: Instant) {
-        let own = self.own.last();
+    fn tell_doing(inner: &mut Inner, own: &Own, now: Instant) {
+        if own.prints() {
+            // Moonraker has a print's end a moment after Klipper says so, so not at the next look.
+            inner.work.history = Some(now + clock::seconds(1.5 * DOING));
+        } else if own.state.is_some() && inner.work.history.take_if(|due| *due <= now).is_some() {
+            inner.work.add(Job::History);
+        }
         let me = inner.book.known().map(|group| group.me);
         let (Some(gossip), Some(me)) = (&mut inner.gossip, me) else {
             return;
@@ -508,11 +527,11 @@ impl Service {
     }
 
     fn see_doing(&self) {
-        self.own.read();
+        let own = self.own.read();
         let now = self.now();
         {
             let mut inner = self.lock();
-            self.tell_doing(&mut inner, now);
+            Self::tell_doing(&mut inner, &own, now);
             inner.seek(now);
             if inner.takes.has_words() {
                 inner.work.add(Job::Words);
@@ -520,6 +539,36 @@ impl Service {
         }
         self.wake();
         self.push();
+    }
+
+    /// Make this printer's statistics anew. None when that fails or a print comes first, for a later look.
+    fn read_history(&self) -> Option<()> {
+        let mut zone = tz::Local::new();
+        let mut offset = |time: i64| zone.offset(time);
+        let today = stats::day(unix_time() as f64, &mut offset);
+        let mut printed = Printed::default();
+        for start in (0..).step_by(JOBS) {
+            if self.own.read().prints() {
+                return None;
+            }
+            let answer = match self
+                .own
+                .get(&format!("/server/history/list?limit={JOBS}&start={start}&order=desc"))
+            {
+                // Moonraker keeps no history.
+                Err(Error::Status(404, _)) => break,
+                answer => answer.ok()?,
+            };
+            let jobs = answer["result"]["jobs"].as_array()?;
+            let latest = jobs.iter().filter_map(|job| printed.add(job, &mut offset)).max();
+            if jobs.len() < JOBS || latest.is_none_or(|latest| latest <= today - stats::DAYS) {
+                break;
+            }
+        }
+        if self.stats.keep(printed.value(today)) {
+            self.changed();
+        }
+        Some(())
     }
 
     /// Ask this printer's own services what is new.
@@ -549,11 +598,14 @@ impl Service {
             inner.releases = releases;
             inner.save_seen(now);
             self.tell(inner, now);
-            self.tell_doing(inner, now);
+            Self::tell_doing(inner, &own, now);
         }
         self.wake();
         self.ask_questions();
         self.carrier.save_later();
+        if !own.prints() {
+            self.stats.save();
+        }
         self.push();
     }
 
@@ -588,6 +640,7 @@ impl Service {
                         log(&why);
                     }
                     inner.gossip = Some(Gossip::new(me, run, self.seed(), now));
+                    inner.work.history = Some(now);
                 }
                 if let Some(gossip) = &mut inner.gossip {
                     gossip.set_members(ids.clone(), now);

@@ -5,6 +5,7 @@
 - The question also offers to print the last one again, after a cancelled or failed print too.
 - A queued print starts only with the filament, brand, and color it was queued with, from another slot if one has the same. If its spool is gone, you can choose a slot or start the next print that's ready.
 - Valve Oil UI and the VO screen warn when the spools may not have enough left for a queued print, where their weight is known. You can choose a backup slot before it starts.
+- Home in Valve Oil UI and the VO screen now also warn during a print when its spool may not have enough left for the rest of it, where the spool's weight is known. Prints from several slots get no such warning.
 - **Copies** in Valve Oil UI's print dialog prints a file several times, and **Print more** on Home adds copies of the running print to the queue.
 - A scheduled print is no longer dropped when another print starts first. At its time it goes first in the queue and waits for the build plate.
 - When a QIDI Box slot runs out and two slots match equally well, the print now continues from the one no queued print uses.
@@ -18,6 +19,7 @@
 - The toolhead board (THR) firmware is now `open-valve-oil.7`, which measuring a filament needs. An update flashes it by itself, with Klipper and the touchscreen stopped for about a minute, so keep the printer powered on. If your THR already had Valve Oil's firmware, your input shaper calibration stays valid.
 - You can now pair the Valve Oil printers on your network and control all of them from the address of any one. Each printer finds the others, and pairing has to be accepted on both. See [Paired printers](docs/paired-printers.md) and [issue #498](https://github.com/thelegendtubaguy/valve-oil/issues/498).
 - Paired printers share your own filaments, spools, temperature presets, and notification services, with a switch for each in **Settings → Paired printers**. Valve Oil UI also tells you when another printer's print finishes, fails, or pauses.
+- While printers are paired, Valve Oil UI has a **Printers** page with each one's live camera, state, progress, time left, and temperatures, what a print start is doing, and the last print. Below them are the hours printed, filament used, and prints finished over the last 7 to 365 days. See [See every printer at once](docs/paired-printers.md#see-every-printer-at-once).
 - The list of spools in Valve Oil UI and on the VO screen also shows what your paired printers have in their slots, with the printer and slot, such as **Max 4 · 1A**. See [The spool library](docs/qidi-box.md#the-spool-library).
 - A tagged spool you move to another paired printer keeps its count, and what each printer uses is taken off on all of them.
 - A new Valve Oil release is downloaded once and copied to your other paired printers, which still check it against GitHub's checksum. Each printer updates only when its own settings say so.

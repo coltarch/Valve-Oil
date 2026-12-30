@@ -74,5 +74,26 @@
     "name_for": "{{name}} 側の新しい名前",
     "name_taken": "別の名前が必要です。",
     "join_n": "{{n}} 件を統合"
+  },
+  "overview": {
+    "none": "ペアリングされたプリンターはありません。"
+  },
+  "stats": {
+    "title": "印刷の統計",
+    "period": "期間",
+    "days": "{{n}}日間",
+    "all": "すべてのプリンター",
+    "time": "印刷時間",
+    "finished": "{{total}}件中{{n}}件完了",
+    "since": "{{date}}以降",
+    "update": "{{name}}は、最新版になり、印刷中でなくなるとここに加わります。",
+    "empty": "この期間の印刷はありません。",
+    "longest": "最長の印刷",
+    "busiest": "最も稼働したプリンター",
+    "reach": "フィラメントをつなげた長さ",
+    "reach_eiffel": "エッフェル塔の高さの{{n}}倍",
+    "reach_bridge": "ゴールデンゲートブリッジの長さの{{n}}倍",
+    "reach_everest": "エベレストの高さの{{n}}倍",
+    "reach_marathon": "フルマラソンの{{n}}倍"
   }
 }

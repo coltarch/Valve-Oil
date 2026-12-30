@@ -74,5 +74,26 @@
     "name_for": "New name for {{name}}'s",
     "name_taken": "Another name is needed.",
     "join_n": "Join {{n}}"
+  },
+  "overview": {
+    "none": "No printers are paired."
+  },
+  "stats": {
+    "title": "Print statistics",
+    "period": "Period",
+    "days": "{{n}} days",
+    "all": "All printers",
+    "time": "Time printing",
+    "finished": "{{n}} of {{total}} finished",
+    "since": "Since {{date}}",
+    "update": "{{name}} counts here once it's up to date and isn't printing.",
+    "empty": "Nothing was printed in this time.",
+    "longest": "Longest print",
+    "busiest": "Busiest printer",
+    "reach": "Filament end to end",
+    "reach_eiffel": "{{n}}× the height of the Eiffel Tower",
+    "reach_bridge": "{{n}}× the length of the Golden Gate Bridge",
+    "reach_everest": "{{n}}× the height of Mount Everest",
+    "reach_marathon": "{{n}}× a marathon"
   }
 }

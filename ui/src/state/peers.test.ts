@@ -232,6 +232,11 @@ describe('prints queued on other printers', () => {
     await settle(5000)
     await settle()
     expect(shown()).toHaveLength(1)
+    // What was read stays through a later one that fails.
+    page.answer = () => [502, {}]
+    act(() => page.change(ORIGIN, { printers: [garage('2')] }))
+    await settle()
+    expect(shown()).toHaveLength(1)
   })
 
   it('are taken, stopped, and dismissed on the printer shown', async () => {

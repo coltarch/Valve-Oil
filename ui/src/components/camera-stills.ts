@@ -36,10 +36,11 @@ const reaches = (origin: string) =>
  * Where a camera comes from, whose stream is at `streamUrl`, while it is `seen`. One of another printer comes from that
  * printer's own address. Where the browser can't reach it, as over a VPN on the first printer alone or from an HTTPS
  * page, it comes through the first printer, whose nginx then carries the stream, so it's shown as `stills`, one a second,
- * while that printer prints. It isn't `known` for the moment until the browser has tried. `check` looks again, after a
+ * while that printer prints, and always on a page of `many`, as a browser holds only six connections to one address. It
+ * isn't `known` for the moment until the browser has tried. `check` looks again, after a
  * stream that failed.
  */
-export function useCameraSource(streamUrl: string, seen: boolean) {
+export function useCameraSource(streamUrl: string, seen: boolean, many = false) {
   const printers = `${pageOrigin()}/printer/`
   const id = streamUrl.startsWith(printers) ? streamUrl.slice(printers.length).split('/')[0] : undefined
   const own = usePrinterAddress(id)
@@ -63,7 +64,7 @@ export function useCameraSource(streamUrl: string, seen: boolean) {
     }
   }, [own, seen, checks, check])
   const at = (url: string) => (there ? url.replace(`${printers}${id}`, own) : url)
-  return { at, known: there != null, stills: id != null && !there && slow, check }
+  return { at, known: there != null, stills: id != null && !there && (slow || many), check }
 }
 
 /** Stills from a snapshot address (startSnapshots), none while the tab is hidden. A still that doesn't load says so

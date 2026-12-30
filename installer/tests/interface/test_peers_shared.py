@@ -8,6 +8,7 @@ import socket
 import sys
 import time
 from dataclasses import replace
+from datetime import date, datetime, timedelta
 
 from installer.runtime import filament_library
 from installer.tests.interface.harness import FakeMoonraker, Service, for_each_implementation
@@ -257,6 +258,31 @@ class SharedCase(PeersCase):
                          [one.state()["id"], "Max 4", "finished", "cube", True])
         one.prints("printing")
         self.assertEqual(alert(), {**shown, "active": False})
+
+    def test_a_print_counts_in_the_other_printers_statistics_once_it_has_ended(self) -> None:
+        one, other = self.two()
+        noon = datetime.now().replace(hour=12) - timedelta(days=1)
+        day = (noon.date() - date(1970, 1, 1)).days
+        job = {"job_id": "000001", "status": "completed", "start_time": noon.timestamp(),
+               "end_time": noon.timestamp() + 3900, "print_duration": 3600.0, "total_duration": 3900.0,
+               "filament_used": 1000.0, "metadata": {"filament_total": 5000.0, "filament_weight_total": 15.0}}
+        other.jobs = [job]
+        self.pair(one, other)
+
+        def counts(prints: int) -> bool:
+            status, answer = one.ui("GET", "stats")
+            self.assertEqual(status, 200, answer)
+            days = f"{day},{3600 * prints},{1000 * prints},{3000 * prints},{prints},0,3600"
+            return {"id": other.service_id, "since": day, "days": days} in answer["printers"]
+
+        until(lambda: counts(1), "the print from before pairing")
+        before = one.state()["stats"]
+        other.print_state = "printing"
+        until(lambda: one.state()["printers"][0]["state"] == "printing", "the next print")
+        other.jobs = [{**job, "job_id": "000002"}, job]
+        other.print_state = "complete"
+        until(lambda: counts(2), "the print that ended")
+        self.assertNotEqual(one.state()["stats"], before)
 
     def test_what_was_turned_off_before_pairing_isnt_shared(self) -> None:
         one, other = self.two()

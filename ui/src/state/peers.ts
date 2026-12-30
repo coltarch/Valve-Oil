@@ -13,6 +13,7 @@ import { t } from '../i18n'
 import { client, serviceOrigin } from './printer'
 import { parseOtherQueues, type OtherPrint, type OtherQueue } from './other-queues'
 import type { PrintSources } from './print-sources'
+import { parsePrintStats } from './print-stats'
 import { parseAlert, parsePeers, parseQuestions, type Answer, type Named, type PairedPrinter, type Peers, type PrinterAlert, type QuestionKind, type ShareKind } from './peers-model'
 
 const API = '/vo-peers/api/v1'
@@ -252,16 +253,23 @@ export type MenuPrinter = Omit<PairedPrinter, 'updateNeeded' | 'queue'>
 export const checkPeers = () => own.check()
 export const usePeersAway = () => useStore(own.store, (s) => s.away)
 
-/** The printers to pick from, the first one included, or none without a paired printer. */
-function menuPrinters(peers: Peers | null): MenuPrinter[] {
+/** The printers to pick from, the first one included, or none without a paired printer. Without the first, none can be reached. */
+function menuPrinters({ peers, away }: Link): MenuPrinter[] {
   if (!peers?.printers.length) return []
   const { id, name, model, state, progress, color } = peers
-  return [{ id, name, model, address: '', state, progress, color, online: true }, ...peers.printers]
+  return [{ id, name, model, address: '', state, progress, color, online: true }, ...peers.printers].map((p) => (away ? { ...p, online: false } : p))
 }
 export const useMenu = () => {
-  const peers = useStore(first.store, (s) => s.peers)
-  return { printers: menuPrinters(peers), shown: through ?? peers?.id ?? null }
+  const link = useStore(first.store, (s) => s)
+  return { printers: menuPrinters(link), shown: through ?? link.peers?.id ?? null }
 }
+
+/** Whether the first printer has the Printers page: it is paired, and its release knows the page. */
+export const useHasOverview = () => useStore(first.store, (s) => !!s.peers?.printers.length && s.peers.stats != null)
+/** The Printers page, which is always the first printer's. */
+export const overviewHref = () => (through ? `${pageOrigin()}/#/printers` : '#/printers')
+/** Where the web server of a printer in the menu starts, as this page reaches it. */
+export const baseOf = (id: string) => (id === first.store.get().peers?.id ? (through ? pageOrigin() : client.httpBase) : `${pageOrigin()}/printer/${encodeURIComponent(id)}`)
 
 /** The current name of a paired printer, for what names one by its ID, such as a spool. */
 export const usePrinterNames = () => {
@@ -310,10 +318,10 @@ export const useSlowStills = () => useStore(first.store, (s) => s.peers?.state !
 
 // ---- going to another printer ----
 
-/** The screen that's open, without the file or macro on it, which another printer may not have. */
+/** The screen that's open, without the file or macro on it, which another printer may not have. The Printers page is of none. */
 export function screenHash(hash: string): string {
   const [route = '', sub] = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
-  return route ? `#/${route}${sub && route !== 'files' ? `/${sub}` : ''}` : ''
+  return route && route !== 'printers' ? `#/${route}${sub && route !== 'files' ? `/${sub}` : ''}` : ''
 }
 
 /** Leaves it to the printer's own page to close its alerts, so an operator who stays here after all keeps them. */
@@ -364,23 +372,17 @@ export const answerQuestions = (kind: QuestionKind, answers: Answer[]) => change
 const NO_PRINTERS: PairedPrinter[] = []
 const READ_AGAIN_MS = 5000
 
-/**
- * The other printers' queued prints, while `free` says that a print could start here. They are read when a page shows
- * them and again when one of the queues changes.
- */
-export function useOtherQueues(free: boolean): OtherQueue[] {
-  const all = useStore(own.store, (s) => s.peers?.printers ?? NO_PRINTERS)
-  const printers = useMemo(() => (free ? all.filter((p) => p.online && p.queue && p.queue.count > 0) : NO_PRINTERS), [free, all])
-  const revs = printers.map((p) => `${p.id} ${p.queue?.rev}`).join()
-  const [prints, setPrints] = useState<Record<string, OtherPrint[]>>({})
+/** What a printer's vo-peers has at `path`, read again when `rev` changes and until it answers. Null until the first answer, and then always the last one. */
+function useAnswer<T>(base: () => string, path: string, rev: string | null | undefined, parse: (answer: unknown) => T): T | null {
+  const [value, setValue] = useState<T | null>(null)
   useEffect(() => {
-    if (!revs) return
+    if (!rev) return
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = async () => {
       try {
-        const next = parseOtherQueues(await request(ownBase(), '/queue', { signal: stop.signal }))
-        if (!stop.signal.aborted) setPrints(next)
+        const next = parse(await request(base(), path, { signal: stop.signal }))
+        if (!stop.signal.aborted) setValue(next)
       } catch {
         if (!stop.signal.aborted) timer = setTimeout(read, READ_AGAIN_MS)
       }
@@ -390,8 +392,23 @@ export function useOtherQueues(free: boolean): OtherQueue[] {
       stop.abort()
       clearTimeout(timer)
     }
-  }, [revs])
-  return useMemo(() => printers.flatMap((printer) => (prints[printer.id]?.length ? [{ printer, prints: prints[printer.id] }] : [])), [printers, prints])
+  }, [base, path, rev, parse])
+  return value
+}
+
+/** Every printer's print statistics, as the first printer has them. */
+export const usePrintStats = () => useAnswer(through ? pageOrigin : ownBase, '/stats', useStore(first.store, (s) => s.peers?.stats), parsePrintStats)
+
+/**
+ * The other printers' queued prints, while `free` says that a print could start here. They are read when a page shows
+ * them and again when one of the queues changes.
+ */
+export function useOtherQueues(free: boolean): OtherQueue[] {
+  const all = useStore(own.store, (s) => s.peers?.printers ?? NO_PRINTERS)
+  const printers = useMemo(() => (free ? all.filter((p) => p.online && p.queue && p.queue.count > 0) : NO_PRINTERS), [free, all])
+  const revs = printers.map((p) => `${p.id} ${p.queue?.rev}`).join()
+  const prints = useAnswer(ownBase, '/queue', revs, parseOtherQueues)
+  return useMemo(() => printers.flatMap((printer) => (prints?.[printer.id]?.length ? [{ printer, prints: prints[printer.id] }] : [])), [printers, prints])
 }
 
 export const otherPicture = (printer: string, print: OtherPrint) => (print.picture ? `${ownBase()}${API}/queue/${encodeURIComponent(printer)}/${encodeURIComponent(print.id)}/picture` : null)

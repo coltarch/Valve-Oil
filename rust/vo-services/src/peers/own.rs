@@ -39,6 +39,13 @@ pub struct Own {
     pub spools: bool,
 }
 
+impl Own {
+    /// Whether a print runs or is paused.
+    pub fn prints(&self) -> bool {
+        matches!(self.state, Some("printing" | "paused"))
+    }
+}
+
 #[derive(Default)]
 struct Known {
     own: Own,
@@ -91,6 +98,11 @@ impl Printer {
         self.lock().own.model = model.into();
     }
 
+    #[cfg(test)]
+    pub fn set_state(&self, state: &'static str) {
+        self.lock().own.state = Some(state);
+    }
+
     /// Read again what has served long enough.
     pub fn read(&self) -> Own {
         #[cfg(test)]
@@ -139,7 +151,8 @@ impl Printer {
         self.doing().0 == Some("idle")
     }
 
-    fn get(&self, path: &str) -> Result<Value, Error> {
+    /// GET `path` of this printer's Moonraker.
+    pub fn get(&self, path: &str) -> Result<Value, Error> {
         self.web.get_local(&format!("{}{path}", self.moonraker), &[], WAIT)
     }
 

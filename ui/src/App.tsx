@@ -12,6 +12,7 @@ import {
   MonitorSmartphone,
   Moon,
   Move,
+  Printer3d,
   RefreshCw,
   SlidersHorizontal,
   SquareTerminal,
@@ -23,7 +24,7 @@ import { href, useRoute, useSubPath, type Route } from './lib/router'
 import { homeEditing } from './lib/home-interaction'
 import type { DashboardRoutes } from './dashboard/model'
 import { client, usePrinter } from './state/printer'
-import { useAwayPrinter, useMenu, usePrinterOrigin } from './state/peers'
+import { overviewHref, useAwayPrinter, useHasOverview, useMenu, usePrinterOrigin } from './state/peers'
 import { useJobActive, useResuming, jobProgress } from './state/job'
 import { blankTagKey, useBlankTagQuestion, useBoxBusy } from './state/box'
 import { dismissReinstall, useWarnings } from './state/warnings'
@@ -64,6 +65,7 @@ import { LoadBoundary } from './lib/load-recovery'
 
 // Every route loads its own screen when first opened.
 const HomeScreen = lazy(() => import('./screens/Home').then((m) => ({ default: m.HomeScreen })))
+const PrintersScreen = lazy(() => import('./screens/Printers').then((m) => ({ default: m.PrintersScreen })))
 const UpdatesScreen = lazy(() => import('./screens/Updates').then((m) => ({ default: m.UpdatesScreen })))
 const FilesScreen = lazy(() => import('./screens/Files').then((m) => ({ default: m.FilesScreen })))
 const ControlScreen = lazy(() => import('./screens/Control').then((m) => ({ default: m.ControlScreen })))
@@ -84,6 +86,7 @@ type NavItem = { route: Route; path?: string; labelKey: MessageKey; icon: ReactN
 const I = 22
 const NAV: NavItem[] = [
   { route: 'home', labelKey: 'app.nav.home', icon: <House size={I} />, mobile: true },
+  { route: 'printers', labelKey: 'app.nav.printers', icon: <Printer3d size={I} /> },
   { route: 'files', labelKey: 'app.nav.files', icon: <Folder size={I} />, mobile: true },
   { route: 'filaments', labelKey: 'app.nav.library', icon: <Disc3 size={I} /> },
   { route: 'control', labelKey: 'app.nav.control', icon: <Move size={I} />, mobile: true },
@@ -98,9 +101,20 @@ const NAV_END: NavItem[] = [
 ]
 
 const SCREENS: DashboardRoutes = {
-  home: HomeScreen, files: FilesScreen, filaments: FilamentsScreen,
+  home: HomeScreen, printers: PrintersScreen, files: FilesScreen, filaments: FilamentsScreen,
   control: ControlScreen, console: ConsoleScreen, tune: TuneScreen,
   history: HistoryScreen, system: SystemScreen, settings: SettingsScreen, updates: UpdatesScreen,
+}
+
+/** Where an entry leads. Printers is the first printer's page, whichever printer is shown. */
+const navHref = (n: NavItem) => (n.route === 'printers' ? overviewHref() : href(n.route, n.path ?? ''))
+
+/** The navigation's entries that this printer has, but for those at its end. */
+export function useNav() {
+  const overview = useHasOverview()
+  // Library opens on the spools, and has only the filament library while they're kept nowhere.
+  const spoolPlace = useSpoolPlace()
+  return NAV.filter((n) => n.route !== 'printers' || overview).map((n) => (n.route === 'filaments' && spoolPlace ? { ...n, path: 'spools' } : n))
 }
 
 export function App() {
@@ -120,17 +134,17 @@ export function App() {
   useApplyIdentity()
   const origin = usePrinterOrigin()
   const railRef = useMoreBelow<HTMLElement>()
-  // Library opens on the spools, and has only the filament library while they're kept nowhere.
-  const spoolPlace = useSpoolPlace()
-  const nav = spoolPlace ? NAV.map((n) => (n.route === 'filaments' ? { ...n, path: 'spools' } : n)) : NAV
+  const nav = useNav()
   const stripsRef = useMoreBelow<HTMLDivElement>()
 
   const Screen = SCREENS[route]
   let body: ReactNode
   // Updates talks to Valve Oil's status service, not Moonraker, so it stays up while an update restarts Moonraker.
-  if (route !== 'updates' && conn !== 'open' && !keepScreens) body = <NotReady connecting={conn === 'connecting'} />
+  // Printers is about all the paired printers, so it stays up whatever the shown one does.
+  const waits = route !== 'updates' && route !== 'printers'
+  if (waits && conn !== 'open' && !keepScreens) body = <NotReady connecting={conn === 'connecting'} />
   // On a fresh page, wait for Klipper's first answer, so the screen doesn't draw empty and then rearrange itself.
-  else if (route !== 'updates' && klippy === 'unknown' && !hadKlipper) body = <Loading className="py-16" size={24} />
+  else if (waits && klippy === 'unknown' && !hadKlipper) body = <Loading className="py-16" size={24} />
   // Every other screen stays up while Klipper restarts or is stopped, as in Fluidd: it shows what Klipper last
   // reported, the camera keeps running, and the strip above says what Klipper is doing.
   else body = <Suspense fallback={<Loading className="py-16" size={24} />}><Screen /></Suspense>
@@ -163,7 +177,7 @@ export function App() {
             <UpdateBanner />
             <Warnings />
             {klippy !== 'ready' && klippy !== 'unknown' && conn === 'open' && route !== 'updates' && <KlippyStrip />}
-            {conn !== 'open' && connLost && keepScreens && route !== 'updates' && <ConnStrip />}
+            {conn !== 'open' && connLost && (keepScreens || route === 'printers') && route !== 'updates' && <ConnStrip />}
             <OfferStrip />
             <SameItemsStrip />
           </div>
@@ -297,9 +311,9 @@ function WindowButton({ popped, label, icon, onClick }: { popped: boolean; label
   )
 }
 
-function RailItem({ item, on }: { item: NavItem; on: boolean }) {
+export function RailItem({ item, on }: { item: NavItem; on: boolean }) {
   return (
-    <a href={href(item.route, item.path ?? '')} className={`rail-item ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
+    <a href={navHref(item)} className={`rail-item ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
       {item.icon}
       {t(item.labelKey)}
       {item.route === 'updates' && <UpdatingBadge />}
@@ -334,7 +348,7 @@ function MobileNav({ nav, route }: { nav: NavItem[]; route: Route }) {
             onClick={(e) => e.stopPropagation()}
           >
             {rest.map((n) => (
-              <a key={n.route} href={href(n.route, n.path ?? '')} className={`rail-item ${route === n.route ? 'on' : ''}`} onClick={() => setMore(false)}>
+              <a key={n.route} href={navHref(n)} className={`rail-item ${route === n.route ? 'on' : ''}`} onClick={() => setMore(false)}>
                 {n.icon}
                 {t(n.labelKey)}
               </a>

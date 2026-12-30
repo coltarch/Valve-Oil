@@ -14,7 +14,7 @@ export function printerState({ online, state, progress }: Pick<MenuPrinter, 'onl
 }
 
 /** A printer's color, name, and state, with its address when another has the same name. */
-function PrinterLine({ printer, printers }: { printer: MenuPrinter; printers: MenuPrinter[] }) {
+export function PrinterLine({ printer, printers }: { printer: MenuPrinter; printers: MenuPrinter[] }) {
   const state = printerState(printer)
   const twin = printers.some((p) => p.id !== printer.id && p.name === printer.name)
   return (

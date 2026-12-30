@@ -17,6 +17,7 @@ vi.mock('../../state/files', async (original) => ({
   useFileMeta: (name: string | null) => (name ? (META[name] ?? null) : null),
   useFilesMeta: () => META,
 }))
+const PLANTER = META['planter.gcode']
 const grams = vi.hoisted(() => ({ left: {} as Record<number, number> }))
 vi.mock('../spoolman/slot-left', () => ({ useSlotLeft: () => undefined, useSlotGrams: () => grams.left }))
 const box = vi.hoisted(() => ({ boxCount: 1, enabled: true, toolMap: { 0: 0 }, slots: [] as object[] }))
@@ -296,6 +297,20 @@ describe('during a print', () => {
     expect(el.textContent).toContain('4 in queue')
     expect(el.textContent).toContain('1B is empty. Needs Polymaker PETG.')
     expect(el.textContent).not.toContain('Yes,')
+  })
+
+  it("warns once its spool may not last, but not when several slots feed it", () => {
+    grams.left = { 0: 15 }
+    const { el } = card(queue(), RUNNING)
+    expect(el.textContent).toContain('1A may run out. 15 g left, needs 20 g.')
+    status({ virtual_sdcard: { progress: 0.75 } })
+    expect(el.textContent).not.toContain('1A may run out')
+    META['planter.gcode'] = { ...META['planter.gcode'], used_extruders: [0, 1], filament_weights: [40, 40], filament_type: 'PLA;PLA' }
+    box.toolMap = { 0: 0, 1: 3 } as typeof box.toolMap
+    status({ virtual_sdcard: { progress: 0.1 } })
+    expect(el.textContent).not.toContain('1A may run out')
+    META['planter.gcode'] = PLANTER
+    box.toolMap = { 0: 0 }
   })
 
   it('queues more of it first, and warns for that number', async () => {

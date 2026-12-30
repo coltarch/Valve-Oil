@@ -44,10 +44,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function shown(ms: number, camera = cam) {
+async function shown(ms: number, camera = cam, base?: string) {
   vi.doMock('../state/printer', () => ({ client: { httpBase: `${location.protocol}//max4.test/printer/22222222-2222-4222-8222-222222222222` } }))
   const { CameraView } = await import('./camera/CameraView')
-  const { container } = render(createElement(CameraView, { cam: camera }))
+  const { container } = render(createElement(CameraView, { cam: camera, base }))
   await act(() => vi.advanceTimersByTimeAsync(ms))
   return { container, images: () => [...container.querySelectorAll('img')].map((el) => el.src.replace(/&vo_retry=\d+$/, '')) }
 }
@@ -99,6 +99,18 @@ it('goes through the printer in between once the other address is lost, and back
   there = true
   await fail()
   expect(images()).toEqual(['http://192.168.1.51/webcam/?action=stream'])
+})
+
+it("never streams a card's camera through the first printer", async () => {
+  vi.stubGlobal('location', new URL('http://max4.test/#/printers'))
+  first.slow = false
+  there = false
+  const { images } = await shown(100, cam, 'http://max4.test/printer/22222222-2222-4222-8222-222222222222')
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  expect(images()).toEqual([])
+  expect(asked.length).toBeGreaterThanOrEqual(4)
+  expect(asked.length).toBeLessThanOrEqual(6)
+  for (const url of asked) expect(url).toMatch(THROUGH)
 })
 
 it('is live again by itself once the other address is back, also while the printer in between prints', async () => {
