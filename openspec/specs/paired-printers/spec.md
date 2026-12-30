@@ -451,7 +451,7 @@ Sending a queued print's file SHALL NOT delay, pause, or fail a print on the pri
 - **THEN** it is sent at a limited rate, without being held in memory, and the print carries on
 
 ### Requirement: An overview of the paired printers
-While printers are paired, Valve Oil UI SHALL have a Printers page with each printer's name, state, and live camera, its temperatures, and the file, progress, and time left of one that prints or is paused. While the print start runs, its current stage SHALL stand in for the progress and time left. Between prints, a printer SHALL show its last print and how it ended. Picking a printer SHALL open its own page. The overview SHALL hold no control of a printer. The VO screen SHALL have no such page, since it is for the printer it is on.
+While printers are paired, Valve Oil UI SHALL have a Printers page with each printer's name, state, and live camera, its temperatures, and the file, progress, and time left of one that prints or is paused. Picking a printer SHALL open its own page. The overview SHALL hold no control of a printer. The VO screen SHALL have no such page, since it is for the printer it is on.
 
 #### Scenario: Two printers printing
 - **WHEN** the Max 4 and the Plus 5 print and an operator opens Printers
@@ -464,14 +464,6 @@ While printers are paired, Valve Oil UI SHALL have a Printers page with each pri
 #### Scenario: One plate of several
 - **WHEN** a printer prints the second plate of a file
 - **THEN** its time left is that plate's
-
-#### Scenario: A print starting
-- **WHEN** a printer heats its bed for a print that hasn't begun
-- **THEN** its card says so and to what temperature, with no percentage or time left
-
-#### Scenario: Between prints
-- **WHEN** the Plus 5's last print was cancelled 2 hours ago and nothing prints on it
-- **THEN** its card names that print and says it was cancelled 2 hours ago
 
 #### Scenario: A printer without a camera
 - **WHEN** a printer has no camera
@@ -489,6 +481,17 @@ While printers are paired, Valve Oil UI SHALL have a Printers page with each pri
 #### Scenario: No paired printer
 - **WHEN** a printer has no paired printers, or its last one is unpaired while the page is open
 - **THEN** the navigation has no Printers page, and its address says that none are paired and leads to where they are
+
+### Requirement: The overview shows a print's start and the last print
+While a print start runs, its current stage SHALL stand in for the progress and time left. Between prints, a printer SHALL show its last print and how it ended.
+
+#### Scenario: A print starting
+- **WHEN** a printer heats its bed for a print that hasn't begun
+- **THEN** its card says so and to what temperature, with no percentage or time left
+
+#### Scenario: Between prints
+- **WHEN** the Plus 5's last print was cancelled 2 hours ago and nothing prints on it
+- **THEN** its card names that print and says it was cancelled 2 hours ago
 
 ### Requirement: The overview asks only for what is seen
 The overview SHALL ask a printer for its camera, temperatures, and file only while its place on the page is on screen and the page is shown. No camera's video SHALL pass through another printer.
